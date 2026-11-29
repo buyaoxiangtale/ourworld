@@ -29,8 +29,8 @@ try{
  const session=await post('/auth/login',{email,password:initial});if(!session.user.verified)throw new Error('Registration must mark the account verified immediately');checks.push('registration is immediately usable without a verification email');
  await post('/auth/forgot',{email});const reset=await tokenFromMail('reset');
  await page.goto(`${base}/?reset=${encodeURIComponent(reset)}`,{waitUntil:'domcontentloaded',timeout:25000});
- await page.getByLabel('新密码 / New password').fill(updated);await page.getByRole('button',{name:'更新密码 / Update password',exact:true}).click();
- await page.getByRole('heading',{name:'密码已更新 / Password updated',exact:true}).waitFor();
+ await page.getByLabel('新密码').fill(updated);await page.getByRole('button',{name:'更新密码',exact:true}).click();
+ await page.getByRole('heading',{name:'密码已更新',exact:true}).waitFor();
  await post('/auth/login',{email,password:updated});checks.push('real Mailpit /?reset= link updates password and allows login');
  await mkdir(resolve(root,'artifacts'),{recursive:true});await page.screenshot({path:resolve(root,'artifacts/ui-email-reset.png'),timeout:15000});
  await writeFile(resolve(root,'artifacts/ui-email-links-report.json'),JSON.stringify({passed:true,checks},null,2));console.log(JSON.stringify({passed:true,checks}));

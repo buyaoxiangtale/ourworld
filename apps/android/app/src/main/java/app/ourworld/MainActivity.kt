@@ -206,7 +206,7 @@ class MainActivity:ComponentActivity(){
         if(vm.tab==0 && vm.route in listOf("","country","city"))Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal=OWVisual.spacing_gutter.dp,vertical=OWVisual.spacing_gutter.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             OutlinedTextField(
                 value=vm.query,onValueChange=vm::updateSearch,
-                placeholder={Text(vm.t("搜索国家、城市、景点","Search countries, cities and landmarks"),maxLines=1)},
+                placeholder={Text(vm.t("搜索国家或城市","Search countries or cities"),maxLines=1)},
                 trailingIcon={Row(verticalAlignment=Alignment.CenterVertically){
                     if(vm.query.isNotEmpty())IconButton(onClick={vm.updateSearch("")}){Icon(Icons.Outlined.Close,vm.t("清除搜索","Clear search"))}
                     IconButton(onClick={vm.search();keyboard?.hide()},modifier=Modifier.size(OWVisual.spacing_touch.dp)){

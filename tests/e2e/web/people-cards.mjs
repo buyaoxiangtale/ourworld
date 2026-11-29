@@ -49,7 +49,7 @@ try{
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base,{waitUntil:'domcontentloaded'});
   await page.evaluate(()=>document.fonts.ready);
-  await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家、城市、景点').fill('巴黎');await openLocatedFixture(page,page.locator('.place-result').filter({hasText:'巴黎'}).first(),city);
+  await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家或城市').fill('巴黎');await openLocatedFixture(page,page.locator('.place-result').filter({hasText:'巴黎'}).first(),city);
   await page.getByRole('button',{name:'收藏城市',exact:true}).click();
   await page.getByRole('button',{name:'取消收藏',exact:true}).click();
   await page.getByRole('button',{name:'收藏城市',exact:true}).waitFor();

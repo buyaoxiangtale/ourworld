@@ -62,21 +62,12 @@ try {
     allowMain.resolve();
     await page.locator('[data-entrance="settled"]').waitFor({ timeout: 40000 });
     assert.deepEqual([...textures.values()], [1, 1], 'preloads are reused by the renderer');
-    const overview=frame.locator('.city-map-label');
-    await overview.filter({hasText:/^亚洲$/}).waitFor();
-    await overview.filter({hasText:/^北冰洋$/}).waitFor();
-    await overview.filter({hasText:/^中国$/}).waitFor();
+    const mapLabels=frame.locator('.city-map-label');
+    assert.equal(await mapLabels.count(),0,'the unlocked globe starts without overview names');
     const setLocale=locale=>frame.locator('body').evaluate((_,language)=>{
       window.OurworldGlobe.receive({bridgeVersion:1,event:'setMarkers',data:{locale:language,cityDetail:true}});
     },locale);
     await setLocale('en');
-    const asia=frame.locator('.city-map-label[data-kind="continent"]').filter({hasText:/^Asia$/});
-    await asia.waitFor();
-    await overview.filter({hasText:/^Arctic Ocean$/}).waitFor();
-    await overview.filter({hasText:/^China$/}).waitFor();
-    assert.equal(await overview.filter({hasText:/^亚洲$/}).count(),0,'already rendered labels switch language');
-    assert.equal(await asia.evaluate(label=>getComputedStyle(label).opacity),'1');
-
     const setAltitude = altitude => frame.locator('body').evaluate((_, next) => {
       window.OurworldGlobe.receive({ bridgeVersion: 1, event: 'restoreCamera', data: next });
     }, { ...pose, altitude });
@@ -88,7 +79,6 @@ try {
     await setAltitude(pose.altitude);
     const credits = frame.locator('#city-detail-credits');
     await credits.waitFor();
-    assert.equal(await asia.evaluate(label=>getComputedStyle(label).opacity),'0','overview labels yield to regional detail');
     await frame.getByText('Loading Test City', { exact: true }).waitFor();
     assert(requests[0].endsWith(center), 'the first request covers the center of the view');
     assert(requests.length < 9, 'the center renders while surrounding tiles are still blocked');
@@ -107,12 +97,62 @@ try {
     assert.equal(await frame.getByText('Loading Test City',{exact:true}).count(),0);
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('[data-entrance="settled"]').waitFor({timeout:40000});
-    await overview.filter({hasText:/^亚洲$/}).waitFor();
+    assert.equal(await mapLabels.count(),0,'the overview stays free of default labels after reloading');
     await setAltitude(pose.altitude);
     await frame.getByText('测试城市',{exact:true}).waitFor();
     await credits.waitFor();
     assert.equal(requests.length,9,'a reload retrieves previously seen tiles from IndexedDB');
     console.log('globe-map-loading: parallel textures, early source prep, center-first rendering and decoded tile reuse passed');
+
+    assert.equal(await frame.getByText('中国',{exact:true}).count(),0,'an unlocked country stays unlabeled at regional zoom');
+    await frame.locator('body').evaluate(()=>{
+      window.OurworldGlobe.receive({bridgeVersion:1,event:'setMarkers',data:{cityDetail:true,locale:'zh',places:[{
+        id:'fixture-china',kind:'country',name:{zh:'中国',en:'China'},lat:35,lng:104,
+      }]}});
+    });
+    const countryTapEvents=await frame.locator('body').evaluate(async()=>{
+      const events=[];
+      window.AndroidGlobe={postMessage:json=>events.push(JSON.parse(json))};
+      const send=(event,data={})=>window.OurworldGlobe.receive({bridgeVersion:1,event,data});
+      const canvas=document.querySelector('#globe canvas');
+      const {x,y,width,height}=canvas.getBoundingClientRect();
+      canvas.setPointerCapture=()=>{};
+      canvas.releasePointerCapture=()=>{};
+      const tap=pose=>{
+        send('restoreCamera',pose);
+        for(const type of ['pointerdown','pointerup'])canvas.dispatchEvent(new PointerEvent(type,{
+          bubbles:true,pointerId:31,isPrimary:true,pointerType:'touch',clientX:x+width/2,clientY:y+height/2,
+        }));
+        return events.splice(0).map(event=>event.event);
+      };
+      send('clearCountryFocus');events.length=0;
+      const unlockedClose=tap({lat:34,lng:102,altitude:.12});
+      const firstCountryTap=tap({lat:34,lng:102,altitude:1.2});
+      let label;
+      for(let frame=0;frame<30&&!label;frame++){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        label=document.querySelector('[data-kind="locked-country"]');
+      }
+      const lockedName=label?.textContent;
+      const lockedOpacity=label&&getComputedStyle(label).opacity;
+      const lockedSize=label&&getComputedStyle(label).fontSize;
+      const chinaNames=[...document.querySelectorAll('.city-map-label')].filter(label=>label.textContent==='中国').length;
+      events.length=0;
+      const lockedClose=tap({lat:0,lng:-140,altitude:.12});
+      const afterZoomOut=tap({lat:34,lng:102,altitude:1.2});
+      delete window.AndroidGlobe;
+      delete canvas.setPointerCapture;
+      delete canvas.releasePointerCapture;
+      return {unlockedClose,firstCountryTap,lockedClose,afterZoomOut,lockedName,lockedOpacity,lockedSize,chinaNames};
+    });
+    assert.deepEqual(countryTapEvents.unlockedClose,[],'a near land tap does not zoom out or select a country');
+    assert(countryTapEvents.firstCountryTap.includes('cameraChanged')&&!countryTapEvents.firstCountryTap.includes('placeSelected'),'country selection still starts with a lock at wider zoom');
+    assert.deepEqual(countryTapEvents.lockedClose,[],'a near background tap does not clear the country lock');
+    assert(countryTapEvents.afterZoomOut.includes('placeSelected'),'zooming out preserves the lock so the next tap opens the country');
+    assert.equal(countryTapEvents.lockedName,'中国','the locked country uses its localized map label');
+    assert.equal(countryTapEvents.chinaNames,1,'only the locked country name appears');
+    assert.equal(countryTapEvents.lockedOpacity,'1','the locked label stays legible in the focused view');
+    assert.equal(countryTapEvents.lockedSize,'17px','the locked country label uses the smaller size');
   } finally {
     allowEdges.resolve();
     allowMain.resolve();
@@ -215,7 +255,17 @@ try {
     await regionalLabel.waitFor();
     assert.equal(await phone.getByRole('dialog',{name:'城市地图'}).count(),0);
     allowSharperTiles.resolve();
-    await globe.getByText('Secondary Test City',{exact:true}).waitFor();
+    const secondaryCity=globe.getByText('Secondary Test City',{exact:true});
+    await secondaryCity.waitFor();
+    const regionalOpacity=()=>secondaryCity.evaluate(label=>Number(getComputedStyle(label).opacity));
+    const closerOpacity=await regionalOpacity();
+    await placeCamera(.185);
+    await phone.waitForFunction(closer=>{
+      const doc=document.querySelector('.globe-frame').contentDocument;
+      const opacity=Number(doc.querySelector('#globe').style.getPropertyValue('--map-label-regional'));
+      return opacity>0&&opacity<closer;
+    },closerOpacity);
+    assert(await regionalOpacity()<closerOpacity,'secondary cities fade in continuously within the same tile zoom');
     await placeCamera(.024);
     await byDeadline(closeTileRequested.promise,'close zoom requests the level 10 tiles');
     await regionalLabel.waitFor();

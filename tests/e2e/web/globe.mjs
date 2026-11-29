@@ -37,7 +37,7 @@ try{
  assert(textures.size===2&&textures.get('/globe/textures/earth-day.jpg')===200&&textures.get('/globe/textures/earth-topology.png')===200,'only the baked-cloud surface image and the topology bump load; no cloud or night texture requests');
  const appearance=await page.evaluate(()=>window.__globeEvents.find(e=>e.event==='rendererReady').data);
  assert(appearance.style==='blue-marble'&&appearance.clouds==='baked'&&appearance.dayNight===false&&appearance.lighting==='uniform-view-relative','photographic blue-marble renderer has baked clouds and no sun-dependent lighting');
- assert((await page.locator('body').innerText()).trim()==='搜索国家、城市、景点','first screen only shows the search hint');
+ assert((await page.locator('body').innerText()).trim()==='搜索国家或城市','first screen only shows the search hint');
  assert(await page.locator('.bottom-nav>button').count()===4,'the four planet destinations are present');
  for(const [name,width,height] of [['mobile',390,844],['tablet',768,1024],['desktop',1440,900]]){
   // Canvas resizing clears its backing buffer. Resume for a fresh frame before freezing it.
@@ -101,14 +101,14 @@ try{
 
  const countries=await (await context.request.get(`${base}/api/v1/places?kind=country`)).json();
  const france=countries.items.find(p=>p.name.en==='France');if(!france)throw new Error('France missing from real catalog');
- await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家、城市、景点').fill('法国');
+ await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家或城市').fill('法国');
  await openLocatedResult(page,page.locator('.place-result').filter({hasText:'法国'}).first(),france);
  assert(await page.getByRole('dialog',{name:'巴黎',exact:true}).count()===0,'search for France opens its country information');
  await browseLocatedCity(page,'巴黎');
  await page.getByRole('button',{name:'找当地人',exact:true}).waitFor();checks.push('Paris details open from the corresponding country');
  await page.getByRole('button',{name:'返回城市列表',exact:true}).click();
  await page.getByRole('button',{name:'返回国家信息',exact:true}).click();
- await page.getByRole('dialog',{name:'法国',exact:true}).getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('dialog',{name:'法国',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
  // Under software rendering every cross-context round-trip can cost seconds: the focus
  // tween stalls short of France and the spin hold can lapse before a CDP tap lands.
  // Snap the camera and dispatch the pointer tap inside one iframe task (zero round

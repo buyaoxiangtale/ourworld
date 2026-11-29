@@ -54,8 +54,8 @@ try {
 
   await nav.first().waitFor();
   assert.deepEqual(await loadedStills(), [true, true, true, true]);
-  await page.getByRole('button', { name: '搜索国家、城市、景点' }).tap();
-  await page.getByPlaceholder('搜索国家、城市、景点').waitFor();
+  await page.getByRole('button', { name: '搜索国家或城市' }).tap();
+  await page.getByPlaceholder('搜索国家或城市').waitFor();
   await page.getByRole('button', { name: '关闭', exact: true }).tap();
 
   await page.clock.fastForward(17_000);

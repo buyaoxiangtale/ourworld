@@ -4,8 +4,8 @@ import { DoubleSide, MeshBasicMaterial, NoToneMapping, SRGBColorSpace, type Pers
 import { createEarthAppearance } from './earth-material';
 import { theme } from './theme';
 import { atlas,countries } from './atlas';
-import { createMapOutlines } from './map-outlines';
-import { overviewLabels, type OverviewLabel } from './overview-labels';
+import { createCityOutline,createMapOutlines } from './map-outlines';
+import { countryLabelsZh } from './country-labels-zh';
 import type { Feature, Geometry,MultiPolygon,Polygon } from 'geojson';
 import type {CityLabel} from './city-detail';
 import type { Place, GlobeCommand, GlobeEvent } from '@ourworld/contracts';
@@ -32,13 +32,13 @@ const clean=(s:string)=>s.toLowerCase().replace(/[^a-z]/g,'').replace('unitedsta
 // white so it stays readable against the brightened selected cap.
 const towardWhite=(hex:string,amount:number)=>{const n=parseInt(hex.slice(1),16);const c=[0,1,2].map(i=>{const v=(n>>((2-i)*8))&255;return Math.round(v*(1-amount)+255*amount);});return `${c[0]},${c[1]},${c[2]}`;};
 const plateCap={
-  // The opaque Earth already hides the far side. Avoid a second draw for each translucent cap.
-  selected:new MeshBasicMaterial({color:theme.focus,opacity:.45,transparent:true,side:DoubleSide,forceSinglePass:true}),
-  base:new MeshBasicMaterial({color:theme.focusDeep,opacity:.12,transparent:true,side:DoubleSide,forceSinglePass:true}),
+  // The opaque Earth hides the far side. Translucent country fills must not mask the outlines.
+  selected:new MeshBasicMaterial({color:theme.focus,opacity:.45,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true}),
+  base:new MeshBasicMaterial({color:theme.focusDeep,opacity:.12,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true}),
 };
 const plateSide={
-  selected:new MeshBasicMaterial({color:theme.focus,opacity:.25,transparent:true}),
-  base:new MeshBasicMaterial({color:theme.focusDeep,opacity:.1,transparent:true}),
+  selected:new MeshBasicMaterial({color:theme.focus,opacity:.25,transparent:true,depthWrite:false}),
+  base:new MeshBasicMaterial({color:theme.focusDeep,opacity:.1,transparent:true,depthWrite:false}),
 };
 const selectedStroke=`rgba(${towardWhite(theme.focus,.55)},.70)`;
 
@@ -93,25 +93,67 @@ async function mount(){
   if(window.parent!==window){
     try{cityLabelLocale=localStorage.getItem('ourworld.locale')==='en'?'en':'zh';}catch{/* The host sends its locale once ready. */}
   }
-  document.documentElement.lang=cityLabelLocale;
-  type MapMarker=Place|CityLabel|OverviewLabel;
+  const localizeGlobe=()=>{
+    const zh=cityLabelLocale==='zh';
+    document.documentElement.lang=zh?'zh-CN':'en';
+    document.getElementById('boot')!.setAttribute('aria-label',zh?'正在加载地球':'Loading globe');
+    document.getElementById('fallback')!.setAttribute('aria-label',zh?'地球暂不可用':'Globe unavailable');
+  };
+  localizeGlobe();
+  type LockedCountryLabel=Pick<CityLabel,'lat'|'lng'|'zh'|'en'>&{kind:'locked-country'};
+  type MapMarker=Place|CityLabel|LockedCountryLabel;
   let renderedLabels=new WeakMap<MapMarker,MapMarker>();
   let cityDetailEnabled=false;
   let cityDetail:ReturnType<typeof import('./city-detail').createCityDetail>|undefined;
   let loadingCityDetail=false;
   let cityLabels:CityLabel[]=[];
-  const labelKinds=['country','capital','city','regional','water','peak','district','route','park'] as const;
+  const labelKinds=['capital','city','regional','water','peak','district','route','park'] as const;
   let labelBand=-1;
+  let labelDensityBand=-1;
+  let lastLabelLayout=0;
   const labelOpacityValues=labelKinds.map(()=>-1);
   let cityArea:Feature<Polygon|MultiPolygon>|undefined;
   // Use the same shallow offset for the map geometry, text and hit projections.
   const mapSurfaceAltitude=.0012;
   const markerAltitude=()=>cityDetailEnabled?mapSurfaceAltitude:countryMarkerAltitude;
-  const cityCap=new MeshBasicMaterial({color:theme.mapArea,opacity:.25,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true});
+  const cityCap=new MeshBasicMaterial({color:theme.mapArea,opacity:.16,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true});
   const emptyCitySide=new MeshBasicMaterial({visible:false});
   const detailCredits=document.getElementById('city-detail-credits')!;
+  const boundaryCredit=document.getElementById('city-boundary-credit')!;
+  const [boundarySourceLink,boundaryLicenseLink]=Array.from(boundaryCredit.querySelectorAll('a'));
   let gestureAltitude:number|undefined;
   const touchPointers=new Set<number>();
+  let lockedLabelLayoutFrame:number|undefined;
+  const obscuredLabels=new Set<HTMLElement>();
+  const layoutLockedCountryLabel=()=>{
+    if(lockedLabelLayoutFrame!==undefined||(!lockedCountryLabel&&!obscuredLabels.size))return;
+    lockedLabelLayoutFrame=requestAnimationFrame(()=>{
+      lockedLabelLayoutFrame=undefined;
+      const locked=lockedCountryLabel&&host.querySelector<HTMLElement>('[data-kind="locked-country"]');
+      const bounds=locked?.getBoundingClientRect();
+      const next=new Set<HTMLElement>();
+      if(bounds?.width&&bounds.height){
+        // Read the projected text bounds before changing visibility so fonts and zoom are reflected.
+        host.querySelectorAll<HTMLElement>('.city-marker').forEach(label=>{
+          if(label===locked)return;
+          const rect=label.getBoundingClientRect();
+          const gap=3;
+          if(rect.width&&rect.height&&rect.left<bounds.right+gap&&rect.right>bounds.left-gap&&
+            rect.top<bounds.bottom+gap&&rect.bottom>bounds.top-gap)next.add(label);
+        });
+      }
+      for(const label of obscuredLabels){
+        if(next.has(label))continue;
+        label.removeAttribute('data-overlaps-locked-country');
+        obscuredLabels.delete(label);
+      }
+      for(const label of next){
+        if(obscuredLabels.has(label))continue;
+        label.setAttribute('data-overlaps-locked-country','');
+        obscuredLabels.add(label);
+      }
+    });
+  };
   const globe=new Globe(host,{animateIn:false})
     .backgroundColor('rgba(0,0,0,0)')
     .enablePointerInteraction(false)
@@ -124,16 +166,16 @@ async function mount(){
     .pointLabel((d:object)=>{const p=d as Place;return p.name[cityLabelLocale]||p.name.en||p.name.zh;})
     .htmlAltitude(markerAltitude).htmlTransitionDuration(0)
     .htmlElement((d:object)=>{
-      const city=d as Place|CityLabel|OverviewLabel;
+      const city=d as MapMarker;
       const anchor=document.createElement('div');
       anchor.className='city-marker-anchor';
+      layoutLockedCountryLabel();
       if(!('id' in city)){
         const label=document.createElement('span');
         label.className='city-marker city-map-label';
         label.dataset.kind=city.kind;
-        const overview=city.kind==='continent'||city.kind==='ocean'||city.kind==='overview-country';
-        label.style.setProperty('--map-label-opacity',overview?'var(--overview-label-opacity,0)':`var(--map-label-${city.kind},0)`);
-        if(overview)label.setAttribute('aria-hidden','true');
+        label.style.setProperty('--map-label-opacity',city.kind==='locked-country'?'1':`var(--map-label-${city.kind},0)`);
+        if(city.kind!=='locked-country')label.classList.add('city-map-label-enter');
         label.textContent=city[cityLabelLocale];
         anchor.append(label);
         return anchor;
@@ -157,6 +199,7 @@ async function mount(){
   let selectedCountryId:string|undefined;
   let focusedCountryId:string|undefined;
   let focusedCatalogCountryId:string|undefined;
+  let lockedCountryLabel:LockedCountryLabel|undefined;
   let focusedLocalPlace=false;
   let focusTimer:number|undefined;
   let pendingFocus:{lat:number;lng:number;altitude:number}|undefined;
@@ -165,8 +208,34 @@ async function mount(){
   let loadingMapDetail=false;
   let showingMapDetail=false;
   const outlineRadius=globe.getGlobeRadius()*(1+mapSurfaceAltitude);
+  let cityOutline:ReturnType<typeof createCityOutline>|undefined;
+  const setCityArea=(area?:typeof cityArea)=>{
+    if(cityOutline){
+      globe.scene().remove(cityOutline);
+      cityOutline.geometry.dispose();
+      cityOutline.material.dispose();
+      cityOutline=undefined;
+    }
+    cityArea=area;
+    boundaryCredit.hidden=true;
+    const properties=area?.properties;
+    if(typeof properties?.source==='string'&&typeof properties.license==='string'&&
+      typeof properties.sourceUrl==='string'&&properties.sourceUrl.startsWith('https://')&&
+      typeof properties.licenseUrl==='string'&&properties.licenseUrl.startsWith('https://')){
+      boundarySourceLink.href=properties.sourceUrl;
+      boundarySourceLink.textContent=properties.source;
+      boundaryLicenseLink.href=properties.licenseUrl;
+      boundaryLicenseLink.textContent=properties.license;
+      boundaryCredit.hidden=false;
+    }
+    if(area){
+      const rings=area.geometry.type==='Polygon'?area.geometry.coordinates:area.geometry.coordinates.flat();
+      cityOutline=createCityOutline(rings,outlineRadius);
+      globe.scene().add(cityOutline);
+    }
+  };
   // Keep the bundled overview mesh independent of the translucent country plates.
-  const overviewOutlines=createMapOutlines(atlas,outlineRadius,true);
+  const overviewOutlines=createMapOutlines(atlas,outlineRadius);
   globe.scene().add(overviewOutlines);
   const isSelected=(d:object)=>selectedCountryId!==undefined&&String((d as Feature).id??'')===selectedCountryId;
   const paintCountries=()=>globe.polygonsData(cityArea?[...countries.features,cityArea]:countries.features)
@@ -174,12 +243,13 @@ async function mount(){
     .polygonAltitude((d:object)=>d===cityArea?mapSurfaceAltitude:isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
     .polygonCapMaterial((d:object)=>d===cityArea?cityCap:isSelected(d)?plateCap.selected:plateCap.base)
     .polygonSideMaterial((d:object)=>d===cityArea?emptyCitySide:isSelected(d)?plateSide.selected:plateSide.base)
-    .polygonStrokeColor((d:object)=>d===cityArea?theme.mapBoundary:!showingMapDetail&&isSelected(d)?selectedStroke:null)
+    .polygonStrokeColor((d:object)=>!showingMapDetail&&isSelected(d)?selectedStroke:null)
     .polygonsTransitionDuration(0);
   paintCountries();
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const touchFirst=window.parent!==window&&window.matchMedia('(pointer: coarse)').matches;
   const cityDetailScale=touchFirst?1.65:1;
+  const regionalDetailAltitude=.34*cityDetailScale;
   const controls=globe.controls();
   controls.enablePan=false;controls.minDistance=120;controls.maxDistance=800;controls.dampingFactor=.08;controls.autoRotateSpeed=.9;
   let contextLost=false,texturesReady=false;
@@ -294,9 +364,19 @@ async function mount(){
     repaint();
   };
   let mapTilesVisible=false;
+  let terrainRevealStart=0;
+  let terrainRevealFrame:number|undefined;
   const updateTerrainBlend=(altitude:number)=>{
     const zoom=Math.max(0,Math.min(1,(.34-altitude/cityDetailScale)/.13));
-    appearance.setMapBlend(cityDetailEnabled&&mapTilesVisible?.9*zoom*zoom*(3-2*zoom):0);
+    const visible=cityDetailEnabled&&mapTilesVisible;
+    const reveal=reducedMotion.matches?1:Math.min(1,(performance.now()-terrainRevealStart)/420);
+    appearance.setMapBlend(visible?.9*zoom*zoom*(3-2*zoom)*reveal:0);
+    if(visible&&reveal<1&&terrainRevealFrame===undefined){
+      terrainRevealFrame=requestAnimationFrame(()=>{
+        terrainRevealFrame=undefined;
+        updateTerrainBlend(globe.pointOfView().altitude);
+      });
+    }
   };
   let labelsNeedLayout=false;
   const updateCityDetail=(pose=globe.pointOfView())=>{
@@ -304,17 +384,22 @@ async function mount(){
     if(cityDetail){
       const moving=gestureAltitude!==undefined||!!pendingFocus;
       cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost,moving);
-      let band=0;
+      let band=0,densityBand=0;
       for(const [index,kind] of labelKinds.entries()){
         const opacity=Math.round(cityDetail.labelOpacity(kind,pose.altitude)*32)/32;
         if(opacity>0)band|=1<<index;
+        densityBand|=(opacity>=.80?2:opacity>=.45?1:0)<<(index*2);
         if(labelOpacityValues[index]!==opacity){
           labelOpacityValues[index]=opacity;
           host.style.setProperty(`--map-label-${kind}`,String(opacity));
         }
       }
-      if(band!==labelBand){labelBand=band;labelsNeedLayout=true;}
-      if(labelsNeedLayout&&(!moving||!cityLabels.length))updateCityMarkers();
+      if(band!==labelBand||densityBand!==labelDensityBand){
+        labelBand=band;
+        labelDensityBand=densityBand;
+        labelsNeedLayout=true;
+      }
+      if(labelsNeedLayout&&(!moving||performance.now()-lastLabelLayout>=120))updateCityMarkers();
       return;
     }
     if(!cityDetailEnabled||!active||pose.altitude>=.45*cityDetailScale||loadingCityDetail)return;
@@ -322,6 +407,7 @@ async function mount(){
     void import('./city-detail').then(({createCityDetail})=>{
       cityDetail=createCityDetail(globe.getGlobeRadius()*(1+mapSurfaceAltitude),cityDetailScale,(labels,loaded)=>{
         cityLabels=labels;
+        if(loaded&&!mapTilesVisible)terrainRevealStart=performance.now();
         mapTilesVisible=loaded;
         updateTerrainBlend(globe.pointOfView().altitude);
         detailCredits.hidden=!loaded;
@@ -333,14 +419,6 @@ async function mount(){
       updateCityDetail();
     }).catch(()=>{loadingCityDetail=false;});
   };
-  let overviewLabelOpacity=-1;
-  const updateOverviewOpacity=(altitude:number)=>{
-    const blend=Math.max(0,Math.min(1,(altitude/cityDetailScale-.34)/.25));
-    const opacity=Math.round(blend*blend*(3-2*blend)*32)/32;
-    if(opacity===overviewLabelOpacity)return;
-    overviewLabelOpacity=opacity;
-    host.style.setProperty('--overview-label-opacity',String(opacity));
-  };
   const syncGestureSpeed=(altitude:number)=>{
     const distance=Math.max(0,altitude);
     const precision=.55+.45*distance/(distance+.18);
@@ -348,7 +426,7 @@ async function mount(){
     // much smaller distance to the visible surface in close views.
     const surfaceFactor=distance/(1+distance);
     const pinch=touchPointers.size>=2;
-    const zoomLimit=pinch?(touchFirst?.43:.31):(touchFirst?.68:.36);
+    const zoomLimit=pinch?(touchFirst?.52:.38):(touchFirst?.81:.44);
     controls.zoomSpeed=zoomLimit*surfaceFactor*precision;
     controls.rotateSpeed=distance*.17*precision;
   };
@@ -356,6 +434,7 @@ async function mount(){
   globe.onZoom(({altitude})=>{
     // OrbitControls updates this value itself, so set it before the next input event.
     syncGestureSpeed(altitude);
+    layoutLockedCountryLabel();
     if(cameraUpdateFrame!==undefined)return;
     cameraUpdateFrame=requestAnimationFrame(()=>{
       cameraUpdateFrame=undefined;
@@ -363,7 +442,6 @@ async function mount(){
       const pose=globe.pointOfView();
       updateMapDetail(pose.altitude);
       updateTerrainBlend(pose.altitude);
-      updateOverviewOpacity(pose.altitude);
       if(cityDetailEnabled){
         if(pose.altitude<=.5)controls.autoRotate=false;
         updateCityDetail(pose);
@@ -375,7 +453,8 @@ async function mount(){
     // don't make a country appear wider than it is.
     const radius=polygon?Math.sqrt(geoArea(polygon)/Math.PI):.18;
     const diameterRatio=String(polygon?.id)==='156'?1:.90+.65*Math.max(0,1-radius/.26);
-    return framedAltitude(lastWidth,lastHeight,diameterRatio*1.14);
+    const altitude=framedAltitude(lastWidth,lastHeight,diameterRatio*1.43);
+    return cityDetailEnabled?Math.max(altitude,regionalDetailAltitude+.02):altitude;
   };
   const resize=()=>{
     const width=host.clientWidth,height=host.clientHeight;
@@ -387,7 +466,7 @@ async function mount(){
       updateMapDetail(globe.pointOfView().altitude);
     }
     syncRenderResolution(globe.pointOfView().altitude);
-    updateOverviewOpacity(globe.pointOfView().altitude);
+    layoutLockedCountryLabel();
     repaint();
   };
   window.addEventListener('resize',()=>{resize();syncAnimation();});resize();
@@ -422,8 +501,15 @@ async function mount(){
     // The renderer attaches mesh references to its point records. Keep those off bridge payloads.
     globe.pointsData(place?.kind==='country'?[{...place}]:[]);
   };
+  const setLockedCountryLabel=(name:string,lat:number,lng:number,known?:Place,geoId?:string|number)=>{
+    const atlasName=countryLabelsZh[String(geoId??name)];
+    const catalogName=known?.name.zh;
+    const zh=catalogName&&/\p{Script=Han}/u.test(catalogName)?catalogName:atlasName||catalogName||name;
+    lockedCountryLabel={kind:'locked-country',lat,lng,zh,en:known?.name.en||name};
+  };
   const updateCityMarkers=()=>{
     labelsNeedLayout=false;
+    lastLabelLayout=performance.now();
     const polygon=countries.features.find(feature=>countryKey(feature)===focusedCountryId);
     const name=clean(String(polygon?.properties?.name||''));
     const countryId=focusedCatalogCountryId||(name?places.find(p=>p.kind==='country'&&
@@ -435,17 +521,20 @@ async function mount(){
     const altitude=markerAltitude();
     const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,altitude));
     const names=new Set(markers.map(place=>place.name[cityLabelLocale]));
-    const remaining={country:4,capital:5,city:12,regional:14,water:5,peak:2,district:20,route:5,park:4};
+    if(lockedCountryLabel)names.add(lockedCountryLabel[cityLabelLocale]);
+    const labelLimits={capital:5,city:12,regional:14,water:5,peak:2,district:20,route:5,park:4};
+    const remaining=Object.fromEntries(labelKinds.map((kind,index)=>{
+      const opacity=labelOpacityValues[index];
+      const density=opacity>=.80?1:opacity>=.45?.55:.25;
+      return [kind,opacity>0?Math.max(1,Math.round(labelLimits[kind]*density)):0];
+    }));
     // Catalog names are available immediately while the phone waits for its first vector tiles.
     const nearby:CityLabel[]=touchFirst&&labelBand>0&&!cityLabels.length
       ?places.filter(place=>place.kind==='city').map(place=>({
         lat:place.lat,lng:place.lng,zh:place.name.zh,en:place.name.en,kind:'city',rank:0,
       }))
       :cityLabels;
-    const countryLabels:CityLabel[]=labelOpacityValues[0]>0?places.filter(place=>place.kind==='country').map(place=>({
-      lat:place.lat,lng:place.lng,zh:place.name.zh,en:place.name.en,kind:'country',rank:0,
-    })):[];
-    const labels=[...countryLabels,...nearby].sort((a,b)=>labelKinds.indexOf(a.kind)-labelKinds.indexOf(b.kind)||a.rank-b.rank);
+    const labels=nearby.slice().sort((a,b)=>labelKinds.indexOf(a.kind)-labelKinds.indexOf(b.kind)||a.rank-b.rank);
     const visibleLabels=labels.filter(label=>{
       if(!remaining[label.kind])return false;
       if(labelOpacityValues[labelKinds.indexOf(label.kind)]<=0)return false;
@@ -459,7 +548,7 @@ async function mount(){
       remaining[label.kind]--;
       return true;
     });
-    const localizedLabels=[...markers,...overviewLabels,...visibleLabels].map(label=>{
+    const localizedLabels=[...markers,...visibleLabels,...(lockedCountryLabel?[lockedCountryLabel]:[])].map(label=>{
       const existing=renderedLabels.get(label);
       if(existing)return existing;
       const record={...label};
@@ -467,14 +556,16 @@ async function mount(){
       return record;
     });
     globe.htmlElementsData(localizedLabels);
+    layoutLockedCountryLabel();
   };
   const clearCountryFocus=()=>{
     if(focusedCountryId===undefined&&!focusedLocalPlace)return;
     cancelFocus();
     focusedCountryId=undefined;
     focusedCatalogCountryId=undefined;
+    lockedCountryLabel=undefined;
     focusedLocalPlace=false;
-    cityArea=undefined;
+    setCityArea();
     setLocatedPlace();
     updateCityMarkers();
     highlight();
@@ -490,8 +581,8 @@ async function mount(){
     const alreadyFocused=focusedCountryId===countryId;
     const locatedCountry=alreadyFocused&&locatedPlace?.kind==='country'?locatedPlace:undefined;
     setLocatedPlace();
-    if(cityArea)emit('cameraChanged',{...globe.pointOfView(),cityAreaActive:false});
-    cityArea=undefined;
+    if(focusedLocalPlace)emit('cameraChanged',{...globe.pointOfView(),cityAreaActive:false});
+    setCityArea();
     focusedCountryId=countryId;
     focusedCatalogCountryId=known?.id;
     focusedLocalPlace=false;
@@ -499,11 +590,11 @@ async function mount(){
     const target={lat:known?.lat??lat,lng:known?.lng??lng,altitude:countryAltitude(polygon)};
     // A land tap first brings that country into view. Only another tap on the
     // same country opens details; changing countries starts with a fresh focus.
-    if(!alreadyFocused){updateCityMarkers();focusCamera(target);return;}
+    if(!alreadyFocused){setLockedCountryLabel(name,target.lat,target.lng,known,polygon.id);updateCityMarkers();focusCamera(target);return;}
     // Settle on the target before opening the sheet, including rapid repeat taps.
     focusCamera(target);finishFocus();
     if(locatedCountry||known)emit('placeSelected',{place:locatedCountry||known});
-    else emit('placeSelected',{geoId:String(polygon.id??''),geoName:name,lat,lng});
+    else emit('placeSelected',{geoId:String(polygon.id??''),geoName:name,geoNameZh:lockedCountryLabel?.zh??name,lat,lng});
   };
   // A rotating camera can outpace the library's cached hover hit. Resolve each
   // stationary tap from the visible camera in the pointer event itself.
@@ -533,8 +624,6 @@ async function mount(){
     if(!active||!pressed||pressed.id!==event.pointerId||Math.hypot(event.clientX-pressed.x,event.clientY-pressed.y)>7)return;
     const rect=host.getBoundingClientRect();
     const x=event.clientX-rect.left,y=event.clientY-rect.top;
-    const coords=globe.toGlobeCoords(x,y);
-    if(!coords){clearCountryFocus();return;}
     // Only a location already selected in search has an actionable marker.
     if(locatedPlace?.kind==='country'){
       const marker=globe.getScreenCoords(locatedPlace.lat,locatedPlace.lng,countryMarkerAltitude);
@@ -544,6 +633,10 @@ async function mount(){
         return;
       }
     }
+    // At regional zoom, a background tap leaves the camera and country lock alone.
+    if(cityDetailEnabled&&globe.pointOfView().altitude<=regionalDetailAltitude)return;
+    const coords=globe.toGlobeCoords(x,y);
+    if(!coords){clearCountryFocus();return;}
     const features=showingMapDetail&&mapDetail?mapDetail.countries.features:countries.features;
     const polygon=features.find(feature=>geoContains(feature,[coords.lng,coords.lat]));
     if(polygon){untouched=false;chooseCountry(polygon);}
@@ -578,7 +671,7 @@ async function mount(){
       if(Array.isArray(d.places))places=(d.places as Place[]).filter(p=>p&&typeof p.id==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lng));
       if((d.locale==='zh'||d.locale==='en')&&d.locale!==cityLabelLocale){
         cityLabelLocale=d.locale;
-        document.documentElement.lang=d.locale;
+        localizeGlobe();
         // Globe.gl creates each text element only once per data record.
         renderedLabels=new WeakMap();
         repaint();
@@ -593,10 +686,12 @@ async function mount(){
       if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)){
         untouched=false;
         const area=d.area as typeof cityArea;
-        cityArea=p.kind!=='country'&&(area?.geometry?.type==='Polygon'||area?.geometry?.type==='MultiPolygon')?normalizeCityArea(area):undefined;
-        const polygon=highlight(cityArea?undefined:p);
+        setCityArea(p.kind!=='country'&&(area?.geometry?.type==='Polygon'||area?.geometry?.type==='MultiPolygon')?normalizeCityArea(area):undefined);
+        const polygon=highlight(cityArea||p.kind!=='country'&&d.locateOnly===true?undefined:p);
         focusedCountryId=p.kind==='country'?(polygon?countryKey(polygon):p.id):undefined;
         focusedCatalogCountryId=p.kind==='country'?p.id:undefined;
+        if(p.kind==='country')setLockedCountryLabel(String(polygon?.properties?.name||p.name.en),p.lat,p.lng,p,polygon?.id);
+        else lockedCountryLabel=undefined;
         focusedLocalPlace=p.kind!=='country';
         setLocatedPlace(d.locateOnly===true?p:undefined);
         updateCityMarkers();

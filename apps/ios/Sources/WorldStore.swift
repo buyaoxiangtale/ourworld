@@ -83,7 +83,12 @@ import SwiftUI
         searching = true
         run {
             defer { if self.query.trimmingCharacters(in: .whitespacesAndNewlines) == term { self.searching = false } }
-            let rows = try await self.api.call("/places?q=" + (term.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")).rows()
+            let encoded = term.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            var rows: [JSON] = []
+            for kind in ["country", "city"] {
+                let page = try await self.api.call("/places?q=\(encoded)&kind=\(kind)").rows()
+                rows += page.filter { $0.str("kind") == kind }
+            }
             if self.query.trimmingCharacters(in: .whitespacesAndNewlines) == term { self.results = rows; self.searchCompleted = true }
         }
     }
@@ -93,7 +98,8 @@ import SwiftUI
     }
     func showUnlistedCountry(_ data: JSON) {
         let name = data.str("geoName"); guard !name.isEmpty else { return }
-        country = ["id": "geo-" + data.str("geoId"), "kind": "country", "name": ["zh": name, "en": name], "description": ["zh": "这个国家的资料暂未收录，更多介绍与城市内容正在准备中。你可以返回地球继续探索。", "en": "This country has not been added yet. Its introduction and cities are being prepared. Return to the globe to keep exploring."], "image": ""]
+        let nameZh = data.str("geoNameZh")
+        country = ["id": "geo-" + data.str("geoId"), "kind": "country", "name": ["zh": nameZh.isEmpty ? name : nameZh, "en": name], "description": ["zh": "这个国家的资料暂未收录，更多介绍与城市内容正在准备中。你可以返回地球继续探索。", "en": "This country has not been added yet. Its introduction and cities are being prepared. Return to the globe to keep exploring."], "image": ""]
         countryCities = []; route = "country"
     }
     func refreshFavorites() async throws { favorites = Set(try await api.call("/favorites").rows().map { $0.str("id") }) }

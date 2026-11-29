@@ -101,7 +101,10 @@ class WorldModel(app:Application):AndroidViewModel(app) {
         if(term.isEmpty()){updateSearch(query);return}
         searching=true
         run{try{
-            val items=api.call("/places?q=${java.net.URLEncoder.encode(term,"UTF-8")}").a("items").objects()
+            val encoded=java.net.URLEncoder.encode(term,"UTF-8")
+            val items=listOf("country","city").flatMap{kind->
+                api.call("/places?q=$encoded&kind=$kind").a("items").objects().filter{it.s("kind")==kind}
+            }
             if(query.trim()==term){searchResults=items;searchCompleted=true}
         }finally{if(query.trim()==term)searching=false}}
     }
@@ -117,7 +120,8 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     fun showUnlistedCountry(data:JSONObject){
         val name=data.s("geoName")
         if(name.isBlank())return
-        country=json("id" to "geo-${data.s("geoId")}","kind" to "country","name" to json("zh" to name,"en" to name),"description" to json("zh" to "这个国家的资料暂未收录，更多介绍与城市内容正在准备中。你可以返回地球继续探索。","en" to "This country has not been added yet. Its introduction and cities are being prepared. Return to the globe to keep exploring."),"image" to "")
+        val nameZh=data.s("geoNameZh").ifBlank{name}
+        country=json("id" to "geo-${data.s("geoId")}","kind" to "country","name" to json("zh" to nameZh,"en" to name),"description" to json("zh" to "这个国家的资料暂未收录，更多介绍与城市内容正在准备中。你可以返回地球继续探索。","en" to "This country has not been added yet. Its introduction and cities are being prepared. Return to the globe to keep exploring."),"image" to "")
         countryCities=emptyList();route="country"
     }
     suspend fun refreshFavorites(){favorites=api.call("/favorites").a("items").objects().map{it.s("id")}.toSet()}

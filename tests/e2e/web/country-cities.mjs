@@ -39,7 +39,7 @@ try{
    const bounds=track.getBoundingClientRect(),city=card.getBoundingClientRect();
    return document.querySelector('.country-city-controls [aria-live]')?.textContent===`${value} / 3`&&Math.abs(city.x+city.width/2-bounds.x-bounds.width/2)<2;
   },index);
-  const closeCards=async()=>{await cards().getByRole('button',{name:'返回国家信息',exact:true}).click();await page.locator('.country-cities-page').waitFor({state:'hidden'});await page.getByRole('dialog',{name:'法国',exact:true}).getByRole('button',{name:'Close',exact:true}).click();};
+  const closeCards=async()=>{await cards().getByRole('button',{name:'返回国家信息',exact:true}).click();await page.locator('.country-cities-page').waitFor({state:'hidden'});await page.getByRole('dialog',{name:'法国',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();};
   await openCountry();const modal=page.getByRole('dialog',{name:'法国',exact:true}),modalBox=await modal.boundingBox();
   check(await modal.evaluate(el=>el.classList.contains('modal'))&&modalBox.y>0,`${width}: country information is a centered modal`);
   check(await page.locator('.home-search').isHidden(),`${width}: the home search outline is hidden behind country information`);
@@ -107,7 +107,7 @@ try{
    mode=variant==='error'?'many':variant;fail=variant==='error';await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().waitFor();
    if(variant==='single'){await cards().locator('.country-city-card').waitFor();check(await cards().getByRole('button',{name:'下一座城市',exact:true}).isDisabled()&&await cards().getByRole('button',{name:'上一座城市',exact:true}).isDisabled(),`${width}: a single city disables both navigation controls`);}
    if(variant==='empty'){await cards().getByText('这里的城市尚未收录',{exact:true}).waitFor();check(await cards().locator('.country-city-card').count()===0,`${width}: an empty country shows a useful empty state`);}
-   if(variant==='error'){await cards().getByRole('alert').waitFor();await cards().getByRole('button',{name:'↻',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();check(await cards().locator('.country-city-card').count()===3,`${width}: failed city loading can be retried`);}
+   if(variant==='error'){await cards().getByRole('alert').waitFor();await cards().getByRole('button',{name:'重试',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();check(await cards().locator('.country-city-card').count()===3,`${width}: failed city loading can be retried`);}
    await closeCards();
   }
   await page.emulateMedia({reducedMotion:'reduce'});await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();await page.keyboard.press('Escape');await page.locator('.country-cities-page').waitFor({state:'hidden'});check(await page.locator('[data-slide-exiting]').count()===0,`${width}: reduced motion closes the browser without an exit overlay`);

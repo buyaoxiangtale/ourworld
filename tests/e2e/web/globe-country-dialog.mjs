@@ -41,12 +41,12 @@ try{
   await page.locator('.modal-backdrop').dispatchEvent('click',{detail:1,bubbles:true});
   await page.waitForTimeout(550);
   check(await dialog.isVisible()&&await dialog.getAttribute('data-slide-exiting')===null,`${width}: trailing touch click on backdrop keeps country details open`);
-  await dialog.getByRole('button',{name:'Close',exact:true}).dispatchEvent('click',{detail:1,bubbles:true});await page.waitForTimeout(550);
+  await dialog.getByRole('button',{name:'关闭',exact:true}).dispatchEvent('click',{detail:1,bubbles:true});await page.waitForTimeout(550);
   check(await dialog.isVisible(),`${width}: trailing touch click on close handle is ignored`);
-  await dialog.getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  await dialog.getByRole('button',{name:'关闭',exact:true}).click();await dialog.waitFor({state:'hidden'});
   check(await frame.locator('body').evaluate(()=>window.__commands.includes('clearCountryFocus')),`${width}: closing the country sheet releases the globe lock`);
-  await frame.locator('body').evaluate(()=>parent.postMessage({bridgeVersion:1,event:'placeSelected',data:{geoName:'Unlisted country',geoId:'fixture',lat:10,lng:10}},location.origin));
-  dialog=page.getByRole('dialog',{name:'Unlisted country',exact:true});await dialog.waitFor();
+  await frame.locator('body').evaluate(()=>parent.postMessage({bridgeVersion:1,event:'placeSelected',data:{geoName:'Russia',geoNameZh:'俄罗斯',geoId:'643',lat:10,lng:10}},location.origin));
+  dialog=page.getByRole('dialog',{name:'俄罗斯',exact:true});await dialog.waitFor();
   await page.locator('.modal-backdrop').dispatchEvent('click',{detail:1,bubbles:true});await page.waitForTimeout(550);
   check(await dialog.isVisible(),`${width}: an asynchronously resolved country sheet also survives trailing clicks`);
   // The desktop app clips overlays to its central mobile viewport. Click within
@@ -56,6 +56,10 @@ try{
   await frame.locator('body').evaluate((_,place)=>parent.postMessage({bridgeVersion:1,event:'placeSelected',data:{place}},location.origin),country);
   dialog=page.getByRole('dialog',{name:'法国',exact:true});await dialog.waitFor();
   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});check(true,`${width}: Escape still dismisses country details`);
+  await frame.locator('body').evaluate(()=>parent.postMessage({bridgeVersion:1,event:'placeSelected',data:{geoName:'Russia',geoNameZh:'俄罗斯',geoId:'643'}},location.origin));
+  await page.getByRole('dialog',{name:'俄罗斯',exact:true}).getByRole('button',{name:'浏览城市',exact:true}).click();
+  await page.locator('.country-cities-header').getByText('俄罗斯',{exact:true}).waitFor();
+  check(true,`${width}: the city list inherits the localized country name`);
   await context.close();
  }
  check(errors.length===0,`no browser errors: ${errors.join('; ')}`);

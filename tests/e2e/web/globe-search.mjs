@@ -10,7 +10,6 @@ const france=place('country-france','country','法国','France','France');
 const paris={...place('city-paris','city','巴黎','Paris','France',france.id),lat:48.86,lng:2.35};
 const tokyo={...place('city-tokyo','city','东京','Tokyo','Japan'),lat:35.68,lng:139.69};
 const landmark={...place('attraction-skytree','attraction','东京晴空塔','Tokyo Skytree','Japan',tokyo.id),lat:35.71,lng:139.81};
-const anotherLandmark={...landmark,id:'attraction-example',parentId:'city-example',name:{zh:'示例景点',en:'Example landmark'}};
 const anotherCity={...tokyo,id:'city-example',name:{zh:'示例城市',en:'Example city'}};
 const requests=[];
 try{
@@ -39,20 +38,22 @@ try{
   const destinations=[france,paris,tokyo];
   if(pathname==='/api/v1/places'){
    const term=searchParams.get('q');
+   const kind=searchParams.get('kind');
    const offset=Number(searchParams.get('offset')||0);
-   if(term!==null)requests.push({term,offset});
-   if(term==='Tokyo'&&failTokyo)return route.fulfill({status:503,json:{message:'暂时无法搜索'}});
-   if(term==='Tokyo')return route.fulfill({json:{items:[tokyo],nextOffset:null}});
-   if(term==='Skytree')return route.fulfill({json:{items:[landmark],nextOffset:null}});
-   if(term==='Example')return route.fulfill({json:{items:[anotherLandmark],nextOffset:null}});
-   if(term==='Example city')return route.fulfill({json:{items:[anotherCity],nextOffset:null}});
-   if(term==='Paris')return route.fulfill({json:{items:[paris],nextOffset:null}});
-   if(term==='France')return route.fulfill({json:{items:[france],nextOffset:null}});
-   if(term==='')return route.fulfill({json:offset?{items:[tokyo],nextOffset:null}:{items:[france,paris],nextOffset:2}});
-   return route.fulfill({json:{items:destinations.filter(p=>p.kind===searchParams.get('kind'))}});
+   if(term!==null)requests.push({term,kind,offset});
+   const page=(items,nextOffset=null)=>route.fulfill({json:{items:items.filter(place=>place.kind===kind),nextOffset}});
+   if(term==='Tokyo'&&kind==='city'&&failTokyo)return route.fulfill({status:503,json:{message:'暂时无法搜索'}});
+   if(term==='Tokyo')return page([tokyo]);
+   // An outdated response may still include a landmark. It must be ignored by the client.
+   if(term==='Skytree')return route.fulfill({json:{items:kind==='city'?[landmark]:[],nextOffset:null}});
+   if(term==='Example city')return page([anotherCity]);
+   if(term==='Paris')return page([paris]);
+   if(term==='France')return page([france]);
+   if(term==='')return kind==='country'?page([france]):offset?page([tokyo]):page([paris],2);
+   return page(destinations);
   }
   if(pathname.startsWith('/api/v1/users/'))return route.fulfill({status:404,json:{message:'No demo profile fixture'}});
-  const matched=[...destinations,landmark,anotherCity,anotherLandmark].find(p=>pathname===`/api/v1/places/${p.id}`);
+  const matched=[...destinations,anotherCity].find(p=>pathname===`/api/v1/places/${p.id}`);
   return route.fulfill({json:matched??{items:[]}});
  });
  const page=await context.newPage();
@@ -113,7 +114,8 @@ try{
  await loadMore.click();
  await search.getByText('东京',{exact:true}).waitFor();
  assert.deepEqual(await rows.allTextContents(),['法国','巴黎','东京']);
- assert(requests.some(request=>request.term===''&&request.offset===2));
+ assert(requests.some(request=>request.term===''&&request.kind==='city'&&request.offset===2));
+ assert(!requests.some(request=>request.term===''&&request.kind==='country'&&request.offset>0),'a finished result type is not fetched again');
 
  await input.fill('Paris');
  await search.getByText('巴黎',{exact:true}).waitFor();
@@ -144,8 +146,8 @@ try{
  await waitForLocate(paris.id);
  const country=page.getByRole('dialog',{name:'法国',exact:true});
  const selection=page.locator('.globe-city-selection');
- await selection.getByText('巴黎',{exact:true}).waitFor();
- assert.equal(await selection.getByRole('link',{name:'边界数据'}).getAttribute('href'),'/city-boundaries/paris.geojson');
+ assert.equal(await selection.count(),0,'locating a city does not show a boundary card');
+ assert(await globe.evaluate(()=>window.commands.at(-1)?.data.area?.geometry),'the city boundary is still sent to the globe');
  assert.equal(await globe.evaluate(()=>window.commands.filter(command=>command.event==='focusPlace').some(command=>command.data.place?.id==='country-france')),false,
   'a city result focuses the city, including when the renderer starts later');
  assert.equal(await country.count(),0);
@@ -157,32 +159,22 @@ try{
  await input.fill('Example city');
  await search.getByText('示例城市',{exact:true}).click();
  await waitForLocate(anotherCity.id);
- await selection.getByText('城市周边范围（示意）',{exact:true}).waitFor();
- assert.equal(await selection.getByRole('link',{name:'边界数据'}).count(),0);
- assert.equal(await globe.evaluate(()=>window.commands.filter(command=>command.event==='focusPlace').at(-1)?.data.area?.geometry.type),'Polygon');
+ assert.equal(await selection.count(),0);
+ assert.equal(await globe.evaluate(()=>window.commands.filter(command=>command.event==='focusPlace').at(-1)?.data.area),undefined);
  await open();
  await input.fill('Skytree');
- await search.getByText('东京晴空塔',{exact:true}).click();
- await search.waitFor({state:'detached'});
- await waitForLocate(landmark.id);
- await selection.getByText('城市行政范围',{exact:true}).waitFor();
- assert.equal(await selection.getByRole('link',{name:'边界数据'}).getAttribute('href'),'/city-boundaries/tokyo.geojson');
+ await search.getByText('还没有找到这个地方',{exact:true}).waitFor();
+ assert.equal(await rows.count(),0,'a landmark name returns no searchable results');
+ await input.press('Enter');
+ assert(await search.isVisible(),'a landmark cannot be selected from search');
+ assert(requests.every(request=>request.kind==='country'||request.kind==='city'),'search queries only countries and cities');
+
+ await input.fill('Tokyo');
+ await search.getByText('东京',{exact:true}).click();
+ await waitForLocate(tokyo.id);
+ assert.equal(await selection.count(),0);
  assert.equal(await globe.evaluate(()=>window.commands.at(-1)?.data.area?.geometry?.type),'MultiPolygon');
  assert.equal(await page.getByRole('dialog',{name:'城市地图'}).count(),0);
- assert.equal(await page.getByRole('dialog',{name:'东京晴空塔',exact:true}).count(),0);
- await selection.getByRole('button',{name:'取消城市高亮'}).click();
- await selection.waitFor({state:'detached'});
-
- await open();
- await input.fill('Example');
- await search.getByText('示例景点',{exact:true}).click();
- await waitForLocate(anotherLandmark.id);
- await selection.getByText('城市周边范围（示意）',{exact:true}).waitFor();
- assert.equal(await selection.getByRole('link',{name:'边界数据'}).count(),0);
- await selectOnGlobe(anotherLandmark);
- const attractionDetails=page.getByRole('dialog',{name:'示例景点',exact:true});
- await attractionDetails.getByRole('button',{name:'返回地球',exact:true}).click();
- await attractionDetails.waitFor({state:'detached'});
 
  await open();
  await input.fill('France');
@@ -193,9 +185,9 @@ try{
  await selectOnGlobe(france);
  await country.getByRole('button',{name:'浏览城市',exact:true}).waitFor();
  assert.equal(await country.getByRole('button',{name:'搜索该国城市',exact:true}).count(),0);
- await country.getByRole('button',{name:'Close',exact:true}).click();
+ await country.getByRole('button',{name:'关闭',exact:true}).click();
  await open();
  await search.getByRole('button',{name:'加载更多地点'}).waitFor();
  assert.deepEqual(await rows.allTextContents(),['法国','巴黎']);
- console.log('globe-search: city and country focus, boundary fallback, and details from city and landmark markers passed');
+ console.log('globe-search: country and city search, independent pagination, landmark exclusion, and map focus passed');
 }finally{await browser.close();}

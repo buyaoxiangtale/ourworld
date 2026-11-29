@@ -32,17 +32,18 @@ uv run ourworld test web globe-recovery
 uv run ourworld test web globe-boundaries
 uv run ourworld test web globe-search
 uv run ourworld test web globe-map-loading
+uv run ourworld test web locale
 ```
 
 `profile-*` 和 `slide-exit` 使用接口夹具；`globe-country-dialog` 使用两次触摸的桥接夹具，验证国家信息不会被后续兼容点击误关，并检查正常点击与键盘关闭。`country-cities` 验证国家弹窗到城市卡片的导航、触摸横滑、鼠标拖动、方向键切换、返回位置保留，以及空数据、单城市和失败重试。`globe-recovery` 使用真实 WebGL 与接口夹具，模拟上下文丢失、返回页面、静止画面缩放和恢复超时。`globe` 使用真实地点 API；`globe-boundaries` 使用本地网页构建预览和真实地点 API。`frontend-updates`、`globe-boundaries` 和 `all` 会先自动构建当前源码，保证清理过产物后仍可执行。`people-cards`、`experience-ui`、`swipe-physics`、`nav-layout`、`email-links`、`frontend-updates` 保留独立回归入口。
 
 `uv run ourworld test web all` 顺序运行全部网页脚本，其中含真实服务脚本，应使用开发或测试环境。
 
-`globe-search` 验证分页、请求过期、国家和城市各自定位、景点高亮所属城市，以及实际和示意边界的提示。
+`globe-search` 验证分页、请求过期、国家和城市各自定位、景点结果排除、城市真实边界高亮，以及边界缺失时的定位。
 
-`globe-map-loading` 使用真实 WebGL 和受控的瓦片响应，验证首屏纹理并行预加载、全景标注随缩放淡出、中心瓦片先显示、返回区域复用已解码瓦片，以及刷新后从 IndexedDB 复用瓦片。手机测试还检查固定双指手势的放大幅度、拖动期间保留细节、首都和其他城市按倍率分层显示、后台瓦片解析、近景第 10 级瓦片、切换时保留地名和画布像素预算。
+`globe-map-loading` 使用真实 WebGL 和受控的瓦片响应，验证首屏纹理并行预加载、总览默认隐藏地名、中心瓦片先显示、返回区域复用已解码瓦片，以及刷新后从 IndexedDB 复用瓦片。手机测试还检查固定双指手势的放大幅度、拖动期间保留细节、首都和其他城市按倍率分层显示、后台瓦片解析、近景第 10 级瓦片、切换时保留地名和画布像素预算。
 
-同一测试还验证全景的洲名、洋名、国家名以及已加载的瓦片地名可即时切换中英文，并检查刷新后恢复已保存的语言。
+同一测试还验证锁定国家及近景瓦片的本地化地名。`locale` 检查中英切换、首选语言持久化、搜索、城市详情、API 错误、邮箱页面和地球影像来源。`node --test tests/unit/city-tile.test.mjs` 检查瓦片解码保留陆地公园并过滤海洋保护区的色块和标签。
 
 手机回归还对比同一双指手势在远景和近景中的相对缩放幅度，验证近景灵敏度更低。
 

@@ -129,9 +129,9 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
             GlobeView(store: s).background(OWVisual.space).ignoresSafeArea(edges: .top)
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
-                    TextField("", text: Binding(get: { s.query }, set: { s.updateSearch($0) }), prompt: Text(s.t("搜索国家、城市、景点", "Search countries, cities and landmarks")).foregroundColor(moonMuted))
+                    TextField("", text: Binding(get: { s.query }, set: { s.updateSearch($0) }), prompt: Text(s.t("搜索国家或城市", "Search countries or cities")).foregroundColor(moonMuted))
                         .focused($searchFocused).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
-                        .accessibilityLabel(s.t("搜索国家、城市、景点", "Search countries, cities and landmarks"))
+                        .accessibilityLabel(s.t("搜索国家或城市", "Search countries or cities"))
                         .onSubmit { s.search(); searchFocused = false }
                     if !s.query.isEmpty { Button { s.updateSearch("") } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(moonMuted).frame(width: OWVisual.spacing_searchButton, height: OWVisual.spacing_searchButton) }.accessibilityLabel(s.t("清除搜索", "Clear search")) }
                     Button { s.search(); searchFocused = false } label: {

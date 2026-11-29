@@ -40,6 +40,6 @@ export const theme = {
   mapLake: '#294C7C',
   mapCityDot: '#F5BE86',
   mapUrban: '#465B73',
-  mapCountryBorder: '#D28083',
+  mapCountryBorder: '#EF9895',
 } as const;
 export type ThemeColor = keyof typeof theme;

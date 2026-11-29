@@ -36,20 +36,24 @@ function outlinePositions(lines:ReturnType<typeof atlasOutlines>['coordinates'],
   return positions;
 }
 
-export function createMapOutlines(topology:Parameters<typeof atlasOutlines>[0],radius:number,overview:boolean){
+export function createMapOutlines(topology:Parameters<typeof atlasOutlines>[0],radius:number){
   const coast=outlinePositions(atlasOutlines(topology,'coast').coordinates,radius);
   const borders=outlinePositions(atlasOutlines(topology,'border').coordinates,radius);
   const coastline=new LineSegments(new BufferGeometry().setAttribute('position',new Float32BufferAttribute(coast,3)),
     new LineBasicMaterial({color:theme.mapRiver,opacity:.34,transparent:true,depthWrite:false}));
-  // A screen-space stroke retains its width on high-density screens and at minimum zoom.
-  const boundary=overview
-    ?new LineSegments2(new LineSegmentsGeometry().setPositions(borders),
-      new LineMaterial({color:theme.mapCountryBorder,linewidth:1.25,opacity:.92,transparent:true,depthWrite:false,alphaToCoverage:true}))
-    :new LineSegments(new BufferGeometry().setAttribute('position',new Float32BufferAttribute(borders,3)),
-      new LineBasicMaterial({color:theme.mapCountryBorder,opacity:.76,transparent:true,depthWrite:false}));
+  // Keep the same screen-space stroke when switching between atlas resolutions.
+  const boundary=new LineSegments2(new LineSegmentsGeometry().setPositions(borders),
+    new LineMaterial({color:theme.mapCountryBorder,linewidth:1.65,opacity:.97,transparent:true,depthWrite:false,alphaToCoverage:true}));
   coastline.renderOrder=1;
-  boundary.renderOrder=2;
+  boundary.renderOrder=5;
   const outlines=new Group();
   outlines.add(coastline,boundary);
   return outlines;
+}
+
+export function createCityOutline(rings:number[][][],radius:number){
+  const outline=new LineSegments2(new LineSegmentsGeometry().setPositions(outlinePositions(rings,radius)),
+    new LineMaterial({color:theme.mapBoundary,linewidth:2.4,transparent:true,depthWrite:false,alphaToCoverage:true}));
+  outline.renderOrder=6;
+  return outline;
 }

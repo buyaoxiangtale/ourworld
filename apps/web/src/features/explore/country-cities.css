@@ -47,7 +47,6 @@ body:has(.app-shell) .city-detail-layer .city-details-page{height:100%;max-heigh
   .compact-city-details .place-detail-cover{flex:none;height:clamp(84px,23dvh,184px);margin-bottom:12px}
   .compact-city-details .city-title-row{flex:none}
   .compact-city-details .kind-city .city-title-row h2{margin-top:4px;font-size:26px}
-  .compact-city-details .place-secondary-name{margin-top:3px;font-size:15px}
   .compact-city-details .place-detail-description{min-height:0;margin:12px 0;overflow:auto;overscroll-behavior-y:contain}
   .compact-city-details .place-detail-description>p:last-child{margin-bottom:0}
   .compact-city-details .city-actions{flex:none;margin-top:0}

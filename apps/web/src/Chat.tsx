@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CalendarDays, Check, CheckCheck, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Send, Shield, Star, UserRound } from 'lucide-react';
 import type { Conversation, Message, Page, Place, Trip, ServicePackage } from '@ourworld/contracts';
 import { api, getSession, send, upload } from './api';
+import type {Translate} from './i18n';
 import { useApp } from './context';
 import { errorMessage, useLoad, useRealtime } from './hooks';
 import { Avatar, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from './ui';
@@ -12,14 +13,14 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  const {t,user,openAuth}=useApp();const [selected,setSelected]=useState<Conversation|null>(null);const list=useLoad(async()=>user?(await api<{items:Conversation[]}>('/conversations')).items:[],[user?.id]);
  useEffect(()=>{if(active){onListSeen();list.reload();}},[active]);
  useRealtime(e=>{if(['conversation.created','message.created','conversation.read','reconnected'].includes(e.event)&&user)list.reload();});
- if(!user)return <section className="paper-page"><PageHeader title={t('聊天','Conversations')} eyebrow="GOOD THINGS BEGIN WITH HELLO"/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
+ if(!user)return <section className="paper-page"><PageHeader title={t('聊天','Conversations')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
  if(selected)return <ChatThread key={selected.id} conversation={selected} onBack={()=>{setSelected(null);list.reload();}}/>;
  return <section className="chat-page paper-page"><PageHeader title={t('对话','Conversations')}/><ErrorBox message={list.error} retry={list.reload}/>{list.loading&&!list.data?<Loading/>:list.data?.length?<div className="conversation-list">{[...list.data].sort((a,b)=>new Date(b.updatedAt).getTime()-new Date(a.updatedAt).getTime()).map(item=><button className="conversation-row" key={item.id} onClick={()=>setSelected(item)}><div className="conversation-avatar"><Avatar src={item.peer.avatar} name={item.peer.name} size="large"/>{item.unread>0&&<span className="unread-dot"/>}</div><div className="conversation-summary"><h3><strong>{item.peer.name}</strong><time>{formatDate(item.updatedAt,t('zh','en') as 'zh'|'en')}</time></h3><p>{messageSummary(item.lastMessage||t('说一句你好','Say hello'),t)}</p></div>{item.unread>0&&<span className="unread-count">{item.unread}</span>}</button>)}</div>:<Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')} />}</section>;
 }
 
 type LocalMessage=Message&{delivery?:'sending'|'failed'};
 const outbox=new Map<string,LocalMessage>();
-function messageSummary(value:string,t:(zh:string,en:string)=>string){return value.replace(/^\[image\].*/,t('图片','Photo')).replace(/^\[contact\]\s*/,t('联系方式 · ','Contact · ')).replace(/^\[place\]\s*/,t('地点 · ','Place · ')).replace(/^\[package\]\s*/,t('服务 · ','Experience · ')).replace(/^\[trip\]\s*/,t('行程 · ','Trip · '));}
+function messageSummary(value:string,t:(zh:string,en:string)=>string){return value.replace(/^\[image\].*/,t('图片','Photo')).replace(/^\[contact\]\s*/,t('联系方式 · ','Contact · ')).replace(/^\[place\].*/,t('分享了地点','Shared a place')).replace(/^\[package\]\s*/,t('服务 · ','Experience · ')).replace(/^\[trip\]\s*/,t('行程 · ','Trip · '));}
 function ChatThread({conversation,onBack}:{conversation:Conversation;onBack:()=>void}){
  const {t,locale,user,toast,openProfile}=useApp();
  const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
@@ -47,7 +48,7 @@ function ChatThread({conversation,onBack}:{conversation:Conversation;onBack:()=>
     onContextMenu={e=>{e.preventDefault();if(!message.delivery)setReport({type:'message',id:message.id});}}
     onPointerDown={e=>{if(message.delivery||(e.target as HTMLElement).closest('button,a'))return;cancelLongPress();longPress.current={x:e.clientX,y:e.clientY,timer:window.setTimeout(()=>setReport({type:'message',id:message.id}),550)};}}
     onPointerMove={e=>{if(longPress.current&&Math.hypot(e.clientX-longPress.current.x,e.clientY-longPress.current.y)>8)cancelLongPress();}} onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress}>
-    {message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{String(message.data?.label||'Contact')}</strong><p>{String(message.data?.value||message.body)}</p></div>:message.type==='trip'?<button className="message-linked-card" onClick={()=>setTrips(true)}><CalendarDays size={20}/><span>{message.body}</span></button>:message.type==='place'||message.type==='package'?<div><div className="message-share-title">{message.type==='place'?t('分享地点','Shared place'):t('服务体验','Experience')}</div><p>{message.body}</p></div>:<p>{message.body}</p>}
+    {message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{contactLabel(String(message.data?.label||'Contact'),t)}</strong><p>{String(message.data?.value||message.body)}</p></div>:message.type==='trip'?<button className="message-linked-card" onClick={()=>setTrips(true)}><CalendarDays size={20}/><span>{message.body}</span></button>:message.type==='place'||message.type==='package'?<div><div className="message-share-title">{message.type==='place'?t('分享地点','Shared place'):t('服务体验','Experience')}</div><p>{message.type==='place'&&typeof message.data?.placeId==='string'?<SharedPlaceName id={message.data.placeId}/>:message.body}</p></div>:<p>{message.body}</p>}
     <div className="message-info"><time>{new Date(message.createdAt).toLocaleTimeString(locale==='zh'?'zh-CN':'en-GB',{hour:'2-digit',minute:'2-digit'})}</time>{message.delivery==='sending'?<span>{t('发送中','Sending')}</span>:message.delivery==='failed'?<button onClick={()=>void deliver(message.type,message.body,message.data,message.clientMessageId)}>{t('重试','Retry')}</button>:message.senderId===user?.id&&(message.sequence<=peerRead?<CheckCheck size={14} aria-label={t('已读','Read')}/>:<Check size={14} aria-label={t('已发送','Sent')}/>)}</div>
    </div></div>)}
   </div>
@@ -65,13 +66,28 @@ function ChatThread({conversation,onBack}:{conversation:Conversation;onBack:()=>
   {trips&&<TripsDialog conversation={conversation} onClose={()=>setTrips(false)}/>}{report&&<ReportDialog targetType={report.type} targetId={report.id} onClose={()=>setReport(null)}/>}
  </section>;
 }
+function SharedPlaceName({id}:{id:string}){
+ const {locale,t}=useApp();
+ const place=useLoad(()=>api<Place>(`/places/${encodeURIComponent(id)}`),[id]);
+ return place.data?.name[locale]||(place.loading?'…':t('地点详情暂不可用','Place details unavailable'));
+}
 function ShareDialog({type,onClose,onSend}:{type:'place'|'package';onClose:()=>void;onSend:(body:string,data:Record<string,unknown>)=>void}){
  const {t,locale,user}=useApp();
  const data=useLoad(async()=>type==='place'?(await api<{items:Place[]}>('/places?kind=city')).items:(await api<{items:ServicePackage[]}>(`/packages?userId=${encodeURIComponent(user!.id)}`)).items.filter(p=>p.status==='published'),[type]);
  return <Modal title={type==='place'?t('分享地点','Share a place'):t('分享服务','Share an experience')} onClose={onClose}><ErrorBox message={data.error} retry={data.reload}/>{data.loading?<Loading/>:data.data?.length?<div className="chat-attachments">{data.data.map(item=><Button kind="secondary" key={item.id} onClick={()=>onSend('name' in item?item.name[locale]:item.title,type==='place'?{placeId:item.id}:{packageId:item.id})}>{'name' in item?item.name[locale]:item.title}</Button>)}</div>:<p>{t('暂无可分享的内容','Nothing to share yet')}</p>}</Modal>;
 }
 function AuthedImage({src,alt}:{src:string;alt:string}){const [url,setUrl]=useState('');useEffect(()=>{let alive=true;let objectUrl='';const source=new URL(src,location.href);if(source.origin!==location.origin){setUrl(src);return;}const controller=new AbortController();fetch(source,{headers:getSession()?{Authorization:`Bearer ${getSession()!.accessToken}`}:{},signal:controller.signal}).then(r=>{if(!r.ok)throw new Error('Image unavailable');return r.blob();}).then(blob=>{objectUrl=URL.createObjectURL(blob);if(alive)setUrl(objectUrl);}).catch(()=>{if(alive)setUrl('');});return()=>{alive=false;controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};},[src]);return url?<a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt={alt}/></a>:<span className="muted">{alt} · …</span>;}
-function ContactDialog({onClose,onSend}:{onClose:()=>void;onSend:(label:string,value:string)=>void}){const {t}=useApp();const [label,setLabel]=useState('WhatsApp');const [value,setValue]=useState('');return <Modal title={t('分享你的联系方式','Share your contact details')} onClose={onClose}><form className="form-stack" onSubmit={e=>{e.preventDefault();onSend(label,value);}}><p className="muted">{t('仅向当前对话分享你填写的联系方式。','Only the details you enter will be shared in this conversation.')}</p><label>{t('联系方式类型','Contact type')}<select value={label} onChange={e=>setLabel(e.target.value)}><option>WhatsApp</option><option>WeChat</option><option>Telegram</option><option>Email</option><option>Phone</option><option>Other</option></select></label><label>{t('账号或号码','Handle or number')}<input value={value} onChange={e=>setValue(e.target.value)} required/></label><Button type="submit">{t('分享到当前对话','Share in this chat')}<Send size={16}/></Button></form></Modal>;}
+function contactLabel(label:string,t:Translate){
+ switch(label){
+  case 'WeChat':return t('微信','WeChat');
+  case 'Email':return t('邮箱','Email');
+  case 'Phone':return t('电话','Phone');
+  case 'Other':return t('其他','Other');
+  case 'Contact':return t('联系方式','Contact');
+  default:return label;
+ }
+}
+function ContactDialog({onClose,onSend}:{onClose:()=>void;onSend:(label:string,value:string)=>void}){const {t}=useApp();const [label,setLabel]=useState('WhatsApp');const [value,setValue]=useState('');return <Modal title={t('分享你的联系方式','Share your contact details')} onClose={onClose}><form className="form-stack" onSubmit={e=>{e.preventDefault();onSend(label,value);}}><p className="muted">{t('仅向当前对话分享你填写的联系方式。','Only the details you enter will be shared in this conversation.')}</p><label>{t('联系方式类型','Contact type')}<select value={label} onChange={e=>setLabel(e.target.value)}>{['WhatsApp','WeChat','Telegram','Email','Phone','Other'].map(value=><option key={value} value={value}>{contactLabel(value,t)}</option>)}</select></label><label>{t('账号或号码','Handle or number')}<input value={value} onChange={e=>setValue(e.target.value)} required/></label><Button type="submit">{t('分享到当前对话','Share in this chat')}<Send size={16}/></Button></form></Modal>;}
 
 function TripsDialog({conversation,onClose}:{conversation:Conversation;onClose:()=>void}){
  const {t,locale,user,toast}=useApp();const list=useLoad(()=>api<{items:Trip[]}>(`/conversations/${conversation.id}/trips`),[conversation.id]);const cities=useLoad(()=>api<{items:Place[]}>('/places?kind=city'),[]);const [create,setCreate]=useState(false);const [title,setTitle]=useState('');const [cityId,setCityId]=useState(conversation.cityId||'');const [endAt,setEndAt]=useState('');const [busy,setBusy]=useState('');const [error,setError]=useState('');const [review,setReview]=useState<Trip|null>(null);const [editing,setEditing]=useState<Trip|null>(null);

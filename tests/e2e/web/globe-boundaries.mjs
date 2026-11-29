@@ -62,7 +62,7 @@ try{
  const chengdu={id:'test-chengdu',kind:'city',parentId:'test-china',name:{zh:'成都',en:'Chengdu'},lat:30.57,lng:104.07};
  const paris={id:'test-paris',kind:'city',parentId:'test-france',name:{zh:'巴黎',en:'Paris'},lat:48.86,lng:2.35};
  await command('setMarkers',{places:[chengdu,paris]});
- assert.equal(await page.locator('.city-marker').count(),0,'overview has no city markers');
+ assert.equal(await page.locator('button.city-marker').count(),0,'overview has no city markers');
  await page.evaluate(()=>window.__events=[]);
  await tapGlobe(250,393);
  await waitForCountryZoom();
@@ -71,7 +71,8 @@ try{
  const projectedDiameter=altitude=>1/Math.sqrt((altitude+1)**2-1);
  const focusedWidth=altitude=>.75*projectedDiameter(altitude)/projectedDiameter(initialAltitude);
  const chinaWidth=focusedWidth(coldChina.altitude);
- assert(Math.abs(chinaWidth-1.14)<.02,'China uses the closer country framing on a phone');
+ assert(Math.abs(chinaWidth-1.43)<.02,'China uses the closer country framing on a phone');
+ await page.locator('[data-kind="locked-country"]').waitFor();
  assert.equal(await page.evaluate(()=>window.__events.filter(e=>e.event==='placeSelected').length),0,'the first tap only focuses the country');
  await page.addStyleTag({content:'#twinkle{visibility:hidden}'});
  const canvas=page.locator('#globe canvas');
@@ -79,7 +80,7 @@ try{
  await command('setMarkers',{places:[china,chengdu,paris],locale:'zh'});
  const cityMarker=page.getByRole('button',{name:'成都',exact:true});
  await cityMarker.waitFor();
- assert.equal(await page.locator('.city-marker').count(),1,'only cities in the focused country appear');
+ assert.equal(await page.locator('button.city-marker').count(),1,'only cities in the focused country appear');
  await cityMarker.click();
  await page.waitForFunction(id=>window.__events.some(e=>e.event==='placeSelected'&&e.data.place?.id===id),chengdu.id);
  await page.evaluate(()=>window.__events=[]);
@@ -118,7 +119,7 @@ try{
  assert(countries.find(country=>country.name==='Russia').focusedAltitude>countries.find(country=>country.name==='Germany').focusedAltitude,'a larger country keeps a wider view');
  const germanyWidth=focusedWidth(countries.find(country=>country.name==='Germany').focusedAltitude);
  const russiaWidth=focusedWidth(countries.find(country=>country.name==='Russia').focusedAltitude);
- assert(Math.abs(germanyWidth-1.62)<.02&&Math.abs(russiaWidth-1.026)<.02,'both smaller and larger countries use the closer framing');
+ assert(Math.abs(germanyWidth-1.62*1.43/1.14)<.03&&Math.abs(russiaWidth-1.287)<.02,'both smaller and larger countries use the closer framing');
  // Compare rendered frames after the camera settles, with background twinkles hidden.
  const firstFocus={lat:-38.4,lng:176,altitude:initialAltitude};
  await page.mouse.click(10,10);

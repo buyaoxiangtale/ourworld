@@ -12,14 +12,18 @@ const tileJson='https://tiles.openfreemap.org/backup_planet';
 const radians=Math.PI/180;
 
 function labelOpacity(kind:CityLabel['kind'],altitude:number,physicalAltitude:number){
- const limits={country:[.34,.27],capital:[.325,.22],city:[.235,.135],regional:[.165,.09],water:[.095,.052],peak:[.085,.045],district:[.055,.028],route:[.04,.022],park:[.034,.019]} as const;
+ const limits={capital:[.32,.21],city:[.225,.12],regional:[.148,.077],water:[.098,.057],peak:[.077,.044],district:[.061,.029],route:[.041,.021],park:[.031,.019]} as const;
  const [start,end]=limits[kind];
  const scale=kind==='water'||kind==='peak'||kind==='district'||kind==='route'||kind==='park'?physicalAltitude:altitude;
- return fade(scale,start,end)*(kind==='country'?1-fade(altitude,.15,.075):1);
+ return fade(scale,start,end);
 }
 
 function fade(altitude:number,start:number,end:number){
- const progress=Math.min(1,Math.max(0,(start-altitude)/(start-end)));
+ return smoothstep((start-altitude)/(start-end));
+}
+
+function smoothstep(value:number){
+ const progress=Math.min(1,Math.max(0,value));
  return progress*progress*(3-2*progress);
 }
 
@@ -29,10 +33,13 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  const group=new Group();
  const paint={
   highways:new LineBasicMaterial({color:theme.mapHighway,transparent:true,depthWrite:false}),
+  trunks:new LineBasicMaterial({color:theme.mapHighway,transparent:true,depthWrite:false}),
   arterials:new LineBasicMaterial({color:theme.mapArterial,transparent:true,depthWrite:false}),
   secondaryRoads:new LineBasicMaterial({color:theme.mapSecondary,transparent:true,depthWrite:false}),
   rivers:new LineBasicMaterial({color:theme.mapRiver,transparent:true,depthWrite:false}),
   boundaries:new LineBasicMaterial({color:theme.mapAdminLine,transparent:true,depthWrite:false}),
+  localBoundaries:new LineBasicMaterial({color:theme.mapAdminLine,transparent:true,depthWrite:false}),
+  coastalWater:new MeshBasicMaterial({color:theme.mapLake,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
   water:new MeshBasicMaterial({color:theme.mapLake,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
   urban:new MeshBasicMaterial({color:theme.mapUrban,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
   parks:new MeshBasicMaterial({color:theme.mapPark,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
@@ -40,13 +47,13 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  const layers=(Object.keys(paint) as DetailLayer[]).map(key=>{
   const geometry=new BufferGeometry();
   geometry.boundingSphere=new Sphere(new Vector3(),radius);
-  const fill=key==='parks'||key==='water'||key==='urban';
+  const fill=key==='parks'||key==='water'||key==='coastalWater'||key==='urban';
   const shape=fill?new Mesh(geometry,paint[key]):new LineSegments(geometry,paint[key]);
   shape.name=key;
   shape.renderOrder=key==='urban'?1:fill?2:3;
   shape.visible=false;
   group.add(shape);
-  return {key,shape,buffer:undefined as BufferAttribute|undefined};
+  return {key,shape,arrived:-Infinity,buffer:undefined as BufferAttribute|undefined};
  });
  const cache=new Map<string,TileData>();
  const pending=new Map<string,AbortController>();
@@ -63,6 +70,18 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  let displayedZoom:number|undefined;
  let displayedLabels:CityLabel[]=[];
  let drawn=false;
+ let revealFrame:number|undefined;
+ let currentPose:Pose|undefined;
+ let previousLayers:typeof layers[number]['shape'][]=[];
+ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+ const discardPrevious=()=>{
+  for(const shape of previousLayers){
+   group.remove(shape);
+   shape.geometry.dispose();
+   shape.material.dispose();
+  }
+  previousLayers=[];
+ };
  const tileTemplate=()=>{
   if(Date.now()<templateRetryAfter)return Promise.reject(new Error('Map source unavailable'));
   template??=fetch(tileJson,{signal:AbortSignal.timeout?.(5000)}).then(async response=>{
@@ -90,10 +109,26 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   void storedTiles.write(tile.key,bytes);
   return data;
  };
- const draw=(tiles:TileData[],pose:Pose)=>{
+ const draw=(tiles:TileData[],pose:Pose,levelChanged:boolean)=>{
+  if(levelChanged){
+   discardPrevious();
+   previousLayers=layers.flatMap(layer=>{
+    const {shape}=layer;
+    if(!shape.visible||reducedMotion.matches)return [];
+    const previous=shape.clone();
+    previous.material=shape.material.clone();
+    group.add(previous);
+    shape.geometry=new BufferGeometry();
+    shape.geometry.boundingSphere=previous.geometry.boundingSphere;
+    layer.buffer=undefined;
+    return [previous];
+   });
+  }
+  const now=performance.now();
   for(const layer of layers){
    const {key,shape}=layer;
    const length=tiles.reduce((total,tile)=>total+tile.geometry[key].length,0);
+   if(levelChanged||length&&!shape.visible)layer.arrived=now;
    shape.visible=length>0;
    shape.geometry.setDrawRange(0,length/3);
    if(!length)continue;
@@ -126,6 +161,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   }
   displayedLabels=[...unique.values()];
   drawn=true;
+  updatePaint(pose,now);
   onLabels(displayedLabels,true);
  };
  const schedulePaint=()=>{
@@ -152,10 +188,11 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
     if(!drawn){drawn=true;onLabels(displayedLabels,true);}
     return;
    }
+   const levelChanged=displayedZoom!==undefined&&displayedZoom!==center.z;
    displayed=signature;
    displayedZoom=center.z;
    nextPaint=performance.now()+120;
-   draw(ready.map(tile=>cache.get(tile.key)!),view.pose);
+   draw(ready.map(tile=>cache.get(tile.key)!),currentPose??view.pose,levelChanged);
   });
  };
  const dispatch=()=>{
@@ -184,21 +221,56 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    });
   }
  };
+ // Separate major features from the denser detail at city scale. Tile updates
+ // fade in after decoding, independently of the camera's zoom-based fade.
+ const updatePaint=(pose:Pose,now:number)=>{
+  const altitude=pose.altitude/detailScale;
+  const opacity={
+   water:.94*fade(altitude,.34,.22),
+   rivers:.54*fade(altitude,.30,.145),
+   boundaries:.68*fade(altitude,.25,.12),
+   highways:.65*fade(altitude,.205,.082),
+   trunks:.53*fade(altitude,.122,.059),
+   coastalWater:.90*fade(pose.altitude,.095,.052),
+   urban:.64*fade(pose.altitude,.087,.04),
+   localBoundaries:.48*fade(pose.altitude,.078,.036),
+   arterials:.48*fade(pose.altitude,.073,.033),
+   parks:.35*fade(pose.altitude,.054,.025),
+   secondaryRoads:.35*fade(pose.altitude,.043,.020),
+  };
+  let transitioning=false;
+  for(const layer of layers){
+   const duration=layer.key==='water'||layer.key==='boundaries'?240:380;
+   const blend=reducedMotion.matches?1:smoothstep((now-layer.arrived)/duration);
+   const material=paint[layer.key];
+   material.opacity=opacity[layer.key]*blend;
+   material.visible=material.opacity>0;
+   const previous=previousLayers.find(shape=>shape.name===layer.key);
+   if(previous){
+    const remaining=1-blend;
+    previous.material.opacity=opacity[layer.key]*remaining;
+    previous.material.visible=previous.material.opacity>0;
+   }
+   if((layer.shape.visible||previous)&&blend<1)transitioning=true;
+  }
+  if(!transitioning)discardPrevious();
+  if(transitioning&&group.visible&&revealFrame===undefined){
+   revealFrame=requestAnimationFrame(time=>{
+    revealFrame=undefined;
+    if(currentPose)updatePaint(currentPose,time);
+   });
+  }
+ };
  const update=(pose:Pose,active:boolean,gestureActive:boolean)=>{
   const settled=interacting&&!gestureActive;
   interacting=gestureActive;
   const altitude=pose.altitude/detailScale;
   group.visible=altitude<cityDetailRange;
-  paint.highways.opacity=.66*fade(altitude,.19,.085);
-  paint.arterials.opacity=.50*fade(pose.altitude,.086,.043);
-  paint.secondaryRoads.opacity=.35*fade(pose.altitude,.047,.025);
-  paint.rivers.opacity=.56*fade(altitude,.32,.14);
-  paint.boundaries.opacity=.72*fade(altitude,.215,.11);
-  paint.water.opacity=.97*fade(altitude,.33,.18);
-  paint.urban.opacity=.75*fade(pose.altitude,.097,.049);
-  paint.parks.opacity=.31*fade(altitude,.063,.032);
-  for(const layer of Object.values(paint))layer.visible=layer.opacity>0;
+  currentPose=pose;
+  updatePaint(pose,performance.now());
   if(!active||!group.visible){
+   if(revealFrame!==undefined){cancelAnimationFrame(revealFrame);revealFrame=undefined;}
+   discardPrevious();
    if(view){
     view=undefined;
     window.clearTimeout(debounce);

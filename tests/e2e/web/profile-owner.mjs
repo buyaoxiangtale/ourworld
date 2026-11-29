@@ -331,13 +331,13 @@ try{
    await search.fill('not-a-language');await languageGroup.getByText(en?'No languages found':'未找到语言',{exact:true}).waitFor();
    await search.fill('Japanese');check(await languageGroup.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}/${state}: changing search preserves selected languages`);
    const beforeCancel=patches.length;await languageGroup.getByRole('button',{name:en?'Back':'返回',exact:true}).click();await languageGroup.waitFor({state:'hidden'});
-   await form.getByRole('button',{name:'Close',exact:true}).click();check(patches.length===beforeCancel,`${width}/${state}: cancelling language edits sends no changes`);
+   await form.getByRole('button',{name:'关闭',exact:true}).click();check(patches.length===beforeCancel,`${width}/${state}: cancelling language edits sends no changes`);
    const panel=page.locator('.tab-panel:has(.owner-profile-page)');await panel.evaluate(el=>el.scrollTop=900);
    check(await panel.evaluate(el=>el.scrollTop)>0,`${width}/${state}: profile still scrolls`);
    const settings=await page.locator('.owner-toolbar button').last().boundingBox();const nav=await page.locator('.bottom-nav').boundingBox();
    check(settings.y>=0&&settings.y+settings.height<nav.y,`${width}/${state}: toolbar stays accessible while scrolling`);
    if(width===390){await page.locator('#owner-about-title').scrollIntoViewIfNeeded();await page.screenshot({path:resolve(out,`${state}-cards.png`),animations:'disabled'});}
-   await page.locator('.owner-toolbar button').last().click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'Close',exact:true}).click();
+   await page.locator('.owner-toolbar button').last().click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'关闭',exact:true}).click();
    if(width===390&&state==='empty'){
     const avatarButton=page.locator('.owner-avatar');
     check(await avatarButton.evaluate(el=>el.offsetWidth===el.offsetHeight&&parseFloat(getComputedStyle(el).borderRadius)>0),'avatar button is a rounded square');
@@ -384,7 +384,7 @@ try{
     await page.getByRole('button',{name:'保存并更新主页',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     check(layout.blocks.length>0&&!layout.blocks.some(b=>b.type==='gallery'),'removing the last photo preserves a valid non-empty layout');
     check(await page.locator('.owner-avatar img').getAttribute('src')===user.avatar,'removing the last gallery photo preserves the avatar');
-    await page.locator('.photo-wall-upload').click();await page.getByRole('dialog',{name:'我的照片',exact:true}).waitFor();await page.getByRole('button',{name:'Close',exact:true}).click();
+    await page.locator('.photo-wall-upload').click();await page.getByRole('dialog',{name:'我的照片',exact:true}).waitFor();await page.getByRole('button',{name:'关闭',exact:true}).click();
     check(true,'the empty photo wall opens its management dialog');
 
     const beforeBio=patches.length;

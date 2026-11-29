@@ -34,7 +34,13 @@ test('bundled portrait endpoint supplies a decodable JPEG and safe errors',async
   const response=await app.inject('/api/v1/seed/avatar/demo-local.jpg');assert.equal(response.statusCode,200);assert.match(String(response.headers['content-type']),/^image\/jpeg/);assert.deepEqual(response.rawPayload.subarray(0,3),Buffer.from([255,216,255]));
   assert.equal((await app.inject('/api/v1/seed/avatar/unknown.jpg')).statusCode,404);
   const hongKong=await app.inject('/api/v1/seed/city/hong-kong.jpg');assert.equal(hongKong.statusCode,200);assert.match(String(hongKong.headers['content-type']),/^image\/jpeg/);assert.deepEqual(hongKong.rawPayload.subarray(0,3),Buffer.from([255,216,255]));
-  const credits=await app.inject('/api/v1/photo-credits');assert.equal(credits.statusCode,200);assert.match(credits.body,/fictional adult demo/);
+  const chineseCredits=await app.inject('/api/v1/photo-credits');
+  assert.equal(chineseCredits.statusCode,200);
+  assert.match(chineseCredits.body,/<html lang="zh-CN">.*<h1>摄影素材与来源<\/h1>/);
+  const credits=await app.inject('/api/v1/photo-credits?lang=en');
+  assert.equal(credits.statusCode,200);
+  assert.match(credits.body,/<html lang="en">.*<h1>Photography credits<\/h1>/);
+  assert.match(credits.body,/fictional adults/);
   assert.match(credits.body,/Mk2010/);assert.match(credits.body,/Victoria_Harbour_\(Hong_Kong\)/);assert.match(credits.body,/resized display copy/);
  }finally{await app.close();}
 });

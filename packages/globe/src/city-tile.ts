@@ -4,14 +4,23 @@ import {ShapeUtils,Vector2} from 'three';
 import type {Position} from 'geojson';
 
 export type TileCoordinates={x:number;y:number;z:number};
-export type CityLabel={lat:number;lng:number;zh:string;en:string;rank:number;kind:'country'|'capital'|'city'|'regional'|'water'|'peak'|'district'|'route'|'park'};
-const detailLayers=['highways','arterials','secondaryRoads','rivers','boundaries','water','urban','parks'] as const;
+export type CityLabel={lat:number;lng:number;zh:string;en:string;rank:number;kind:'capital'|'city'|'regional'|'water'|'peak'|'district'|'route'|'park'};
+const detailLayers=['highways','trunks','arterials','secondaryRoads','rivers','boundaries','localBoundaries','water','coastalWater','urban','parks'] as const;
 export type DetailLayer=typeof detailLayers[number];
 export type TileData={geometry:Record<DetailLayer,Float32Array>;labels:CityLabel[]};
 export type DecodeRequest={id:number;bytes:ArrayBuffer;tile:TileCoordinates;radius:number};
 export type DecodeResult={id:number;data?:TileData};
 
 const radians=Math.PI/180;
+const marineParkClass=/(?:^|[_ -])(?:marine|maritime|ocean|marino|marinha|marin)(?:$|[_ -])/i;
+const marineParkName=/海洋|海域|\b(?:marine|maritime|ocean)\s+(?:(?:national|nature|natural|protected|conservation)\s+)*(?:park|reserves?|sanctuar(?:y|ies)|areas?)\b|\b(?:parc|parque|réserve|reserva)\b.*\b(?:marin|marine|marino|marinha)\b/i;
+
+function isMarinePark(properties:Record<string,unknown>){
+ if(marineParkClass.test(String(properties.class)))return true;
+ // The tile provider also uses nature_reserve for marine parks, including their fills.
+ return Object.entries(properties).some(([key,value])=>
+  /^name(?:$|[:_])/.test(key)&&typeof value==='string'&&marineParkName.test(value));
+}
 
 export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:number):TileData{
  const minStep=360/(2**tile.z*768);
@@ -67,7 +76,7 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
   for(const [a,b,c] of triangles)appendTriangle(vertices[a],vertices[b],vertices[c],positions);
  };
   const {layers}=new VectorTile(new PbfReader(bytes));
- const data:{geometry:Record<DetailLayer,number[]>;labels:CityLabel[]}={geometry:{highways:[],arterials:[],secondaryRoads:[],rivers:[],boundaries:[],water:[],urban:[],parks:[]},labels:[]};
+ const data:{geometry:Record<DetailLayer,number[]>;labels:CityLabel[]}={geometry:{highways:[],trunks:[],arterials:[],secondaryRoads:[],rivers:[],boundaries:[],localBoundaries:[],water:[],coastalWater:[],urban:[],parks:[]},labels:[]};
   const addLabel=(properties:Record<string,unknown>,[lng,lat]:Position,kind:CityLabel['kind'])=>{
    const en=String(properties.name_en??properties['name:en']??properties['name:latin']??properties.name??'');
    const localized=properties['name:zh-Hans']??properties.name_zh??properties['name:zh'];
@@ -76,14 +85,17 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
   };
   for(const [layer,select] of [
    [layers.transportation,(kind:string):DetailLayer|undefined=>{
-    if(kind==='motorway'||tile.z===7&&kind==='trunk')return 'highways';
-    if(tile.z>=8&&(kind==='trunk'||tile.z>=9&&kind==='primary'))return 'arterials';
+    if(kind==='motorway')return 'highways';
+    if(tile.z>=7&&kind==='trunk')return 'trunks';
+    if(tile.z>=9&&kind==='primary')return 'arterials';
     if(tile.z>=8&&kind==='secondary')return 'secondaryRoads';
    }],
    [layers.waterway,(kind:string):DetailLayer|undefined=>kind==='river'?'rivers':undefined],
    [layers.boundary,(_:string,properties:Record<string,unknown>):DetailLayer|undefined=>{
     const level=Number(properties.admin_level);
-    if((level===4||level===6&&tile.z>=8)&&!Number(properties.maritime)&&!Number(properties.disputed))return 'boundaries';
+    if(Number(properties.maritime)||Number(properties.disputed))return;
+    if(level===4)return 'boundaries';
+    if(level===6&&tile.z>=8)return 'localBoundaries';
    }],
   ] as const){
    for(let i=0;layer&&i<layer.length;i++){
@@ -98,13 +110,15 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
   const parks=tile.z>=8?layers.park:undefined;
   for(let i=0;parks&&i<parks.length;i++){
    const feature=parks.feature(i);
+   if(isMarinePark(feature.properties))continue;
    const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
    if(geometry.type==='Point')addLabel(feature.properties,geometry.coordinates,'park');
    if(geometry.type==='Polygon')polygonTriangles(geometry.coordinates,data.geometry.parks);
    if(geometry.type==='MultiPolygon')for(const rings of geometry.coordinates)polygonTriangles(rings,data.geometry.parks);
   }
   for(const [layer,target,classes] of [
-   [layers.water,'water',tile.z>=8?['lake','river','ocean']:['lake']],
+   [layers.water,'water',['lake']],
+   [tile.z>=8?layers.water:undefined,'coastalWater',['river','ocean']],
    [tile.z>=8?layers.landuse:undefined,'urban',['residential','commercial','industrial']],
   ] as const){
    for(let i=0;layer&&i<layer.length;i++){
