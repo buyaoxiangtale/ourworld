@@ -39,8 +39,9 @@ internal object OWVisual {
     val mapPark = Color(0xff77B49A)
     val mapParkLabel = Color(0xffB0DDBE)
     val mapAdminLine = Color(0xffA484A8)
-    val mapLake = Color(0xff265373)
+    val mapLake = Color(0xff294C7C)
     val mapCityDot = Color(0xffF5BE86)
+    val mapUrban = Color(0xff465B73)
     const val radii_card = 24
     const val radii_control = 24
     const val radii_field = 12

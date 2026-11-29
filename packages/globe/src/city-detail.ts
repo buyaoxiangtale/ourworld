@@ -11,10 +11,11 @@ const cityDetailRange=.34;
 const tileJson='https://tiles.openfreemap.org/backup_planet';
 const radians=Math.PI/180;
 
-export function labelOpacity(kind:CityLabel['kind'],altitude:number){
- const limits={country:[.34,.27],capital:[.325,.22],city:[.235,.135],regional:[.165,.09],district:[.085,.043],park:[.044,.023]} as const;
+function labelOpacity(kind:CityLabel['kind'],altitude:number,physicalAltitude:number){
+ const limits={country:[.34,.27],capital:[.325,.22],city:[.235,.135],regional:[.165,.09],water:[.095,.052],peak:[.085,.045],district:[.055,.028],route:[.04,.022],park:[.034,.019]} as const;
  const [start,end]=limits[kind];
- return fade(altitude,start,end)*(kind==='country'?1-fade(altitude,.15,.075):1);
+ const scale=kind==='water'||kind==='peak'||kind==='district'||kind==='route'||kind==='park'?physicalAltitude:altitude;
+ return fade(scale,start,end)*(kind==='country'?1-fade(altitude,.15,.075):1);
 }
 
 function fade(altitude:number,start:number,end:number){
@@ -32,14 +33,16 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   secondaryRoads:new LineBasicMaterial({color:theme.mapSecondary,transparent:true,depthWrite:false}),
   rivers:new LineBasicMaterial({color:theme.mapRiver,transparent:true,depthWrite:false}),
   boundaries:new LineBasicMaterial({color:theme.mapAdminLine,transparent:true,depthWrite:false}),
-  lakes:new MeshBasicMaterial({color:theme.mapLake,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
+  water:new MeshBasicMaterial({color:theme.mapLake,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
+  urban:new MeshBasicMaterial({color:theme.mapUrban,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
   parks:new MeshBasicMaterial({color:theme.mapPark,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
  };
  const layers=(Object.keys(paint) as DetailLayer[]).map(key=>{
   const geometry=new BufferGeometry();
-  const shape=key==='parks'||key==='lakes'?new Mesh(geometry,paint[key]):new LineSegments(geometry,paint[key]);
+  const fill=key==='parks'||key==='water'||key==='urban';
+  const shape=fill?new Mesh(geometry,paint[key]):new LineSegments(geometry,paint[key]);
   shape.name=key;
-  shape.renderOrder=key==='parks'||key==='lakes'?2:3;
+  shape.renderOrder=key==='urban'?1:fill?2:3;
   shape.visible=false;
   group.add(shape);
   return {key,shape};
@@ -168,12 +171,13 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   interacting=gestureActive;
   const altitude=pose.altitude/detailScale;
   group.visible=altitude<cityDetailRange;
-  paint.highways.opacity=.75*fade(altitude,.19,.085);
-  paint.arterials.opacity=.5*fade(altitude,.103,.052);
-  paint.secondaryRoads.opacity=.32*fade(altitude,.053,.022);
-  paint.rivers.opacity=.65*fade(altitude,.32,.14);
+  paint.highways.opacity=.66*fade(altitude,.19,.085);
+  paint.arterials.opacity=.50*fade(pose.altitude,.086,.043);
+  paint.secondaryRoads.opacity=.35*fade(pose.altitude,.047,.025);
+  paint.rivers.opacity=.56*fade(altitude,.32,.14);
   paint.boundaries.opacity=.72*fade(altitude,.215,.11);
-  paint.lakes.opacity=.90*fade(altitude,.33,.18);
+  paint.water.opacity=.97*fade(altitude,.33,.18);
+  paint.urban.opacity=.75*fade(pose.altitude,.097,.049);
   paint.parks.opacity=.31*fade(altitude,.063,.032);
   for(const layer of Object.values(paint))layer.visible=layer.opacity>0;
   if(!active||!group.visible){
@@ -196,8 +200,11 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const xCenter=(((pose.lng+180)/360)%1+1)%1*size;
   const row=Math.floor(yCenter);
   const column=Math.floor(xCenter);
-  // A portrait regional view covers more latitude than the default three rows.
-  const rowRadius=z===6&&pose.altitude>.24?2:1;
+  // Allow an extra row above and below when the closer tile scale covers
+  // less latitude than the vertical camera footprint.
+  const tileLatitudeSpan=360*Math.cos(pose.lat*radians)/size;
+  const expandedRows=z===6&&pose.altitude>.24||z>=8&&pose.altitude*29>tileLatitudeSpan;
+  const rowRadius=expandedRows?2:1;
   const key=`${z}/${column}/${row}/${rowRadius}`;
   if(settled)schedulePaint();
   if(key===view?.key){if(!interacting)dispatch();return;}
@@ -227,6 +234,6 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   debounce=window.setTimeout(()=>{debounce=undefined;dispatch();},interacting?120:65);
  };
  group.name='city-detail';
- return {group,update,labelOpacity:(kind:CityLabel['kind'],altitude:number)=>labelOpacity(kind,altitude/detailScale),
+ return {group,update,labelOpacity:(kind:CityLabel['kind'],altitude:number)=>labelOpacity(kind,altitude/detailScale,altitude),
   prepare:()=>{void tileTemplate().catch(()=>{});}};
 }

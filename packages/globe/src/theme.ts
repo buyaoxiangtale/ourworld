@@ -37,7 +37,8 @@ export const theme = {
   mapPark: '#77B49A',
   mapParkLabel: '#B0DDBE',
   mapAdminLine: '#A484A8',
-  mapLake: '#265373',
+  mapLake: '#294C7C',
   mapCityDot: '#F5BE86',
+  mapUrban: '#465B73',
 } as const;
 export type ThemeColor = keyof typeof theme;

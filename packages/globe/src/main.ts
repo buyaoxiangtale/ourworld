@@ -4,6 +4,7 @@ import { DoubleSide, MeshBasicMaterial, NoToneMapping, SRGBColorSpace, type Pers
 import { createEarthAppearance } from './earth-material';
 import { theme } from './theme';
 import { countries } from './atlas';
+import { overviewLabels, type OverviewLabel } from './overview-labels';
 import type { Feature, Geometry,MultiPolygon,Polygon } from 'geojson';
 import type {CityLabel} from './city-detail';
 import type { Place, GlobeCommand, GlobeEvent } from '@ourworld/contracts';
@@ -93,15 +94,19 @@ async function mount(){
   let cityDetail:ReturnType<typeof import('./city-detail').createCityDetail>|undefined;
   let loadingCityDetail=false;
   let cityLabels:CityLabel[]=[];
-  const labelKinds=['country','capital','city','regional','district','park'] as const;
+  const labelKinds=['country','capital','city','regional','water','peak','district','route','park'] as const;
   let labelBand=-1;
   const labelOpacityValues=labelKinds.map(()=>-1);
   let cityArea:Feature<Polygon|MultiPolygon>|undefined;
-  const citySurfaceAltitude=.0075;
+  // Use the same shallow offset for the map geometry, text and hit projections.
+  const mapSurfaceAltitude=.0012;
+  const markerAltitude=()=>cityDetailEnabled?mapSurfaceAltitude:countryMarkerAltitude;
   const cityCap=new MeshBasicMaterial({color:theme.mapArea,opacity:.25,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true});
   const emptyCitySide=new MeshBasicMaterial({visible:false});
   const detailCredits=document.getElementById('city-detail-credits')!;
   let gestureAltitude:number|undefined;
+  const touchPointers=new Set<number>();
+  const pinchZoomSpeed=.5;
   const globe=new Globe(host,{animateIn:false})
     .backgroundColor('rgba(0,0,0,0)')
     .enablePointerInteraction(false)
@@ -112,16 +117,18 @@ async function mount(){
     .pointsMerge(false).pointAltitude(countryMarkerAltitude).pointRadius(.85).pointColor(theme.accent)
     .pointLat((d:object)=>(d as Place).lat).pointLng((d:object)=>(d as Place).lng)
     .pointLabel((d:object)=>{const p=d as Place;return p.name.en||p.name.zh;})
-    .htmlAltitude(()=>cityDetailEnabled?.012:countryMarkerAltitude).htmlTransitionDuration(0)
+    .htmlAltitude(markerAltitude).htmlTransitionDuration(0)
     .htmlElement((d:object)=>{
-      const city=d as Place|CityLabel;
+      const city=d as Place|CityLabel|OverviewLabel;
       const anchor=document.createElement('div');
       anchor.className='city-marker-anchor';
       if(!('id' in city)){
         const label=document.createElement('span');
         label.className='city-marker city-map-label';
         label.dataset.kind=city.kind;
-        label.style.setProperty('--map-label-opacity',`var(--map-label-${city.kind},0)`);
+        const overview=city.kind==='continent'||city.kind==='ocean'||city.kind==='overview-country';
+        label.style.setProperty('--map-label-opacity',overview?'var(--overview-label-opacity,0)':`var(--map-label-${city.kind},0)`);
+        if(overview)label.setAttribute('aria-hidden','true');
         label.textContent=city[cityLabelLocale];
         anchor.append(label);
         return anchor;
@@ -155,7 +162,7 @@ async function mount(){
   const isSelected=(d:object)=>selectedCountryId!==undefined&&String((d as Feature).id??'')===selectedCountryId;
   const paintCountries=()=>globe.polygonsData(cityArea?[...countries.features,cityArea]:countries.features)
     .polygonCapCurvatureResolution((d:object)=>d===cityArea?.3:5)
-    .polygonAltitude((d:object)=>d===cityArea?citySurfaceAltitude:isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
+    .polygonAltitude((d:object)=>d===cityArea?mapSurfaceAltitude:isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
     .polygonCapMaterial((d:object)=>d===cityArea?cityCap:isSelected(d)?plateCap.selected:plateCap.base)
     .polygonSideMaterial((d:object)=>d===cityArea?emptyCitySide:isSelected(d)?plateSide.selected:plateSide.base)
     .polygonStrokeColor((d:object)=>d===cityArea?theme.mapBoundary:showingMapDetail?null:isSelected(d)?plateStroke.selected:plateStroke.base)
@@ -258,7 +265,7 @@ async function mount(){
     const magnification=Math.sqrt(overview*(2+overview)/(altitude*(2+altitude)));
     const near=magnification>=(showingMapDetail?1.17:1.27);
     if(near&&!mapDetail&&buildMapDetail&&gestureAltitude===undefined&&!pendingFocus){
-      mapDetail=buildMapDetail(globe.getGlobeRadius()*1.007);
+      mapDetail=buildMapDetail(globe.getGlobeRadius()*(1+mapSurfaceAltitude));
       globe.scene().add(mapDetail.outlines);
     }
     if(near&&!mapDetail&&!loadingMapDetail){
@@ -301,7 +308,7 @@ async function mount(){
     if(!cityDetailEnabled||!active||pose.altitude>=.45*cityDetailScale||loadingCityDetail)return;
     loadingCityDetail=true;
     void import('./city-detail').then(({createCityDetail})=>{
-      cityDetail=createCityDetail(globe.getGlobeRadius()*1.0095,cityDetailScale,(labels,loaded)=>{
+      cityDetail=createCityDetail(globe.getGlobeRadius()*(1+mapSurfaceAltitude),cityDetailScale,(labels,loaded)=>{
         cityLabels=labels;
         mapTilesVisible=loaded;
         updateTerrainBlend(globe.pointOfView().altitude);
@@ -314,12 +321,25 @@ async function mount(){
       updateCityDetail();
     }).catch(()=>{loadingCityDetail=false;});
   };
+  let overviewLabelOpacity=-1;
+  const updateOverviewOpacity=(altitude:number)=>{
+    const blend=Math.max(0,Math.min(1,(altitude/cityDetailScale-.34)/.25));
+    const opacity=Math.round(blend*blend*(3-2*blend)*32)/32;
+    if(opacity===overviewLabelOpacity)return;
+    overviewLabelOpacity=opacity;
+    host.style.setProperty('--overview-label-opacity',String(opacity));
+  };
+  const syncZoomSpeed=(altitude:number)=>{
+    const baseSpeed=Math.sqrt(Math.max(0,altitude))*.5;
+    if(touchPointers.size>=2)controls.zoomSpeed=cityDetailEnabled?(touchFirst?pinchZoomSpeed:.3):Math.min(pinchZoomSpeed,baseSpeed*.8);
+    else controls.zoomSpeed=Math.max(cityDetailEnabled?(touchFirst?.85:.38):0,baseSpeed);
+  };
   globe.onZoom(({altitude})=>{
     updateMapDetail(altitude);
     updateTerrainBlend(altitude);
+    updateOverviewOpacity(altitude);
+    syncZoomSpeed(altitude);
     if(cityDetailEnabled){
-      // OrbitControls raises the pinch-distance ratio to zoomSpeed.
-      controls.zoomSpeed=Math.max(touchFirst?.85:.38,controls.zoomSpeed);
       if(altitude<=.5)controls.autoRotate=false;
       updateCityDetail();
     }
@@ -341,6 +361,7 @@ async function mount(){
       updateMapDetail(globe.pointOfView().altitude);
     }
     syncRenderResolution(globe.pointOfView().altitude);
+    updateOverviewOpacity(globe.pointOfView().altitude);
     repaint();
   };
   window.addEventListener('resize',()=>{resize();syncAnimation();});resize();
@@ -384,9 +405,10 @@ async function mount(){
     const catalogCitiesVisible=!cityDetailEnabled||labelOpacityValues[labelKinds.indexOf('city')]>0;
     const markers=countryId&&catalogCitiesVisible?places.filter(p=>p.kind==='city'&&p.parentId===countryId):[];
     if(locatedPlace&&locatedPlace.kind!=='country')markers.unshift(locatedPlace);
-    const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,.012));
+    const altitude=markerAltitude();
+    const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,altitude));
     const names=new Set(markers.map(place=>place.name[cityLabelLocale]));
-    const remaining={country:4,capital:5,city:12,regional:10,district:12,park:4};
+    const remaining={country:4,capital:5,city:12,regional:14,water:5,peak:2,district:20,route:5,park:4};
     // Catalog names are available immediately while the phone waits for its first vector tiles.
     const nearby:CityLabel[]=touchFirst&&labelBand>0&&!cityLabels.length
       ?places.filter(place=>place.kind==='city').map(place=>({
@@ -402,7 +424,7 @@ async function mount(){
       if(labelOpacityValues[labelKinds.indexOf(label.kind)]<=0)return false;
       const name=label[cityLabelLocale];
       if(names.has(name))return false;
-      const screen=globe.getScreenCoords(label.lat,label.lng,.012);
+      const screen=globe.getScreenCoords(label.lat,label.lng,altitude);
       if(screen.x<8||screen.y<12||screen.x>lastWidth-8||screen.y>lastHeight-12)return false;
       if(occupied.some(other=>Math.abs(other.x-screen.x)<54&&Math.abs(other.y-screen.y)<22))return false;
       occupied.push(screen);
@@ -410,7 +432,7 @@ async function mount(){
       remaining[label.kind]--;
       return true;
     });
-    globe.htmlElementsData([...markers.map(p=>({...p})),...visibleLabels]);
+    globe.htmlElementsData([...overviewLabels,...markers.map(p=>({...p})),...visibleLabels]);
   };
   const clearCountryFocus=()=>{
     if(focusedCountryId===undefined&&!focusedLocalPlace)return;
@@ -456,6 +478,10 @@ async function mount(){
   host.addEventListener('pointerdown',event=>{
     if(!active||(event.target as Element).closest('.city-marker'))return;
     pointers.add(event.pointerId);
+    if(event.pointerType==='touch'){
+      touchPointers.add(event.pointerId);
+      if(touchPointers.size===2)syncZoomSpeed(globe.pointOfView().altitude);
+    }
     tap=pointers.size===1?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
     if(pointers.size>1)cancelFocus();
   },{capture:true});
@@ -463,9 +489,13 @@ async function mount(){
     if(!hoverPointer&&event.pointerType!=='touch'){hoverPointer=true;syncHover();}
     if(tap&&Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>7){tap=null;cancelFocus();}
   },{capture:true});
-  host.addEventListener('pointercancel',event=>{pointers.delete(event.pointerId);tap=null;},{capture:true});
+  const releasePointer=(id:number)=>{
+    pointers.delete(id);
+    if(touchPointers.delete(id)&&touchPointers.size===1)syncZoomSpeed(globe.pointOfView().altitude);
+  };
+  host.addEventListener('pointercancel',event=>{releasePointer(event.pointerId);tap=null;},{capture:true});
   host.addEventListener('pointerup',event=>{
-    pointers.delete(event.pointerId);const pressed=tap;tap=null;
+    releasePointer(event.pointerId);const pressed=tap;tap=null;
     if(!active||!pressed||pressed.id!==event.pointerId||Math.hypot(event.clientX-pressed.x,event.clientY-pressed.y)>7)return;
     const rect=host.getBoundingClientRect();
     const x=event.clientX-rect.left,y=event.clientY-rect.top;
@@ -556,9 +586,10 @@ async function mount(){
      // A restored view must land immediately, even while the animation loop is
      // paused, so hit-testing and the visible frame both use the settled camera.
      if(!contextLost)globe.renderer().render(globe.scene(),globe.camera());}
-    if(command.event==='setActive'){active=d.active!==false;controls.enabled=active&&!contextLost;document.documentElement.classList.toggle('globe-idle',!active);setTwinkleVisible(active);if(active)resize();else{finishFocus();tap=null;pointers.clear();}syncAnimation();updateCityDetail();}
+    if(command.event==='setActive'){active=d.active!==false;controls.enabled=active&&!contextLost;document.documentElement.classList.toggle('globe-idle',!active);setTwinkleVisible(active);if(active)resize();else{finishFocus();tap=null;pointers.clear();touchPointers.clear();}syncAnimation();updateCityDetail();}
     if(command.event==='setTheme')document.documentElement.dataset.theme=String(d.theme||'ocean');
   };
+  updateCityMarkers();
   window.OurworldGlobe={receive,get ready(){return texturesReady&&!contextLost;}};
   window.addEventListener('message',e=>{if(e.source===window.parent&&(e.origin===window.location.origin||e.origin==='null'))receive(e.data);});
   const resumeView=()=>{if(document.hidden)return;resize();syncAnimation();};
@@ -572,7 +603,7 @@ async function mount(){
   const canvas=globe.renderer().domElement;
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault();contextLost=true;controls.enabled=false;
-    finishFocus();tap=null;pointers.clear();
+    finishFocus();tap=null;pointers.clear();touchPointers.clear();
     syncAnimation();
     document.getElementById('boot')?.classList.remove('done');
     clearTimeout(recoveryTimer);recoveryTimer=window.setTimeout(()=>{

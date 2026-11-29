@@ -4,8 +4,8 @@ import {ShapeUtils,Vector2} from 'three';
 import type {Position} from 'geojson';
 
 export type TileCoordinates={x:number;y:number;z:number};
-export type CityLabel={lat:number;lng:number;zh:string;en:string;rank:number;kind:'country'|'capital'|'city'|'regional'|'district'|'park'};
-const detailLayers=['highways','arterials','secondaryRoads','rivers','boundaries','lakes','parks'] as const;
+export type CityLabel={lat:number;lng:number;zh:string;en:string;rank:number;kind:'country'|'capital'|'city'|'regional'|'water'|'peak'|'district'|'route'|'park'};
+const detailLayers=['highways','arterials','secondaryRoads','rivers','boundaries','water','urban','parks'] as const;
 export type DetailLayer=typeof detailLayers[number];
 export type TileData={geometry:Record<DetailLayer,Float32Array>;labels:CityLabel[]};
 export type DecodeRequest={id:number;bytes:ArrayBuffer;tile:TileCoordinates;radius:number};
@@ -15,6 +15,29 @@ const radians=Math.PI/180;
 
 export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:number):TileData{
  const minStep=360/(2**tile.z*768);
+ const maxChordSquared=(2*radius*Math.sin(2*radians))**2;
+ const distanceSquared=(a:number[],b:number[])=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+ const midpoint=(a:number[],b:number[])=>{
+  const x=a[0]+b[0],y=a[1]+b[1],z=a[2]+b[2];
+  const factor=radius/Math.hypot(x,y,z);
+  return [x*factor,y*factor,z*factor];
+ };
+ // Long straight chords would dip beneath the globe after lowering the overlays.
+ const appendSegment=(a:number[],b:number[],positions:number[])=>{
+  if(distanceSquared(a,b)<=maxChordSquared){positions.push(...a,...b);return;}
+  const middle=midpoint(a,b);
+  appendSegment(a,middle,positions);
+  appendSegment(middle,b,positions);
+ };
+ const appendTriangle=(a:number[],b:number[],c:number[],positions:number[])=>{
+  const ab=distanceSquared(a,b),bc=distanceSquared(b,c),ca=distanceSquared(c,a);
+  if(Math.max(ab,bc,ca)<=maxChordSquared){positions.push(...a,...b,...c);return;}
+  if(bc>ab&&bc>=ca){appendTriangle(b,c,a,positions);return;}
+  if(ca>ab&&ca>bc){appendTriangle(c,a,b,positions);return;}
+  const middle=midpoint(a,b);
+  appendTriangle(a,middle,c,positions);
+  appendTriangle(middle,b,c,positions);
+ };
  const vertex=([lng,lat]:Position)=>[
   radius*Math.cos(lat*radians)*Math.sin(lng*radians),
   radius*Math.sin(lat*radians),
@@ -31,7 +54,7 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
    const dx=(point[0]-previous[0])*latitudeScale,dy=point[1]-previous[1];
    if(i<line.length-1&&dx*dx+dy*dy<minDistanceSquared)continue;
    const next=vertex(point);
-   positions.push(...last,...next);
+   appendSegment(last,next,positions);
    previous=point;last=next;
   }
  };
@@ -41,10 +64,10 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
   if(!outer||outer.length<3)return;
   const triangles=ShapeUtils.triangulateShape(outer,holes);
   const vertices=[outer,...holes].flat().map(({x,y})=>vertex([x,y]));
-  for(const triangle of triangles)for(const index of triangle)positions.push(...vertices[index]);
+  for(const [a,b,c] of triangles)appendTriangle(vertices[a],vertices[b],vertices[c],positions);
  };
   const {layers}=new VectorTile(new PbfReader(bytes));
- const data:{geometry:Record<DetailLayer,number[]>;labels:CityLabel[]}={geometry:{highways:[],arterials:[],secondaryRoads:[],rivers:[],boundaries:[],lakes:[],parks:[]},labels:[]};
+ const data:{geometry:Record<DetailLayer,number[]>;labels:CityLabel[]}={geometry:{highways:[],arterials:[],secondaryRoads:[],rivers:[],boundaries:[],water:[],urban:[],parks:[]},labels:[]};
   const addLabel=(properties:Record<string,unknown>,[lng,lat]:Position,kind:CityLabel['kind'])=>{
    const en=String(properties.name_en??properties['name:en']??properties['name:latin']??properties.name??'');
    const localized=properties.name_zh??properties['name:zh'];
@@ -53,8 +76,8 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
   };
   for(const [layer,select] of [
    [layers.transportation,(kind:string):DetailLayer|undefined=>{
-    if(kind==='motorway'||tile.z>=7&&kind==='trunk')return 'highways';
-    if(tile.z>=7&&kind==='primary')return 'arterials';
+    if(kind==='motorway'||tile.z===7&&kind==='trunk')return 'highways';
+    if(tile.z>=8&&(kind==='trunk'||tile.z>=9&&kind==='primary'))return 'arterials';
     if(tile.z>=8&&kind==='secondary')return 'secondaryRoads';
    }],
    [layers.waterway,(kind:string):DetailLayer|undefined=>kind==='river'?'rivers':undefined],
@@ -80,13 +103,38 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
    if(geometry.type==='Polygon')polygonTriangles(geometry.coordinates,data.geometry.parks);
    if(geometry.type==='MultiPolygon')for(const rings of geometry.coordinates)polygonTriangles(rings,data.geometry.parks);
   }
-  const water=layers.water;
-  for(let i=0;water&&i<water.length;i++){
-   const feature=water.feature(i);
-   if(feature.type!==3||feature.properties.class!=='lake')continue;
+  for(const [layer,target,classes] of [
+   [layers.water,'water',tile.z>=8?['lake','river','ocean']:['lake']],
+   [tile.z>=8?layers.landuse:undefined,'urban',['residential','commercial','industrial']],
+  ] as const){
+   for(let i=0;layer&&i<layer.length;i++){
+    const feature=layer.feature(i);
+    if(feature.type!==3||!classes.some(kind=>kind===feature.properties.class))continue;
+    const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
+    if(geometry.type==='Polygon')polygonTriangles(geometry.coordinates,data.geometry[target]);
+    if(geometry.type==='MultiPolygon')for(const rings of geometry.coordinates)polygonTriangles(rings,data.geometry[target]);
+   }
+  }
+  if(tile.z>=8){
+   for(const [layer,kind] of [[layers.water_name,'water'],[layers.mountain_peak,'peak']] as const){
+    for(let i=0;layer&&i<layer.length;i++){
+     const feature=layer.feature(i);
+     if(feature.type!==1||kind==='peak'&&Number(feature.properties.rank??20)>4)continue;
+     const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
+     if(geometry.type==='Point')addLabel(feature.properties,geometry.coordinates,kind);
+    }
+   }
+  }
+  const routes=tile.z>=9?layers.transportation_name:undefined;
+  for(let i=0;routes&&i<routes.length;i++){
+   const feature=routes.feature(i);
+   const {class: roadClass,ref,route_1_ref}=feature.properties;
+   if(feature.type!==2||roadClass!=='motorway'&&roadClass!=='trunk')continue;
+   const code=String(ref??route_1_ref??'').split(';')[0].trim();
+   if(!/^[A-Z0-9][A-Z0-9 -]{0,8}$/i.test(code))continue;
    const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
-   if(geometry.type==='Polygon')polygonTriangles(geometry.coordinates,data.geometry.lakes);
-   if(geometry.type==='MultiPolygon')for(const rings of geometry.coordinates)polygonTriangles(rings,data.geometry.lakes);
+   const line=geometry.type==='LineString'?geometry.coordinates:geometry.type==='MultiLineString'?geometry.coordinates[0]:undefined;
+   if(line?.length)addLabel({name:code},line[Math.floor(line.length/2)],'route');
   }
   const places=layers.place;
   for(let i=0;places&&i<places.length;i++){

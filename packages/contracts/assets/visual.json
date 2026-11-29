@@ -11,7 +11,7 @@
     "nebula": "#1B191B", "starSoft": "#D7E1F0", "starBright": "#F5F9FF", "space": "#121112", "atmosphere": "#6496E6",
     "mapArea": "#69BFDF", "mapBoundary": "#8BE1FF", "mapHighway": "#B4C5DF", "mapArterial": "#D1C6AE",
     "mapSecondary": "#BABBB4", "mapRiver": "#82C4DF", "mapPark": "#77B49A", "mapParkLabel": "#B0DDBE",
-    "mapAdminLine": "#A484A8", "mapLake": "#265373", "mapCityDot": "#F5BE86"
+    "mapAdminLine": "#A484A8", "mapLake": "#294C7C", "mapCityDot": "#F5BE86", "mapUrban": "#465B73"
   },
   "radii": { "card": 24, "control": 24, "field": 12 },
   "spacing": { "gutter": 16, "gap": 16, "touch": 48, "planetIcon": 42, "planetViewport": 40, "searchButton": 38, "searchHeight": 52 },

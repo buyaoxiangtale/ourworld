@@ -62,6 +62,9 @@ try {
     allowMain.resolve();
     await page.locator('[data-entrance="settled"]').waitFor({ timeout: 40000 });
     assert.deepEqual([...textures.values()], [1, 1], 'preloads are reused by the renderer');
+    const asia=frame.locator('.city-map-label[data-kind="continent"]').filter({hasText:/^Asia$/});
+    await asia.waitFor();
+    assert.equal(await asia.evaluate(label=>getComputedStyle(label).opacity),'1');
 
     const setAltitude = altitude => frame.locator('body').evaluate((_, next) => {
       window.OurworldGlobe.receive({ bridgeVersion: 1, event: 'restoreCamera', data: next });
@@ -74,6 +77,7 @@ try {
     await setAltitude(pose.altitude);
     const credits = frame.locator('#city-detail-credits');
     await credits.waitFor();
+    assert.equal(await asia.evaluate(label=>getComputedStyle(label).opacity),'0','overview labels yield to regional detail');
     await frame.getByText('Loading Test City', { exact: true }).waitFor();
     assert(requests[0].endsWith(center), 'the first request covers the center of the view');
     assert(requests.length < 9, 'the center renders while surrounding tiles are still blocked');
@@ -167,9 +171,9 @@ try {
     await touch('touchStart',54);
     for(let halfSpan=56;halfSpan<=67;halfSpan+=2)await touch('touchMove',halfSpan);
     await touch('touchEnd',0);
-    await phone.waitForFunction(()=>window.lastGlobePose?.altitude<.44);
+    await phone.waitForFunction(()=>window.lastGlobePose?.altitude<.53);
     const settledAltitude=await phone.evaluate(()=>window.lastGlobePose.altitude);
-    assert(settledAltitude>.22,'city names appear before close zoom');
+    assert(settledAltitude>.43,'the same two-finger spread no longer jumps into close zoom');
     // Fix the center after exercising the real pinch so the requested fixture
     // is independent of small camera shifts caused by touch emulation.
     await placeCamera(.43);
