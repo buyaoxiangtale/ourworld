@@ -69,7 +69,7 @@ uv run ourworld media portraits --manifest /path/to/source-records.json
 uv run ourworld watch
 ```
 
-Vite 在 5173 热更新，共享 Web 入口 8188 从 Docker 发布卷提供网页。
+Vite 在 5173 热更新。共享 Web 入口 8188 通过 Docker 发布卷提供已提交并发布的版本。前端发布、入口资源与旧版本保留规则可用 `npm run test:frontend-release` 验证。
 
 ## 前后端发布
 

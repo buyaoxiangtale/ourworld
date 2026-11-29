@@ -165,7 +165,9 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    return;
   }
   // Fetch enough surrounding tiles to keep roads on the sphere while it is dragged.
-  const z=altitude<.033?9:altitude<.06?8:altitude<.12?7:altitude<.21?6:5;
+  // The finest level follows the actual field of view, independent of the
+  // earlier mobile reveal thresholds used by the regional levels.
+  const z=pose.altitude<.028?10:altitude<.033?9:altitude<.06?8:altitude<.12?7:altitude<.21?6:5;
   const size=2**z;
   const yCenter=(1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,pose.lat))*radians))/Math.PI)/2*size;
   const xCenter=(((pose.lng+180)/360)%1+1)%1*size;

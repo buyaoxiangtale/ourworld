@@ -14,7 +14,7 @@
     "dev:web": "npm run dev -w @ourworld/web",
     "frontend:watch": "npm run dev:web",
     "frontend:logs": "docker compose logs -f --tail=80 gateway api",
-    "test:frontend-watch": "node --test tests/unit/frontend-watch.test.mjs",
+    "test:frontend-release": "node --test tests/unit/frontend-release.test.mjs",
     "test": "npm run build -w @ourworld/contracts && npm run test -w @ourworld/api && node tests/unit/color-tokens.mjs && node --test tests/unit/*.test.mjs && node tests/unit/profile-refs.mjs",
     "typecheck": "npm run build -w @ourworld/contracts && npm run typecheck -w @ourworld/contracts && npm run typecheck -w @ourworld/globe && npm run typecheck -w @ourworld/api && npm run typecheck -w @ourworld/web",
     "prepare:assets": "node scripts/generate/sync-design.mjs && node scripts/generate/generate-openapi.mjs && npm run build -w @ourworld/contracts && npm run build -w @ourworld/globe && node scripts/generate/sync-globe.mjs",

@@ -103,6 +103,8 @@ try {
   const allowRegionalTiles=started();
   const allowSharperTiles=started();
   const sharperTileRequested=started();
+  const allowCloseTiles=started();
+  const closeTileRequested=started();
   const regionalLevels=new Set();
   try{
     await mobile.route('**/api/v1/**',route=>{
@@ -121,14 +123,17 @@ try {
     await mobile.route('https://tiles.openfreemap.org/touch-fixture/**',async route=>{
       const path=new URL(route.request().url()).pathname;
       const z=Number(path.split('/')[2]);
-      if(z>=7){
+      if(z===10){
+        closeTileRequested.resolve();
+        await allowCloseTiles.promise;
+      }else if(z>=7){
         sharperTileRequested.resolve();
         await allowSharperTiles.promise;
       }else{
         regionalLevels.add(z);
         await allowRegionalTiles.promise;
       }
-      const fixture=cityFixture(z);
+      const fixture=cityFixture(z,z===10?'Close-up Test City':undefined);
       await route.fulfill({body:path.endsWith(fixture.center)?fixture.tile:Buffer.alloc(0)});
     });
     await mobile.addInitScript(()=>{
@@ -164,17 +169,30 @@ try {
     const regionalLabel=globe.getByText('Loading Test City',{exact:true});
     await regionalLabel.waitFor();
     assert(regionalLevels.has(5)||regionalLevels.has(6),'the pinch starts at regional tile levels');
-    assert(await globe.locator('#globe canvas').first().evaluate(canvas=>canvas.width*canvas.height<=725000),'a high-density phone stays inside its render budget');
+    const canvas=globe.locator('#globe canvas').first();
+    const pixelCount=()=>canvas.evaluate(element=>element.width*element.height);
+    const overviewPixels=await pixelCount();
+    assert(overviewPixels<=725000,'a high-density phone stays inside its overview render budget');
 
     await placeCamera(.16);
     await byDeadline(sharperTileRequested.promise,'the renderer requests sharper tiles as zoom increases');
     await regionalLabel.waitFor();
     assert.equal(await phone.getByRole('dialog',{name:'城市地图'}).count(),0);
     allowSharperTiles.resolve();
+    await placeCamera(.024);
+    await byDeadline(closeTileRequested.promise,'close zoom requests the level 10 tiles');
+    await regionalLabel.waitFor();
+    const closePixels=await pixelCount();
+    assert(closePixels>=overviewPixels*1.6&&closePixels<=1_350_000,'close zoom draws more pixels within its own budget');
+    allowCloseTiles.resolve();
+    await globe.getByText('Close-up Test City',{exact:true}).waitFor();
+    await placeCamera(.55);
+    assert.equal(await pixelCount(),overviewPixels,'zooming out restores the overview render budget');
     console.log('globe-map-loading: touch pinch reveals details at mid-zoom and keeps them visible while sharper tiles load');
   }finally{
     allowRegionalTiles.resolve();
     allowSharperTiles.resolve();
+    allowCloseTiles.resolve();
     await mobile.close();
   }
 } finally {
@@ -192,7 +210,7 @@ async function byDeadline(task, label, ms = 15000) {
   }
 }
 
-function cityFixture(z){
+function cityFixture(z,name='Loading Test City'){
   const size = 2 ** z;
   const x = (pose.lng + 180) / 360 * size;
   const y = (1 - Math.asinh(Math.tan(pose.lat * Math.PI / 180)) / Math.PI) / 2 * size;
@@ -206,8 +224,8 @@ function cityFixture(z){
       feature.writePackedVarint(4, [9, Math.round((x % 1) * 4096) * 2, Math.round((y % 1) * 4096) * 2]);
     }, null);
     for (const key of ['name', 'class']) layer.writeStringField(3, key);
-    for (const value of ['Loading Test City', 'city']) {
-      layer.writeMessage(4, (name, field) => field.writeStringField(1, name), value);
+    for (const value of [name, 'city']) {
+      layer.writeMessage(4, (label, field) => field.writeStringField(1, label), value);
     }
     layer.writeVarintField(5, 4096);
     layer.writeVarintField(15, 2);

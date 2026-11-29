@@ -221,6 +221,19 @@ async function mount(){
   // The initial view frames the whole planet with breathing room for the starfield,
   // matching the reference presentation instead of an edge-to-edge zoom.
   let lastWidth=0,lastHeight=0;
+  let closeRender=false;
+  const syncRenderResolution=(altitude:number)=>{
+    if(!lastWidth||!lastHeight||contextLost)return;
+    // Keep the drawing buffer stable during pinches and animated camera moves.
+    if(gestureAltitude===undefined&&!pendingFocus){
+      closeRender=cityDetailEnabled&&altitude<(closeRender?.11:.08);
+    }
+    const pixelBudget=touchFirst?(closeRender?1_350_000:720_000):(closeRender?2_600_000:1_300_000);
+    const ratio=Math.min(window.devicePixelRatio||1,closeRender?2.5:2,
+      Math.max(1,Math.sqrt(pixelBudget/(lastWidth*lastHeight))));
+    const renderer=globe.renderer();
+    if(renderer.getPixelRatio()!==ratio){renderer.setPixelRatio(ratio);repaint();}
+  };
   const framedAltitude=(width:number,height:number,diameterRatio:number)=>{
     const fov=(globe.camera() as PerspectiveCamera).fov||50;
     const angle=Math.atan((Math.min(width,height)*diameterRatio/height)*Math.tan(fov*Math.PI/360));
@@ -261,6 +274,7 @@ async function mount(){
   };
   const updateCityDetail=()=>{
     const pose=globe.pointOfView();
+    syncRenderResolution(pose.altitude);
     if(cityDetail){
       cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost,gestureAltitude!==undefined);
       let band=0;
@@ -308,17 +322,13 @@ async function mount(){
   const resize=()=>{
     const width=host.clientWidth,height=host.clientHeight;
     if(width<=0||height<=0)return;
-    // Keep high-density screens sharp while limiting the number of pixels shaded on every frame.
-    const pixelBudget=touchFirst?720_000:1_300_000;
-    const pixelRatio=Math.min(window.devicePixelRatio||1,2,Math.max(1,Math.sqrt(pixelBudget/(width*height))));
-    const renderer=globe.renderer();
-    if(renderer.getPixelRatio()!==pixelRatio)renderer.setPixelRatio(pixelRatio);
     if(width!==lastWidth||height!==lastHeight){
       lastWidth=width;lastHeight=height;
       globe.width(width).height(height);paintStars();
       if(untouched)setCameraPose({lat:22,lng:85,altitude:overviewAltitude(width,height)});
       updateMapDetail(globe.pointOfView().altitude);
     }
+    syncRenderResolution(globe.pointOfView().altitude);
     repaint();
   };
   window.addEventListener('resize',()=>{resize();syncAnimation();});resize();
@@ -327,6 +337,7 @@ async function mount(){
     if(!pendingFocus)return;
     clearTimeout(focusTimer);setCameraPose(pendingFocus);pendingFocus=undefined;
     syncAnimation();
+    updateCityDetail();
     if(cityLabels.length)updateCityMarkers();
     if(!contextLost)globe.renderer().render(globe.scene(),globe.camera());
     emit('cameraChanged',{...globe.pointOfView()});
@@ -522,6 +533,7 @@ async function mount(){
       controls.update();
      }
      setCameraPose(pose);syncAnimation();
+     updateCityDetail();
      // A restored view must land immediately, even while the animation loop is
      // paused, so hit-testing and the visible frame both use the settled camera.
      if(!contextLost)globe.renderer().render(globe.scene(),globe.camera());}

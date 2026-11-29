@@ -13,7 +13,7 @@
 | `earth-day.jpg` | Blue Marble Next Generation，2004 年 7 月月合成，含地形阴影 | 4096 × 2048 RGB JPEG（baseline） | 728,752 |
 | `earth-topology.png` | GEBCO_08 地形/海床灰度，用作凹凸贴图 | 2048 × 1024 单通道灰度 PNG | 297,798 |
 
-两张纹理合计 **1,026,550 字节（约 0.98 MiB）**。主地球画布按设备像素比和视口面积选取分辨率，高密度屏幕最高使用 2 倍比例。
+两张纹理合计 **1,026,550 字节（约 0.98 MiB）**。主地球画布按设备像素比和视口面积选取分辨率。全景最高使用 2 倍比例。Web 城市近景在缩放稳定后最高使用 2.5 倍比例，并受手机和桌面各自的像素预算限制。
 
 **官方来源和原作者**
 
@@ -49,6 +49,6 @@
 
 ## 城市细节与边界
 
-网页的城市近景在原有地球上绘制。道路、河流、地名和公园从 [OpenFreeMap](https://openfreemap.org/) 按视野加载，数据使用 [OpenMapTiles](https://openmaptiles.org/) 图层格式并注明 [OpenStreetMap](https://www.openstreetmap.org/copyright) 来源。卫星影像、地形纹理和基础国界仍随应用构建。
+网页的城市近景在原有地球上绘制。道路、河流、地名和公园从 [OpenFreeMap](https://openfreemap.org/) 按视野加载，最近视角可用到第 10 级矢量瓦片。细节加载时保留已有图层。数据使用 [OpenMapTiles](https://openmaptiles.org/) 图层格式并注明 [OpenStreetMap](https://www.openstreetmap.org/copyright) 来源。卫星影像、地形纹理和基础国界仍随应用构建。
 
 `apps/web/public/city-boundaries/` 保存已收录的城市边界。每个 GeoJSON 的属性记录原始来源、年份、许可证和处理说明，网页选中城市时显示署名和下载链接。无边界的城市使用标为示意的周边范围。
