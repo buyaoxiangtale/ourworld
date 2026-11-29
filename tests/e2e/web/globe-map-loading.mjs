@@ -183,12 +183,19 @@ try {
     const touch=(type,halfSpan)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[-1,1].map((direction,index)=>({
       x:box.x+box.width/2+direction*halfSpan,y:box.y+box.height/2,id:index,
     }))});
-    await touch('touchStart',54);
-    for(let halfSpan=56;halfSpan<=67;halfSpan+=2)await touch('touchMove',halfSpan);
-    await touch('touchEnd',0);
-    await phone.waitForFunction(()=>window.lastGlobePose?.altitude<.56);
-    const settledAltitude=await phone.evaluate(()=>window.lastGlobePose.altitude);
-    assert(settledAltitude>.48,'the same two-finger spread stays at a wider zoom');
+    const pinchIn=async start=>{
+      await phone.evaluate(()=>{window.lastGlobePose=null;});
+      await touch('touchStart',54);
+      for(let halfSpan=56;halfSpan<=67;halfSpan+=2)await touch('touchMove',halfSpan);
+      await touch('touchEnd',0);
+      const result=await phone.waitForFunction(altitude=>{
+        const current=window.lastGlobePose?.altitude;
+        return current<altitude?current:false;
+      },start);
+      return start-await result.jsonValue();
+    };
+    const wideZoomChange=await pinchIn(.63);
+    assert(wideZoomChange>.025&&wideZoomChange<.13,'the same two-finger spread stays at a wider zoom');
     // Fix the center after exercising the real pinch so the requested fixture
     // is independent of small camera shifts caused by touch emulation.
     await placeCamera(.43);
@@ -216,6 +223,9 @@ try {
     assert(closePixels>=overviewPixels*1.6&&closePixels<=1_350_000,'close zoom draws more pixels within its own budget');
     allowCloseTiles.resolve();
     await globe.getByText('Close-up Test City',{exact:true}).waitFor();
+    const closeZoomChange=await pinchIn(.024);
+    assert(closeZoomChange/.024<wideZoomChange/.63,'the same gesture changes the view less at close zoom');
+    await placeCamera(.024);
     const pan=(type,offset)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{
       x:box.x+box.width/2+offset,y:box.y+box.height/2,id:0,
     }]});

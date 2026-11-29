@@ -3,7 +3,8 @@ import { geoArea, geoCentroid, geoContains } from 'd3-geo';
 import { DoubleSide, MeshBasicMaterial, NoToneMapping, SRGBColorSpace, type PerspectiveCamera } from 'three';
 import { createEarthAppearance } from './earth-material';
 import { theme } from './theme';
-import { countries } from './atlas';
+import { atlas,countries } from './atlas';
+import { createMapOutlines } from './map-outlines';
 import { overviewLabels, type OverviewLabel } from './overview-labels';
 import type { Feature, Geometry,MultiPolygon,Polygon } from 'geojson';
 import type {CityLabel} from './city-detail';
@@ -29,7 +30,6 @@ const emit=(event:GlobeEvent['event'],data:Record<string,unknown>)=>{
 const clean=(s:string)=>s.toLowerCase().replace(/[^a-z]/g,'').replace('unitedstatesofamerica','unitedstates').replace('russianfederation','russia');
 // Country plates derive from the shared focus tokens; the selected stroke lifts toward
 // white so it stays readable against the brightened selected cap.
-const rgba=(hex:string,alpha:number)=>{const n=parseInt(hex.slice(1),16);return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${alpha})`;};
 const towardWhite=(hex:string,amount:number)=>{const n=parseInt(hex.slice(1),16);const c=[0,1,2].map(i=>{const v=(n>>((2-i)*8))&255;return Math.round(v*(1-amount)+255*amount);});return `${c[0]},${c[1]},${c[2]}`;};
 const plateCap={
   // The opaque Earth already hides the far side. Avoid a second draw for each translucent cap.
@@ -40,7 +40,7 @@ const plateSide={
   selected:new MeshBasicMaterial({color:theme.focus,opacity:.25,transparent:true}),
   base:new MeshBasicMaterial({color:theme.focusDeep,opacity:.1,transparent:true}),
 };
-const plateStroke={selected:`rgba(${towardWhite(theme.focus,.55)},.70)`,base:rgba(theme.focus,.32)};
+const selectedStroke=`rgba(${towardWhite(theme.focus,.55)},.70)`;
 
 function normalizeCityArea(area:Feature<Polygon|MultiPolygon>):Feature<Polygon|MultiPolygon>{
   // GeoJSON and the globe's spherical triangulator use opposite windings.
@@ -112,7 +112,6 @@ async function mount(){
   const detailCredits=document.getElementById('city-detail-credits')!;
   let gestureAltitude:number|undefined;
   const touchPointers=new Set<number>();
-  const pinchZoomSpeed=.36;
   const globe=new Globe(host,{animateIn:false})
     .backgroundColor('rgba(0,0,0,0)')
     .enablePointerInteraction(false)
@@ -165,20 +164,24 @@ async function mount(){
   let buildMapDetail:typeof import('./map-detail').createMapDetail|undefined;
   let loadingMapDetail=false;
   let showingMapDetail=false;
+  const outlineRadius=globe.getGlobeRadius()*(1+mapSurfaceAltitude);
+  // Keep the bundled overview mesh independent of the translucent country plates.
+  const overviewOutlines=createMapOutlines(atlas,outlineRadius,.80);
+  globe.scene().add(overviewOutlines);
   const isSelected=(d:object)=>selectedCountryId!==undefined&&String((d as Feature).id??'')===selectedCountryId;
   const paintCountries=()=>globe.polygonsData(cityArea?[...countries.features,cityArea]:countries.features)
     .polygonCapCurvatureResolution((d:object)=>d===cityArea?.3:5)
     .polygonAltitude((d:object)=>d===cityArea?mapSurfaceAltitude:isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
     .polygonCapMaterial((d:object)=>d===cityArea?cityCap:isSelected(d)?plateCap.selected:plateCap.base)
     .polygonSideMaterial((d:object)=>d===cityArea?emptyCitySide:isSelected(d)?plateSide.selected:plateSide.base)
-    .polygonStrokeColor((d:object)=>d===cityArea?theme.mapBoundary:showingMapDetail?null:isSelected(d)?plateStroke.selected:plateStroke.base)
+    .polygonStrokeColor((d:object)=>d===cityArea?theme.mapBoundary:!showingMapDetail&&isSelected(d)?selectedStroke:null)
     .polygonsTransitionDuration(0);
   paintCountries();
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const touchFirst=window.parent!==window&&window.matchMedia('(pointer: coarse)').matches;
   const cityDetailScale=touchFirst?1.65:1;
   const controls=globe.controls();
-  controls.enablePan=false;controls.minDistance=120;controls.maxDistance=800;controls.rotateSpeed=.7;controls.zoomSpeed=.7;controls.dampingFactor=.08;controls.autoRotateSpeed=.9;
+  controls.enablePan=false;controls.minDistance=120;controls.maxDistance=800;controls.dampingFactor=.08;controls.autoRotateSpeed=.9;
   let contextLost=false,texturesReady=false;
   let recoveryTimer:number|undefined;
   let hoverPointer=false;
@@ -271,7 +274,7 @@ async function mount(){
     const magnification=Math.sqrt(overview*(2+overview)/(altitude*(2+altitude)));
     const near=magnification>=(showingMapDetail?1.17:1.27);
     if(near&&!mapDetail&&buildMapDetail&&gestureAltitude===undefined&&!pendingFocus){
-      mapDetail=buildMapDetail(globe.getGlobeRadius()*(1+mapSurfaceAltitude));
+      mapDetail=buildMapDetail(outlineRadius);
       globe.scene().add(mapDetail.outlines);
     }
     if(near&&!mapDetail&&!loadingMapDetail){
@@ -284,6 +287,7 @@ async function mount(){
     const show=near&&!!mapDetail;
     if(show===showingMapDetail){updatePlateOpacity();return;}
     showingMapDetail=show;
+    overviewOutlines.visible=!show;
     if(mapDetail)mapDetail.outlines.visible=show;
     updatePlateOpacity();
     paintCountries();
@@ -338,10 +342,15 @@ async function mount(){
     host.style.setProperty('--overview-label-opacity',String(opacity));
   };
   const syncGestureSpeed=(altitude:number)=>{
-    const baseSpeed=Math.sqrt(Math.max(0,altitude))*.36;
-    controls.rotateSpeed=altitude*.22;
-    if(touchPointers.size>=2)controls.zoomSpeed=cityDetailEnabled?(touchFirst?pinchZoomSpeed:.25):Math.min(pinchZoomSpeed,baseSpeed*.8);
-    else controls.zoomSpeed=Math.max(cityDetailEnabled?(touchFirst?.58:.28):0,baseSpeed);
+    const distance=Math.max(0,altitude);
+    const precision=.55+.45*distance/(distance+.18);
+    // OrbitControls zooms the distance to the center, so compensate for the
+    // much smaller distance to the visible surface in close views.
+    const surfaceFactor=distance/(1+distance);
+    const pinch=touchPointers.size>=2;
+    const zoomLimit=pinch?(touchFirst?.34:.25):(touchFirst?.56:.30);
+    controls.zoomSpeed=zoomLimit*surfaceFactor*precision;
+    controls.rotateSpeed=distance*.17*precision;
   };
   let cameraUpdateFrame:number|undefined;
   globe.onZoom(({altitude})=>{
