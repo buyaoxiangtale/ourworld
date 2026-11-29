@@ -89,7 +89,12 @@ async function mount(){
   document.getElementById('fallback')!.style.background=theme.space;
   const appearance=createEarthAppearance();
   let locatedPlace:Place|undefined;
-  let cityLabelLocale:'zh'|'en'='en';
+  let cityLabelLocale:'zh'|'en'=navigator.language.toLowerCase().startsWith('zh')?'zh':'en';
+  if(window.parent!==window){
+    try{cityLabelLocale=localStorage.getItem('ourworld.locale')==='en'?'en':'zh';}catch{/* The host sends its locale once ready. */}
+  }
+  document.documentElement.lang=cityLabelLocale;
+  let renderedLabels=new WeakMap<CityLabel|OverviewLabel,CityLabel|OverviewLabel>();
   let cityDetailEnabled=false;
   let cityDetail:ReturnType<typeof import('./city-detail').createCityDetail>|undefined;
   let loadingCityDetail=false;
@@ -116,7 +121,7 @@ async function mount(){
     .globeCurvatureResolution(1.8)
     .pointsMerge(false).pointAltitude(countryMarkerAltitude).pointRadius(.85).pointColor(theme.accent)
     .pointLat((d:object)=>(d as Place).lat).pointLng((d:object)=>(d as Place).lng)
-    .pointLabel((d:object)=>{const p=d as Place;return p.name.en||p.name.zh;})
+    .pointLabel((d:object)=>{const p=d as Place;return p.name[cityLabelLocale]||p.name.en||p.name.zh;})
     .htmlAltitude(markerAltitude).htmlTransitionDuration(0)
     .htmlElement((d:object)=>{
       const city=d as Place|CityLabel|OverviewLabel;
@@ -432,7 +437,14 @@ async function mount(){
       remaining[label.kind]--;
       return true;
     });
-    globe.htmlElementsData([...overviewLabels,...markers.map(p=>({...p})),...visibleLabels]);
+    const localizedLabels=[...overviewLabels,...visibleLabels].map(label=>{
+      const existing=renderedLabels.get(label);
+      if(existing)return existing;
+      const record={...label};
+      renderedLabels.set(label,record);
+      return record;
+    });
+    globe.htmlElementsData([...markers.map(p=>({...p})),...localizedLabels]);
   };
   const clearCountryFocus=()=>{
     if(focusedCountryId===undefined&&!focusedLocalPlace)return;
@@ -540,7 +552,13 @@ async function mount(){
     const d=command.data;
     if(command.event==='setMarkers'){
       if(Array.isArray(d.places))places=(d.places as Place[]).filter(p=>p&&typeof p.id==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lng));
-      if(d.locale==='zh'||d.locale==='en')cityLabelLocale=d.locale;
+      if((d.locale==='zh'||d.locale==='en')&&d.locale!==cityLabelLocale){
+        cityLabelLocale=d.locale;
+        document.documentElement.lang=d.locale;
+        // Globe.gl creates each text element only once per data record.
+        renderedLabels=new WeakMap();
+        repaint();
+      }
       cityDetailEnabled=d.cityDetail===true;
       controls.minDistance=globe.getGlobeRadius()*(cityDetailEnabled?1.019:1.2);
       updateCityMarkers();

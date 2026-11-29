@@ -70,7 +70,7 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
  const data:{geometry:Record<DetailLayer,number[]>;labels:CityLabel[]}={geometry:{highways:[],arterials:[],secondaryRoads:[],rivers:[],boundaries:[],water:[],urban:[],parks:[]},labels:[]};
   const addLabel=(properties:Record<string,unknown>,[lng,lat]:Position,kind:CityLabel['kind'])=>{
    const en=String(properties.name_en??properties['name:en']??properties['name:latin']??properties.name??'');
-   const localized=properties.name_zh??properties['name:zh'];
+   const localized=properties['name:zh-Hans']??properties.name_zh??properties['name:zh'];
    const zh=localized?String(localized).split('/')[0].trim():String(properties.name??en);
    if(en)data.labels.push({lng,lat,zh,en,kind,rank:Number(properties.rank??5)});
   };

@@ -256,7 +256,7 @@ class MainActivity:ComponentActivity(){
                         post {
                             when(event.s("event")) {
                                 "rendererReady" -> {
-                                    command(json("bridgeVersion" to 1,"event" to "setMarkers","data" to json("places" to JSONArray(vm.places),"favoriteIds" to JSONArray(vm.favorites.toList()))))
+                                    command(json("bridgeVersion" to 1,"event" to "setMarkers","data" to json("places" to JSONArray(vm.places),"favoriteIds" to JSONArray(vm.favorites.toList()),"locale" to vm.locale)))
                                     vm.savedCamera?.let { command(json("bridgeVersion" to 1,"event" to "restoreCamera","data" to it)) }
                                     command(json("bridgeVersion" to 1,"event" to "setActive","data" to json("active" to (vm.tab==0 && vm.route in listOf("","city","country")))))
                                 }
@@ -280,7 +280,7 @@ class MainActivity:ComponentActivity(){
         }
     },modifier=Modifier.fillMaxSize())
     PauseWebViewWithActivity(web)
-    LaunchedEffect(vm.places,vm.favorites){command(json("bridgeVersion" to 1,"event" to "setMarkers","data" to json("places" to JSONArray(vm.places),"favoriteIds" to JSONArray(vm.favorites.toList()))))}
+    LaunchedEffect(vm.places,vm.favorites,vm.locale){command(json("bridgeVersion" to 1,"event" to "setMarkers","data" to json("places" to JSONArray(vm.places),"favoriteIds" to JSONArray(vm.favorites.toList()),"locale" to vm.locale)))}
     LaunchedEffect(vm.globeCommand){vm.globeCommand?.let(::command)}
     LaunchedEffect(vm.tab,vm.route){command(json("bridgeVersion" to 1,"event" to "setActive","data" to json("active" to (vm.tab==0 && vm.route in listOf("","city","country")))))}
     DisposableEffect(Unit){onDispose{command(json("bridgeVersion" to 1,"event" to "setActive","data" to json("active" to false)));web?.removeJavascriptInterface("AndroidGlobe");web?.destroy()}}

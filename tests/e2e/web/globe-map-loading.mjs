@@ -62,8 +62,19 @@ try {
     allowMain.resolve();
     await page.locator('[data-entrance="settled"]').waitFor({ timeout: 40000 });
     assert.deepEqual([...textures.values()], [1, 1], 'preloads are reused by the renderer');
+    const overview=frame.locator('.city-map-label');
+    await overview.filter({hasText:/^亚洲$/}).waitFor();
+    await overview.filter({hasText:/^北冰洋$/}).waitFor();
+    await overview.filter({hasText:/^中国$/}).waitFor();
+    const setLocale=locale=>frame.locator('body').evaluate((_,language)=>{
+      window.OurworldGlobe.receive({bridgeVersion:1,event:'setMarkers',data:{locale:language,cityDetail:true}});
+    },locale);
+    await setLocale('en');
     const asia=frame.locator('.city-map-label[data-kind="continent"]').filter({hasText:/^Asia$/});
     await asia.waitFor();
+    await overview.filter({hasText:/^Arctic Ocean$/}).waitFor();
+    await overview.filter({hasText:/^China$/}).waitFor();
+    assert.equal(await overview.filter({hasText:/^亚洲$/}).count(),0,'already rendered labels switch language');
     assert.equal(await asia.evaluate(label=>getComputedStyle(label).opacity),'1');
 
     const setAltitude = altitude => frame.locator('body').evaluate((_, next) => {
@@ -91,10 +102,14 @@ try {
     await setAltitude(pose.altitude);
     await credits.waitFor();
     assert.equal(requests.length, 9, 're-entering the same view reuses decoded tiles');
+    await setLocale('zh');
+    await frame.getByText('测试城市',{exact:true}).waitFor();
+    assert.equal(await frame.getByText('Loading Test City',{exact:true}).count(),0);
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('[data-entrance="settled"]').waitFor({timeout:40000});
+    await overview.filter({hasText:/^亚洲$/}).waitFor();
     await setAltitude(pose.altitude);
-    await frame.getByText('Loading Test City',{exact:true}).waitFor();
+    await frame.getByText('测试城市',{exact:true}).waitFor();
     await credits.waitFor();
     assert.equal(requests.length,9,'a reload retrieves previously seen tiles from IndexedDB');
     console.log('globe-map-loading: parallel textures, early source prep, center-first rendering and decoded tile reuse passed');
@@ -234,7 +249,7 @@ function cityFixture(z,name='Loading Test City',withSecondary=false){
   exercise.writeMessage(3, (_, layer) => {
     layer.writeStringField(1, 'place');
     layer.writeMessage(2, (_, feature) => {
-      feature.writePackedVarint(2, withSecondary?[0,0,1,1,2,2]:[0,0,1,1]);
+      feature.writePackedVarint(2, [0,0,1,1,2,2]);
       feature.writeVarintField(3, 1);
       feature.writePackedVarint(4, [9, Math.round((x % 1) * 4096) * 2, Math.round((y % 1) * 4096) * 2]);
     }, null);
@@ -243,8 +258,8 @@ function cityFixture(z,name='Loading Test City',withSecondary=false){
       feature.writeVarintField(3,1);
       feature.writePackedVarint(4,[9,Math.round((x%1+.42)*4096)*2,Math.round((y%1)*4096)*2]);
     },null);
-    for (const key of withSecondary?['name','class','capital','rank']:['name','class']) layer.writeStringField(3, key);
-    for (const value of withSecondary?[name,'city','2','Secondary Test City','6']:[name,'city']) {
+    for (const key of withSecondary?['name','class','capital','rank']:['name','class','name:zh-Hans']) layer.writeStringField(3, key);
+    for (const value of withSecondary?[name,'city','2','Secondary Test City','6']:[name,'city','测试城市']) {
       layer.writeMessage(4, (label, field) => field.writeStringField(1, label), value);
     }
     layer.writeVarintField(5, 4096);

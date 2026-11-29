@@ -4,7 +4,9 @@
 
 Bridge v1: receive commands through `window.OurworldGlobe.receive(command)` or a same-origin parent `postMessage`. Events are posted to the parent, `AndroidBridge.postMessage(JSON.stringify(event))`, and `webkit.messageHandlers.ourworldGlobe.postMessage(event)` when available.
 
-Commands: `setMarkers {places:Place[],favoriteIds:string[]}`, `focusPlace {place:Place,locateOnly?:boolean}`, `restoreCamera {lat,lng,altitude}`, `setActive {active:boolean}`, `setTheme {theme:string}`. Events: `rendererReady`, `placeSelected {place}` (or `geoName,geoId,lat,lng` for countries without a corresponding catalog entry), `cameraChanged {lat,lng,altitude}`, `rendererError {message}`. Every envelope contains `bridgeVersion:1,event,data`.
+Commands: `setMarkers {places:Place[],favoriteIds:string[],locale?:'zh'|'en'}`, `focusPlace {place:Place,locateOnly?:boolean}`, `restoreCamera {lat,lng,altitude}`, `setActive {active:boolean}`, `setTheme {theme:string}`. Events: `rendererReady`, `placeSelected {place}` (or `geoName,geoId,lat,lng` for countries without a corresponding catalog entry), `cameraChanged {lat,lng,altitude}`, `rendererError {message}`. Every envelope contains `bridgeVersion:1,event,data`.
+
+Web, Android and iOS pass the app's display language to the renderer. Changing it updates map labels immediately. Vector labels use the source name when the requested translation is unavailable.
 
 The Web host enables city detail with `setMarkers {cityDetail:true,locale}`. As the camera moves closer and tiles become available, the globe blends into a terrain palette and shows city markers, administrative lines, lakes, rivers, roads, districts and parks. The renderer requests central tiles first and decodes them in a worker when available. During continuous zoom it keeps existing geometry on screen and defers heavier updates until the camera settles. Vector tiles come from OpenFreeMap and carry visible OpenMapTiles and OpenStreetMap attribution. The existing satellite imagery and bundled borders remain visible if tiles are unavailable. Native hosts use the bundled base globe.
 
