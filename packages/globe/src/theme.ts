@@ -30,11 +30,14 @@ export const theme = {
   atmosphere: '#6496E6',
   mapArea: '#69BFDF',
   mapBoundary: '#8BE1FF',
-  mapHighway: '#EFCF94',
+  mapHighway: '#B4C5DF',
   mapArterial: '#D1C6AE',
   mapSecondary: '#BABBB4',
   mapRiver: '#82C4DF',
   mapPark: '#77B49A',
   mapParkLabel: '#B0DDBE',
+  mapAdminLine: '#A484A8',
+  mapLake: '#265373',
+  mapCityDot: '#F5BE86',
 } as const;
 export type ThemeColor = keyof typeof theme;

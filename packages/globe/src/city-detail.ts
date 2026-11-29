@@ -29,13 +29,15 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   arterials:new LineBasicMaterial({color:theme.mapArterial,transparent:true,depthWrite:false}),
   secondaryRoads:new LineBasicMaterial({color:theme.mapSecondary,transparent:true,depthWrite:false}),
   rivers:new LineBasicMaterial({color:theme.mapRiver,transparent:true,depthWrite:false}),
+  boundaries:new LineBasicMaterial({color:theme.mapAdminLine,transparent:true,depthWrite:false}),
+  lakes:new MeshBasicMaterial({color:theme.mapLake,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
   parks:new MeshBasicMaterial({color:theme.mapPark,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
  };
  const layers=(Object.keys(paint) as DetailLayer[]).map(key=>{
   const geometry=new BufferGeometry();
-  const shape=key==='parks'?new Mesh(geometry,paint.parks):new LineSegments(geometry,paint[key]);
+  const shape=key==='parks'||key==='lakes'?new Mesh(geometry,paint[key]):new LineSegments(geometry,paint[key]);
   shape.name=key;
-  shape.renderOrder=key==='parks'?2:3;
+  shape.renderOrder=key==='parks'||key==='lakes'?2:3;
   shape.visible=false;
   group.add(shape);
   return {key,shape};
@@ -98,13 +100,15 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  };
  const schedulePaint=()=>{
   if(paintFrame!==undefined||paintTimer!==undefined)return;
-  if(interacting&&nextPaint>performance.now()){
+  // Keep existing GPU buffers and labels in place during continuous motion.
+  if(interacting&&drawn)return;
+  if(nextPaint>performance.now()){
    paintTimer=window.setTimeout(()=>{paintTimer=undefined;schedulePaint();},nextPaint-performance.now());
    return;
   }
   paintFrame=requestAnimationFrame(()=>{
    paintFrame=undefined;
-   if(!view)return;
+   if(!view||interacting&&drawn)return;
    const ready=view.tiles.filter(tile=>cache.has(tile.key));
    if(!ready.length)return;
    const center=view.tiles[0];
@@ -114,7 +118,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    if(signature===displayed)return;
    displayed=signature;
    displayedZoom=center.z;
-   nextPaint=performance.now()+100;
+   nextPaint=performance.now()+120;
    draw(ready.map(tile=>cache.get(tile.key)!),view.pose);
   });
  };
@@ -144,13 +148,16 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   }
  };
  const update=(pose:Pose,active:boolean,gestureActive:boolean)=>{
+  const settled=interacting&&!gestureActive;
   interacting=gestureActive;
   const altitude=pose.altitude/detailScale;
   group.visible=altitude<cityDetailRange;
-  paint.highways.opacity=.74*fade(altitude,.18,.091);
+  paint.highways.opacity=.75*fade(altitude,.25,.10);
   paint.arterials.opacity=.5*fade(altitude,.103,.052);
   paint.secondaryRoads.opacity=.32*fade(altitude,.053,.022);
-  paint.rivers.opacity=.55*fade(altitude,.21,.105);
+  paint.rivers.opacity=.65*fade(altitude,.25,.12);
+  paint.boundaries.opacity=.72*fade(altitude,.27,.16);
+  paint.lakes.opacity=.90*fade(altitude,.28,.17);
   paint.parks.opacity=.31*fade(altitude,.063,.032);
   for(const layer of Object.values(paint))layer.visible=layer.opacity>0;
   if(!active||!group.visible){
@@ -173,10 +180,14 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const xCenter=(((pose.lng+180)/360)%1+1)%1*size;
   const row=Math.floor(yCenter);
   const column=Math.floor(xCenter);
-  const key=`${z}/${column}/${row}`;
-  if(key===view?.key){dispatch();return;}
+  // A portrait regional view covers more latitude than the default three rows.
+  const rowRadius=z===6&&pose.altitude>.24?2:1;
+  const key=`${z}/${column}/${row}/${rowRadius}`;
+  if(settled)schedulePaint();
+  if(key===view?.key){if(!interacting)dispatch();return;}
   const tiles:Tile[]=[];
-  const offsets=[-1,0,1].flatMap(dy=>[-1,0,1].map(dx=>({dx,dy,
+  const rows=rowRadius===2?[-2,-1,0,1,2]:[-1,0,1];
+  const offsets=rows.flatMap(dy=>[-1,0,1].map(dx=>({dx,dy,
    distance:Math.hypot(column+dx+.5-xCenter,row+dy+.5-yCenter)})));
   for(const {dx,dy} of offsets.sort((a,b)=>a.distance-b.distance)){
    const y=row+dy,x=(column+dx+size)%size;
@@ -193,7 +204,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   window.clearTimeout(debounce);
   debounce=undefined;
   if(!continuing){dispatch();return;}
-  debounce=window.setTimeout(()=>{debounce=undefined;dispatch();},65);
+  debounce=window.setTimeout(()=>{debounce=undefined;dispatch();},interacting?120:65);
  };
  group.name='city-detail';
  return {group,update,labelOpacity:(kind:CityLabel['kind'],altitude:number)=>labelOpacity(kind,altitude/detailScale),

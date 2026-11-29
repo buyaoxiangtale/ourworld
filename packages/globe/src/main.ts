@@ -148,6 +148,7 @@ async function mount(){
   let focusTimer:number|undefined;
   let pendingFocus:{lat:number;lng:number;altitude:number}|undefined;
   let mapDetail:ReturnType<typeof import('./map-detail').createMapDetail>|undefined;
+  let buildMapDetail:typeof import('./map-detail').createMapDetail|undefined;
   let loadingMapDetail=false;
   let showingMapDetail=false;
   const isSelected=(d:object)=>selectedCountryId!==undefined&&String((d as Feature).id??'')===selectedCountryId;
@@ -255,12 +256,14 @@ async function mount(){
     // gap between the two thresholds so a slow pinch doesn't flicker.
     const magnification=Math.sqrt(overview*(2+overview)/(altitude*(2+altitude)));
     const near=magnification>=(showingMapDetail?1.17:1.27);
+    if(near&&!mapDetail&&buildMapDetail&&gestureAltitude===undefined&&!pendingFocus){
+      mapDetail=buildMapDetail(globe.getGlobeRadius()*1.007);
+      globe.scene().add(mapDetail.outlines);
+    }
     if(near&&!mapDetail&&!loadingMapDetail){
       loadingMapDetail=true;
       void import('./map-detail').then(({createMapDetail})=>{
-        mapDetail=createMapDetail(globe.getGlobeRadius()*1.007);
-        mapDetail.outlines.visible=false;
-        globe.scene().add(mapDetail.outlines);
+        buildMapDetail=createMapDetail;
         updateMapDetail(globe.pointOfView().altitude);
       }).catch(()=>{ /* Keep the coarse map if the optional detail layer fails to load. */ });
     }
@@ -272,11 +275,16 @@ async function mount(){
     paintCountries();
     repaint();
   };
+  let mapTilesVisible=false;
+  const updateTerrainBlend=(altitude:number)=>{
+    const zoom=Math.max(0,Math.min(1,(.28-altitude/cityDetailScale)/.14));
+    appearance.setMapBlend(cityDetailEnabled&&mapTilesVisible?.9*zoom*zoom*(3-2*zoom):0);
+  };
   const updateCityDetail=()=>{
     const pose=globe.pointOfView();
     syncRenderResolution(pose.altitude);
     if(cityDetail){
-      cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost,gestureAltitude!==undefined);
+      cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost,gestureAltitude!==undefined||!!pendingFocus);
       let band=0;
       for(const [index,kind] of labelKinds.entries()){
         const opacity=Math.round(cityDetail.labelOpacity(kind,pose.altitude)*32)/32;
@@ -294,6 +302,8 @@ async function mount(){
     void import('./city-detail').then(({createCityDetail})=>{
       cityDetail=createCityDetail(globe.getGlobeRadius()*1.0095,cityDetailScale,(labels,loaded)=>{
         cityLabels=labels;
+        mapTilesVisible=loaded;
+        updateTerrainBlend(globe.pointOfView().altitude);
         detailCredits.hidden=!loaded;
         updateCityMarkers();
         repaint();
@@ -305,6 +315,7 @@ async function mount(){
   };
   globe.onZoom(({altitude})=>{
     updateMapDetail(altitude);
+    updateTerrainBlend(altitude);
     if(cityDetailEnabled){
       // OrbitControls raises the pinch-distance ratio to zoomSpeed.
       controls.zoomSpeed=Math.max(touchFirst?.85:.38,controls.zoomSpeed);
@@ -337,6 +348,7 @@ async function mount(){
     if(!pendingFocus)return;
     clearTimeout(focusTimer);setCameraPose(pendingFocus);pendingFocus=undefined;
     syncAnimation();
+    updateMapDetail(globe.pointOfView().altitude);
     updateCityDetail();
     if(cityLabels.length)updateCityMarkers();
     if(!contextLost)globe.renderer().render(globe.scene(),globe.camera());
@@ -372,7 +384,7 @@ async function mount(){
     if(locatedPlace&&locatedPlace.kind!=='country')markers.unshift(locatedPlace);
     const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,.012));
     const names=new Set(markers.map(place=>place.name[cityLabelLocale]));
-    const remaining={city:6,district:12,park:4};
+    const remaining={city:16,district:12,park:4};
     // Catalog names are available immediately while the phone waits for its first vector tiles.
     const labels:CityLabel[]=touchFirst&&labelBand>0&&!cityLabels.length
       ?places.filter(place=>place.kind==='city').map(place=>({
@@ -479,6 +491,7 @@ async function mount(){
     clearTimeout(cameraTimer);
     cameraTimer=window.setTimeout(()=>{
       gestureAltitude=undefined;
+      updateMapDetail(globe.pointOfView().altitude);
       if(cityDetailEnabled){syncAnimation();updateCityDetail();}
       if(pendingFocus)return;
       if(cityLabels.length)updateCityMarkers();

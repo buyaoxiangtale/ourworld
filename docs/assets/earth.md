@@ -49,6 +49,6 @@
 
 ## 城市细节与边界
 
-网页的城市近景在原有地球上绘制。道路、河流、地名和公园从 [OpenFreeMap](https://openfreemap.org/) 按视野加载，最近视角可用到第 10 级矢量瓦片。细节加载时保留已有图层。数据使用 [OpenMapTiles](https://openmaptiles.org/) 图层格式并注明 [OpenStreetMap](https://www.openstreetmap.org/copyright) 来源。卫星影像、地形纹理和基础国界仍随应用构建。
+网页的区域与城市近景在原有地球上绘制。瓦片就绪后，地表随缩放逐渐从卫星配色过渡到青绿陆地和深蓝水域，并保留地形起伏。道路、河流、湖泊、行政区线、地名和公园按视野加载，最近视角可用到第 10 级矢量瓦片。连续缩放期间保留已绘制的图层。卫星影像、地形纹理和基础国界随应用构建。 [OpenFreeMap](https://openfreemap.org/) · [OpenMapTiles](https://openmaptiles.org/) · [OpenStreetMap](https://www.openstreetmap.org/copyright)
 
 `apps/web/public/city-boundaries/` 保存已收录的城市边界。每个 GeoJSON 的属性记录原始来源、年份、许可证和处理说明，网页选中城市时显示署名和下载链接。无边界的城市使用标为示意的周边范围。
