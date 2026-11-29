@@ -101,3 +101,15 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
 body:has(.app-shell) .public-profile-shell .profile-render.theme-ocean{--profile-accent:var(--ow-focus)}
 body:has(.app-shell) .public-profile-shell .profile-render.theme-forest{--profile-accent:var(--ow-like)}
 body:has(.app-shell) .public-profile-shell .profile-render.theme-nocturne{--profile-accent:var(--ow-accentEnd)}
+
+.globe-city-selection{
+  position:absolute;z-index:3;left:14px;bottom:104px;
+  max-width:min(275px,calc(100% - 36px));display:flex;align-items:flex-start;gap:8px;
+  padding:9px 9px 9px 12px;border:1px solid color-mix(in srgb,var(--ow-mapBoundary) 32%,transparent);border-radius:12px;
+  background:var(--ow-space);color:var(--ow-ink);
+}
+.globe-city-selection div{display:grid;gap:2px;min-width:0}
+.globe-city-selection span{font-size:12px;color:var(--ow-mapBoundary)}
+.globe-city-selection small{font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+.globe-city-selection a{color:inherit;text-decoration:underline}
+.globe-city-selection .icon-button{width:32px;height:32px;min-width:32px;flex:none}

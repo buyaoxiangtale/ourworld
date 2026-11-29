@@ -53,6 +53,10 @@ try{
    await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('.bottom-nav button[data-tab="profile"]').click();
    await page.locator('.owner-identity h1').waitFor();
    check(await page.getByRole('button',{name:'搭建主页',exact:true}).count()===0,'legacy profile builder entry is removed');await page.evaluate(()=>document.fonts.ready);
+   check(await page.evaluate(()=>['owner-about-title','owner-photos-title','owner-interests-title'].every(id=>{
+    const heading=document.getElementById(id);
+    return heading&&getComputedStyle(heading).fontSize==='26px';
+   })),`${width}/${state}: all section titles match the 26px My footprints heading`);
    const about=page.locator('.owner-about');
    const board=about.locator('.life-puzzle-viewport');
    const bioPanel=about.locator('.life-puzzle-bio');

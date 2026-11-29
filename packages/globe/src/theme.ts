@@ -28,5 +28,13 @@ export const theme = {
   starBright: '#F5F9FF',
   space: '#121112',
   atmosphere: '#6496E6',
+  mapArea: '#69BFDF',
+  mapBoundary: '#8BE1FF',
+  mapHighway: '#EFCF94',
+  mapArterial: '#D1C6AE',
+  mapSecondary: '#BABBB4',
+  mapRiver: '#82C4DF',
+  mapPark: '#77B49A',
+  mapParkLabel: '#B0DDBE',
 } as const;
 export type ThemeColor = keyof typeof theme;

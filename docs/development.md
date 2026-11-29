@@ -85,4 +85,5 @@ Vite 在 5173 热更新，共享 Web 入口 8188 从 Docker 发布卷提供网�
 
 - 发布后检查 `/api/v1/ready`，并确认 `/frontend-version.json` 的 `revision` 与 API 和 worker 镜像的 Git 提交一致。部署地点搜索变更后，可用 `/api/v1/places?q=lon&limit=1` 检查伦敦优先排序。
 - 容器、镜像和数据卷需在同一部署主机和 Compose 项目下清点。清理旧镜像时，按镜像 ID 核对运行中及已停止的容器引用，并保留需要用于回滚的版本。不要通过全局 prune 清理同机项目。
-- 当前 PostgreSQL 服务使用 `postgres-data` 卷，文件存储和 Redis 也各有持久卷。只有确认用途、消费者和备份的旧库或旧卷才适合删除。停服务命令保留这些卷。仓库的 `apps/api/migrations/` 是新库初始化和旧库升级所需的迁移链。
+- 当前 PostgreSQL 服务使用 `postgres-data` 卷。可在 PostgreSQL 内查询 `pg_database` 盘点用户数据库，`ourworld` 是业务库，`postgres` 是默认管理库，模板库用于创建数据库。文件存储和 Redis 也各有持久卷。
+- 只有确认用途、消费者和备份的旧库或旧卷才适合删除。停服务命令保留这些卷。仓库的 `apps/api/migrations/` 是新库初始化和旧库升级所需的迁移链。

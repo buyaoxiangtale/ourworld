@@ -29,6 +29,14 @@ enum OWVisual {
     static let starBright = Color(hex: "F5F9FF")
     static let space = Color(hex: "121112")
     static let atmosphere = Color(hex: "6496E6")
+    static let mapArea = Color(hex: "69BFDF")
+    static let mapBoundary = Color(hex: "8BE1FF")
+    static let mapHighway = Color(hex: "EFCF94")
+    static let mapArterial = Color(hex: "D1C6AE")
+    static let mapSecondary = Color(hex: "BABBB4")
+    static let mapRiver = Color(hex: "82C4DF")
+    static let mapPark = Color(hex: "77B49A")
+    static let mapParkLabel = Color(hex: "B0DDBE")
     static let radii_card: CGFloat = 24
     static let radii_control: CGFloat = 24
     static let radii_field: CGFloat = 12

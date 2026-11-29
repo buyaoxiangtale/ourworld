@@ -43,3 +43,10 @@
 ```
 
 源文件 SHA256 和源分辨率见 `asset-manifest.json`。2026-11-26 已重新核对日间图的源文件 SHA256、成品哈希、尺寸和字节数。
+
+
+## 城市细节与边界
+
+网页的城市近景在原有地球上绘制。道路、河流、地名和公园从 [OpenFreeMap](https://openfreemap.org/) 按视野加载，数据使用 [OpenMapTiles](https://openmaptiles.org/) 图层格式并注明 [OpenStreetMap](https://www.openstreetmap.org/copyright) 来源。卫星影像、地形纹理和基础国界仍随应用构建。
+
+`apps/web/public/city-boundaries/` 保存已收录的城市边界。每个 GeoJSON 的属性记录原始来源、年份、许可证和处理说明，网页选中城市时显示署名和下载链接。无边界的城市使用标为示意的周边范围。

@@ -4,7 +4,8 @@ import { DoubleSide, MeshBasicMaterial, NoToneMapping, SRGBColorSpace, type Pers
 import { createEarthAppearance } from './earth-material';
 import { theme } from './theme';
 import { countries } from './atlas';
-import type { Feature, Geometry } from 'geojson';
+import type { Feature, Geometry,MultiPolygon,Polygon } from 'geojson';
+import type {CityLabel} from './city-detail';
 import type { Place, GlobeCommand, GlobeEvent } from '@ourworld/contracts';
 
 declare global { interface Window { OurworldGlobe:{receive:(command:GlobeCommand)=>void;readonly ready:boolean}; AndroidBridge?:{postMessage:(value:string)=>void}; AndroidGlobe?:{postMessage:(value:string)=>void}; webkit?:{messageHandlers?:{ourworldGlobe?:{postMessage:(value:unknown)=>void};globe?:{postMessage:(value:unknown)=>void}}} } }
@@ -34,8 +35,21 @@ const plateCap={
   selected:new MeshBasicMaterial({color:theme.focus,opacity:.45,transparent:true,side:DoubleSide,forceSinglePass:true}),
   base:new MeshBasicMaterial({color:theme.focusDeep,opacity:.12,transparent:true,side:DoubleSide,forceSinglePass:true}),
 };
-const plateSide={selected:rgba(theme.focus,.25),base:rgba(theme.focusDeep,.10)};
+const plateSide={
+  selected:new MeshBasicMaterial({color:theme.focus,opacity:.25,transparent:true}),
+  base:new MeshBasicMaterial({color:theme.focusDeep,opacity:.1,transparent:true}),
+};
 const plateStroke={selected:`rgba(${towardWhite(theme.focus,.55)},.70)`,base:rgba(theme.focus,.32)};
+
+function normalizeCityArea(area:Feature<Polygon|MultiPolygon>):Feature<Polygon|MultiPolygon>{
+  // GeoJSON and the globe's spherical triangulator use opposite windings.
+  const normalize=(coordinates:Polygon['coordinates'])=>
+    geoArea({type:'Polygon',coordinates})>2*Math.PI?coordinates.map(ring=>[...ring].reverse()):coordinates;
+  const geometry=area.geometry.type==='Polygon'
+    ?{...area.geometry,coordinates:normalize(area.geometry.coordinates)}
+    :{...area.geometry,coordinates:area.geometry.coordinates.map(normalize)};
+  return {...area,geometry};
+}
 
 // Starlight backdrop: a deterministic deep-space canvas plus a few CSS-twinkling
 // stars, painted before the globe mounts so the launch moment is already starlit.
@@ -75,7 +89,18 @@ async function mount(){
   const appearance=createEarthAppearance();
   let locatedPlace:Place|undefined;
   let cityLabelLocale:'zh'|'en'='en';
-  let streetMapEnabled=false;
+  let cityDetailEnabled=false;
+  let cityDetail:ReturnType<typeof import('./city-detail').createCityDetail>|undefined;
+  let loadingCityDetail=false;
+  let cityLabels:CityLabel[]=[];
+  const labelKinds=['city','district','park'] as const;
+  let labelBand=-1;
+  const labelOpacityValues=[-1,-1,-1];
+  let cityArea:Feature<Polygon|MultiPolygon>|undefined;
+  const citySurfaceAltitude=.0075;
+  const cityCap=new MeshBasicMaterial({color:theme.mapArea,opacity:.25,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true});
+  const emptyCitySide=new MeshBasicMaterial({visible:false});
+  const detailCredits=document.getElementById('city-detail-credits')!;
   let gestureAltitude:number|undefined;
   const globe=new Globe(host,{animateIn:false})
     .backgroundColor('rgba(0,0,0,0)')
@@ -87,18 +112,26 @@ async function mount(){
     .pointsMerge(false).pointAltitude(countryMarkerAltitude).pointRadius(.85).pointColor(theme.accent)
     .pointLat((d:object)=>(d as Place).lat).pointLng((d:object)=>(d as Place).lng)
     .pointLabel((d:object)=>{const p=d as Place;return p.name.en||p.name.zh;})
-    .htmlAltitude(countryMarkerAltitude).htmlTransitionDuration(0)
+    .htmlAltitude(()=>cityDetailEnabled?.012:countryMarkerAltitude).htmlTransitionDuration(0)
     .htmlElement((d:object)=>{
-      const city=d as Place;
+      const city=d as Place|CityLabel;
       const anchor=document.createElement('div');
       anchor.className='city-marker-anchor';
+      if(!('id' in city)){
+        const label=document.createElement('span');
+        label.className='city-marker city-map-label';
+        label.dataset.kind=city.kind;
+        label.textContent=city[cityLabelLocale];
+        anchor.append(label);
+        return anchor;
+      }
       const button=document.createElement('button');
       button.type='button';
       button.className='city-marker';
       button.textContent=city.name[cityLabelLocale]||city.name.en;
       button.addEventListener('pointerdown',event=>event.stopPropagation());
       button.addEventListener('click',()=>{
-        const place=places.find(place=>place.id===city.id);
+        const place=locatedPlace?.id===city.id?locatedPlace:places.find(place=>place.id===city.id);
         if(active&&place)emit('placeSelected',{place});
       });
       anchor.append(button);
@@ -118,11 +151,12 @@ async function mount(){
   let loadingMapDetail=false;
   let showingMapDetail=false;
   const isSelected=(d:object)=>selectedCountryId!==undefined&&String((d as Feature).id??'')===selectedCountryId;
-  const paintCountries=()=>globe.polygonsData(countries.features)
-    .polygonAltitude((d:object)=>isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
-    .polygonCapMaterial((d:object)=>isSelected(d)?plateCap.selected:plateCap.base)
-    .polygonSideColor((d:object)=>isSelected(d)?plateSide.selected:plateSide.base)
-    .polygonStrokeColor((d:object)=>showingMapDetail?null:isSelected(d)?plateStroke.selected:plateStroke.base)
+  const paintCountries=()=>globe.polygonsData(cityArea?[...countries.features,cityArea]:countries.features)
+    .polygonCapCurvatureResolution((d:object)=>d===cityArea?.3:5)
+    .polygonAltitude((d:object)=>d===cityArea?citySurfaceAltitude:isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
+    .polygonCapMaterial((d:object)=>d===cityArea?cityCap:isSelected(d)?plateCap.selected:plateCap.base)
+    .polygonSideMaterial((d:object)=>d===cityArea?emptyCitySide:isSelected(d)?plateSide.selected:plateSide.base)
+    .polygonStrokeColor((d:object)=>d===cityArea?theme.mapBoundary:showingMapDetail?null:isSelected(d)?plateStroke.selected:plateStroke.base)
     .polygonsTransitionDuration(0);
   paintCountries();
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -141,7 +175,8 @@ async function mount(){
   const syncAnimation=()=>{
     const locked=focusedCountryId!==undefined||focusedLocalPlace;
     controls.enableDamping=!locked;
-    controls.autoRotate=!locked&&!pendingFocus&&!reducedMotion.matches;
+    controls.autoRotate=!locked&&!pendingFocus&&!reducedMotion.matches&&
+      (!cityDetailEnabled||(gestureAltitude===undefined&&globe.pointOfView().altitude>.5));
     syncHover();
     if(active&&!document.hidden&&!contextLost)globe.resumeAnimation();
     else globe.pauseAnimation();
@@ -192,6 +227,14 @@ async function mount(){
   const overviewAltitude=(width:number,height:number)=>framedAltitude(width,height,.75);
   const updateMapDetail=(altitude:number)=>{
     if(!lastWidth||!lastHeight)return;
+    const plateOpacity=cityDetailEnabled?Math.min(1,Math.max(0,(altitude-.19)/.25)):1;
+    const updatePlateOpacity=()=>{
+      plateCap.selected.opacity=(showingMapDetail?.27:.45)*plateOpacity;
+      plateCap.base.opacity=.12*plateOpacity;
+      plateSide.selected.opacity=.25*plateOpacity;
+      plateSide.base.opacity=.1*plateOpacity;
+      for(const material of [plateCap.base,plateCap.selected,plateSide.base,plateSide.selected])material.visible=plateOpacity>0;
+    };
     const overview=overviewAltitude(lastWidth,lastHeight);
     // Apparent diameter changes with both zoom and viewport size. Use a small
     // gap between the two thresholds so a slow pinch doesn't flicker.
@@ -207,14 +250,50 @@ async function mount(){
       }).catch(()=>{ /* Keep the coarse map if the optional detail layer fails to load. */ });
     }
     const show=near&&!!mapDetail;
-    if(show===showingMapDetail)return;
+    if(show===showingMapDetail){updatePlateOpacity();return;}
     showingMapDetail=show;
     if(mapDetail)mapDetail.outlines.visible=show;
-    plateCap.selected.opacity=show ? .27 : .45;
+    updatePlateOpacity();
     paintCountries();
     repaint();
   };
-  globe.onZoom(({altitude})=>updateMapDetail(altitude));
+  const updateCityDetail=()=>{
+    const pose=globe.pointOfView();
+    if(cityDetail){
+      cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost);
+      let band=0;
+      for(const [index,kind] of labelKinds.entries()){
+        const opacity=Math.round(cityDetail.labelOpacity(kind,pose.altitude)*32)/32;
+        if(opacity>0)band=index+1;
+        if(labelOpacityValues[index]!==opacity){
+          labelOpacityValues[index]=opacity;
+          host.style.setProperty(`--map-label-${kind}`,String(opacity));
+        }
+      }
+      if(band!==labelBand){labelBand=band;updateCityMarkers();}
+      return;
+    }
+    if(!cityDetailEnabled||!active||pose.altitude>=.3||loadingCityDetail)return;
+    loadingCityDetail=true;
+    void import('./city-detail').then(({createCityDetail})=>{
+      cityDetail=createCityDetail(globe.getGlobeRadius()*1.0095,(labels,loaded)=>{
+        cityLabels=labels;
+        detailCredits.hidden=!loaded;
+        updateCityMarkers();
+        repaint();
+      });
+      globe.scene().add(cityDetail.group);
+      updateCityDetail();
+    }).catch(()=>{loadingCityDetail=false;});
+  };
+  globe.onZoom(({altitude})=>{
+    updateMapDetail(altitude);
+    if(cityDetailEnabled){
+      controls.zoomSpeed=Math.max(.38,controls.zoomSpeed);
+      if(altitude<=.5)controls.autoRotate=false;
+      updateCityDetail();
+    }
+  });
   const countryAltitude=(polygon?:Feature<Geometry>)=>{
     // Use the equivalent angular radius so split territories and the date line
     // don't make a country appear wider than it is.
@@ -243,6 +322,7 @@ async function mount(){
     if(!pendingFocus)return;
     clearTimeout(focusTimer);setCameraPose(pendingFocus);pendingFocus=undefined;
     syncAnimation();
+    if(cityLabels.length)updateCityMarkers();
     if(!contextLost)globe.renderer().render(globe.scene(),globe.camera());
     emit('cameraChanged',{...globe.pointOfView()});
   };
@@ -253,11 +333,10 @@ async function mount(){
     setCameraPose(globe.pointOfView());
     syncAnimation();
   };
-  const focusCamera=(pov:{lat:number;lng:number;altitude:number})=>{
+  const focusCamera=(pov:{lat:number;lng:number;altitude:number},duration=850)=>{
     clearTimeout(focusTimer);pendingFocus=pov;
     syncAnimation();
     if(!active||reducedMotion.matches){finishFocus();return;}
-    const duration=850;
     globe.pointOfView(pov,duration);
     focusTimer=window.setTimeout(finishFocus,duration+30);
   };
@@ -265,7 +344,7 @@ async function mount(){
     if(!place&&!locatedPlace)return;
     locatedPlace=place;
     // The renderer attaches mesh references to its point records. Keep those off bridge payloads.
-    globe.pointsData(place?[{...place}]:[]);
+    globe.pointsData(place?.kind==='country'?[{...place}]:[]);
   };
   const updateCityMarkers=()=>{
     const polygon=countries.features.find(feature=>countryKey(feature)===focusedCountryId);
@@ -273,7 +352,25 @@ async function mount(){
     const countryId=focusedCatalogCountryId||(name?places.find(p=>p.kind==='country'&&
       [p.name.en,...(p.aliases||[])].some(alias=>clean(alias)===name))?.id:undefined);
     // Copy records so the renderer's object references never enter bridge payloads.
-    globe.htmlElementsData(countryId?places.filter(p=>p.kind==='city'&&p.parentId===countryId).map(p=>({...p})):[]);
+    const markers=countryId?places.filter(p=>p.kind==='city'&&p.parentId===countryId):[];
+    if(locatedPlace&&locatedPlace.kind!=='country')markers.unshift(locatedPlace);
+    const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,.012));
+    const names=new Set(markers.map(place=>place.name[cityLabelLocale]));
+    const remaining={city:6,district:12,park:4};
+    const visibleLabels=cityLabels.filter(label=>{
+      if(!remaining[label.kind])return false;
+      if(labelKinds.indexOf(label.kind)>=labelBand)return false;
+      const name=label[cityLabelLocale];
+      if(names.has(name))return false;
+      const screen=globe.getScreenCoords(label.lat,label.lng,.012);
+      if(screen.x<8||screen.y<12||screen.x>lastWidth-8||screen.y>lastHeight-12)return false;
+      if(occupied.some(other=>Math.abs(other.x-screen.x)<54&&Math.abs(other.y-screen.y)<22))return false;
+      occupied.push(screen);
+      names.add(name);
+      remaining[label.kind]--;
+      return true;
+    });
+    globe.htmlElementsData([...markers.map(p=>({...p})),...visibleLabels]);
   };
   const clearCountryFocus=()=>{
     if(focusedCountryId===undefined&&!focusedLocalPlace)return;
@@ -281,11 +378,12 @@ async function mount(){
     focusedCountryId=undefined;
     focusedCatalogCountryId=undefined;
     focusedLocalPlace=false;
+    cityArea=undefined;
     setLocatedPlace();
     updateCityMarkers();
     highlight();
     syncAnimation();
-    emit('cameraChanged',{...globe.pointOfView()});
+    emit('cameraChanged',{...globe.pointOfView(),cityAreaActive:false});
   };
   const countryKey=(polygon:Feature<Geometry>)=>String(polygon.id??polygon.properties?.name??'');
   const chooseCountry=(polygon:Feature<Geometry>)=>{
@@ -296,6 +394,8 @@ async function mount(){
     const alreadyFocused=focusedCountryId===countryId;
     const locatedCountry=alreadyFocused&&locatedPlace?.kind==='country'?locatedPlace:undefined;
     setLocatedPlace();
+    if(cityArea)emit('cameraChanged',{...globe.pointOfView(),cityAreaActive:false});
+    cityArea=undefined;
     focusedCountryId=countryId;
     focusedCatalogCountryId=known?.id;
     focusedLocalPlace=false;
@@ -332,7 +432,7 @@ async function mount(){
     const coords=globe.toGlobeCoords(x,y);
     if(!coords){clearCountryFocus();return;}
     // Only a location already selected in search has an actionable marker.
-    if(locatedPlace){
+    if(locatedPlace?.kind==='country'){
       const marker=globe.getScreenCoords(locatedPlace.lat,locatedPlace.lng,countryMarkerAltitude);
       if(Math.hypot(marker.x-x,marker.y-y)<16){
         finishFocus();
@@ -348,21 +448,21 @@ async function mount(){
   host.addEventListener('wheel',()=>{if(active)cancelFocus();},{capture:true,passive:true});
   controls.addEventListener('start',()=>{
     untouched=false;
-    gestureAltitude=globe.pointOfView().altitude;
+    clearTimeout(cameraTimer);
+    gestureAltitude??=globe.pointOfView().altitude;
     syncAnimation();
   });
   controls.addEventListener('end',()=>{
-    const startAltitude=gestureAltitude;
-    gestureAltitude=undefined;
     syncAnimation();
     clearTimeout(cameraTimer);
     cameraTimer=window.setTimeout(()=>{
+      gestureAltitude=undefined;
+      if(cityDetailEnabled)syncAnimation();
       if(pendingFocus)return;
+      if(cityLabels.length)updateCityMarkers();
       const pose=globe.pointOfView();
       emit('cameraChanged',{...pose});
-      if(active&&streetMapEnabled&&startAltitude!==undefined&&pose.altitude<=.38&&pose.altitude<startAltitude-.005)
-        emit('streetMapRequested',{lat:pose.lat,lng:pose.lng});
-    },400);
+    },cityDetailEnabled?260:400);
   });
   const receive=(command:GlobeCommand)=>{
     if(!command||command.bridgeVersion!==1||!command.data)return;
@@ -370,7 +470,8 @@ async function mount(){
     if(command.event==='setMarkers'){
       if(Array.isArray(d.places))places=(d.places as Place[]).filter(p=>p&&typeof p.id==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lng));
       if(d.locale==='zh'||d.locale==='en')cityLabelLocale=d.locale;
-      streetMapEnabled=d.streetMap===true;
+      cityDetailEnabled=d.cityDetail===true;
+      controls.minDistance=globe.getGlobeRadius()*(cityDetailEnabled?1.019:1.2);
       updateCityMarkers();
       syncAnimation();
     }
@@ -378,21 +479,42 @@ async function mount(){
       const p=d.place as Place|undefined;
       if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)){
         untouched=false;
-        const polygon=highlight(p);
+        const area=d.area as typeof cityArea;
+        cityArea=p.kind!=='country'&&(area?.geometry?.type==='Polygon'||area?.geometry?.type==='MultiPolygon')?normalizeCityArea(area):undefined;
+        const polygon=highlight(cityArea?undefined:p);
         focusedCountryId=p.kind==='country'?(polygon?countryKey(polygon):p.id):undefined;
         focusedCatalogCountryId=p.kind==='country'?p.id:undefined;
         focusedLocalPlace=p.kind!=='country';
-        setLocatedPlace(d.locateOnly===true&&p.kind==='country'?p:undefined);
+        setLocatedPlace(d.locateOnly===true?p:undefined);
         updateCityMarkers();
-        focusCamera({lat:p.lat,lng:p.lng,altitude:p.kind==='country'?countryAltitude(polygon):.65});
+        const bounds=d.bounds as [[number,number],[number,number]]|undefined;
+        if(cityArea&&bounds){
+          const [[west,south],[east,north]]=bounds;
+          const lat=(south+north)/2,lng=(west+east)/2;
+          const fov=(globe.camera() as PerspectiveCamera).fov;
+          const span=Math.max(north-south,(east-west)*Math.cos(lat*Math.PI/180)*lastHeight/Math.max(lastWidth,1));
+          const altitude=Math.max(.024,span*Math.PI/180/(1.35*Math.tan(fov*Math.PI/360)));
+          focusCamera({lat,lng,altitude});
+        }else focusCamera({lat:p.lat,lng:p.lng,altitude:p.kind==='country'?countryAltitude(polygon):d.locateOnly===true?.056:.65});
       }
     }
     if(command.event==='clearCountryFocus')clearCountryFocus();
-    if(command.event==='restoreCamera'&&Number.isFinite(d.lat)&&Number.isFinite(d.lng)&&Number.isFinite(d.altitude)){untouched=false;clearTimeout(focusTimer);pendingFocus=undefined;syncAnimation();setCameraPose({lat:Number(d.lat),lng:Number(d.lng),altitude:Number(d.altitude)});
+    if(command.event==='restoreCamera'&&Number.isFinite(d.lat)&&Number.isFinite(d.lng)&&Number.isFinite(d.altitude)){
+     untouched=false;
+     const pose={lat:Number(d.lat),lng:Number(d.lng),altitude:Number(d.altitude)};
+     if(d.animated===true&&active&&!reducedMotion.matches){focusCamera(pose,450);return;}
+     clearTimeout(focusTimer);pendingFocus=undefined;
+     if(cityDetailEnabled){
+      // Clear rotation still queued by OrbitControls before moving to a known map center.
+      controls.autoRotate=false;
+      controls.enableDamping=false;
+      controls.update();
+     }
+     setCameraPose(pose);syncAnimation();
      // A restored view must land immediately, even while the animation loop is
      // paused, so hit-testing and the visible frame both use the settled camera.
      if(!contextLost)globe.renderer().render(globe.scene(),globe.camera());}
-    if(command.event==='setActive'){active=d.active!==false;controls.enabled=active&&!contextLost;document.documentElement.classList.toggle('globe-idle',!active);setTwinkleVisible(active);if(active)resize();else{finishFocus();tap=null;pointers.clear();}syncAnimation();}
+    if(command.event==='setActive'){active=d.active!==false;controls.enabled=active&&!contextLost;document.documentElement.classList.toggle('globe-idle',!active);setTwinkleVisible(active);if(active)resize();else{finishFocus();tap=null;pointers.clear();}syncAnimation();updateCityDetail();}
     if(command.event==='setTheme')document.documentElement.dataset.theme=String(d.theme||'ocean');
   };
   window.OurworldGlobe={receive,get ready(){return texturesReady&&!contextLost;}};

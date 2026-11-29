@@ -8,9 +8,10 @@ const place=(id,kind,zh,en,country,parentId)=>({
 });
 const france=place('country-france','country','法国','France','France');
 const paris=place('city-paris','city','巴黎','Paris','France',france.id);
-const tokyo=place('city-tokyo','city','东京','Tokyo','Japan');
-const japan=place('country-japan','country','日本','Japan','Japan');
-const landmark=place('attraction-skytree','attraction','东京晴空塔','Tokyo Skytree','Japan',tokyo.id);
+const tokyo={...place('city-tokyo','city','东京','Tokyo','Japan'),lat:35.68,lng:139.69};
+const landmark={...place('attraction-skytree','attraction','东京晴空塔','Tokyo Skytree','Japan',tokyo.id),lat:35.71,lng:139.81};
+const anotherLandmark={...landmark,id:'attraction-example',parentId:'city-example',name:{zh:'示例景点',en:'Example landmark'}};
+const anotherCity={...tokyo,id:'city-example',name:{zh:'示例城市',en:'Example city'}};
 const requests=[];
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
@@ -43,14 +44,14 @@ try{
    if(term==='Tokyo'&&failTokyo)return route.fulfill({status:503,json:{message:'暂时无法搜索'}});
    if(term==='Tokyo')return route.fulfill({json:{items:[tokyo],nextOffset:null}});
    if(term==='Skytree')return route.fulfill({json:{items:[landmark],nextOffset:null}});
-   if(term==='Japan')return route.fulfill({json:{items:[japan],nextOffset:null}});
+   if(term==='Example')return route.fulfill({json:{items:[anotherLandmark],nextOffset:null}});
    if(term==='Paris')return route.fulfill({json:{items:[paris],nextOffset:null}});
    if(term==='France')return route.fulfill({json:{items:[france],nextOffset:null}});
    if(term==='')return route.fulfill({json:offset?{items:[tokyo],nextOffset:null}:{items:[france,paris],nextOffset:2}});
    return route.fulfill({json:{items:destinations.filter(p=>p.kind===searchParams.get('kind'))}});
   }
   if(pathname.startsWith('/api/v1/users/'))return route.fulfill({status:404,json:{message:'No demo profile fixture'}});
-  const matched=destinations.find(p=>pathname===`/api/v1/places/${p.id}`);
+  const matched=[...destinations,landmark,anotherCity,anotherLandmark].find(p=>pathname===`/api/v1/places/${p.id}`);
   return route.fulfill({json:matched??{items:[]}});
  });
  const page=await context.newPage();
@@ -146,9 +147,27 @@ try{
  await input.fill('Skytree');
  await search.getByText('东京晴空塔',{exact:true}).click();
  await search.waitFor({state:'detached'});
- await waitForLocate(japan.id);
- assert(requests.some(request=>request.term==='Japan'),'the parent country is fetched when absent from the catalog');
- assert.equal(await page.getByRole('dialog',{name:'日本',exact:true}).count(),0);
+ const selection=page.locator('.globe-city-selection');
+ await waitForLocate(landmark.id);
+ await selection.getByText('城市行政范围',{exact:true}).waitFor();
+ assert.equal(await selection.getByRole('link',{name:'边界数据'}).getAttribute('href'),'/city-boundaries/tokyo.geojson');
+ assert.equal(await globe.evaluate(()=>window.commands.at(-1)?.data.area?.geometry?.type),'MultiPolygon');
+ assert.equal(await page.getByRole('dialog',{name:'城市地图'}).count(),0);
+ assert.equal(await page.getByRole('dialog',{name:'东京晴空塔',exact:true}).count(),0);
+ await selection.getByRole('button',{name:'取消城市高亮'}).click();
+ await selection.waitFor({state:'detached'});
+
+ await open();
+ await input.fill('Example');
+ await search.getByText('示例景点',{exact:true}).click();
+ await waitForLocate(anotherLandmark.id);
+ await selection.getByText('城市周边范围（示意）',{exact:true}).waitFor();
+ assert.equal(await selection.getByRole('link',{name:'边界数据'}).count(),0);
+ await selectOnGlobe(anotherLandmark);
+ const attractionDetails=page.getByRole('dialog',{name:'示例景点',exact:true});
+ await attractionDetails.getByRole('button',{name:'返回地球',exact:true}).click();
+ await attractionDetails.waitFor({state:'detached'});
+
  await open();
  await input.fill('France');
  await search.getByText('法国',{exact:true}).click();
@@ -162,5 +181,5 @@ try{
  await open();
  await search.getByRole('button',{name:'加载更多地点'}).waitFor();
  assert.deepEqual(await rows.allTextContents(),['法国','巴黎']);
- console.log('globe-search: pagination, stale-result protection, retry, keyboard selection, and deferred focus passed');
+ console.log('globe-search: deferred country focus, city boundaries on the globe and landmark details passed');
 }finally{await browser.close();}

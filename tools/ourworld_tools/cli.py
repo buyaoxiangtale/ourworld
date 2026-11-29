@@ -121,7 +121,9 @@ def parser() -> argparse.ArgumentParser:
     dev.add_argument("app", choices=["web", "api", "worker"])
     tests = commands.add_parser("test", help="运行指定测试组")
     tests.add_argument("suite", choices=["unit", "tools", "web", "integration"])
-    tests.add_argument("name", nargs="?", help="web 脚本名，或 api/catalog/recovery/frontend-release")
+    tests.add_argument(
+        "name", nargs="?", help="web 脚本名，或 api/catalog/recovery/frontend-release"
+    )
     tests.add_argument(
         "--execute", action="store_true", help="执行 recovery 套件的实际本地故障注入"
     )

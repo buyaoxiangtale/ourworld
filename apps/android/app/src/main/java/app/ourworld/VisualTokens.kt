@@ -30,6 +30,14 @@ internal object OWVisual {
     val starBright = Color(0xffF5F9FF)
     val space = Color(0xff121112)
     val atmosphere = Color(0xff6496E6)
+    val mapArea = Color(0xff69BFDF)
+    val mapBoundary = Color(0xff8BE1FF)
+    val mapHighway = Color(0xffEFCF94)
+    val mapArterial = Color(0xffD1C6AE)
+    val mapSecondary = Color(0xffBABBB4)
+    val mapRiver = Color(0xff82C4DF)
+    val mapPark = Color(0xff77B49A)
+    val mapParkLabel = Color(0xffB0DDBE)
     const val radii_card = 24
     const val radii_control = 24
     const val radii_field = 12

@@ -16,10 +16,20 @@ html.globe-idle #twinkle i{animation-play-state:paused}
 .city-marker{position:absolute;top:0;left:0;transform:translate(-50%,-3px);border:0;padding:0 3px 6px;background:transparent;color:#f2f0e4;text-shadow:0 1px 2px #121112,0 0 4px #121112;font:600 12px/1.25 system-ui,sans-serif;white-space:nowrap;cursor:pointer;pointer-events:auto}
 .city-marker::before{display:block;width:6px;height:6px;margin:0 auto 5px;border-radius:50%;background:#e5db87;box-shadow:0 0 0 2px #121112;content:""}
 .city-marker:focus-visible{outline:1px solid #e5db87;border-radius:6px}
+.city-map-label{padding:0 3px;color:var(--ow-ink);font-size:11px;font-weight:550;pointer-events:none;transition:opacity .16s ease-out}
+.city-map-label::before{display:none}
+.city-map-label[data-kind="city"]{opacity:var(--map-label-city,0);font-size:13px;font-weight:700}
+.city-map-label[data-kind="district"]{opacity:var(--map-label-district,0);color:color-mix(in srgb,var(--ow-ink) 68%,var(--ow-inkMuted))}
+.city-map-label[data-kind="park"]{opacity:var(--map-label-park,0);color:var(--ow-mapParkLabel);font-size:10px}
+.city-map-label[data-kind="park"]::before{display:inline-block;width:4px;height:4px;vertical-align:middle;margin:0 4px 1px 0;background:var(--ow-mapParkLabel);box-shadow:none}
+@media (prefers-reduced-motion:reduce){.city-map-label{transition:none}}
+#city-detail-credits{position:absolute;z-index:3;right:10px;bottom:10px;padding:3px 6px;border-radius:5px;background:color-mix(in srgb,var(--ow-space) 74%,transparent);color:var(--ow-ink);font:10px/1.35 system-ui,sans-serif}
+#city-detail-credits a{color:inherit}
 #fallback{display:none;position:fixed;inset:0;color:var(--ow-inkMuted);text-align:center;padding:35vh 15px 0;box-sizing:border-box;background:var(--ow-space);z-index:11}
 #boot{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:color-mix(in srgb, var(--ow-space) 42%, transparent);color:var(--ow-inkMuted);z-index:10;transition:opacity .4s}
 #boot.done{opacity:0;pointer-events:none;visibility:hidden}
 #boot.done .earth-spinner{animation:none}
 @media (prefers-reduced-motion:reduce){#boot{transition:none}}
 </style></head><body><canvas id="stars" aria-hidden="true"></canvas><div id="twinkle" aria-hidden="true"></div><div id="globe"></div><div id="boot" role="status" aria-label="Loading globe"><i class="earth-spinner" aria-hidden="true"></i></div><div id="fallback" role="img" aria-label="Globe unavailable"></div>
+<div id="city-detail-credits" hidden><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></div>
 <script type="module" src="/src/main.ts"></script></body></html>

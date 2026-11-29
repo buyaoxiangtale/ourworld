@@ -48,7 +48,7 @@ for (const [name, value] of Object.entries(visual.colors)) {
   if (!new RegExp(`${name}: '${value}'`).test(theme)) fail(`packages/globe/src/theme.ts: ${name} is not ${value}`);
 }
 const MASK = new Set(['#000000', '#ff0000']); // land/water mask channels, not palette colours
-for (const file of ['packages/globe/src/earth-material.ts', 'packages/globe/src/main.ts']) {
+for (const file of ['packages/globe/src/earth-material.ts', 'packages/globe/src/main.ts', 'packages/globe/src/city-detail.ts']) {
   const src = await read(file);
   for (const hex of src.match(/#[0-9a-fA-F]{3,8}\b/g) || []) {
     if (!MASK.has(hex.toLowerCase())) fail(`${file}: raw colour ${hex} — import from './theme'`);

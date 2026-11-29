@@ -17,6 +17,8 @@
 | OpenAPI 生成器 | `apps/web/public/openapi.json` | 忽略，构建时生成 |
 | `packages/globe/src`、`packages/globe/public` | `packages/globe/dist` | 忽略 |
 | 地球构建输出 | 网页 `public/globe`、Android `assets/globe`、iOS `Resources/globe` | 忽略，准备资源时复制 |
+| OpenFreeMap 矢量瓦片 | Web 地球近景图层 | 浏览时按需请求 |
+| `apps/web/public/city-boundaries` | 以地点 ID 映射的城市高亮数据 | 保留 GeoJSON 及来源信息 |
 | 应用源码 | `apps/*/dist`、原生 `build` | 忽略 |
 | 验收脚本 | `artifacts`、测试报告 | 忽略 |
 | uv / npm / 浏览器工具 | `.venv`、`node_modules`、`.playwright-browsers` | 忽略 |
