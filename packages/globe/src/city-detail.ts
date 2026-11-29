@@ -1,4 +1,4 @@
-import {BufferAttribute,BufferGeometry,DoubleSide,Group,LineBasicMaterial,LineSegments,Mesh,MeshBasicMaterial} from 'three';
+import {BufferAttribute,BufferGeometry,DoubleSide,DynamicDrawUsage,Group,LineBasicMaterial,LineSegments,Mesh,MeshBasicMaterial,Sphere,Vector3} from 'three';
 import {theme} from './theme';
 import {createCityTileDecoder} from './city-tile-decoder';
 import {createCityTileCache} from './city-tile-cache';
@@ -39,13 +39,14 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  };
  const layers=(Object.keys(paint) as DetailLayer[]).map(key=>{
   const geometry=new BufferGeometry();
+  geometry.boundingSphere=new Sphere(new Vector3(),radius);
   const fill=key==='parks'||key==='water'||key==='urban';
   const shape=fill?new Mesh(geometry,paint[key]):new LineSegments(geometry,paint[key]);
   shape.name=key;
   shape.renderOrder=key==='urban'?1:fill?2:3;
   shape.visible=false;
   group.add(shape);
-  return {key,shape};
+  return {key,shape,buffer:undefined as BufferAttribute|undefined};
  });
  const cache=new Map<string,TileData>();
  const pending=new Map<string,AbortController>();
@@ -84,21 +85,37 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const response=await fetch(url,{signal:requestSignal});
   if(!response.ok)throw new Error('Map tile unavailable');
   const bytes=await response.arrayBuffer();
+  if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
   const data=await decodeTile(bytes,tile,radius);
   void storedTiles.write(tile.key,bytes);
   return data;
  };
  const draw=(tiles:TileData[],pose:Pose)=>{
-  for(const {key,shape} of layers){
-   const positions=new Float32Array(tiles.reduce((length,tile)=>length+tile.geometry[key].length,0));
+  for(const layer of layers){
+   const {key,shape}=layer;
+   const length=tiles.reduce((total,tile)=>total+tile.geometry[key].length,0);
+   shape.visible=length>0;
+   shape.geometry.setDrawRange(0,length/3);
+   if(!length)continue;
+   if(!layer.buffer||layer.buffer.array.length<length){
+    const geometry=new BufferGeometry();
+    geometry.boundingSphere=shape.geometry.boundingSphere;
+    geometry.setDrawRange(0,length/3);
+    const capacity=3*2**Math.ceil(Math.log2(length/3));
+    layer.buffer=new BufferAttribute(new Float32Array(capacity),3).setUsage(DynamicDrawUsage);
+    geometry.setAttribute('position',layer.buffer);
+    shape.geometry.dispose();
+    shape.geometry=geometry;
+   }
+   const positions=layer.buffer.array;
    let offset=0;
    for(const tile of tiles){
     positions.set(tile.geometry[key],offset);
     offset+=tile.geometry[key].length;
    }
-   shape.geometry.dispose();
-   shape.geometry=new BufferGeometry().setAttribute('position',new BufferAttribute(positions,3));
-   shape.visible=positions.length>0;
+   layer.buffer.clearUpdateRanges();
+   layer.buffer.addUpdateRange(0,length);
+   layer.buffer.needsUpdate=true;
   }
   const distance=(label:CityLabel)=>Math.hypot(label.lat-pose.lat,((label.lng-pose.lng+540)%360)-180);
   const labels=tiles.flatMap(tile=>tile.labels).sort((a,b)=>a.rank-b.rank||distance(a)-distance(b));
@@ -144,8 +161,9 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  const dispatch=()=>{
   if(!view||debounce!==undefined)return;
   const now=Date.now();
-  for(const tile of view.tiles){
-   if(pending.size>=3)break;
+  const prefetching=interacting&&drawn;
+  for(const tile of prefetching?view.tiles.slice(0,1):view.tiles){
+   if(pending.size>=(prefetching?1:3))break;
    if(cache.has(tile.key)||pending.has(tile.key)||(retryAfter.get(tile.key)??0)>now)continue;
    const controller=new AbortController();
    pending.set(tile.key,controller);
@@ -206,8 +224,11 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const expandedRows=z===6&&pose.altitude>.24||z>=8&&pose.altitude*29>tileLatitudeSpan;
   const rowRadius=expandedRows?2:1;
   const key=`${z}/${column}/${row}/${rowRadius}`;
-  if(settled)schedulePaint();
-  if(key===view?.key){if(!interacting)dispatch();return;}
+  if(key===view?.key){
+   if(settled){window.clearTimeout(debounce);debounce=undefined;schedulePaint();}
+   if(!interacting)dispatch();
+   return;
+  }
   const tiles:Tile[]=[];
   const rows=rowRadius===2?[-2,-1,0,1,2]:[-1,0,1];
   const offsets=rows.flatMap(dy=>[-1,0,1].map(dx=>({dx,dy,

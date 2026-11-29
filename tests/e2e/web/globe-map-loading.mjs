@@ -186,9 +186,9 @@ try {
     await touch('touchStart',54);
     for(let halfSpan=56;halfSpan<=67;halfSpan+=2)await touch('touchMove',halfSpan);
     await touch('touchEnd',0);
-    await phone.waitForFunction(()=>window.lastGlobePose?.altitude<.53);
+    await phone.waitForFunction(()=>window.lastGlobePose?.altitude<.56);
     const settledAltitude=await phone.evaluate(()=>window.lastGlobePose.altitude);
-    assert(settledAltitude>.43,'the same two-finger spread no longer jumps into close zoom');
+    assert(settledAltitude>.48,'the same two-finger spread stays at a wider zoom');
     // Fix the center after exercising the real pinch so the requested fixture
     // is independent of small camera shifts caused by touch emulation.
     await placeCamera(.43);
@@ -216,9 +216,19 @@ try {
     assert(closePixels>=overviewPixels*1.6&&closePixels<=1_350_000,'close zoom draws more pixels within its own budget');
     allowCloseTiles.resolve();
     await globe.getByText('Close-up Test City',{exact:true}).waitFor();
+    const pan=(type,offset)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{
+      x:box.x+box.width/2+offset,y:box.y+box.height/2,id:0,
+    }]});
+    await phone.evaluate(()=>{window.lastGlobePose=null;});
+    await pan('touchStart',-80);
+    for(let offset=-60;offset<=80;offset+=20)await pan('touchMove',offset);
+    await globe.locator('#city-detail-credits').waitFor();
+    await pan('touchEnd',0);
+    await phone.waitForFunction(lng=>window.lastGlobePose&&Math.abs(window.lastGlobePose.lng-lng)>.01,pose.lng);
+    await globe.locator('#city-detail-credits').waitFor();
     await placeCamera(.55);
     assert.equal(await pixelCount(),overviewPixels,'zooming out restores the overview render budget');
-    console.log('globe-map-loading: touch pinch reveals details at mid-zoom and keeps them visible while sharper tiles load');
+    console.log('globe-map-loading: pinch and pan retain details while sharper tiles load');
   }finally{
     allowRegionalTiles.resolve();
     allowSharperTiles.resolve();

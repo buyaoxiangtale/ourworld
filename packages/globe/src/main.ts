@@ -94,7 +94,8 @@ async function mount(){
     try{cityLabelLocale=localStorage.getItem('ourworld.locale')==='en'?'en':'zh';}catch{/* The host sends its locale once ready. */}
   }
   document.documentElement.lang=cityLabelLocale;
-  let renderedLabels=new WeakMap<CityLabel|OverviewLabel,CityLabel|OverviewLabel>();
+  type MapMarker=Place|CityLabel|OverviewLabel;
+  let renderedLabels=new WeakMap<MapMarker,MapMarker>();
   let cityDetailEnabled=false;
   let cityDetail:ReturnType<typeof import('./city-detail').createCityDetail>|undefined;
   let loadingCityDetail=false;
@@ -111,7 +112,7 @@ async function mount(){
   const detailCredits=document.getElementById('city-detail-credits')!;
   let gestureAltitude:number|undefined;
   const touchPointers=new Set<number>();
-  const pinchZoomSpeed=.5;
+  const pinchZoomSpeed=.36;
   const globe=new Globe(host,{animateIn:false})
     .backgroundColor('rgba(0,0,0,0)')
     .enablePointerInteraction(false)
@@ -293,11 +294,12 @@ async function mount(){
     const zoom=Math.max(0,Math.min(1,(.34-altitude/cityDetailScale)/.13));
     appearance.setMapBlend(cityDetailEnabled&&mapTilesVisible?.9*zoom*zoom*(3-2*zoom):0);
   };
-  const updateCityDetail=()=>{
-    const pose=globe.pointOfView();
+  let labelsNeedLayout=false;
+  const updateCityDetail=(pose=globe.pointOfView())=>{
     syncRenderResolution(pose.altitude);
     if(cityDetail){
-      cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost,gestureAltitude!==undefined||!!pendingFocus);
+      const moving=gestureAltitude!==undefined||!!pendingFocus;
+      cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost,moving);
       let band=0;
       for(const [index,kind] of labelKinds.entries()){
         const opacity=Math.round(cityDetail.labelOpacity(kind,pose.altitude)*32)/32;
@@ -307,7 +309,8 @@ async function mount(){
           host.style.setProperty(`--map-label-${kind}`,String(opacity));
         }
       }
-      if(band!==labelBand){labelBand=band;updateCityMarkers();}
+      if(band!==labelBand){labelBand=band;labelsNeedLayout=true;}
+      if(labelsNeedLayout&&(!moving||!cityLabels.length))updateCityMarkers();
       return;
     }
     if(!cityDetailEnabled||!active||pose.altitude>=.45*cityDetailScale||loadingCityDetail)return;
@@ -334,20 +337,29 @@ async function mount(){
     overviewLabelOpacity=opacity;
     host.style.setProperty('--overview-label-opacity',String(opacity));
   };
-  const syncZoomSpeed=(altitude:number)=>{
-    const baseSpeed=Math.sqrt(Math.max(0,altitude))*.5;
-    if(touchPointers.size>=2)controls.zoomSpeed=cityDetailEnabled?(touchFirst?pinchZoomSpeed:.3):Math.min(pinchZoomSpeed,baseSpeed*.8);
-    else controls.zoomSpeed=Math.max(cityDetailEnabled?(touchFirst?.85:.38):0,baseSpeed);
+  const syncGestureSpeed=(altitude:number)=>{
+    const baseSpeed=Math.sqrt(Math.max(0,altitude))*.36;
+    controls.rotateSpeed=altitude*.22;
+    if(touchPointers.size>=2)controls.zoomSpeed=cityDetailEnabled?(touchFirst?pinchZoomSpeed:.25):Math.min(pinchZoomSpeed,baseSpeed*.8);
+    else controls.zoomSpeed=Math.max(cityDetailEnabled?(touchFirst?.58:.28):0,baseSpeed);
   };
+  let cameraUpdateFrame:number|undefined;
   globe.onZoom(({altitude})=>{
-    updateMapDetail(altitude);
-    updateTerrainBlend(altitude);
-    updateOverviewOpacity(altitude);
-    syncZoomSpeed(altitude);
-    if(cityDetailEnabled){
-      if(altitude<=.5)controls.autoRotate=false;
-      updateCityDetail();
-    }
+    // OrbitControls updates this value itself, so set it before the next input event.
+    syncGestureSpeed(altitude);
+    if(cameraUpdateFrame!==undefined)return;
+    cameraUpdateFrame=requestAnimationFrame(()=>{
+      cameraUpdateFrame=undefined;
+      if(contextLost)return;
+      const pose=globe.pointOfView();
+      updateMapDetail(pose.altitude);
+      updateTerrainBlend(pose.altitude);
+      updateOverviewOpacity(pose.altitude);
+      if(cityDetailEnabled){
+        if(pose.altitude<=.5)controls.autoRotate=false;
+        updateCityDetail(pose);
+      }
+    });
   });
   const countryAltitude=(polygon?:Feature<Geometry>)=>{
     // Use the equivalent angular radius so split territories and the date line
@@ -402,6 +414,7 @@ async function mount(){
     globe.pointsData(place?.kind==='country'?[{...place}]:[]);
   };
   const updateCityMarkers=()=>{
+    labelsNeedLayout=false;
     const polygon=countries.features.find(feature=>countryKey(feature)===focusedCountryId);
     const name=clean(String(polygon?.properties?.name||''));
     const countryId=focusedCatalogCountryId||(name?places.find(p=>p.kind==='country'&&
@@ -437,14 +450,14 @@ async function mount(){
       remaining[label.kind]--;
       return true;
     });
-    const localizedLabels=[...overviewLabels,...visibleLabels].map(label=>{
+    const localizedLabels=[...markers,...overviewLabels,...visibleLabels].map(label=>{
       const existing=renderedLabels.get(label);
       if(existing)return existing;
       const record={...label};
       renderedLabels.set(label,record);
       return record;
     });
-    globe.htmlElementsData([...markers.map(p=>({...p})),...localizedLabels]);
+    globe.htmlElementsData(localizedLabels);
   };
   const clearCountryFocus=()=>{
     if(focusedCountryId===undefined&&!focusedLocalPlace)return;
@@ -492,7 +505,7 @@ async function mount(){
     pointers.add(event.pointerId);
     if(event.pointerType==='touch'){
       touchPointers.add(event.pointerId);
-      if(touchPointers.size===2)syncZoomSpeed(globe.pointOfView().altitude);
+      if(touchPointers.size===2)syncGestureSpeed(globe.pointOfView().altitude);
     }
     tap=pointers.size===1?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
     if(pointers.size>1)cancelFocus();
@@ -503,7 +516,7 @@ async function mount(){
   },{capture:true});
   const releasePointer=(id:number)=>{
     pointers.delete(id);
-    if(touchPointers.delete(id)&&touchPointers.size===1)syncZoomSpeed(globe.pointOfView().altitude);
+    if(touchPointers.delete(id)&&touchPointers.size===1)syncGestureSpeed(globe.pointOfView().altitude);
   };
   host.addEventListener('pointercancel',event=>{releasePointer(event.pointerId);tap=null;},{capture:true});
   host.addEventListener('pointerup',event=>{
@@ -527,11 +540,13 @@ async function mount(){
     if(polygon){untouched=false;chooseCountry(polygon);}
     else clearCountryFocus();
   },{capture:true});
-  host.addEventListener('wheel',()=>{if(active)cancelFocus();},{capture:true,passive:true});
+  host.addEventListener('wheel',()=>{if(active){cancelFocus();syncGestureSpeed(globe.pointOfView().altitude);}},{capture:true,passive:true});
   controls.addEventListener('start',()=>{
     untouched=false;
     clearTimeout(cameraTimer);
-    gestureAltitude??=globe.pointOfView().altitude;
+    const altitude=globe.pointOfView().altitude;
+    gestureAltitude??=altitude;
+    syncGestureSpeed(altitude);
     syncAnimation();
   });
   controls.addEventListener('end',()=>{
@@ -545,7 +560,7 @@ async function mount(){
       if(cityLabels.length)updateCityMarkers();
       const pose=globe.pointOfView();
       emit('cameraChanged',{...pose});
-    },cityDetailEnabled?260:400);
+    },cityDetailEnabled?160:400);
   });
   const receive=(command:GlobeCommand)=>{
     if(!command||command.bridgeVersion!==1||!command.data)return;
