@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "retrievedAt": "2026-11-02T15:18:01.162Z",
   "projection": "Equirectangular 2:1; longitude -180..180 left to right, latitude +90..-90 top to bottom; no flips or crop",
-  "totalBytes": 1251469,
+  "totalBytes": 1026550,
   "processingTool": {
     "sharp": "0.35.5",
     "vips": "8.18.7"
@@ -39,13 +39,13 @@
     {
       "file": "earth-topology.png",
       "url": "/textures/earth-topology.png",
-      "bytes": 522717,
+      "bytes": 297798,
       "width": 2048,
       "height": 1024,
       "format": "png",
-      "channels": 3,
+      "channels": 1,
       "hasAlpha": false,
-      "sha256": "579cce501068380ef719eed093b3c77ea772c927d9ad43b22797654027aadc8f",
+      "sha256": "7f579f5e40fca4d99192eabbcd007d8ec1349365be98a9e9e7e0e01590d335fd",
       "source": {
         "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/topography/gebco_08_rev_elev_5400x2700.jpg",
         "resolvedUrl": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/topography/gebco_08_rev_elev_5400x2700.jpg",
@@ -56,7 +56,7 @@
         "page": "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/"
       },
       "credit": "NASA Earth Observatory / Jesse Allen; GEBCO_08, British Oceanographic Data Centre / GEBCO Compilation Group",
-      "processing": "Grayscale; Lanczos3 resize to 2048x1024; lossless PNG compression level 9. Rebuilt 2026-11-06 from the same verified source; byte-identical (same SHA256) to the bump texture distributed before 2026-11-04. Visual bump only, not a numerical elevation grid."
+      "processing": "Grayscale; Lanczos3 resize to 2048x1024; lossless single-channel PNG with adaptive filtering. Re-encoded from the verified 2026-11-06 output; the decoded RGB pixels are identical. Visual bump only, not a numerical elevation grid."
     }
   ]
 }

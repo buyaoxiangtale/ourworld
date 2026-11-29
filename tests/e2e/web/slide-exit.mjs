@@ -24,7 +24,7 @@ try{
    if(path.startsWith('/users/'))json={user,layout,packages,posts:[],reviews:[],places:[city]};
    else if(path==='/me'){if(method==='PATCH'){if(failBio){failBio=false;return route.fulfill({status:503,json:{message:'暂时无法保存'}});}const patch=route.request().postDataJSON();writes.push(patch);Object.assign(user,patch);}json=user;}
    else if(path==='/profile/draft'){if(method==='PUT'){layout=route.request().postDataJSON().layout;revision++;}json={revision,publishedRevision:1,layout};}
-   else if(path==='/places')json={items:url.searchParams.get('kind')==='country'?[country]:[city]};
+   else if(path==='/places')json={items:url.searchParams.get('kind')==='city'?[city]:[country]};
    else if(path===`/places/${country.id}`)json=country;
    else if(path===`/places/${city.id}`)json=city;
    else if(path==='/packages')json={items:packages};

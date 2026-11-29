@@ -158,20 +158,10 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   const version=++selectionVersion.current;
   pendingDestination.current=null;
   setShowSearch(false);setUnknownCountry(null);setBrowsingCountry(null);setBrowserCity(null);setSelected(null);
-  if(place.kind==='attraction'){await openAttractionCity(place,version);return;}
-  const name=place.country.trim().toLowerCase();
-  const matches=(candidate:Place)=>candidate.kind==='country'&&(
-   candidate.id===place.parentId||[candidate.name.en,candidate.name.zh,candidate.country,...(candidate.aliases||[])].some(alias=>alias.toLowerCase()===name)
-  );
-  try{
-   const country=place.kind==='country'?place:catalog.data?.find(matches)??
-    (await api<{items:Place[]}>(`/places?q=${encodeURIComponent(place.country)}&kind=country`)).items.find(matches);
-   if(version!==selectionVersion.current)return;
-   if(country){setSearchDestination({place:country});return;}
-  }catch{
-   if(version!==selectionVersion.current)return;
-  }
-  toast(t('暂时无法定位所属国家','Could not locate the country'));
+  setCitySelection(null);
+  if(place.kind==='attraction')await openAttractionCity(place,version);
+  else if(place.kind==='city')await locateCityArea(place,place,version);
+  else setSearchDestination({place});
  };
  const clearCountryFocus=()=>{pendingDestination.current=null;setSearchDestination(null);setCitySelection(null);command('clearCountryFocus',{});};
  const showCityOnGlobe=(city:Place)=>{

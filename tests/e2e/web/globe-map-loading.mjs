@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { PbfWriter } from 'pbf';
+
+const base = process.env.OURWORLD_WEB_URL || 'http://127.0.0.1:8188';
+const browser = await chromium.launch({
+  args: ['--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+const pose = { lat: 35.68, lng: 139.69, altitude: .1 };
+const {center,tile}=cityFixture(7);
+const started = () => Promise.withResolvers();
+
+try {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, reducedMotion: 'reduce',
+  });
+  const mainWaiting = started();
+  const allowMain = started();
+  const allowEdges = started();
+  const allTilesStarted = started();
+  const texturesStarted = started();
+  const textures = new Map();
+  const requests = [];
+  let manifestRequests = 0;
+  await context.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    return path.startsWith('/api/v1/users/')
+      ? route.fulfill({ status: 404, json: { message: 'No fixture profile' } })
+      : route.fulfill({ json: { items: [] } });
+  });
+  await context.route('**/globe/assets/index-*.js', async route => {
+    mainWaiting.resolve();
+    await allowMain.promise;
+    await route.continue();
+  });
+  await context.route(/\/globe\/textures\/earth-(?:day|topology)[^/]*$/, route => {
+    if(!route.request().frame().url().endsWith('/globe/index.html'))return route.continue();
+    const path = new URL(route.request().url()).pathname;
+    textures.set(path, (textures.get(path) || 0) + 1);
+    if (textures.size === 2) texturesStarted.resolve();
+    return route.continue();
+  });
+  await context.route('https://tiles.openfreemap.org/backup_planet', route => {
+    manifestRequests++;
+    return route.fulfill({ json: { tiles: ['https://tiles.openfreemap.org/speed-fixture/{z}/{x}/{y}.pbf'] } });
+  });
+  await context.route('https://tiles.openfreemap.org/speed-fixture/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    requests.push(path);
+    if (requests.length === 9) allTilesStarted.resolve();
+    const isCenter = path.endsWith(center);
+    if (!isCenter) await allowEdges.promise;
+    await route.fulfill({ contentType: 'application/x-protobuf', body: isCenter ? tile : Buffer.alloc(0) });
+  });
+
+  const page = await context.newPage();
+  const frame = page.frameLocator('.globe-frame');
+  try {
+    await page.goto(base, { waitUntil: 'domcontentloaded' });
+    await byDeadline(mainWaiting.promise, 'globe script started');
+    await byDeadline(texturesStarted.promise, 'both textures preload while the script is blocked', 6000);
+    allowMain.resolve();
+    await page.locator('[data-entrance="settled"]').waitFor({ timeout: 40000 });
+    assert.deepEqual([...textures.values()], [1, 1], 'preloads are reused by the renderer');
+
+    const setAltitude = altitude => frame.locator('body').evaluate((_, next) => {
+      window.OurworldGlobe.receive({ bridgeVersion: 1, event: 'restoreCamera', data: next });
+    }, { ...pose, altitude });
+    await setAltitude(.38);
+    await page.waitForFunction(() => performance.getEntriesByName('https://tiles.openfreemap.org/backup_planet').length > 0 ||
+      document.querySelector('.globe-frame').contentWindow.performance.getEntriesByName('https://tiles.openfreemap.org/backup_planet').length > 0);
+    assert.equal(manifestRequests, 1);
+    assert.equal(requests.length, 0, 'approaching the city layer prepares the source without loading tiles');
+    await setAltitude(pose.altitude);
+    const credits = frame.locator('#city-detail-credits');
+    await credits.waitFor();
+    await frame.getByText('Loading Test City', { exact: true }).waitFor();
+    assert(requests[0].endsWith(center), 'the first request covers the center of the view');
+    assert(requests.length < 9, 'the center renders while surrounding tiles are still blocked');
+    allowEdges.resolve();
+    await byDeadline(allTilesStarted.promise, 'all surrounding tiles load');
+    await page.waitForFunction(() => document.querySelector('.globe-frame').contentWindow.performance.getEntriesByType('resource')
+      .filter(entry => entry.name.includes('/speed-fixture/')).length === 9);
+
+    await setAltitude(.55);
+    await credits.waitFor({ state: 'hidden' });
+    await setAltitude(pose.altitude);
+    await credits.waitFor();
+    assert.equal(requests.length, 9, 're-entering the same view reuses decoded tiles');
+    console.log('globe-map-loading: parallel textures, early source prep, center-first rendering and decoded tile reuse passed');
+  } finally {
+    allowEdges.resolve();
+    allowMain.resolve();
+    await context.close();
+  }
+
+
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 3,
+    isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+  });
+  const workerRequested=started();
+  const allowRegionalTiles=started();
+  const allowSharperTiles=started();
+  const sharperTileRequested=started();
+  const regionalLevels=new Set();
+  try{
+    await mobile.route('**/api/v1/**',route=>{
+      const url=new URL(route.request().url());
+      if(url.pathname.startsWith('/api/v1/users/'))return route.fulfill({status:404,json:{message:'No fixture profile'}});
+      const city={...pose,id:'city-loading',kind:'city',name:{zh:'目录城市',en:'Catalog Test City'}};
+      return route.fulfill({json:{items:url.searchParams.get('kind')==='city'?[city]:[]}});
+    });
+    await mobile.route('**/globe/assets/city-tile-worker-*.js',route=>{
+      workerRequested.resolve();
+      return route.continue();
+    });
+    await mobile.route('https://tiles.openfreemap.org/backup_planet',route=>route.fulfill({
+      json:{tiles:['https://tiles.openfreemap.org/touch-fixture/{z}/{x}/{y}.pbf']},
+    }));
+    await mobile.route('https://tiles.openfreemap.org/touch-fixture/**',async route=>{
+      const path=new URL(route.request().url()).pathname;
+      const z=Number(path.split('/')[2]);
+      if(z>=7){
+        sharperTileRequested.resolve();
+        await allowSharperTiles.promise;
+      }else{
+        regionalLevels.add(z);
+        await allowRegionalTiles.promise;
+      }
+      const fixture=cityFixture(z);
+      await route.fulfill({body:path.endsWith(fixture.center)?fixture.tile:Buffer.alloc(0)});
+    });
+    await mobile.addInitScript(()=>{
+      localStorage.setItem('ourworld.locale','en');
+      window.lastGlobePose=null;
+      window.addEventListener('message',event=>{
+        if(event.data?.event==='cameraChanged')window.lastGlobePose=event.data.data;
+      });
+    });
+    const phone=await mobile.newPage();
+    await phone.goto(base,{waitUntil:'domcontentloaded'});
+    await phone.locator('[data-entrance="settled"]').waitFor({timeout:40000});
+    const earth=phone.locator('.globe-frame');
+    const globe=earth.contentFrame();
+    const placeCamera=altitude=>globe.locator('body').evaluate((_,next)=>{
+      window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:next});
+    },{...pose,altitude});
+    await placeCamera(.63);
+    await byDeadline(workerRequested.promise,'the phone prepares its background tile decoder');
+    const box=await earth.boundingBox();
+    const cdp=await mobile.newCDPSession(phone);
+    const touch=(type,halfSpan)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[-1,1].map((direction,index)=>({
+      x:box.x+box.width/2+direction*halfSpan,y:box.y+box.height/2,id:index,
+    }))});
+    await touch('touchStart',54);
+    for(let halfSpan=56;halfSpan<=67;halfSpan+=2)await touch('touchMove',halfSpan);
+    await touch('touchEnd',0);
+    await phone.waitForFunction(()=>window.lastGlobePose?.altitude<.44);
+    const settledAltitude=await phone.evaluate(()=>window.lastGlobePose.altitude);
+    assert(settledAltitude>.22,'city names appear before close zoom');
+    await globe.getByText('Catalog Test City',{exact:true}).waitFor();
+    allowRegionalTiles.resolve();
+    const regionalLabel=globe.getByText('Loading Test City',{exact:true});
+    await regionalLabel.waitFor();
+    assert(regionalLevels.has(5)||regionalLevels.has(6),'the pinch starts at regional tile levels');
+    assert(await globe.locator('#globe canvas').first().evaluate(canvas=>canvas.width*canvas.height<=725000),'a high-density phone stays inside its render budget');
+
+    await placeCamera(.16);
+    await byDeadline(sharperTileRequested.promise,'the renderer requests sharper tiles as zoom increases');
+    await regionalLabel.waitFor();
+    assert.equal(await phone.getByRole('dialog',{name:'城市地图'}).count(),0);
+    allowSharperTiles.resolve();
+    console.log('globe-map-loading: touch pinch reveals details at mid-zoom and keeps them visible while sharper tiles load');
+  }finally{
+    allowRegionalTiles.resolve();
+    allowSharperTiles.resolve();
+    await mobile.close();
+  }
+} finally {
+  await browser.close();
+}
+
+async function byDeadline(task, label, ms = 15000) {
+  let timer;
+  try {
+    await Promise.race([task, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label)), ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function cityFixture(z){
+  const size = 2 ** z;
+  const x = (pose.lng + 180) / 360 * size;
+  const y = (1 - Math.asinh(Math.tan(pose.lat * Math.PI / 180)) / Math.PI) / 2 * size;
+  const center = `/${z}/${Math.floor(x)}/${Math.floor(y)}.pbf`;
+  const exercise = new PbfWriter();
+  exercise.writeMessage(3, (_, layer) => {
+    layer.writeStringField(1, 'place');
+    layer.writeMessage(2, (_, feature) => {
+      feature.writePackedVarint(2, [0, 0, 1, 1]);
+      feature.writeVarintField(3, 1);
+      feature.writePackedVarint(4, [9, Math.round((x % 1) * 4096) * 2, Math.round((y % 1) * 4096) * 2]);
+    }, null);
+    for (const key of ['name', 'class']) layer.writeStringField(3, key);
+    for (const value of ['Loading Test City', 'city']) {
+      layer.writeMessage(4, (name, field) => field.writeStringField(1, name), value);
+    }
+    layer.writeVarintField(5, 4096);
+    layer.writeVarintField(15, 2);
+  }, null);
+  return {center, tile: Buffer.from(exercise.finish())};
+}

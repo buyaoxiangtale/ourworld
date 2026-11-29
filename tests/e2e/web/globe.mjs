@@ -101,9 +101,9 @@ try{
 
  const countries=await (await context.request.get(`${base}/api/v1/places?kind=country`)).json();
  const france=countries.items.find(p=>p.name.en==='France');if(!france)throw new Error('France missing from real catalog');
- await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家、城市、景点').fill('巴黎');
- await openLocatedResult(page,page.locator('.place-result').filter({hasText:'巴黎'}).first(),france);
- assert(await page.getByRole('dialog',{name:'巴黎',exact:true}).count()===0,'search for Paris locates France');
+ await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家、城市、景点').fill('法国');
+ await openLocatedResult(page,page.locator('.place-result').filter({hasText:'法国'}).first(),france);
+ assert(await page.getByRole('dialog',{name:'巴黎',exact:true}).count()===0,'search for France opens its country information');
  await browseLocatedCity(page,'巴黎');
  await page.getByRole('button',{name:'找当地人',exact:true}).waitFor();checks.push('Paris details open from the corresponding country');
  await page.getByRole('button',{name:'返回城市列表',exact:true}).click();

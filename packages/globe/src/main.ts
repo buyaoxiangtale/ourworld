@@ -160,6 +160,8 @@ async function mount(){
     .polygonsTransitionDuration(0);
   paintCountries();
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const touchFirst=window.parent!==window&&window.matchMedia('(pointer: coarse)').matches;
+  const cityDetailScale=touchFirst?1.65:1;
   const controls=globe.controls();
   controls.enablePan=false;controls.minDistance=120;controls.maxDistance=800;controls.rotateSpeed=.7;controls.zoomSpeed=.7;controls.dampingFactor=.08;controls.autoRotateSpeed=.9;
   let contextLost=false,texturesReady=false;
@@ -260,7 +262,7 @@ async function mount(){
   const updateCityDetail=()=>{
     const pose=globe.pointOfView();
     if(cityDetail){
-      cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost);
+      cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost,gestureAltitude!==undefined);
       let band=0;
       for(const [index,kind] of labelKinds.entries()){
         const opacity=Math.round(cityDetail.labelOpacity(kind,pose.altitude)*32)/32;
@@ -273,23 +275,25 @@ async function mount(){
       if(band!==labelBand){labelBand=band;updateCityMarkers();}
       return;
     }
-    if(!cityDetailEnabled||!active||pose.altitude>=.3||loadingCityDetail)return;
+    if(!cityDetailEnabled||!active||pose.altitude>=.45*cityDetailScale||loadingCityDetail)return;
     loadingCityDetail=true;
     void import('./city-detail').then(({createCityDetail})=>{
-      cityDetail=createCityDetail(globe.getGlobeRadius()*1.0095,(labels,loaded)=>{
+      cityDetail=createCityDetail(globe.getGlobeRadius()*1.0095,cityDetailScale,(labels,loaded)=>{
         cityLabels=labels;
         detailCredits.hidden=!loaded;
         updateCityMarkers();
         repaint();
       });
       globe.scene().add(cityDetail.group);
+      cityDetail.prepare();
       updateCityDetail();
     }).catch(()=>{loadingCityDetail=false;});
   };
   globe.onZoom(({altitude})=>{
     updateMapDetail(altitude);
     if(cityDetailEnabled){
-      controls.zoomSpeed=Math.max(.38,controls.zoomSpeed);
+      // OrbitControls raises the pinch-distance ratio to zoomSpeed.
+      controls.zoomSpeed=Math.max(touchFirst?.85:.38,controls.zoomSpeed);
       if(altitude<=.5)controls.autoRotate=false;
       updateCityDetail();
     }
@@ -305,7 +309,8 @@ async function mount(){
     const width=host.clientWidth,height=host.clientHeight;
     if(width<=0||height<=0)return;
     // Keep high-density screens sharp while limiting the number of pixels shaded on every frame.
-    const pixelRatio=Math.min(window.devicePixelRatio||1,2,Math.max(1,Math.sqrt(1_300_000/(width*height))));
+    const pixelBudget=touchFirst?720_000:1_300_000;
+    const pixelRatio=Math.min(window.devicePixelRatio||1,2,Math.max(1,Math.sqrt(pixelBudget/(width*height))));
     const renderer=globe.renderer();
     if(renderer.getPixelRatio()!==pixelRatio)renderer.setPixelRatio(pixelRatio);
     if(width!==lastWidth||height!==lastHeight){
@@ -357,7 +362,13 @@ async function mount(){
     const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,.012));
     const names=new Set(markers.map(place=>place.name[cityLabelLocale]));
     const remaining={city:6,district:12,park:4};
-    const visibleLabels=cityLabels.filter(label=>{
+    // Catalog names are available immediately while the phone waits for its first vector tiles.
+    const labels:CityLabel[]=touchFirst&&labelBand>0&&!cityLabels.length
+      ?places.filter(place=>place.kind==='city').map(place=>({
+        lat:place.lat,lng:place.lng,zh:place.name.zh,en:place.name.en,kind:'city',rank:0,
+      }))
+      :cityLabels;
+    const visibleLabels=labels.filter(label=>{
       if(!remaining[label.kind])return false;
       if(labelKinds.indexOf(label.kind)>=labelBand)return false;
       const name=label[cityLabelLocale];
@@ -457,7 +468,7 @@ async function mount(){
     clearTimeout(cameraTimer);
     cameraTimer=window.setTimeout(()=>{
       gestureAltitude=undefined;
-      if(cityDetailEnabled)syncAnimation();
+      if(cityDetailEnabled){syncAnimation();updateCityDetail();}
       if(pendingFocus)return;
       if(cityLabels.length)updateCityMarkers();
       const pose=globe.pointOfView();

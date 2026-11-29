@@ -10,7 +10,7 @@ export type CityArea={
  boundaryUrl?:string;
 };
 
-export async function loadCityArea(city:Place,attraction:Place):Promise<CityArea>{
+export async function loadCityArea(city:Place,destination:Place):Promise<CityArea>{
  const slug=boundaryIndex[city.id as keyof typeof boundaryIndex];
  const boundaryUrl=slug?`/city-boundaries/${slug}.geojson`:undefined;
  if(boundaryUrl){
@@ -19,14 +19,14 @@ export async function loadCityArea(city:Place,attraction:Place):Promise<CityArea
    if(response.ok){
     const feature=await response.json() as CityArea['feature'];
     if(feature.geometry?.type==='Polygon'||feature.geometry?.type==='MultiPolygon')
-     return {feature,bounds:areaBounds(feature.geometry,city,attraction),boundaryUrl};
+     return {feature,bounds:areaBounds(feature.geometry,city,destination),boundaryUrl};
    }
   }catch{
    // The city can still be located when the boundary asset is unavailable.
   }
  }
  const geometry=nearbyArea(city);
- return {feature:{type:'Feature',geometry,properties:null},bounds:areaBounds(geometry,city,attraction)};
+ return {feature:{type:'Feature',geometry,properties:null},bounds:areaBounds(geometry,city,destination)};
 }
 
 function nearbyArea(city:Place):Polygon{
@@ -43,14 +43,14 @@ function nearbyArea(city:Place):Polygon{
  return {type:'Polygon',coordinates:[ring]};
 }
 
-function areaBounds(geometry:Polygon|MultiPolygon,city:Place,attraction:Place):CityArea['bounds']{
+function areaBounds(geometry:Polygon|MultiPolygon,city:Place,destination:Place):CityArea['bounds']{
  const parts=geometry.type==='Polygon'?[geometry.coordinates]:geometry.coordinates;
  // Remote islands (e.g. Tokyo's oceanic islands) remain on the map without
  // determining the opening zoom for a landmark on the mainland.
  const nearby=parts.filter(([ring])=>ring.some(([lng,lat])=>Math.abs(lng-city.lng)<.45&&Math.abs(lat-city.lat)<.45));
  const points=(nearby.length?nearby:parts).flatMap(([ring])=>ring);
- let west=Math.min(city.lng,attraction.lng),east=Math.max(city.lng,attraction.lng);
- let south=Math.min(city.lat,attraction.lat),north=Math.max(city.lat,attraction.lat);
+ let west=Math.min(city.lng,destination.lng),east=Math.max(city.lng,destination.lng);
+ let south=Math.min(city.lat,destination.lat),north=Math.max(city.lat,destination.lat);
  for(const [lng,lat] of points){
   west=Math.min(west,lng);east=Math.max(east,lng);
   south=Math.min(south,lat);north=Math.max(north,lat);

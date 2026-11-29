@@ -7,7 +7,7 @@ const place=(id,kind,zh,en,country,parentId)=>({
  id,kind,country,parentId,name:{zh,en},description:{zh:'',en:''},image:'',lat:1,lng:2
 });
 const france=place('country-france','country','法国','France','France');
-const paris=place('city-paris','city','巴黎','Paris','France',france.id);
+const paris={...place('city-paris','city','巴黎','Paris','France',france.id),lat:48.86,lng:2.35};
 const tokyo={...place('city-tokyo','city','东京','Tokyo','Japan'),lat:35.68,lng:139.69};
 const landmark={...place('attraction-skytree','attraction','东京晴空塔','Tokyo Skytree','Japan',tokyo.id),lat:35.71,lng:139.81};
 const anotherLandmark={...landmark,id:'attraction-example',parentId:'city-example',name:{zh:'示例景点',en:'Example landmark'}};
@@ -45,6 +45,7 @@ try{
    if(term==='Tokyo')return route.fulfill({json:{items:[tokyo],nextOffset:null}});
    if(term==='Skytree')return route.fulfill({json:{items:[landmark],nextOffset:null}});
    if(term==='Example')return route.fulfill({json:{items:[anotherLandmark],nextOffset:null}});
+   if(term==='Example city')return route.fulfill({json:{items:[anotherCity],nextOffset:null}});
    if(term==='Paris')return route.fulfill({json:{items:[paris],nextOffset:null}});
    if(term==='France')return route.fulfill({json:{items:[france],nextOffset:null}});
    if(term==='')return route.fulfill({json:offset?{items:[tokyo],nextOffset:null}:{items:[france,paris],nextOffset:2}});
@@ -140,14 +141,29 @@ try{
  const waitForLocate=id=>globe.waitForFunction(id=>window.commands.filter(command=>command.event==='focusPlace'&&command.data.locateOnly).at(-1)?.data.place.id===id,id);
  const selectOnGlobe=place=>globe.evaluate(place=>parent.postMessage({bridgeVersion:1,event:'placeSelected',data:{place}},location.origin),place);
  await globe.evaluate(()=>window.startGlobe());
- await waitForLocate(france.id);
+ await waitForLocate(paris.id);
  const country=page.getByRole('dialog',{name:'法国',exact:true});
- assert.equal(await country.count(),0,'city results locate their country without opening details');
+ const selection=page.locator('.globe-city-selection');
+ await selection.getByText('巴黎',{exact:true}).waitFor();
+ assert.equal(await selection.getByRole('link',{name:'边界数据'}).getAttribute('href'),'/city-boundaries/paris.geojson');
+ assert.equal(await globe.evaluate(()=>window.commands.filter(command=>command.event==='focusPlace').some(command=>command.data.place?.id==='country-france')),false,
+  'a city result focuses the city, including when the renderer starts later');
+ assert.equal(await country.count(),0);
+ await selectOnGlobe(paris);
+ await parisDetails.getByRole('button',{name:'返回地球',exact:true}).click();
+ await parisDetails.waitFor({state:'detached'});
+
+ await open();
+ await input.fill('Example city');
+ await search.getByText('示例城市',{exact:true}).click();
+ await waitForLocate(anotherCity.id);
+ await selection.getByText('城市周边范围（示意）',{exact:true}).waitFor();
+ assert.equal(await selection.getByRole('link',{name:'边界数据'}).count(),0);
+ assert.equal(await globe.evaluate(()=>window.commands.filter(command=>command.event==='focusPlace').at(-1)?.data.area?.geometry.type),'Polygon');
  await open();
  await input.fill('Skytree');
  await search.getByText('东京晴空塔',{exact:true}).click();
  await search.waitFor({state:'detached'});
- const selection=page.locator('.globe-city-selection');
  await waitForLocate(landmark.id);
  await selection.getByText('城市行政范围',{exact:true}).waitFor();
  assert.equal(await selection.getByRole('link',{name:'边界数据'}).getAttribute('href'),'/city-boundaries/tokyo.geojson');
@@ -181,5 +197,5 @@ try{
  await open();
  await search.getByRole('button',{name:'加载更多地点'}).waitFor();
  assert.deepEqual(await rows.allTextContents(),['法国','巴黎']);
- console.log('globe-search: deferred country focus, city boundaries on the globe and landmark details passed');
+ console.log('globe-search: city and country focus, boundary fallback, and details from city and landmark markers passed');
 }finally{await browser.close();}

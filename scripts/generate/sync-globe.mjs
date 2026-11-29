@@ -18,6 +18,7 @@ function copyTree(from,to){
  }
 }
 const currentAssets=new Set(readdirSync(resolve(source,'assets')));
+const generatedBundle=/^(?:index|mini|earth-material|planet-icons|three\.module|map-detail|city-detail|city-tile|city-tile-worker)-[A-Za-z0-9_-]+\.(js|css)$/;
 for(const name of targets){
  const target=resolve(root,name);
  if(!target.startsWith(root+'\\')&&!target.startsWith(root+'/')) throw new Error('Resource target outside workspace');
@@ -25,7 +26,7 @@ for(const name of targets){
  // Retire only old generated bundles; leave any other resource files alone.
  const assets=resolve(target,'assets');
  for(const entry of readdirSync(assets,{withFileTypes:true})){
-  if(entry.isFile()&&/^(?:index|mini|earth-material|planet-icons|three\.module)-[A-Za-z0-9_-]+\.(js|css)$/.test(entry.name)&&!currentAssets.has(entry.name)){
+  if(entry.isFile()&&generatedBundle.test(entry.name)&&!currentAssets.has(entry.name)){
    const file=resolve(assets,entry.name);
    if(!file.startsWith(assets+'\\')&&!file.startsWith(assets+'/'))throw new Error('Asset outside generated resource directory');
    unlinkSync(file);

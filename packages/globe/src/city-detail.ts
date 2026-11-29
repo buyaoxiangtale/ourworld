@@ -1,15 +1,12 @@
-import {VectorTile} from '@mapbox/vector-tile';
-import {PbfReader} from 'pbf';
-import {BufferGeometry,DoubleSide,Float32BufferAttribute,Group,LineBasicMaterial,LineSegments,Mesh,MeshBasicMaterial,ShapeUtils,Vector2} from 'three';
-import type {Position} from 'geojson';
+import {BufferAttribute,BufferGeometry,DoubleSide,Group,LineBasicMaterial,LineSegments,Mesh,MeshBasicMaterial} from 'three';
 import {theme} from './theme';
+import {createCityTileDecoder} from './city-tile-decoder';
+import type {CityLabel,DetailLayer,TileCoordinates,TileData} from './city-tile';
+export type {CityLabel} from './city-tile';
 
 type Pose={lat:number;lng:number;altitude:number};
-type Tile={x:number;y:number;z:number;key:string};
-export type CityLabel={lat:number;lng:number;zh:string;en:string;rank:number;kind:'city'|'district'|'park'};
+type Tile=TileCoordinates&{key:string};
 const cityDetailRange=.28;
-type DetailLayer='highways'|'arterials'|'secondaryRoads'|'rivers'|'parks';
-type TileData={geometry:Record<DetailLayer,number[]>;labels:CityLabel[]};
 const tileJson='https://tiles.openfreemap.org/backup_planet';
 const radians=Math.PI/180;
 
@@ -24,7 +21,8 @@ function fade(altitude:number,start:number,end:number){
  return progress*progress*(3-2*progress);
 }
 
-export function createCityDetail(radius:number,onLabels:(labels:CityLabel[],loaded:boolean)=>void){
+export function createCityDetail(radius:number,detailScale:number,onLabels:(labels:CityLabel[],loaded:boolean)=>void){
+ const decodeTile=createCityTileDecoder();
  const group=new Group();
  const paint={
   highways:new LineBasicMaterial({color:theme.mapHighway,transparent:true,depthWrite:false}),
@@ -33,100 +31,58 @@ export function createCityDetail(radius:number,onLabels:(labels:CityLabel[],load
   rivers:new LineBasicMaterial({color:theme.mapRiver,transparent:true,depthWrite:false}),
   parks:new MeshBasicMaterial({color:theme.mapPark,side:DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false}),
  };
+ const layers=(Object.keys(paint) as DetailLayer[]).map(key=>{
+  const geometry=new BufferGeometry();
+  const shape=key==='parks'?new Mesh(geometry,paint.parks):new LineSegments(geometry,paint[key]);
+  shape.name=key;
+  shape.renderOrder=key==='parks'?2:3;
+  shape.visible=false;
+  group.add(shape);
+  return {key,shape};
+ });
  const cache=new Map<string,TileData>();
+ const pending=new Map<string,AbortController>();
+ const retryAfter=new Map<string,number>();
  let template:Promise<string>|undefined;
- let requested='';
+ let templateRetryAfter=0;
+ let view:{key:string;tiles:Tile[];keys:Set<string>;pose:Pose}|undefined;
  let debounce:number|undefined;
- let request:AbortController|undefined;
+ let paintFrame:number|undefined;
+ let paintTimer:number|undefined;
+ let nextPaint=0;
+ let interacting=false;
+ let displayed='';
+ let displayedZoom:number|undefined;
  let drawn=false;
- const vertex=([lng,lat]:Position)=>[
-  radius*Math.cos(lat*radians)*Math.sin(lng*radians),
-  radius*Math.sin(lat*radians),
-  radius*Math.cos(lat*radians)*Math.cos(lng*radians),
- ];
- const toSegments=(line:Position[],positions:number[])=>{
-  for(let i=1;i<line.length;i++)positions.push(...vertex(line[i-1]),...vertex(line[i]));
- };
- const parkTriangles=(rings:Position[][],positions:number[])=>{
-  const points=rings.map(ring=>ring.slice(0,-1).map(([lng,lat])=>new Vector2(lng,lat)));
-  const [outer,...holes]=points;
-  if(!outer||outer.length<3)return;
-  const triangles=ShapeUtils.triangulateShape(outer,holes);
-  const vertices=[outer,...holes].flat().map(({x,y})=>vertex([x,y]));
-  for(const triangle of triangles)for(const index of triangle)positions.push(...vertices[index]);
- };
- const fetchTile=async(tile:Tile,signal:AbortSignal)=>{
-  const cached=cache.get(tile.key);
-  if(cached)return cached;
+ const tileTemplate=()=>{
+  if(Date.now()<templateRetryAfter)return Promise.reject(new Error('Map source unavailable'));
   template??=fetch(tileJson,{signal:AbortSignal.timeout?.(5000)}).then(async response=>{
    if(!response.ok)throw new Error('Map source unavailable');
    const source=await response.json() as {tiles:string[]};
    if(!source.tiles[0]?.startsWith('https://tiles.openfreemap.org/'))throw new Error('Map source unavailable');
    return source.tiles[0];
-  }).catch(error=>{template=undefined;throw error;});
-  const url=(await template).replace('{z}',String(tile.z)).replace('{x}',String(tile.x)).replace('{y}',String(tile.y));
+  }).catch(error=>{template=undefined;templateRetryAfter=Date.now()+5000;throw error;});
+  return template;
+ };
+ const fetchTile=async(tile:Tile,signal:AbortSignal)=>{
+  const url=(await tileTemplate()).replace('{z}',String(tile.z)).replace('{x}',String(tile.x)).replace('{y}',String(tile.y));
   const timeout=AbortSignal.timeout?.(5000);
   const requestSignal=timeout&&AbortSignal.any?AbortSignal.any([signal,timeout]):signal;
   const response=await fetch(url,{signal:requestSignal});
   if(!response.ok)throw new Error('Map tile unavailable');
-  const {layers}=new VectorTile(new PbfReader(await response.arrayBuffer()));
-  const data:TileData={geometry:{highways:[],arterials:[],secondaryRoads:[],rivers:[],parks:[]},labels:[]};
-  const addLabel=(properties:Record<string,unknown>,[lng,lat]:Position,kind:CityLabel['kind'])=>{
-   const en=String(properties.name_en??properties['name:en']??properties['name:latin']??properties.name??'');
-   const localized=properties.name_zh??properties['name:zh'];
-   const zh=localized?String(localized).split('/')[0].trim():String(properties.name??en);
-   if(en)data.labels.push({lng,lat,zh,en,kind,rank:Number(properties.rank)||20});
-  };
-  for(const [layer,select] of [
-   [layers.transportation,(kind:string):DetailLayer|undefined=>{
-    if(kind==='motorway'||kind==='trunk')return 'highways';
-    if(tile.z>=7&&kind==='primary')return 'arterials';
-    if(tile.z>=8&&kind==='secondary')return 'secondaryRoads';
-   }],
-   [layers.waterway,(kind:string):DetailLayer|undefined=>kind==='river'?'rivers':undefined],
-  ] as const){
-   for(let i=0;layer&&i<layer.length;i++){
-    const feature=layer.feature(i);
-    const layerName=select(String(feature.properties.class));
-    if(feature.type!==2||!layerName)continue;
-    const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
-    if(geometry.type==='LineString')toSegments(geometry.coordinates,data.geometry[layerName]);
-    if(geometry.type==='MultiLineString')for(const line of geometry.coordinates)toSegments(line,data.geometry[layerName]);
-   }
-  }
-  const parks=tile.z>=8?layers.park:undefined;
-  for(let i=0;parks&&i<parks.length;i++){
-   const feature=parks.feature(i);
-   const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
-   if(geometry.type==='Point')addLabel(feature.properties,geometry.coordinates,'park');
-   if(geometry.type==='Polygon')parkTriangles(geometry.coordinates,data.geometry.parks);
-   if(geometry.type==='MultiPolygon')for(const rings of geometry.coordinates)parkTriangles(rings,data.geometry.parks);
-  }
-  const places=layers.place;
-  for(let i=0;places&&i<places.length;i++){
-   const feature=places.feature(i);
-   const type=String(feature.properties.class);
-   const majorCity=type==='city'&&Number(feature.properties.rank??0)<=8;
-   const kind=majorCity?'city':
-    tile.z>=7&&['city','town','suburb','neighbourhood','quarter','borough'].includes(type)?'district':undefined;
-   if(!kind)continue;
-   const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
-   if(geometry.type!=='Point')continue;
-   addLabel(feature.properties,geometry.coordinates,kind);
-  }
-  cache.set(tile.key,data);
-  if(cache.size>36)cache.delete(cache.keys().next().value!);
-  return data;
+  return decodeTile(await response.arrayBuffer(),tile,radius);
  };
  const draw=(tiles:TileData[],pose:Pose)=>{
-  for(const shape of group.children as (LineSegments|Mesh)[])shape.geometry.dispose();
-  group.clear();
-  for(const key of Object.keys(paint) as DetailLayer[]){
-   const geometry=new BufferGeometry().setAttribute('position',new Float32BufferAttribute(tiles.flatMap(tile=>tile.geometry[key]),3));
-   const shape=key==='parks'?new Mesh(geometry,paint.parks):new LineSegments(geometry,paint[key]);
-   shape.name=key;
-   shape.renderOrder=key==='parks'?2:3;
-   group.add(shape);
+  for(const {key,shape} of layers){
+   const positions=new Float32Array(tiles.reduce((length,tile)=>length+tile.geometry[key].length,0));
+   let offset=0;
+   for(const tile of tiles){
+    positions.set(tile.geometry[key],offset);
+    offset+=tile.geometry[key].length;
+   }
+   shape.geometry.dispose();
+   shape.geometry=new BufferGeometry().setAttribute('position',new BufferAttribute(positions,3));
+   shape.visible=positions.length>0;
   }
   const distance=(label:CityLabel)=>Math.hypot(label.lat-pose.lat,((label.lng-pose.lng+540)%360)-180);
   const labels=tiles.flatMap(tile=>tile.labels).sort((a,b)=>a.rank-b.rank||distance(a)-distance(b));
@@ -140,50 +96,104 @@ export function createCityDetail(radius:number,onLabels:(labels:CityLabel[],load
   drawn=true;
   onLabels([...unique.values()],tiles.length>0);
  };
- const update=(pose:Pose,active:boolean)=>{
-  group.visible=pose.altitude<cityDetailRange;
-  paint.highways.opacity=.74*fade(pose.altitude,.18,.091);
-  paint.arterials.opacity=.5*fade(pose.altitude,.103,.052);
-  paint.secondaryRoads.opacity=.32*fade(pose.altitude,.053,.022);
-  paint.rivers.opacity=.55*fade(pose.altitude,.21,.105);
-  paint.parks.opacity=.31*fade(pose.altitude,.063,.032);
+ const schedulePaint=()=>{
+  if(paintFrame!==undefined||paintTimer!==undefined)return;
+  if(interacting&&nextPaint>performance.now()){
+   paintTimer=window.setTimeout(()=>{paintTimer=undefined;schedulePaint();},nextPaint-performance.now());
+   return;
+  }
+  paintFrame=requestAnimationFrame(()=>{
+   paintFrame=undefined;
+   if(!view)return;
+   const ready=view.tiles.filter(tile=>cache.has(tile.key));
+   if(!ready.length)return;
+   const center=view.tiles[0];
+   // Keep the coarser view while the central tile at a new level is loading.
+   if(displayedZoom!==undefined&&center.z!==displayedZoom&&!cache.has(center.key)&&!retryAfter.has(center.key))return;
+   const signature=ready.map(tile=>tile.key).join(',');
+   if(signature===displayed)return;
+   displayed=signature;
+   displayedZoom=center.z;
+   nextPaint=performance.now()+100;
+   draw(ready.map(tile=>cache.get(tile.key)!),view.pose);
+  });
+ };
+ const dispatch=()=>{
+  if(!view||debounce!==undefined)return;
+  const now=Date.now();
+  for(const tile of view.tiles){
+   if(pending.size>=3)break;
+   if(cache.has(tile.key)||pending.has(tile.key)||(retryAfter.get(tile.key)??0)>now)continue;
+   const controller=new AbortController();
+   pending.set(tile.key,controller);
+   void fetchTile(tile,controller.signal).then(data=>{
+    if(controller.signal.aborted)return;
+    cache.set(tile.key,data);
+    retryAfter.delete(tile.key);
+    if(cache.size>36){
+     const oldest=[...cache.keys()].find(key=>!view?.keys.has(key));
+     if(oldest)cache.delete(oldest);
+    }
+    if(view?.keys.has(tile.key))schedulePaint();
+   }).catch(()=>{
+    if(!controller.signal.aborted)retryAfter.set(tile.key,Date.now()+5000);
+   }).finally(()=>{
+    if(pending.get(tile.key)===controller)pending.delete(tile.key);
+    dispatch();
+   });
+  }
+ };
+ const update=(pose:Pose,active:boolean,gestureActive:boolean)=>{
+  interacting=gestureActive;
+  const altitude=pose.altitude/detailScale;
+  group.visible=altitude<cityDetailRange;
+  paint.highways.opacity=.74*fade(altitude,.18,.091);
+  paint.arterials.opacity=.5*fade(altitude,.103,.052);
+  paint.secondaryRoads.opacity=.32*fade(altitude,.053,.022);
+  paint.rivers.opacity=.55*fade(altitude,.21,.105);
+  paint.parks.opacity=.31*fade(altitude,.063,.032);
+  for(const layer of Object.values(paint))layer.visible=layer.opacity>0;
   if(!active||!group.visible){
-   window.clearTimeout(debounce);request?.abort();requested='';
-   if(drawn&&!group.visible){drawn=false;onLabels([],false);}
+   if(view){
+    view=undefined;
+    window.clearTimeout(debounce);
+    debounce=undefined;
+    for(const request of pending.values())request.abort();
+    pending.clear();
+   }
+   if(drawn&&!group.visible){drawn=false;displayed='';displayedZoom=undefined;onLabels([],false);}
    return;
   }
   // Fetch enough surrounding tiles to keep roads on the sphere while it is dragged.
-  const z=pose.altitude<.033?9:pose.altitude<.06?8:pose.altitude<.12?7:6;
+  const z=altitude<.033?9:altitude<.06?8:altitude<.12?7:altitude<.21?6:5;
   const size=2**z;
-  const row=Math.floor((1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,pose.lat))*radians))/Math.PI)/2*size);
-  const column=Math.floor((pose.lng+180)/360*size);
+  const yCenter=(1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,pose.lat))*radians))/Math.PI)/2*size;
+  const xCenter=(((pose.lng+180)/360)%1+1)%1*size;
+  const row=Math.floor(yCenter);
+  const column=Math.floor(xCenter);
+  const key=`${z}/${column}/${row}`;
+  if(key===view?.key){dispatch();return;}
   const tiles:Tile[]=[];
-  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-   const y=row+dy,x=((column+dx)%size+size)%size;
+  const offsets=[-1,0,1].flatMap(dy=>[-1,0,1].map(dx=>({dx,dy,
+   distance:Math.hypot(column+dx+.5-xCenter,row+dy+.5-yCenter)})));
+  for(const {dx,dy} of offsets.sort((a,b)=>a.distance-b.distance)){
+   const y=row+dy,x=(column+dx+size)%size;
    if(y>=0&&y<size)tiles.push({x,y,z,key:`${z}/${x}/${y}`});
   }
-  const key=tiles.map(tile=>tile.key).join(',');
-  if(key===requested)return;
-  requested=key;
+  const keys=new Set(tiles.map(tile=>tile.key));
+  const continuing=!!view;
+  view={key,tiles,keys,pose};
+  for(const [tileKey,request] of pending){
+   if(!keys.has(tileKey)){request.abort();pending.delete(tileKey);}
+  }
+  for(const tileKey of retryAfter.keys())if(!keys.has(tileKey))retryAfter.delete(tileKey);
+  schedulePaint();
   window.clearTimeout(debounce);
-  request?.abort();
-  debounce=window.setTimeout(()=>{
-   const controller=new AbortController();
-   request=controller;
-   const results:TileData[]=[];
-   const load=async()=>{
-    while(tiles.length&&!controller.signal.aborted){
-     const tile=tiles.shift()!;
-     try{results.push(await fetchTile(tile,controller.signal));}catch{ /* Keep other tiles visible. */ }
-    }
-   };
-   void Promise.all([load(),load(),load()]).then(()=>{
-    if(controller.signal.aborted||requested!==key)return;
-    if(results.length)draw(results,pose);
-    else{draw([],pose);requested='';}
-   });
-  },140);
+  debounce=undefined;
+  if(!continuing){dispatch();return;}
+  debounce=window.setTimeout(()=>{debounce=undefined;dispatch();},65);
  };
  group.name='city-detail';
- return {group,update,labelOpacity};
+ return {group,update,labelOpacity:(kind:CityLabel['kind'],altitude:number)=>labelOpacity(kind,altitude/detailScale),
+  prepare:()=>{void tileTemplate().catch(()=>{});}};
 }
