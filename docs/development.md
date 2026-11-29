@@ -69,7 +69,7 @@ uv run ourworld media portraits --manifest /path/to/source-records.json
 uv run ourworld watch
 ```
 
-Vite 在 5173 热更新。共享 Web 入口 8188 通过 Docker 发布卷提供已提交并发布的版本。前端发布、入口资源与旧版本保留规则可用 `npm run test:frontend-release` 验证。
+Vite 在 5173 热更新。共享 Web 入口 8188 默认通过 Docker 发布卷提供已提交并发布的版本，也可开启下文的前端热部署。前端发布、入口资源与旧版本保留规则可用 `npm run test:frontend-release` 验证。
 
 ## 前后端发布
 
@@ -80,6 +80,17 @@ Vite 在 5173 热更新。共享 Web 入口 8188 通过 Docker 发布卷提供�
 ```
 
 省略分支名时使用当前检出分支。脚本从该分支同一个 Git 提交构建两个镜像，停止旧的前端监听容器，再执行数据库迁移。两个 API 实例与 worker 使用新版镜像、且经网关验证 API 就绪后，脚本才原子切换前端目录。迁移失败时，原版本继续服务。API 就绪或前端切换失败时，脚本保留原前端并尝试恢复旧后端，已经完成的数据库迁移会保留。此入口适用于已有数据库和网关的共享环境，首次初始化使用上面的完整容器流程。
+
+## 8188 前端热部署
+
+```sh
+./scripts/deploy/frontend-hot-deploy.sh start
+./scripts/deploy/frontend-hot-deploy.sh status
+docker logs --tail 50 ourworld-frontend-hot-deploy
+./scripts/deploy/frontend-hot-deploy.sh stop
+```
+
+开启后，容器会监听本地工作区的 Web、地球和共享契约源码及素材。保存后自动构建，构建成功才切换 8188 的网页资源，失败时保留上个可用版本。工作区热部署版本在 `/frontend-version.json` 中带有 `-hot-` 标记。后端代码和数据库迁移仍走提交发布流程。更新根依赖锁文件并提交后，可用 `stop` 和 `start` 重新构建热部署容器。前后端发布时会暂停正在运行的热部署容器，发布结束后再恢复。
 
 ## 部署后验证与清理
 

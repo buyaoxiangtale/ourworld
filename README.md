@@ -79,6 +79,8 @@ uv run --env-file .env ourworld dev worker
 
 本地可用 Vite 热更新。共享 Docker 环境从同一个 Git 提交构建前后端，数据库迁移和 API 就绪后才切换前端。打开的页面会自动检测新版本，正在编辑的表单会延迟刷新。
 
+共享站点 8188 也可开启前端热部署，让本地工作区的前端改动在构建成功后自动上线。 [8188 前端热部署](docs/development.md#8188-前端热部署)
+
 ```sh
 uv run ourworld watch              # 启动本地前端热更新
 uv run ourworld logs               # 查看网关和 API 日志

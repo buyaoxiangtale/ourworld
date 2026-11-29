@@ -166,7 +166,7 @@ async function mount(){
   let showingMapDetail=false;
   const outlineRadius=globe.getGlobeRadius()*(1+mapSurfaceAltitude);
   // Keep the bundled overview mesh independent of the translucent country plates.
-  const overviewOutlines=createMapOutlines(atlas,outlineRadius,.80);
+  const overviewOutlines=createMapOutlines(atlas,outlineRadius,true);
   globe.scene().add(overviewOutlines);
   const isSelected=(d:object)=>selectedCountryId!==undefined&&String((d as Feature).id??'')===selectedCountryId;
   const paintCountries=()=>globe.polygonsData(cityArea?[...countries.features,cityArea]:countries.features)
@@ -348,7 +348,7 @@ async function mount(){
     // much smaller distance to the visible surface in close views.
     const surfaceFactor=distance/(1+distance);
     const pinch=touchPointers.size>=2;
-    const zoomLimit=pinch?(touchFirst?.34:.25):(touchFirst?.56:.30);
+    const zoomLimit=pinch?(touchFirst?.43:.31):(touchFirst?.68:.36);
     controls.zoomSpeed=zoomLimit*surfaceFactor*precision;
     controls.rotateSpeed=distance*.17*precision;
   };

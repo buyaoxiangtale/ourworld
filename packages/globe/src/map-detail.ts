@@ -4,5 +4,5 @@ import { createMapOutlines } from './map-outlines';
 
 export function createMapDetail(radius:number) {
   const topology=mergeTerritories(source);
-  return {outlines:createMapOutlines(topology,radius,.58),countries:atlasCountries(topology)};
+  return {outlines:createMapOutlines(topology,radius,false),countries:atlasCountries(topology)};
 }

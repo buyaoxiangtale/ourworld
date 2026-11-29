@@ -84,7 +84,7 @@ export const atlasCountries = (topology:AtlasTopology) => feature(
   topology.objects.countries as never,
 ) as unknown as FeatureCollection<Geometry>;
 
-export const atlasOutlines = (topology:AtlasTopology) =>
-  mesh(topology as never,topology.objects.countries as never);
+export const atlasOutlines = (topology:AtlasTopology,kind:'border'|'coast') =>
+  mesh(topology as never,topology.objects.countries as never,(a,b)=>kind==='border'?a!==b:a===b);
 
 export const countries = atlasCountries(atlas);

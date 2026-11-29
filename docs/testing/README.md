@@ -57,7 +57,7 @@ uv run ourworld test integration frontend-release
 uv run ourworld test integration recovery
 ```
 
-API 验收会使用种子账户创建测试数据；恢复验收默认只生成计划，追加 `--execute` 后才实际中断并恢复本地服务；发布验收以只读方式核对前端、API 和 worker 的提交及静态资源。应在允许这些操作的测试环境执行。测试读取 `.env`，不会在输出中列出密钥。
+API 验收会使用种子账户创建测试数据；恢复验收默认只生成计划，追加 `--execute` 后才实际中断并恢复本地服务。发布验收以只读方式检查 API、worker、当前前端版本和静态资源。提交发布核对三者的提交号，热部署验收核对前端版本标记及监听容器。应在允许这些操作的测试环境执行。测试读取 `.env`，不会在输出中列出密钥。
 
 ## 原生与压测
 

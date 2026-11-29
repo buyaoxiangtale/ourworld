@@ -34,8 +34,15 @@ async function fixture(t,failure=''){
 set -eu
 log="$TEST_ROOT/events"
 case "$1" in
-  ps) echo legacy-frontend ;;
-  stop) echo stop-watcher >> "$log" ;;
+  ps)
+    if [[ "$*" == *com.ourworld.frontend-hot-deploy* ]]; then
+      if [[ "$TEST_FAILURE" == hot-deploy ]]; then echo hot-frontend; fi
+    else
+      echo legacy-frontend
+    fi
+    ;;
+  stop) if [[ "$*" == *hot-frontend ]]; then echo pause-hot-deploy >> "$log"; else echo stop-watcher >> "$log"; fi ;;
+  start) echo resume-hot-deploy >> "$log" ;;
   inspect) cat "$TEST_ROOT/api-image" ;;
   build)
     target='' iidfile='' revision=''
@@ -54,6 +61,10 @@ case "$1" in
     ;;
   image)
     if [[ "$2" == inspect ]]; then
+      if [[ "$TEST_FAILURE" == existing-index && "$4" == *org.opencontainers.image.revision* ]]; then
+        echo "$TEST_REVISION"
+        exit 0
+      fi
       echo "$TEST_NEW"
       exit 0
     fi
@@ -74,7 +85,7 @@ case "$1" in
         candidate=$(cat "$TEST_ROOT/tagged")
         echo "up-$candidate" >> "$log"
         [[ "$TEST_FAILURE" != api || "$candidate" != "$TEST_NEW" ]]
-        if [[ "$TEST_FAILURE" != image || "$candidate" != "$TEST_NEW" ]]; then
+        if [[ "$TEST_FAILURE" != existing-index && ( "$TEST_FAILURE" != image || "$candidate" != "$TEST_NEW" ) ]]; then
           echo "$candidate" > "$TEST_ROOT/api-image"
         fi
         ;;
@@ -120,6 +131,20 @@ test('both artifacts come from one committed snapshot and the frontend switches 
  assert.deepEqual(await events(),[
   'build-api','build-frontend-release','stop-watcher','migrate','up-'+newImage,'reload-gateway','ready','publish','verify-frontend',
  ]);
+});
+
+test('a committed release pauses the hot publisher and resumes it after verification',async t=>{
+ const {release,events}=await fixture(t,'hot-deploy');
+ await release();
+ assert.deepEqual(await events(),[
+  'build-api','build-frontend-release','stop-watcher','pause-hot-deploy','migrate','up-'+newImage,
+  'reload-gateway','ready','publish','verify-frontend','resume-hot-deploy',
+ ]);
+});
+
+test('a rebuild of the running revision accepts the existing image index',async t=>{
+ const {release,revision}=await fixture(t,'existing-index');
+ assert.match((await release()).stdout,new RegExp(revision));
 });
 
 test('a failed frontend build leaves the running release untouched',async t=>{

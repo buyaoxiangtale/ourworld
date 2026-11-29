@@ -14,11 +14,17 @@ flock -n 9 || { printf '%s\n' '已有 Ourworld 发布在执行。' >&2; exit 1; 
 
 deploy_backend() {
     local expected_image=$1
-    local containers
+    local expected_revision=${2:-}
+    local containers running_image
     "${compose[@]}" up -d --no-build --no-deps --scale api=2 --wait --wait-timeout 150 api worker &&
         containers=$("${compose[@]}" ps -q api worker) &&
         [[ $(wc -w <<< "$containers") -eq 3 ]] &&
-        [[ $(xargs -r docker inspect --format '{{.Image}}' <<< "$containers" | sort -u) == "$expected_image" ]] &&
+        running_image=$(xargs -r docker inspect --format '{{.Image}}' <<< "$containers" | sort -u) &&
+        # A rebuild of the same commit can have a different image index while
+        # Compose keeps the already-running containers on that exact revision.
+        { [[ $running_image == "$expected_image" ]] ||
+          [[ -n $expected_revision && -n $running_image && $running_image != *$'\n'* &&
+             $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$running_image") == "$expected_revision" ]]; } &&
         "${compose[@]}" exec -T gateway nginx -s reload &&
         curl --fail --silent --show-error --retry 5 --retry-delay 1 --max-time 10 --output /dev/null "$base_url/api/v1/ready"
 }
@@ -28,7 +34,15 @@ branch=${1:-$(git branch --show-current)}
 revision=$(git rev-parse --verify "refs/heads/$branch^{commit}")
 frontend_image="ourworld-frontend-release:$revision"
 work_dir=$(mktemp -d --tmpdir="${TMPDIR:-$project_dir}" .backend-release.XXXXXXXX)
-trap 'rm -rf -- "$work_dir"' EXIT
+paused_hot_watcher=
+cleanup() {
+    rm -rf -- "$work_dir"
+    if [[ -n $paused_hot_watcher ]] && ! docker start "$paused_hot_watcher" >/dev/null; then
+        printf '%s\n' '前端热部署容器恢复失败，请检查 Docker。' >&2
+        exit 1
+    fi
+}
+trap cleanup EXIT
 mkdir -- "$work_dir/source"
 (umask 022; git archive "$revision" | tar -xf - -C "$work_dir/source")
 compose=(docker compose --project-directory "$project_dir" -p ourworld -f "$work_dir/source/compose.yaml")
@@ -62,6 +76,11 @@ legacy_watcher=$(docker ps -q --filter label=com.docker.compose.project=ourworld
 if [[ -n $legacy_watcher ]]; then
     xargs -r docker stop <<< "$legacy_watcher"
 fi
+hot_watcher=$(docker ps -q --filter label=com.ourworld.frontend-hot-deploy=8188)
+if [[ -n $hot_watcher ]]; then
+    docker stop --timeout 30 "$hot_watcher" >/dev/null
+    paused_hot_watcher=$hot_watcher
+fi
 
 docker image tag "$candidate" "$image"
 if ! "${compose[@]}" run --rm --no-deps migrate; then
@@ -71,7 +90,7 @@ if ! "${compose[@]}" run --rm --no-deps migrate; then
     fi
     exit 1
 fi
-if deploy_backend "$candidate"; then
+if deploy_backend "$candidate" "$revision"; then
     previous_frontend=$(curl --fail --silent --max-time 5 "$base_url/frontend-version.json") || previous_frontend=
     if OURWORLD_FRONTEND_RELEASE_IMAGE="$frontend_image" "${compose[@]}" run --rm --no-deps -T frontend-release "$revision"; then
         if ! metadata=$(curl --fail --silent --show-error --retry 5 --retry-delay 1 --max-time 10 "$base_url/frontend-version.json") ||
