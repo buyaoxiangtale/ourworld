@@ -93,9 +93,9 @@ async function mount(){
   let cityDetail:ReturnType<typeof import('./city-detail').createCityDetail>|undefined;
   let loadingCityDetail=false;
   let cityLabels:CityLabel[]=[];
-  const labelKinds=['city','district','park'] as const;
+  const labelKinds=['country','capital','city','regional','district','park'] as const;
   let labelBand=-1;
-  const labelOpacityValues=[-1,-1,-1];
+  const labelOpacityValues=labelKinds.map(()=>-1);
   let cityArea:Feature<Polygon|MultiPolygon>|undefined;
   const citySurfaceAltitude=.0075;
   const cityCap=new MeshBasicMaterial({color:theme.mapArea,opacity:.25,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true});
@@ -121,6 +121,7 @@ async function mount(){
         const label=document.createElement('span');
         label.className='city-marker city-map-label';
         label.dataset.kind=city.kind;
+        label.style.setProperty('--map-label-opacity',`var(--map-label-${city.kind},0)`);
         label.textContent=city[cityLabelLocale];
         anchor.append(label);
         return anchor;
@@ -277,7 +278,7 @@ async function mount(){
   };
   let mapTilesVisible=false;
   const updateTerrainBlend=(altitude:number)=>{
-    const zoom=Math.max(0,Math.min(1,(.28-altitude/cityDetailScale)/.14));
+    const zoom=Math.max(0,Math.min(1,(.34-altitude/cityDetailScale)/.13));
     appearance.setMapBlend(cityDetailEnabled&&mapTilesVisible?.9*zoom*zoom*(3-2*zoom):0);
   };
   const updateCityDetail=()=>{
@@ -288,7 +289,7 @@ async function mount(){
       let band=0;
       for(const [index,kind] of labelKinds.entries()){
         const opacity=Math.round(cityDetail.labelOpacity(kind,pose.altitude)*32)/32;
-        if(opacity>0)band=index+1;
+        if(opacity>0)band|=1<<index;
         if(labelOpacityValues[index]!==opacity){
           labelOpacityValues[index]=opacity;
           host.style.setProperty(`--map-label-${kind}`,String(opacity));
@@ -380,20 +381,25 @@ async function mount(){
     const countryId=focusedCatalogCountryId||(name?places.find(p=>p.kind==='country'&&
       [p.name.en,...(p.aliases||[])].some(alias=>clean(alias)===name))?.id:undefined);
     // Copy records so the renderer's object references never enter bridge payloads.
-    const markers=countryId?places.filter(p=>p.kind==='city'&&p.parentId===countryId):[];
+    const catalogCitiesVisible=!cityDetailEnabled||labelOpacityValues[labelKinds.indexOf('city')]>0;
+    const markers=countryId&&catalogCitiesVisible?places.filter(p=>p.kind==='city'&&p.parentId===countryId):[];
     if(locatedPlace&&locatedPlace.kind!=='country')markers.unshift(locatedPlace);
     const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,.012));
     const names=new Set(markers.map(place=>place.name[cityLabelLocale]));
-    const remaining={city:16,district:12,park:4};
+    const remaining={country:4,capital:5,city:12,regional:10,district:12,park:4};
     // Catalog names are available immediately while the phone waits for its first vector tiles.
-    const labels:CityLabel[]=touchFirst&&labelBand>0&&!cityLabels.length
+    const nearby:CityLabel[]=touchFirst&&labelBand>0&&!cityLabels.length
       ?places.filter(place=>place.kind==='city').map(place=>({
         lat:place.lat,lng:place.lng,zh:place.name.zh,en:place.name.en,kind:'city',rank:0,
       }))
       :cityLabels;
+    const countryLabels:CityLabel[]=labelOpacityValues[0]>0?places.filter(place=>place.kind==='country').map(place=>({
+      lat:place.lat,lng:place.lng,zh:place.name.zh,en:place.name.en,kind:'country',rank:0,
+    })):[];
+    const labels=[...countryLabels,...nearby].sort((a,b)=>labelKinds.indexOf(a.kind)-labelKinds.indexOf(b.kind)||a.rank-b.rank);
     const visibleLabels=labels.filter(label=>{
       if(!remaining[label.kind])return false;
-      if(labelKinds.indexOf(label.kind)>=labelBand)return false;
+      if(labelOpacityValues[labelKinds.indexOf(label.kind)]<=0)return false;
       const name=label[cityLabelLocale];
       if(names.has(name))return false;
       const screen=globe.getScreenCoords(label.lat,label.lng,.012);

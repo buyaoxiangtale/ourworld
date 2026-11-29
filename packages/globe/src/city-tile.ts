@@ -4,7 +4,7 @@ import {ShapeUtils,Vector2} from 'three';
 import type {Position} from 'geojson';
 
 export type TileCoordinates={x:number;y:number;z:number};
-export type CityLabel={lat:number;lng:number;zh:string;en:string;rank:number;kind:'city'|'district'|'park'};
+export type CityLabel={lat:number;lng:number;zh:string;en:string;rank:number;kind:'country'|'capital'|'city'|'regional'|'district'|'park'};
 const detailLayers=['highways','arterials','secondaryRoads','rivers','boundaries','lakes','parks'] as const;
 export type DetailLayer=typeof detailLayers[number];
 export type TileData={geometry:Record<DetailLayer,Float32Array>;labels:CityLabel[]};
@@ -49,7 +49,7 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
    const en=String(properties.name_en??properties['name:en']??properties['name:latin']??properties.name??'');
    const localized=properties.name_zh??properties['name:zh'];
    const zh=localized?String(localized).split('/')[0].trim():String(properties.name??en);
-   if(en)data.labels.push({lng,lat,zh,en,kind,rank:Number(properties.rank)||20});
+   if(en)data.labels.push({lng,lat,zh,en,kind,rank:Number(properties.rank??5)});
   };
   for(const [layer,select] of [
    [layers.transportation,(kind:string):DetailLayer|undefined=>{
@@ -92,8 +92,9 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
   for(let i=0;places&&i<places.length;i++){
    const feature=places.feature(i);
    const type=String(feature.properties.class);
-   const majorCity=type==='city'&&Number(feature.properties.rank??0)<=8;
-   const kind=majorCity?'city':
+   const rank=Number(feature.properties.rank??5);
+   const kind=type==='city'&&Number(feature.properties.capital)===2?'capital':
+    type==='city'&&rank<=8?(rank<=5?'city':'regional'):
     tile.z>=7&&['city','town','suburb','neighbourhood','quarter','borough'].includes(type)?'district':undefined;
    if(!kind)continue;
    const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;

@@ -87,6 +87,12 @@ try {
     await setAltitude(pose.altitude);
     await credits.waitFor();
     assert.equal(requests.length, 9, 're-entering the same view reuses decoded tiles');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.locator('[data-entrance="settled"]').waitFor({timeout:40000});
+    await setAltitude(pose.altitude);
+    await frame.getByText('Loading Test City',{exact:true}).waitFor();
+    await credits.waitFor();
+    assert.equal(requests.length,9,'a reload retrieves previously seen tiles from IndexedDB');
     console.log('globe-map-loading: parallel textures, early source prep, center-first rendering and decoded tile reuse passed');
   } finally {
     allowEdges.resolve();
@@ -133,7 +139,7 @@ try {
         regionalLevels.add(z);
         await allowRegionalTiles.promise;
       }
-      const fixture=cityFixture(z,z===10?'Close-up Test City':undefined);
+      const fixture=cityFixture(z,z===10?'Close-up Test City':undefined,true);
       await route.fulfill({body:path.endsWith(fixture.center)?fixture.tile:Buffer.alloc(0)});
     });
     await mobile.addInitScript(()=>{
@@ -164,10 +170,14 @@ try {
     await phone.waitForFunction(()=>window.lastGlobePose?.altitude<.44);
     const settledAltitude=await phone.evaluate(()=>window.lastGlobePose.altitude);
     assert(settledAltitude>.22,'city names appear before close zoom');
-    await globe.getByText('Catalog Test City',{exact:true}).waitFor();
+    // Fix the center after exercising the real pinch so the requested fixture
+    // is independent of small camera shifts caused by touch emulation.
+    await placeCamera(.43);
     allowRegionalTiles.resolve();
     const regionalLabel=globe.getByText('Loading Test City',{exact:true});
     await regionalLabel.waitFor();
+    assert.equal(await regionalLabel.getAttribute('data-kind'),'capital');
+    assert.equal(await globe.getByText('Secondary Test City',{exact:true}).count(),0,'initial regional scale keeps secondary cities hidden');
     assert(regionalLevels.has(5)||regionalLevels.has(6),'the pinch starts at regional tile levels');
     const canvas=globe.locator('#globe canvas').first();
     const pixelCount=()=>canvas.evaluate(element=>element.width*element.height);
@@ -179,6 +189,7 @@ try {
     await regionalLabel.waitFor();
     assert.equal(await phone.getByRole('dialog',{name:'城市地图'}).count(),0);
     allowSharperTiles.resolve();
+    await globe.getByText('Secondary Test City',{exact:true}).waitFor();
     await placeCamera(.024);
     await byDeadline(closeTileRequested.promise,'close zoom requests the level 10 tiles');
     await regionalLabel.waitFor();
@@ -210,7 +221,7 @@ async function byDeadline(task, label, ms = 15000) {
   }
 }
 
-function cityFixture(z,name='Loading Test City'){
+function cityFixture(z,name='Loading Test City',withSecondary=false){
   const size = 2 ** z;
   const x = (pose.lng + 180) / 360 * size;
   const y = (1 - Math.asinh(Math.tan(pose.lat * Math.PI / 180)) / Math.PI) / 2 * size;
@@ -219,12 +230,17 @@ function cityFixture(z,name='Loading Test City'){
   exercise.writeMessage(3, (_, layer) => {
     layer.writeStringField(1, 'place');
     layer.writeMessage(2, (_, feature) => {
-      feature.writePackedVarint(2, [0, 0, 1, 1]);
+      feature.writePackedVarint(2, withSecondary?[0,0,1,1,2,2]:[0,0,1,1]);
       feature.writeVarintField(3, 1);
       feature.writePackedVarint(4, [9, Math.round((x % 1) * 4096) * 2, Math.round((y % 1) * 4096) * 2]);
     }, null);
-    for (const key of ['name', 'class']) layer.writeStringField(3, key);
-    for (const value of [name, 'city']) {
+    if(withSecondary)layer.writeMessage(2,(_,feature)=>{
+      feature.writePackedVarint(2,[0,3,1,1,3,4]);
+      feature.writeVarintField(3,1);
+      feature.writePackedVarint(4,[9,Math.round((x%1+.42)*4096)*2,Math.round((y%1)*4096)*2]);
+    },null);
+    for (const key of withSecondary?['name','class','capital','rank']:['name','class']) layer.writeStringField(3, key);
+    for (const value of withSecondary?[name,'city','2','Secondary Test City','6']:[name,'city']) {
       layer.writeMessage(4, (label, field) => field.writeStringField(1, label), value);
     }
     layer.writeVarintField(5, 4096);

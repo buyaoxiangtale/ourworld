@@ -1,19 +1,20 @@
 import {BufferAttribute,BufferGeometry,DoubleSide,Group,LineBasicMaterial,LineSegments,Mesh,MeshBasicMaterial} from 'three';
 import {theme} from './theme';
 import {createCityTileDecoder} from './city-tile-decoder';
+import {createCityTileCache} from './city-tile-cache';
 import type {CityLabel,DetailLayer,TileCoordinates,TileData} from './city-tile';
 export type {CityLabel} from './city-tile';
 
 type Pose={lat:number;lng:number;altitude:number};
 type Tile=TileCoordinates&{key:string};
-const cityDetailRange=.28;
+const cityDetailRange=.34;
 const tileJson='https://tiles.openfreemap.org/backup_planet';
 const radians=Math.PI/180;
 
 export function labelOpacity(kind:CityLabel['kind'],altitude:number){
- const limits={city:[cityDetailRange,.15],district:[.085,.043],park:[.044,.023]} as const;
+ const limits={country:[.34,.27],capital:[.325,.22],city:[.235,.135],regional:[.165,.09],district:[.085,.043],park:[.044,.023]} as const;
  const [start,end]=limits[kind];
- return fade(altitude,start,end);
+ return fade(altitude,start,end)*(kind==='country'?1-fade(altitude,.15,.075):1);
 }
 
 function fade(altitude:number,start:number,end:number){
@@ -23,6 +24,7 @@ function fade(altitude:number,start:number,end:number){
 
 export function createCityDetail(radius:number,detailScale:number,onLabels:(labels:CityLabel[],loaded:boolean)=>void){
  const decodeTile=createCityTileDecoder();
+ const storedTiles=createCityTileCache();
  const group=new Group();
  const paint={
   highways:new LineBasicMaterial({color:theme.mapHighway,transparent:true,depthWrite:false}),
@@ -55,6 +57,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  let interacting=false;
  let displayed='';
  let displayedZoom:number|undefined;
+ let displayedLabels:CityLabel[]=[];
  let drawn=false;
  const tileTemplate=()=>{
   if(Date.now()<templateRetryAfter)return Promise.reject(new Error('Map source unavailable'));
@@ -67,12 +70,20 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   return template;
  };
  const fetchTile=async(tile:Tile,signal:AbortSignal)=>{
+  const cached=await storedTiles.read(tile.key);
+  if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
+  if(cached){
+   try{return await decodeTile(cached,tile,radius);}catch{ /* Refresh an unreadable tile. */ }
+  }
   const url=(await tileTemplate()).replace('{z}',String(tile.z)).replace('{x}',String(tile.x)).replace('{y}',String(tile.y));
   const timeout=AbortSignal.timeout?.(5000);
   const requestSignal=timeout&&AbortSignal.any?AbortSignal.any([signal,timeout]):signal;
   const response=await fetch(url,{signal:requestSignal});
   if(!response.ok)throw new Error('Map tile unavailable');
-  return decodeTile(await response.arrayBuffer(),tile,radius);
+  const bytes=await response.arrayBuffer();
+  const data=await decodeTile(bytes,tile,radius);
+  void storedTiles.write(tile.key,bytes);
+  return data;
  };
  const draw=(tiles:TileData[],pose:Pose)=>{
   for(const {key,shape} of layers){
@@ -89,14 +100,13 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const distance=(label:CityLabel)=>Math.hypot(label.lat-pose.lat,((label.lng-pose.lng+540)%360)-180);
   const labels=tiles.flatMap(tile=>tile.labels).sort((a,b)=>a.rank-b.rank||distance(a)-distance(b));
   const unique=new Map<string,CityLabel>();
-  for(const kind of ['city','district','park'] as const){
-   for(const label of labels.filter(label=>label.kind===kind)){
-    const key=`${kind}:${label.zh}`;
+  for(const label of labels){
+    const key=`${label.kind}:${label.zh}`;
     if(!unique.has(key))unique.set(key,label);
-   }
   }
+  displayedLabels=[...unique.values()];
   drawn=true;
-  onLabels([...unique.values()],tiles.length>0);
+  onLabels(displayedLabels,true);
  };
  const schedulePaint=()=>{
   if(paintFrame!==undefined||paintTimer!==undefined)return;
@@ -113,9 +123,15 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    if(!ready.length)return;
    const center=view.tiles[0];
    // Keep the coarser view while the central tile at a new level is loading.
-   if(displayedZoom!==undefined&&center.z!==displayedZoom&&!cache.has(center.key)&&!retryAfter.has(center.key))return;
+   if(displayedZoom!==undefined&&center.z!==displayedZoom){
+    if(!cache.has(center.key)&&!retryAfter.has(center.key))return;
+    if(ready.length<Math.min(3,view.tiles.length)&&view.tiles.some(tile=>!cache.has(tile.key)&&!retryAfter.has(tile.key)))return;
+   }
    const signature=ready.map(tile=>tile.key).join(',');
-   if(signature===displayed)return;
+   if(signature===displayed){
+    if(!drawn){drawn=true;onLabels(displayedLabels,true);}
+    return;
+   }
    displayed=signature;
    displayedZoom=center.z;
    nextPaint=performance.now()+120;
@@ -140,7 +156,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
     }
     if(view?.keys.has(tile.key))schedulePaint();
    }).catch(()=>{
-    if(!controller.signal.aborted)retryAfter.set(tile.key,Date.now()+5000);
+    if(!controller.signal.aborted){retryAfter.set(tile.key,Date.now()+5000);schedulePaint();}
    }).finally(()=>{
     if(pending.get(tile.key)===controller)pending.delete(tile.key);
     dispatch();
@@ -152,12 +168,12 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   interacting=gestureActive;
   const altitude=pose.altitude/detailScale;
   group.visible=altitude<cityDetailRange;
-  paint.highways.opacity=.75*fade(altitude,.25,.10);
+  paint.highways.opacity=.75*fade(altitude,.19,.085);
   paint.arterials.opacity=.5*fade(altitude,.103,.052);
   paint.secondaryRoads.opacity=.32*fade(altitude,.053,.022);
-  paint.rivers.opacity=.65*fade(altitude,.25,.12);
-  paint.boundaries.opacity=.72*fade(altitude,.27,.16);
-  paint.lakes.opacity=.90*fade(altitude,.28,.17);
+  paint.rivers.opacity=.65*fade(altitude,.32,.14);
+  paint.boundaries.opacity=.72*fade(altitude,.215,.11);
+  paint.lakes.opacity=.90*fade(altitude,.33,.18);
   paint.parks.opacity=.31*fade(altitude,.063,.032);
   for(const layer of Object.values(paint))layer.visible=layer.opacity>0;
   if(!active||!group.visible){
@@ -168,7 +184,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
     for(const request of pending.values())request.abort();
     pending.clear();
    }
-   if(drawn&&!group.visible){drawn=false;displayed='';displayedZoom=undefined;onLabels([],false);}
+   if(drawn&&!group.visible){drawn=false;onLabels([],false);}
    return;
   }
   // Fetch enough surrounding tiles to keep roads on the sphere while it is dragged.
@@ -194,6 +210,10 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    if(y>=0&&y<size)tiles.push({x,y,z,key:`${z}/${x}/${y}`});
   }
   const keys=new Set(tiles.map(tile=>tile.key));
+  for(const key of keys){
+   const data=cache.get(key);
+   if(data){cache.delete(key);cache.set(key,data);}
+  }
   const continuing=!!view;
   view={key,tiles,keys,pose};
   for(const [tileKey,request] of pending){
