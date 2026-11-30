@@ -10,6 +10,9 @@ const browser = await chromium.launch({
 const pose = { lat: 35.68, lng: 139.69, altitude: .1 };
 const {center,tile}=cityFixture(7);
 const retryFixture=cityFixture(6,'Retry Test City');
+const coveragePose={lat:32,lng:116};
+const closeCoverage=cityFixture(7,'Close Coverage',false,coveragePose);
+const wideCoverage=cityFixture(6,'Wide Coverage',false,coveragePose);
 const started = () => Promise.withResolvers();
 
 try {
@@ -24,6 +27,8 @@ try {
   const upgradesStarted = started();
   const allowUpgrades = started();
   const allowReloadManifest=started();
+  const wideEdgeStarted=started();
+  const allowWideEdge=started();
   let holdManifest=false;
   const textures = new Map();
   const requests = [];
@@ -58,6 +63,13 @@ try {
   });
   await context.route('https://tiles.openfreemap.org/speed-fixture/**', async route => {
     const path = new URL(route.request().url()).pathname;
+    if(path.endsWith('/6/52/27.pbf')){
+      wideEdgeStarted.resolve();
+      await allowWideEdge.promise;
+      return route.fulfill({body:Buffer.alloc(0)});
+    }
+    if(path.endsWith(closeCoverage.center)||path.endsWith(wideCoverage.center))
+      return route.fulfill({body:path.endsWith(closeCoverage.center)?closeCoverage.tile:wideCoverage.tile});
     if(path.endsWith(retryFixture.center)){
       centerRetries++;
       if(centerRetries===1)return route.fulfill({status:503,body:''});
@@ -156,6 +168,20 @@ try {
     await setLocale('zh');
     console.log('globe-map-loading: progressive textures, early source prep, center-first rendering and decoded tile reuse passed');
 
+    const coverageView=altitude=>frame.locator('body').evaluate((_,data)=>
+      window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),{...coveragePose,altitude});
+    await setLocale('en');
+    await coverageView(.1);
+    await frame.getByText('Close Coverage',{exact:true}).waitFor();
+    await coverageView(.20);
+    await byDeadline(wideEdgeStarted.promise,'zooming out requests the visible row beyond the center neighborhood');
+    assert.equal(await frame.getByText('Wide Coverage',{exact:true}).count(),0,
+      'the wider view waits for a visible edge tile');
+    await frame.getByText('Close Coverage',{exact:true}).waitFor();
+    allowWideEdge.resolve();
+    await frame.getByText('Wide Coverage',{exact:true}).waitFor();
+    console.log('globe-map-loading: zoom-out covers the visible edge before switching levels');
+    await setLocale('zh');
     assert.equal(await frame.getByText('中国',{exact:true}).count(),0,'an unlocked country stays unlabeled at regional zoom');
     await frame.locator('body').evaluate(()=>{
       window.OurworldGlobe.receive({bridgeVersion:1,event:'setMarkers',data:{cityDetail:true,locale:'zh',places:[{
@@ -205,11 +231,13 @@ try {
     assert.equal(countryTapEvents.chinaNames,1,'only the locked country name appears');
     assert.equal(countryTapEvents.lockedOpacity,'1','the locked label stays legible in the focused view');
     assert.equal(countryTapEvents.lockedSize,'17px','the locked country label uses the smaller size');
+
   } finally {
     allowEdges.resolve();
     allowMain.resolve();
     allowUpgrades.resolve();
     allowReloadManifest.resolve();
+    allowWideEdge.resolve();
     await context.close();
   }
 
@@ -386,7 +414,9 @@ try {
     await placeCamera(.71);
     await tapCity(catalogCity);
     await globe.locator('#city-boundary-credit').waitFor();
-    await tapCity(globe.getByRole('button',{name:city.name.en,exact:true}));
+    const lockedCity=globe.locator('button.city-marker:not(.city-map-label)[data-map-city="city-tokyo"]');
+    assert.equal(await lockedCity.textContent(),'Loading Test City','the locked city keeps the map name');
+    await tapCity(lockedCity);
     await phone.getByRole('dialog',{name:city.name.en,exact:true}).waitFor();
     console.log('globe-map-loading: pinch and pan retain details while sharper tiles load');
   }finally{
@@ -410,10 +440,10 @@ async function byDeadline(task, label, ms = 15000) {
   }
 }
 
-function cityFixture(z,name='Loading Test City',withSecondary=false){
+function cityFixture(z,name='Loading Test City',withSecondary=false,point=pose){
   const size = 2 ** z;
-  const x = (pose.lng + 180) / 360 * size;
-  const y = (1 - Math.asinh(Math.tan(pose.lat * Math.PI / 180)) / Math.PI) / 2 * size;
+  const x = (point.lng + 180) / 360 * size;
+  const y = (1 - Math.asinh(Math.tan(point.lat * Math.PI / 180)) / Math.PI) / 2 * size;
   const center = `/${z}/${Math.floor(x)}/${Math.floor(y)}.pbf`;
   const exercise = new PbfWriter();
   exercise.writeMessage(3, (_, layer) => {

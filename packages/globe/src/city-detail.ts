@@ -1,5 +1,6 @@
 import {BufferAttribute,BufferGeometry,DoubleSide,DynamicDrawUsage,Group,LineBasicMaterial,LineSegments,Mesh,MeshBasicMaterial,Sphere,Vector3} from 'three';
 import {theme} from './theme';
+import {tileViewport} from './tile-viewport';
 import {createCityTileDecoder} from './city-tile-decoder';
 import {createCityTileCache} from './city-tile-cache';
 import type {CityLabel,DetailLayer,TileCoordinates,TileData} from './city-tile';
@@ -65,7 +66,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  let retryTimer:number|undefined;
  let template:Promise<string>|undefined;
  let templateRetryAfter=0;
- let view:{key:string;tiles:Tile[];keys:Set<string>;pose:Pose;blendAfter?:number}|undefined;
+ let view:{key:string;tiles:Tile[];keys:Set<string>;visible:Set<string>;pose:Pose;blendAfter?:number}|undefined;
  let debounce:number|undefined;
  let paintFrame:number|undefined;
  let paintTimer:number|undefined;
@@ -179,28 +180,34 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   updatePaint(pose,now);
   onLabels(displayedLabels,true);
  };
+ const zoomingOut=()=>view&&displayedZoom!==undefined&&view.tiles[0].z<displayedZoom;
+ const holdPaint=()=>interacting&&drawn&&!zoomingOut();
  const schedulePaint=()=>{
   if(paintFrame!==undefined||paintTimer!==undefined)return;
-  // Keep existing GPU buffers and labels in place during continuous motion.
-  if(interacting&&drawn)return;
+  // Hold the same detail level during gestures. A complete wider view can replace it.
+  if(holdPaint())return;
   if(nextPaint>performance.now()){
    paintTimer=window.setTimeout(()=>{paintTimer=undefined;schedulePaint();},nextPaint-performance.now());
    return;
   }
   paintFrame=requestAnimationFrame(()=>{
    paintFrame=undefined;
-   if(!view||interacting&&drawn)return;
-   const ready=view.tiles.filter(tile=>cache.has(tile.key));
+   const current=view;
+   if(!current||holdPaint())return;
+   const ready=current.tiles.filter(tile=>cache.has(tile.key));
    if(!ready.length)return;
-   const center=view.tiles[0];
+   const center=current.tiles[0];
+   // Don't replace the previous zoom with a partial patch during zoom-out.
+   if(drawn&&zoomingOut()&&
+    current.tiles.some(tile=>current.visible.has(tile.key)&&!cache.has(tile.key)&&retries.get(tile.key)?.at!==Infinity))return;
    // Keep the coarser view while the central tile at a new level is loading.
    if(displayedZoom!==undefined&&center.z!==displayedZoom){
     if(!cache.has(center.key)&&!retries.has(center.key))return;
-    if(ready.length<Math.min(3,view.tiles.length)&&view.tiles.some(tile=>!cache.has(tile.key)&&!retries.has(tile.key))){
+    if(ready.length<Math.min(3,current.tiles.length)&&current.tiles.some(tile=>!cache.has(tile.key)&&!retries.has(tile.key))){
      const now=performance.now();
-     view.blendAfter??=now+240;
-     if(now<view.blendAfter){
-      paintTimer=window.setTimeout(()=>{paintTimer=undefined;schedulePaint();},view.blendAfter-now);
+     current.blendAfter??=now+240;
+     if(now<current.blendAfter){
+      paintTimer=window.setTimeout(()=>{paintTimer=undefined;schedulePaint();},current.blendAfter-now);
       return;
      }
     }
@@ -214,7 +221,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    displayed=signature;
    displayedZoom=center.z;
    nextPaint=performance.now()+120;
-   draw(ready.map(tile=>cache.get(tile.key)!.data),currentPose??view.pose,levelChanged);
+   draw(ready.map(tile=>cache.get(tile.key)!.data),currentPose??current.pose,levelChanged);
   });
  };
  const cacheTile=(key:string,data:TileData)=>{
@@ -233,7 +240,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   window.clearTimeout(retryTimer);
   retryTimer=undefined;
   const now=Date.now();
-  const prefetching=interacting&&drawn;
+  const prefetching=holdPaint();
   const center=view.tiles[0];
   const centerRetry=retries.get(center.key)?.at;
   // A slow edge request should not occupy the slot needed to retry the center.
@@ -305,7 +312,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    });
   }
  };
- const update=(pose:Pose,active:boolean,gestureActive:boolean)=>{
+ const update=(pose:Pose,active:boolean,gestureActive:boolean,projection:{aspect:number;fov:number})=>{
   const settled=interacting&&!gestureActive;
   interacting=gestureActive;
   const altitude=pose.altitude/detailScale;
@@ -346,37 +353,43 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    // Keep finer tiles a little longer on the way out so small reversals do not swap grids.
    if(pose.altitude<threshold*(previousZoom>=next?1.12:1))z=next;
   }
+  let bounds=tileViewport(pose,projection,z);
+  // Keep wide or high-latitude views within the visible-tile budget.
+  while(z>5&&(bounds.right-bounds.left+1)*(bounds.bottom-bounds.top+1)>36){
+   z--;
+   bounds=tileViewport(pose,projection,z);
+  }
+  const {xCenter,yCenter,left,right,top,bottom}=bounds;
   const size=2**z;
-  const yCenter=(1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,pose.lat))*radians))/Math.PI)/2*size;
-  const xCenter=(((pose.lng+180)/360)%1+1)%1*size;
-  const row=Math.floor(yCenter);
-  const column=Math.floor(xCenter);
-  // Allow an extra row above and below when the closer tile scale covers
-  // less latitude than the vertical camera footprint.
-  const tileLatitudeSpan=360*Math.cos(pose.lat*radians)/size;
-  const expandedRows=z===6&&pose.altitude>.24||z>=8&&pose.altitude*29>tileLatitudeSpan;
-  const rowRadius=expandedRows?2:1;
-  const key=`${z}/${column}/${row}/${rowRadius}`;
+  const row=Math.min(size-1,Math.floor(yCenter)),column=Math.floor(xCenter);
+  const key=`${z}/${column}/${row}/${left}/${right}/${top}/${bottom}`;
   if(key===view?.key){
    if(settled){window.clearTimeout(debounce);debounce=undefined;schedulePaint();}
    if(!interacting)dispatch();
    return;
   }
-  const tiles:Tile[]=[];
-  const rows=rowRadius===2?[-2,-1,0,1,2]:[-1,0,1];
-  const offsets=rows.flatMap(dy=>[-1,0,1].map(dx=>({dx,dy,
-   distance:Math.hypot(column+dx+.5-xCenter,row+dy+.5-yCenter)})));
-  for(const {dx,dy} of offsets.sort((a,b)=>a.distance-b.distance)){
-   const y=row+dy,x=(column+dx+size)%size;
-   if(y>=0&&y<size)tiles.push({x,y,z,key:`${z}/${x}/${y}`});
+  const candidates:{tile:Tile;distance:number;visible:boolean}[]=[];
+  const visited=new Set<string>();
+  for(let y=Math.max(0,Math.min(top,row-1));y<=Math.min(size-1,Math.max(bottom,row+1));y++){
+   for(let col=Math.min(left,column-1);col<=Math.max(right,column+1);col++){
+    const x=(col+size)%size;
+    const tileKey=`${z}/${x}/${y}`;
+    if(visited.has(tileKey))continue;
+    visited.add(tileKey);
+    const visible=col>=left&&col<=right&&y>=top&&y<=bottom;
+    candidates.push({tile:{x,y,z,key:tileKey},visible,distance:Math.hypot(col+.5-xCenter,y+.5-yCenter)});
+   }
   }
+  candidates.sort((a,b)=>Number(b.visible)-Number(a.visible)||a.distance-b.distance);
+  const tiles=candidates.map(candidate=>candidate.tile);
+  const visible=new Set(candidates.filter(candidate=>candidate.visible).map(candidate=>candidate.tile.key));
   const keys=new Set(tiles.map(tile=>tile.key));
   for(const key of keys){
    const data=cache.get(key);
    if(data){cache.delete(key);cache.set(key,data);}
   }
   const continuing=!!view;
-  view={key,tiles,keys,pose};
+  view={key,tiles,keys,visible,pose};
   for(const [tileKey,request] of pending){
    if(!keys.has(tileKey)){request.abort();pending.delete(tileKey);}
   }

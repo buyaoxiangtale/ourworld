@@ -48,6 +48,9 @@ try{
    if(term==='Skytree')return route.fulfill({json:{items:kind==='city'?[landmark]:[],nextOffset:null}});
    if(term==='Example city')return page([anotherCity]);
    if(term==='Paris')return page([paris]);
+   if(term==='Desktop')return page(Array.from({length:12},(_,index)=>({
+    ...paris,id:`city-desktop-${index}`,name:{zh:`桌面城市 ${index+1}`,en:`Desktop city ${index+1}`},
+   })));
    if(term==='France')return page([france]);
    if(term==='')return kind==='country'?page([france]):offset?page([tokyo]):page([paris],2);
    return page(destinations);
@@ -76,7 +79,7 @@ try{
   for(const box of [field,button]){
    assert(box.y>=top-1&&box.y+box.height<=top+height+1,'search controls fit above the simulated keyboard');
   }
-  assert.deepEqual(await search.boundingBox(),restingSheet,'the overlay keeps its full-page frame');
+  assert.deepEqual(await search.boundingBox(),restingSheet,'the overlay keeps its frame above navigation');
   assert.deepEqual(await homepage(),restingPage,'the underlying homepage stays in place');
   const surfaces=await search.evaluate(sheet=>{
    const body=sheet.querySelector('.sheet-body');
@@ -90,11 +93,21 @@ try{
   assert.equal(surfaces.panel,'rgba(0, 0, 0, 0)');
   assert.equal(surfaces.backdrop,'rgba(0, 0, 0, 0)');
   assert.equal(surfaces.content,'rgb(37, 34, 37)');
-  assert.equal(surfaces.contentBottom,restingSheet.height,'the search surface extends behind the keyboard toolbar');
+  assert.equal(surfaces.contentBottom,restingSheet.height,'the search surface stays above the app navigation');
   return field;
  };
  const restingSheet=await search.boundingBox();
- assert.deepEqual(restingSheet,{x:0,y:0,width:390,height:844});
+ const nav=page.getByRole('navigation',{name:'主导航'});
+ const navBox=await nav.boundingBox();
+ assert.deepEqual(restingSheet,{x:0,y:0,width:390,height:navBox.y});
+ const navButtons=nav.getByRole('button');
+ assert.equal(await navButtons.count(),4);
+ for(const button of await navButtons.all()){
+  assert(await button.evaluate(el=>{
+   const box=el.getBoundingClientRect();
+   return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+  }),'every bottom tab remains visible and tappable with the search open');
+ }
  const restingField=await input.boundingBox();
  assert.equal((await expectControlsInViewport(325,0,'resize')).y,restingField.y,'the keyboard does not push up the input');
  const movedField=await expectControlsInViewport(220,135,'scroll');
@@ -189,5 +202,36 @@ try{
  await open();
  await search.getByRole('button',{name:'加载更多地点'}).waitFor();
  assert.deepEqual(await rows.allTextContents(),['法国','巴黎']);
+ await close();
+ for(const viewport of [{width:1440,height:900},{width:1024,height:640}]){
+  await page.setViewportSize(viewport);
+  await open();
+  await input.fill('Desktop');
+  await search.getByText('桌面城市 12',{exact:true}).waitFor();
+  const app=await homepage();
+  const panel=await search.boundingBox();
+  const nav=await page.locator('.bottom-nav').boundingBox();
+  assert(panel.x>=app.x&&panel.x+panel.width<=app.x+app.width,'desktop search fits inside the app frame');
+  assert(Math.abs(panel.y-app.y)<=1,'desktop search starts at the top of the app frame');
+  assert(Math.abs(panel.y+panel.height-nav.y)<=1,'desktop search fills the space above navigation');
+  const field=await input.boundingBox();
+  assert(await results.evaluate(el=>el.scrollHeight>el.clientHeight),'desktop search results can scroll');
+  await results.evaluate(el=>el.scrollTop=el.scrollHeight);
+  assert.deepEqual(await input.boundingBox(),field,'desktop scrolling keeps the search field visible');
+  const last=await search.getByText('桌面城市 12',{exact:true}).boundingBox();
+  const scrollingArea=await results.boundingBox();
+  assert(last.y>=scrollingArea.y&&last.y+last.height<=scrollingArea.y+scrollingArea.height,
+   'desktop search can scroll to its last result');
+  await close();
+ }
+ await page.setViewportSize({width:390,height:844});
+ await open();
+ await nav.getByRole('button',{name:'社区',exact:true}).click();
+ await search.waitFor({state:'detached'});
+ assert.equal(await nav.getByRole('button',{name:'社区',exact:true}).getAttribute('aria-current'),'page');
+ await nav.getByRole('button',{name:'地球',exact:true}).click();
+ await page.locator('.home-search').waitFor();
+ assert.equal(await search.count(),0,'returning to the globe after a tab change keeps search closed');
+ console.log('globe-search: desktop panel fits the app frame and keeps a scrollable result list');
  console.log('globe-search: country and city search, independent pagination, landmark exclusion, and map focus passed');
 }finally{await browser.close();}

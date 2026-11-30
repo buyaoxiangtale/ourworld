@@ -86,7 +86,8 @@ try{
   Math.abs(pose.lat-lat)<.001&&Math.abs(pose.lng-lng)<.001),city,{timeout:5000});
  assert.equal(boundaryRequests,1,'the boundary is requested in parallel');
  assert.equal(await frame.locator('#city-boundary-credit').isVisible(),false,'Shanghai centers before the boundary response');
- const selectedLabel=frame.getByRole('button',{name:'上海',exact:true});
+ const selectedLabel=frame.locator('button.city-marker:not(.city-map-label)[data-map-city="city-shanghai"]');
+ assert.equal(await selectedLabel.textContent(),'上海市','the locked marker keeps the original map name');
  assert.deepEqual(await markerStyle(selectedLabel),originalStyle,
   'the selected marker keeps the map label font and dot');
  releaseBoundary.resolve();
@@ -101,6 +102,7 @@ try{
  await page.touchscreen.tap(viewport.x+viewport.width*.78,viewport.y+viewport.height*.72);
  await frame.locator('#city-boundary-credit').waitFor({state:'hidden'});
  assert.equal(await selectedLabel.count(),1,'the city marker survives unlocking');
+ assert.equal(await selectedLabel.textContent(),'上海市','unlocking keeps the original map name');
  await page.evaluate(()=>{window.cameraPoses=[];});
  const tileColumn=Math.floor((city.lng+180)/360*1024);
  const tileRow=Math.floor((1-Math.asinh(Math.tan(city.lat*Math.PI/180))/Math.PI)*512);

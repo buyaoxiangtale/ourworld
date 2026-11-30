@@ -2,7 +2,7 @@ import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
 import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, MapPin, Search, SlidersHorizontal, Trophy, Users } from 'lucide-react';
-import type { GlobeCommand, GlobeEvent, PeopleFeed, Place, Conversation } from '@ourworld/contracts';
+import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation } from '@ourworld/contracts';
 import { api, send } from './api';
 import { countryName, unitLabels } from './i18n';
 import { useApp } from './context';
@@ -15,7 +15,7 @@ import {CountryCities,type CountryTarget} from './features/explore/CountryCities
 import {findCityAt,loadCityArea,type CityArea} from './features/explore/city-map';
 
 const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
-type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean;cityLabelKind?:string};
+type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean;cityLabel?:CityMapLabel};
 
 export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;appViewport:RefObject<HTMLElement|null>;onEntranceFinished:()=>void}){
  const {t,locale,user,requireAuth,toast}=useApp();
@@ -27,6 +27,7 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
  const [globeVersion,setGlobeVersion]=useState(0);const [frameLoad,setFrameLoad]=useState(0);const recoveryAttempts=useRef(0);
  const activatedGlobe=useRef<HTMLIFrameElement|null>(null);
  const [showSearch,setShowSearch]=useState(false);
+ useEffect(()=>{if(!active)setShowSearch(false);},[active]);
  const [citySelection,setCitySelection]=useState<MapDestination|null>(null);
  const [searchDestination,setSearchDestination]=useState<MapDestination|null>(null);
  const [selected,setSelected]=useState<Place|null>(null);const [unknownCountry,setUnknownCountry]=useState<CountryTarget|null>(null);
@@ -77,8 +78,8 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
    command('focusPlace',{place:pendingDestination.current});
    pendingDestination.current=null;
   }else if(newGlobe&&citySelection&&!searchDestination){
-   const {place,area,centerOnPlace,cityLabelKind}=citySelection;
-   command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds,centerOnPlace,cityLabelKind});
+   const {place,area,centerOnPlace,cityLabel}=citySelection;
+   command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds,centerOnPlace,cityLabel});
   }else if(newGlobe&&camera.current)command('restoreCamera',camera.current);
  },[globeActive,ready,frameLoad]);
  useEffect(()=>{
@@ -94,19 +95,20 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   return()=>clearTimeout(timeout);
  },[ready,globeError,globeVersion]);
  useEffect(()=>{if(!globeError||recoveryAttempts.current>=1)return;const timer=window.setTimeout(()=>{recoveryAttempts.current++;reloadGlobe();},1000);return()=>clearTimeout(timer);},[globeError]);
- const applyFocusedBoundary=(place:Place,area:CityArea,cityLabelKind?:string)=>{
-  setCitySelection({place,area,centerOnPlace:true,cityLabelKind});
+ const applyFocusedBoundary=(place:Place,area:CityArea,cityLabel?:CityMapLabel)=>{
+  setCitySelection(current=>({place,area,centerOnPlace:true,
+   cityLabel:cityLabel??(current?.place.id===place.id?current.cityLabel:undefined)}));
   command('focusPlace',{place,area:area.feature,updateCityAreaOnly:true});
  };
- const locateCityArea=async(place:Place,version:number,centerOnPlace=false,cityLabelKind?:string)=>{
+ const locateCityArea=async(place:Place,version:number,centerOnPlace=false,cityLabel?:CityMapLabel)=>{
   if(centerOnPlace){
-   setCitySelection({place,centerOnPlace,cityLabelKind});
-   command('focusPlace',{place,locateOnly:true,keepZoom:true,cityLabelKind});
+   setCitySelection({place,centerOnPlace,cityLabel});
+   command('focusPlace',{place,locateOnly:true,keepZoom:true,cityLabel});
   }
   const area=await loadCityArea(place);
   if(version!==selectionVersion.current)return;
-  const destination={place,area,centerOnPlace,cityLabelKind};
-  if(centerOnPlace&&area)applyFocusedBoundary(place,area,cityLabelKind);
+  const destination={place,area,centerOnPlace,cityLabel};
+  if(centerOnPlace&&area)applyFocusedBoundary(place,area,cityLabel);
   else{
    setCitySelection(destination);
    if(!centerOnPlace)setSearchDestination(destination);
@@ -124,6 +126,10 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
      selectionVersion.current++;
      setCitySelection(null);
      setSearchDestination(null);
+    }else if(data.cityLabel&&typeof data.focusedCityId==='string'){
+     const {focusedCityId}=data;
+     const cityLabel=data.cityLabel as CityMapLabel;
+     setCitySelection(current=>current?.place.id===focusedCityId?{...current,cityLabel}:current);
     }
    }
    if(event==='cityAreaTapped'&&typeof data.lng==='number'&&typeof data.lat==='number'){
@@ -161,13 +167,13 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
      setUnknownCountry(null);
      if(place.kind==='city'&&data.locateOnly===true){
       setSelected(null);
-      void locateCityArea(place,version,true,typeof data.cityLabelKind==='string'?data.cityLabelKind:undefined);
+      void locateCityArea(place,version,true,data.cityLabel as CityMapLabel|undefined);
       return;
      }
      if(place.kind==='city'&&data.focusedAreaPending===true){
-      const cityLabelKind=typeof data.cityLabelKind==='string'?data.cityLabelKind:undefined;
+      const cityLabel=data.cityLabel as CityMapLabel|undefined;
       void loadCityArea(place).then(area=>{
-       if(area&&version===selectionVersion.current)applyFocusedBoundary(place,area,cityLabelKind);
+       if(area&&version===selectionVersion.current)applyFocusedBoundary(place,area,cityLabel);
       });
      }
      setSelected(place);
@@ -232,7 +238,7 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
    {globeError&&<button className="globe-fallback" aria-label={t('重新加载地球','Reload globe')}
     onClick={retryGlobe}><Globe2 size={120}/><span>{t('点击重新加载地球','Tap to reload the globe')}</span></button>}
   </div>
-  <SlidePresence>{active&&showSearch&&<ExploreSearch countries={catalog.data} onClose={()=>setShowSearch(false)} onChoose={locateSearchResult}/>}</SlidePresence>
+  <SlidePresence>{active&&showSearch&&appViewport.current&&<ExploreSearch appViewport={appViewport.current} countries={catalog.data} onClose={()=>setShowSearch(false)} onChoose={locateSearchResult}/>}</SlidePresence>
   {selected?.kind==='country'&&!browsingCountry&&!showSearch&&!peopleCity&&!storyCity&&<CountryDialog key={selected.id} country={selected} onClose={()=>{setSelected(null);clearCountryFocus();}} onBrowse={country=>setBrowsingCountry({country,index:0})}/>}
   {unknownCountry&&!browsingCountry&&!showSearch&&<Modal title={unknownCountry.name[locale]} className="country-info-modal" onClose={()=>{setUnknownCountry(null);clearCountryFocus();}} footer={<Button onClick={()=>setBrowsingCountry({country:unknownCountry,index:0})}>{t('浏览城市','Browse cities')}<ArrowRight size={18}/></Button>}><div className="unknown-country"><MapPin size={27}/><p>{t('这个国家的详细图片与介绍尚未收录。','Detailed images and information for this country are not available yet.')}</p><ErrorBox message={placeError||catalog.error}/><Button kind="secondary" onClick={()=>openSearch()}><Search size={16}/>{t('探索已收录地点','Explore available places')}</Button></div></Modal>}
   <SlidePresence>{browsingCountry&&!showSearch&&!peopleCity&&!storyCity&&<CountryCities key={browsingCountry.country.id||browsingCountry.country.name.en} country={browsingCountry.country} initialIndex={browsingCountry.index} inert={!!browserCity} onIndexChange={index=>setBrowsingCountry(value=>value?{...value,index}:value)} onClose={()=>setBrowsingCountry(null)} onChoose={city=>{setBrowserCity(city);focusDestination(city);}} onSearch={()=>openSearch()}/>}</SlidePresence>

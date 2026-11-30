@@ -16,10 +16,19 @@ type SearchResult={offsets:SearchOffsets;attempt:number;error:string};
 const firstPage:SearchOffsets={country:0,city:0};
 const pageSize=12;
 
-export function ExploreSearch({countries,onClose,onChoose}:{countries?:Place[];onClose:()=>void;onChoose:(place:Place)=>void}){
+export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewport:HTMLElement;countries?:Place[];
+ onClose:()=>void;onChoose:(place:Place)=>void}){
  const {locale,t}=useApp();
  const viewportLayer=useRef<HTMLDivElement>(null);
  const exiting=useSlideExiting();
+ const [desktop,setDesktop]=useState(()=>matchMedia('(min-width: 801px)').matches);
+ useLayoutEffect(()=>{
+  const query=matchMedia('(min-width: 801px)');
+  const sync=()=>setDesktop(query.matches);
+  query.addEventListener('change',sync);
+  sync();
+  return()=>query.removeEventListener('change',sync);
+ },[]);
  useLayoutEffect(()=>{
   const layer=viewportLayer.current;
   if(exiting){
@@ -32,7 +41,7 @@ export function ExploreSearch({countries,onClose,onChoose}:{countries?:Place[];o
    return;
   }
   const viewport=window.visualViewport;
-  if(!layer||!viewport)return;
+  if(desktop||!layer||!viewport)return;
   const sync=()=>{
    layer.style.setProperty('--search-viewport-top',`${Math.max(0,viewport.offsetTop)}px`);
    layer.style.setProperty('--search-viewport-height',`${viewport.height}px`);
@@ -47,7 +56,7 @@ export function ExploreSearch({countries,onClose,onChoose}:{countries?:Place[];o
    viewport.removeEventListener('scroll',sync);
    window.removeEventListener('resize',sync);
   };
- },[exiting]);
+ },[desktop,exiting]);
  const [query,setQuery]=useState('');
  const [offsets,setOffsets]=useState(firstPage);
  const [attempt,setAttempt]=useState(0);
@@ -118,5 +127,5 @@ export function ExploreSearch({countries,onClose,onChoose}:{countries?:Place[];o
    ?<Button kind="secondary" onClick={()=>setOffsets(nextOffsets)}>{t('加载更多地点','Load more places')}</Button>
    :items.length===0&&<Empty title={t('还没有找到这个地方','No places found')} description={t('换一个名称，或试试中英文别名。','Try another name or an alias in Chinese or English.')}/>)}
   </div>
- </Sheet></div>,document.body);
+ </Sheet></div>,desktop?appViewport:document.body);
 }
