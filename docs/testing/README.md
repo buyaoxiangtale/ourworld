@@ -32,6 +32,7 @@ uv run ourworld test web globe-recovery
 uv run ourworld test web globe-boundaries
 uv run ourworld test web globe-search
 uv run ourworld test web globe-map-loading
+uv run ourworld test web globe-shanghai-focus
 uv run ourworld test web locale
 ```
 
@@ -41,9 +42,11 @@ uv run ourworld test web locale
 
 `globe-search` 验证分页、请求过期、国家和城市各自定位、景点结果排除、城市真实边界高亮，以及边界缺失时的定位。
 
-`globe-map-loading` 使用真实 WebGL 和受控的瓦片响应，验证首屏纹理并行预加载、总览默认隐藏地名、中心瓦片先显示、返回区域复用已解码瓦片，以及刷新后从 IndexedDB 复用瓦片。手机测试还检查固定双指手势的放大幅度、拖动期间保留细节、首都和其他城市按倍率分层显示、后台瓦片解析、近景第 10 级瓦片、切换时保留地名和画布像素预算。
+`globe-map-loading` 使用真实 WebGL 和受控的瓦片响应，验证首屏先加载轻量影像预览、首帧显示后再加载高清影像和地形、总览默认隐藏地名、中心瓦片先显示、返回区域复用已解码瓦片，以及刷新后从 IndexedDB 复用瓦片。手机测试还检查固定双指手势的放大幅度、拖动期间保留细节、首都和其他城市按倍率分层显示、后台瓦片解析、近景第 10 级瓦片、切换时保留地名和画布像素预算。
 
 同一测试还验证锁定国家及近景瓦片的本地化地名。`locale` 检查中英切换、首选语言持久化、搜索、城市详情、API 错误、邮箱页面和地球影像来源。`node --test tests/unit/city-tile.test.mjs` 检查瓦片解码保留陆地公园并过滤海洋保护区的色块和标签。
+
+`globe-shanghai-focus` 在移动视口延迟真实上海行政边界的响应，验证城市标签点击后先移动到城市中心，边界返回后更新高亮。
 
 手机回归还对比同一双指手势在远景和近景中的相对缩放幅度，验证近景灵敏度更低。
 

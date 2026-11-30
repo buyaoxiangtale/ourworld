@@ -7,12 +7,14 @@ export type {CityLabel} from './city-tile';
 
 type Pose={lat:number;lng:number;altitude:number};
 type Tile=TileCoordinates&{key:string};
-const cityDetailRange=.34;
+const cityDetailRange=.56;
 const tileJson='https://tiles.openfreemap.org/backup_planet';
 const radians=Math.PI/180;
+const maxDecodedBytes=24*1024*1024;
+const retryDelays=[1500,4000];
 
 function labelOpacity(kind:CityLabel['kind'],altitude:number,physicalAltitude:number){
- const limits={capital:[.32,.21],city:[.225,.12],regional:[.148,.077],water:[.098,.057],peak:[.077,.044],district:[.061,.029],route:[.041,.021],park:[.031,.019]} as const;
+ const limits={capital:[.54,.35],city:[.46,.27],regional:[.148,.077],water:[.098,.057],peak:[.077,.044],district:[.061,.029],route:[.041,.021],park:[.031,.019]} as const;
  const [start,end]=limits[kind];
  const scale=kind==='water'||kind==='peak'||kind==='district'||kind==='route'||kind==='park'?physicalAltitude:altitude;
  return fade(scale,start,end);
@@ -31,6 +33,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  const decodeTile=createCityTileDecoder();
  const storedTiles=createCityTileCache();
  const group=new Group();
+ const zoomThresholds=[.21*detailScale,.12*detailScale,.06*detailScale,.033*detailScale,.028];
  const paint={
   highways:new LineBasicMaterial({color:theme.mapHighway,transparent:true,depthWrite:false}),
   trunks:new LineBasicMaterial({color:theme.mapHighway,transparent:true,depthWrite:false}),
@@ -53,14 +56,16 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   shape.renderOrder=key==='urban'?1:fill?2:3;
   shape.visible=false;
   group.add(shape);
-  return {key,shape,arrived:-Infinity,buffer:undefined as BufferAttribute|undefined};
+  return {key,shape,arrived:-Infinity,buffer:undefined as BufferAttribute|undefined,parts:[] as Float32Array[]};
  });
- const cache=new Map<string,TileData>();
+ const cache=new Map<string,{data:TileData;bytes:number}>();
+ let cacheBytes=0;
  const pending=new Map<string,AbortController>();
- const retryAfter=new Map<string,number>();
+ const retries=new Map<string,{attempts:number;at:number}>();
+ let retryTimer:number|undefined;
  let template:Promise<string>|undefined;
  let templateRetryAfter=0;
- let view:{key:string;tiles:Tile[];keys:Set<string>;pose:Pose}|undefined;
+ let view:{key:string;tiles:Tile[];keys:Set<string>;pose:Pose;blendAfter?:number}|undefined;
  let debounce:number|undefined;
  let paintFrame:number|undefined;
  let paintTimer:number|undefined;
@@ -92,16 +97,17 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   }).catch(error=>{template=undefined;templateRetryAfter=Date.now()+5000;throw error;});
   return template;
  };
- const fetchTile=async(tile:Tile,signal:AbortSignal)=>{
+ const fetchTile=async(tile:Tile,signal:AbortSignal,priority:'high'|'low')=>{
   const cached=await storedTiles.read(tile.key);
   if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
   if(cached){
    try{return await decodeTile(cached,tile,radius);}catch{ /* Refresh an unreadable tile. */ }
   }
   const url=(await tileTemplate()).replace('{z}',String(tile.z)).replace('{x}',String(tile.x)).replace('{y}',String(tile.y));
+  if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
   const timeout=AbortSignal.timeout?.(5000);
   const requestSignal=timeout&&AbortSignal.any?AbortSignal.any([signal,timeout]):signal;
-  const response=await fetch(url,{signal:requestSignal});
+  const response=await fetch(url,{signal:requestSignal,priority});
   if(!response.ok)throw new Error('Map tile unavailable');
   const bytes=await response.arrayBuffer();
   if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
@@ -127,7 +133,11 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const now=performance.now();
   for(const layer of layers){
    const {key,shape}=layer;
-   const length=tiles.reduce((total,tile)=>total+tile.geometry[key].length,0);
+   const parts=tiles.map(tile=>tile.geometry[key]).filter(vertices=>vertices.length>0);
+   // Empty tiles and label-only updates should not rewrite unchanged GPU buffers.
+   if(!levelChanged&&parts.length===layer.parts.length&&parts.every((part,index)=>part===layer.parts[index]))continue;
+   layer.parts=parts;
+   const length=parts.reduce((total,vertices)=>total+vertices.length,0);
    if(levelChanged||length&&!shape.visible)layer.arrived=now;
    shape.visible=length>0;
    shape.geometry.setDrawRange(0,length/3);
@@ -144,9 +154,9 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    }
    const positions=layer.buffer.array;
    let offset=0;
-   for(const tile of tiles){
-    positions.set(tile.geometry[key],offset);
-    offset+=tile.geometry[key].length;
+   for(const vertices of parts){
+    positions.set(vertices,offset);
+    offset+=vertices.length;
    }
    layer.buffer.clearUpdateRanges();
    layer.buffer.addUpdateRange(0,length);
@@ -180,8 +190,15 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    const center=view.tiles[0];
    // Keep the coarser view while the central tile at a new level is loading.
    if(displayedZoom!==undefined&&center.z!==displayedZoom){
-    if(!cache.has(center.key)&&!retryAfter.has(center.key))return;
-    if(ready.length<Math.min(3,view.tiles.length)&&view.tiles.some(tile=>!cache.has(tile.key)&&!retryAfter.has(tile.key)))return;
+    if(!cache.has(center.key)&&!retries.has(center.key))return;
+    if(ready.length<Math.min(3,view.tiles.length)&&view.tiles.some(tile=>!cache.has(tile.key)&&!retries.has(tile.key))){
+     const now=performance.now();
+     view.blendAfter??=now+240;
+     if(now<view.blendAfter){
+      paintTimer=window.setTimeout(()=>{paintTimer=undefined;schedulePaint();},view.blendAfter-now);
+      return;
+     }
+    }
    }
    const signature=ready.map(tile=>tile.key).join(',');
    if(signature===displayed){
@@ -192,34 +209,56 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    displayed=signature;
    displayedZoom=center.z;
    nextPaint=performance.now()+120;
-   draw(ready.map(tile=>cache.get(tile.key)!),currentPose??view.pose,levelChanged);
+   draw(ready.map(tile=>cache.get(tile.key)!.data),currentPose??view.pose,levelChanged);
   });
+ };
+ const cacheTile=(key:string,data:TileData)=>{
+  const bytes=Object.values(data.geometry).reduce((sum,vertices)=>sum+vertices.byteLength,0);
+  cache.set(key,{data,bytes});
+  cacheBytes+=bytes;
+  for(const [id,entry] of cache){
+   if(cache.size<=36&&cacheBytes<=maxDecodedBytes)break;
+   if(view?.keys.has(id))continue;
+   cache.delete(id);
+   cacheBytes-=entry.bytes;
+  }
  };
  const dispatch=()=>{
   if(!view||debounce!==undefined)return;
+  window.clearTimeout(retryTimer);
+  retryTimer=undefined;
   const now=Date.now();
   const prefetching=interacting&&drawn;
+  const center=view.tiles[0];
+  const centerRetry=retries.get(center.key)?.at;
+  // A slow edge request should not occupy the slot needed to retry the center.
+  const reserveCenter=centerRetry!==undefined&&Number.isFinite(centerRetry)&&centerRetry>now;
+  const concurrency=prefetching?1:reserveCenter?2:3;
+  let nextRetry=reserveCenter?centerRetry:Infinity;
   for(const tile of prefetching?view.tiles.slice(0,1):view.tiles){
-   if(pending.size>=(prefetching?1:3))break;
-   if(cache.has(tile.key)||pending.has(tile.key)||(retryAfter.get(tile.key)??0)>now)continue;
+   if(pending.size>=concurrency)break;
+   if(cache.has(tile.key)||pending.has(tile.key))continue;
+   const retryAt=retries.get(tile.key)?.at??0;
+   if(retryAt>now){nextRetry=Math.min(nextRetry,retryAt);continue;}
    const controller=new AbortController();
    pending.set(tile.key,controller);
-   void fetchTile(tile,controller.signal).then(data=>{
+   void fetchTile(tile,controller.signal,tile===center?'high':'low').then(data=>{
     if(controller.signal.aborted)return;
-    cache.set(tile.key,data);
-    retryAfter.delete(tile.key);
-    if(cache.size>36){
-     const oldest=[...cache.keys()].find(key=>!view?.keys.has(key));
-     if(oldest)cache.delete(oldest);
-    }
+    cacheTile(tile.key,data);
+    retries.delete(tile.key);
     if(view?.keys.has(tile.key))schedulePaint();
    }).catch(()=>{
-    if(!controller.signal.aborted){retryAfter.set(tile.key,Date.now()+5000);schedulePaint();}
+    if(controller.signal.aborted)return;
+    const attempts=(retries.get(tile.key)?.attempts??0)+1;
+    const delay=retryDelays[attempts-1];
+    retries.set(tile.key,{attempts,at:delay===undefined?Infinity:Date.now()+delay});
+    schedulePaint();
    }).finally(()=>{
     if(pending.get(tile.key)===controller)pending.delete(tile.key);
     dispatch();
    });
   }
+  if(Number.isFinite(nextRetry))retryTimer=window.setTimeout(dispatch,Math.max(0,nextRetry-Date.now()));
  };
  // Separate major features from the denser detail at city scale. Tile updates
  // fade in after decoding, independently of the camera's zoom-based fade.
@@ -229,8 +268,8 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    water:.94*fade(altitude,.34,.22),
    rivers:.54*fade(altitude,.30,.145),
    boundaries:.68*fade(altitude,.25,.12),
-   highways:.65*fade(altitude,.205,.082),
-   trunks:.53*fade(altitude,.122,.059),
+   highways:.65*fade(altitude,.225,.10),
+   trunks:.53*fade(altitude,.135,.065),
    coastalWater:.90*fade(pose.altitude,.095,.052),
    urban:.64*fade(pose.altitude,.087,.04),
    localBoundaries:.48*fade(pose.altitude,.078,.036),
@@ -274,7 +313,14 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    if(view){
     view=undefined;
     window.clearTimeout(debounce);
+    window.clearTimeout(retryTimer);
+    window.clearTimeout(paintTimer);
+    if(paintFrame!==undefined)cancelAnimationFrame(paintFrame);
     debounce=undefined;
+    retryTimer=undefined;
+    paintTimer=undefined;
+    paintFrame=undefined;
+    retries.clear();
     for(const request of pending.values())request.abort();
     pending.clear();
    }
@@ -284,7 +330,13 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   // Fetch enough surrounding tiles to keep roads on the sphere while it is dragged.
   // The finest level follows the actual field of view, independent of the
   // earlier mobile reveal thresholds used by the regional levels.
-  const z=pose.altitude<.028?10:altitude<.033?9:altitude<.06?8:altitude<.12?7:altitude<.21?6:5;
+  let z=5;
+  const previousZoom=view?.tiles[0].z??5;
+  for(const [index,threshold] of zoomThresholds.entries()){
+   const next=index+6;
+   // Keep finer tiles a little longer on the way out so small reversals do not swap grids.
+   if(pose.altitude<threshold*(previousZoom>=next?1.12:1))z=next;
+  }
   const size=2**z;
   const yCenter=(1-Math.asinh(Math.tan(Math.max(-85,Math.min(85,pose.lat))*radians))/Math.PI)/2*size;
   const xCenter=(((pose.lng+180)/360)%1+1)%1*size;
@@ -319,7 +371,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   for(const [tileKey,request] of pending){
    if(!keys.has(tileKey)){request.abort();pending.delete(tileKey);}
   }
-  for(const tileKey of retryAfter.keys())if(!keys.has(tileKey))retryAfter.delete(tileKey);
+  for(const tileKey of retries.keys())if(!keys.has(tileKey))retries.delete(tileKey);
   schedulePaint();
   window.clearTimeout(debounce);
   debounce=undefined;

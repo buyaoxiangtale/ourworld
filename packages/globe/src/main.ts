@@ -1,10 +1,10 @@
 import Globe from 'globe.gl';
 import { geoArea, geoCentroid, geoContains } from 'd3-geo';
-import { DoubleSide, MeshBasicMaterial, NoToneMapping, SRGBColorSpace, type PerspectiveCamera } from 'three';
+import { DoubleSide, MeshBasicMaterial, NoToneMapping, SRGBColorSpace, TextureLoader, type MeshPhongMaterial, type PerspectiveCamera, type Texture } from 'three';
 import { createEarthAppearance } from './earth-material';
 import { theme } from './theme';
 import { atlas,countries } from './atlas';
-import { createCityOutline,createMapOutlines } from './map-outlines';
+import { createCityFill,createCityOutline,createMapOutlines } from './map-outlines';
 import { countryLabelsZh } from './country-labels-zh';
 import type { Feature, Geometry,MultiPolygon,Polygon } from 'geojson';
 import type {CityLabel} from './city-detail';
@@ -28,6 +28,8 @@ const emit=(event:GlobeEvent['event'],data:Record<string,unknown>)=>{
   window.webkit?.messageHandlers?.globe?.postMessage(message);
 };
 const clean=(s:string)=>s.toLowerCase().replace(/[^a-z]/g,'').replace('unitedstatesofamerica','unitedstates').replace('russianfederation','russia');
+const cityNameKey=(name:string)=>name.normalize('NFKD').toLowerCase()
+  .replace(/\p{M}/gu,'').replace(/(?:市|\s+city)$/u,'').replace(/[^\p{L}\p{N}]/gu,'');
 // Country plates derive from the shared focus tokens; the selected stroke lifts toward
 // white so it stays readable against the brightened selected cap.
 const towardWhite=(hex:string,amount:number)=>{const n=parseInt(hex.slice(1),16);const c=[0,1,2].map(i=>{const v=(n>>((2-i)*8))&255;return Math.round(v*(1-amount)+255*amount);});return `${c[0]},${c[1]},${c[2]}`;};
@@ -41,16 +43,6 @@ const plateSide={
   base:new MeshBasicMaterial({color:theme.focusDeep,opacity:.1,transparent:true,depthWrite:false}),
 };
 const selectedStroke=`rgba(${towardWhite(theme.focus,.55)},.70)`;
-
-function normalizeCityArea(area:Feature<Polygon|MultiPolygon>):Feature<Polygon|MultiPolygon>{
-  // GeoJSON and the globe's spherical triangulator use opposite windings.
-  const normalize=(coordinates:Polygon['coordinates'])=>
-    geoArea({type:'Polygon',coordinates})>2*Math.PI?coordinates.map(ring=>[...ring].reverse()):coordinates;
-  const geometry=area.geometry.type==='Polygon'
-    ?{...area.geometry,coordinates:normalize(area.geometry.coordinates)}
-    :{...area.geometry,coordinates:area.geometry.coordinates.map(normalize)};
-  return {...area,geometry};
-}
 
 // Starlight backdrop: a deterministic deep-space canvas plus a few CSS-twinkling
 // stars, painted before the globe mounts so the launch moment is already starlit.
@@ -103,12 +95,19 @@ async function mount(){
   type LockedCountryLabel=Pick<CityLabel,'lat'|'lng'|'zh'|'en'>&{kind:'locked-country'};
   type MapMarker=Place|CityLabel|LockedCountryLabel;
   let renderedLabels=new WeakMap<MapMarker,MapMarker>();
+  const labelFades=new WeakMap<MapMarker,{floor:number;element?:HTMLElement}>();
+  const catalogCityLabels=new WeakMap<Place,CityLabel>();
+  const catalogCitiesByName=new Map<string,Place[]>();
+  let cityMatches=new WeakMap<CityLabel,Place|undefined>();
   let cityDetailEnabled=false;
   let cityDetail:ReturnType<typeof import('./city-detail').createCityDetail>|undefined;
   let loadingCityDetail=false;
   let cityLabels:CityLabel[]=[];
   const labelKinds=['capital','city','regional','water','peak','district','route','park'] as const;
-  let labelBand=-1;
+  const labelLimits={capital:5,city:12,regional:14,water:5,peak:2,district:20,route:5,park:4};
+  const fadeFloors=labelKinds.map(kind=>Array.from({length:labelLimits[kind]},(_,index)=>
+    .8*Math.sqrt(index/(labelLimits[kind]-1))));
+  const labelCounts=labelKinds.map(()=>0);
   let labelDensityBand=-1;
   let lastLabelLayout=0;
   const labelOpacityValues=labelKinds.map(()=>-1);
@@ -117,7 +116,6 @@ async function mount(){
   const mapSurfaceAltitude=.0012;
   const markerAltitude=()=>cityDetailEnabled?mapSurfaceAltitude:countryMarkerAltitude;
   const cityCap=new MeshBasicMaterial({color:theme.mapArea,opacity:.16,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true});
-  const emptyCitySide=new MeshBasicMaterial({visible:false});
   const detailCredits=document.getElementById('city-detail-credits')!;
   const boundaryCredit=document.getElementById('city-boundary-credit')!;
   const [boundarySourceLink,boundaryLicenseLink]=Array.from(boundaryCredit.querySelectorAll('a'));
@@ -154,11 +152,41 @@ async function mount(){
       }
     });
   };
-  const globe=new Globe(host,{animateIn:false})
+  const matchCatalogCity=(label:CityLabel)=>{
+    if(!['capital','city','regional','district'].includes(label.kind))return;
+    if(cityMatches.has(label))return cityMatches.get(label);
+    let nearest:Place|undefined;
+    let distance=.45;
+    for(const name of [label.zh,label.en]){
+      for(const city of catalogCitiesByName.get(cityNameKey(name))||[]){
+        const lngDifference=((city.lng-label.lng+540)%360)-180;
+        const offset=Math.hypot(city.lat-label.lat,lngDifference*Math.cos(label.lat*Math.PI/180));
+        if(offset<distance){distance=offset;nearest=city;}
+      }
+    }
+    cityMatches.set(label,nearest);
+    return nearest;
+  };
+  const selectPlace=(placeId:string)=>{
+    if(!active)return;
+    const place=locatedPlace?.id===placeId?locatedPlace:places.find(place=>place.id===placeId);
+    if(place)emit('placeSelected',{
+      place,locateOnly:cityDetailEnabled&&place.kind==='city'&&locatedPlace?.id!==place.id,
+    });
+  };
+  const bindPlaceButton=(button:HTMLButtonElement,placeId:string,mapCity:boolean)=>{
+    button.type='button';
+    // Let the canvas receive every pointer in a drag or pinch, including over labels.
+    if(mapCity)button.dataset.mapCity=placeId;
+    else button.addEventListener('pointerdown',event=>event.stopPropagation());
+    button.addEventListener('click',()=>selectPlace(placeId));
+  };
+  const progressiveTextures=window.parent!==window;
+  const fullDayUrl=new URL('textures/earth-day.jpg?v=4k',document.baseURI).href;
+  const reliefUrl=new URL('textures/earth-topology.png',document.baseURI).href;
+  const globe=new Globe(host,{animateIn:false,waitForGlobeReady:!progressiveTextures})
     .backgroundColor('rgba(0,0,0,0)')
     .enablePointerInteraction(false)
-    .globeImageUrl(new URL('textures/earth-day.jpg?v=4k',document.baseURI).href)
-    .bumpImageUrl(new URL('textures/earth-topology.png',document.baseURI).href)
     .showAtmosphere(true).atmosphereColor(theme.atmosphere).atmosphereAltitude(.22)
     .globeCurvatureResolution(1.8)
     .pointsMerge(false).pointAltitude(countryMarkerAltitude).pointRadius(.85).pointColor(theme.accent)
@@ -171,27 +199,33 @@ async function mount(){
       anchor.className='city-marker-anchor';
       layoutLockedCountryLabel();
       if(!('id' in city)){
-        const label=document.createElement('span');
+        const matched=cityDetailEnabled&&city.kind!=='locked-country'?matchCatalogCity(city):undefined;
+        const label=document.createElement(matched?'button':'span');
+        if(matched&&label instanceof HTMLButtonElement)bindPlaceButton(label,matched.id,true);
         label.className='city-marker city-map-label';
         label.dataset.kind=city.kind;
-        label.style.setProperty('--map-label-opacity',city.kind==='locked-country'?'1':`var(--map-label-${city.kind},0)`);
-        if(city.kind!=='locked-country')label.classList.add('city-map-label-enter');
+        if(city.kind==='locked-country')label.style.setProperty('--map-label-opacity','1');
+        else{
+          label.style.setProperty('--map-label-band',`var(--map-label-${city.kind},0)`);
+          const fade=labelFades.get(city);
+          if(fade){
+            label.style.setProperty('--map-label-floor',String(fade.floor));
+            fade.element=label;
+          }
+          label.classList.add('city-map-label-enter');
+        }
         label.textContent=city[cityLabelLocale];
         anchor.append(label);
         return anchor;
       }
       const button=document.createElement('button');
-      button.type='button';
+      bindPlaceButton(button,city.id,cityDetailEnabled&&city.kind==='city');
       button.className='city-marker';
       button.textContent=city.name[cityLabelLocale]||city.name.en;
-      button.addEventListener('pointerdown',event=>event.stopPropagation());
-      button.addEventListener('click',()=>{
-        const place=locatedPlace?.id===city.id?locatedPlace:places.find(place=>place.id===city.id);
-        if(active&&place)emit('placeSelected',{place});
-      });
       anchor.append(button);
       return anchor;
     });
+  if(!progressiveTextures)globe.globeImageUrl(fullDayUrl).bumpImageUrl(reliefUrl);
   // Country plates: the translucent cobalt layer from the reference design. Selection
   // lifts the plate instead of drawing an outline, so the hit area, the fill and the
   // side wall all change together.
@@ -209,12 +243,19 @@ async function mount(){
   let showingMapDetail=false;
   const outlineRadius=globe.getGlobeRadius()*(1+mapSurfaceAltitude);
   let cityOutline:ReturnType<typeof createCityOutline>|undefined;
+  let cityFill:ReturnType<typeof createCityFill>|undefined;
   const setCityArea=(area?:typeof cityArea)=>{
+    if(!area&&!cityArea)return;
     if(cityOutline){
       globe.scene().remove(cityOutline);
       cityOutline.geometry.dispose();
       cityOutline.material.dispose();
       cityOutline=undefined;
+    }
+    if(cityFill){
+      globe.scene().remove(cityFill);
+      cityFill.geometry.dispose();
+      cityFill=undefined;
     }
     cityArea=area;
     boundaryCredit.hidden=true;
@@ -229,20 +270,21 @@ async function mount(){
       boundaryCredit.hidden=false;
     }
     if(area){
-      const rings=area.geometry.type==='Polygon'?area.geometry.coordinates:area.geometry.coordinates.flat();
-      cityOutline=createCityOutline(rings,outlineRadius);
-      globe.scene().add(cityOutline);
+      const polygons=area.geometry.type==='Polygon'?[area.geometry.coordinates]:area.geometry.coordinates;
+      cityOutline=createCityOutline(polygons.flat(),outlineRadius);
+      cityFill=createCityFill(polygons,outlineRadius,cityCap);
+      globe.scene().add(cityFill,cityOutline);
     }
   };
   // Keep the bundled overview mesh independent of the translucent country plates.
   const overviewOutlines=createMapOutlines(atlas,outlineRadius);
   globe.scene().add(overviewOutlines);
   const isSelected=(d:object)=>selectedCountryId!==undefined&&String((d as Feature).id??'')===selectedCountryId;
-  const paintCountries=()=>globe.polygonsData(cityArea?[...countries.features,cityArea]:countries.features)
-    .polygonCapCurvatureResolution((d:object)=>d===cityArea?.3:5)
-    .polygonAltitude((d:object)=>d===cityArea?mapSurfaceAltitude:isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
-    .polygonCapMaterial((d:object)=>d===cityArea?cityCap:isSelected(d)?plateCap.selected:plateCap.base)
-    .polygonSideMaterial((d:object)=>d===cityArea?emptyCitySide:isSelected(d)?plateSide.selected:plateSide.base)
+  const paintCountries=()=>globe.polygonsData(countries.features)
+    .polygonCapCurvatureResolution(5)
+    .polygonAltitude((d:object)=>isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
+    .polygonCapMaterial((d:object)=>isSelected(d)?plateCap.selected:plateCap.base)
+    .polygonSideMaterial((d:object)=>isSelected(d)?plateSide.selected:plateSide.base)
     .polygonStrokeColor((d:object)=>!showingMapDetail&&isSelected(d)?selectedStroke:null)
     .polygonsTransitionDuration(0);
   paintCountries();
@@ -268,7 +310,7 @@ async function mount(){
     controls.autoRotate=!locked&&!pendingFocus&&!reducedMotion.matches&&
       (!cityDetailEnabled||(gestureAltitude===undefined&&globe.pointOfView().altitude>.5));
     syncHover();
-    if(active&&!document.hidden&&!contextLost)globe.resumeAnimation();
+    if(active&&!document.hidden&&!contextLost&&(!progressiveTextures||texturesReady))globe.resumeAnimation();
     else globe.pauseAnimation();
   };
   syncAnimation();
@@ -278,8 +320,11 @@ async function mount(){
   const highlight=(place?:Place,geoId?:string)=>{
     const country=place?.kind==='country'?place:places.find(p=>p.kind==='country'&&(p.id===place?.parentId||p.name.en===place?.country));
     const polygon=countries.features.find(p=>geoId?String(p.id)===geoId:country&&(clean(String(p.properties?.name||''))===clean(country.name.en)||(country.aliases||[]).some(a=>clean(a)===clean(String(p.properties?.name||'')))));
-    selectedCountryId=polygon&&polygon.id!=null?String(polygon.id):undefined;
-    paintCountries();
+    const nextCountryId=polygon&&polygon.id!=null?String(polygon.id):undefined;
+    if(nextCountryId!==selectedCountryId){
+      selectedCountryId=nextCountryId;
+      paintCountries();
+    }
     return polygon;
   };
   const configureRenderer=()=>{
@@ -295,7 +340,8 @@ async function mount(){
     if(repaintRequest!==undefined)cancelAnimationFrame(repaintRequest);
     repaintRequest=requestAnimationFrame(()=>{repaintRequest=requestAnimationFrame(()=>{
       repaintRequest=undefined;
-      if(!contextLost&&host.clientWidth>0&&host.clientHeight>0)globe.renderer().render(globe.scene(),globe.camera());
+      if(!contextLost&&(!progressiveTextures||texturesReady)&&host.clientWidth>0&&host.clientHeight>0)
+        globe.renderer().render(globe.scene(),globe.camera());
     });});
   };
   const setCameraPose=(pov:{lat:number;lng:number;altitude:number})=>{
@@ -383,26 +429,25 @@ async function mount(){
     syncRenderResolution(pose.altitude);
     if(cityDetail){
       const moving=gestureAltitude!==undefined||!!pendingFocus;
-      cityDetail.update(pose,active&&cityDetailEnabled&&!contextLost,moving);
-      let band=0,densityBand=0;
+      cityDetail.update(pose,active&&cityDetailEnabled&&!document.hidden&&!contextLost,moving);
+      let densityBand=0;
       for(const [index,kind] of labelKinds.entries()){
         const opacity=Math.round(cityDetail.labelOpacity(kind,pose.altitude)*32)/32;
-        if(opacity>0)band|=1<<index;
-        densityBand|=(opacity>=.80?2:opacity>=.45?1:0)<<(index*2);
         if(labelOpacityValues[index]!==opacity){
           labelOpacityValues[index]=opacity;
+          labelCounts[index]=fadeFloors[index].filter(floor=>opacity>floor).length;
           host.style.setProperty(`--map-label-${kind}`,String(opacity));
         }
+        densityBand=densityBand*32+labelCounts[index];
       }
-      if(band!==labelBand||densityBand!==labelDensityBand){
-        labelBand=band;
+      if(densityBand!==labelDensityBand){
         labelDensityBand=densityBand;
         labelsNeedLayout=true;
       }
       if(labelsNeedLayout&&(!moving||performance.now()-lastLabelLayout>=120))updateCityMarkers();
       return;
     }
-    if(!cityDetailEnabled||!active||pose.altitude>=.45*cityDetailScale||loadingCityDetail)return;
+    if(!cityDetailEnabled||!active||document.hidden||pose.altitude>=.66*cityDetailScale||loadingCityDetail)return;
     loadingCityDetail=true;
     void import('./city-detail').then(({createCityDetail})=>{
       cityDetail=createCityDetail(globe.getGlobeRadius()*(1+mapSurfaceAltitude),cityDetailScale,(labels,loaded)=>{
@@ -515,29 +560,33 @@ async function mount(){
     const countryId=focusedCatalogCountryId||(name?places.find(p=>p.kind==='country'&&
       [p.name.en,...(p.aliases||[])].some(alias=>clean(alias)===name))?.id:undefined);
     // Copy records so the renderer's object references never enter bridge payloads.
-    const catalogCitiesVisible=!cityDetailEnabled||labelOpacityValues[labelKinds.indexOf('city')]>0;
-    const markers=countryId&&catalogCitiesVisible?places.filter(p=>p.kind==='city'&&p.parentId===countryId):[];
+    const markers=countryId&&!cityDetailEnabled?places.filter(p=>p.kind==='city'&&p.parentId===countryId):[];
     if(locatedPlace&&locatedPlace.kind!=='country')markers.unshift(locatedPlace);
     const altitude=markerAltitude();
     const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,altitude));
     const names=new Set(markers.map(place=>place.name[cityLabelLocale]));
     if(lockedCountryLabel)names.add(lockedCountryLabel[cityLabelLocale]);
-    const labelLimits={capital:5,city:12,regional:14,water:5,peak:2,district:20,route:5,park:4};
-    const remaining=Object.fromEntries(labelKinds.map((kind,index)=>{
-      const opacity=labelOpacityValues[index];
-      const density=opacity>=.80?1:opacity>=.45?.55:.25;
-      return [kind,opacity>0?Math.max(1,Math.round(labelLimits[kind]*density)):0];
-    }));
-    // Catalog names are available immediately while the phone waits for its first vector tiles.
-    const nearby:CityLabel[]=touchFirst&&labelBand>0&&!cityLabels.length
-      ?places.filter(place=>place.kind==='city').map(place=>({
-        lat:place.lat,lng:place.lng,zh:place.name.zh,en:place.name.en,kind:'city',rank:0,
-      }))
-      :cityLabels;
+    const remaining=labelCounts.slice();
+    // Keep city names available while the first tiles load or when the source is unavailable.
+    const hasTileCities=cityLabels.some(label=>label.kind==='capital'||label.kind==='city'||label.kind==='regional');
+    const matchedCities=countryId?new Set(cityLabels
+      .filter(label=>labelCounts[labelKinds.indexOf(label.kind)]>0).map(label=>matchCatalogCity(label)?.id)):undefined;
+    const fallback:CityLabel[]=labelCounts[labelKinds.indexOf('city')]>0&&(countryId||!hasTileCities)
+      ?places.filter(place=>place.kind==='city'&&(!countryId||place.parentId===countryId&&!matchedCities?.has(place.id))).map(place=>{
+        let label=catalogCityLabels.get(place);
+        if(!label){
+          label={lat:place.lat,lng:place.lng,zh:place.name.zh,en:place.name.en,kind:'city',rank:Infinity};
+          catalogCityLabels.set(place,label);
+        }
+        return label;
+      })
+      :[];
+    const nearby=fallback.length?[...cityLabels,...fallback]:cityLabels;
     const labels=nearby.slice().sort((a,b)=>labelKinds.indexOf(a.kind)-labelKinds.indexOf(b.kind)||a.rank-b.rank);
+    const floors=new Map<CityLabel,number>();
     const visibleLabels=labels.filter(label=>{
-      if(!remaining[label.kind])return false;
-      if(labelOpacityValues[labelKinds.indexOf(label.kind)]<=0)return false;
+      const kind=labelKinds.indexOf(label.kind);
+      if(!remaining[kind])return false;
       const name=label[cityLabelLocale];
       if(names.has(name))return false;
       const screen=globe.getScreenCoords(label.lat,label.lng,altitude);
@@ -545,14 +594,23 @@ async function mount(){
       if(occupied.some(other=>Math.abs(other.x-screen.x)<54&&Math.abs(other.y-screen.y)<22))return false;
       occupied.push(screen);
       names.add(name);
-      remaining[label.kind]--;
+      floors.set(label,fadeFloors[kind][labelCounts[kind]-remaining[kind]]);
+      remaining[kind]--;
       return true;
     });
     const localizedLabels=[...markers,...visibleLabels,...(lockedCountryLabel?[lockedCountryLabel]:[])].map(label=>{
       const existing=renderedLabels.get(label);
-      if(existing)return existing;
-      const record={...label};
-      renderedLabels.set(label,record);
+      const record=existing||{...label};
+      if(!existing)renderedLabels.set(label,record);
+      const floor=floors.get(label as CityLabel);
+      if(floor!==undefined){
+        const fade=labelFades.get(record);
+        if(!fade)labelFades.set(record,{floor});
+        else if(fade.floor!==floor){
+          fade.floor=floor;
+          fade.element?.style.setProperty('--map-label-floor',String(floor));
+        }
+      }
       return record;
     });
     globe.htmlElementsData(localizedLabels);
@@ -622,6 +680,21 @@ async function mount(){
   host.addEventListener('pointerup',event=>{
     releasePointer(event.pointerId);const pressed=tap;tap=null;
     if(!active||!pressed||pressed.id!==event.pointerId||Math.hypot(event.clientX-pressed.x,event.clientY-pressed.y)>7)return;
+    if(cityDetailEnabled){
+      for(const label of Array.from(host.querySelectorAll<HTMLButtonElement>('button[data-map-city]'))){
+        const bounds=label.getBoundingClientRect();
+        if(bounds.width&&bounds.height&&event.clientX>=bounds.left&&event.clientX<=bounds.right&&
+          event.clientY>=bounds.top&&event.clientY<=bounds.bottom&&getComputedStyle(label).visibility==='visible'&&
+          Number(getComputedStyle(label).opacity)>.1){
+          selectPlace(label.dataset.mapCity!);
+          return;
+        }
+      }
+      if(focusedLocalPlace){
+        clearCountryFocus();
+        return;
+      }
+    }
     const rect=host.getBoundingClientRect();
     const x=event.clientX-rect.left,y=event.clientY-rect.top;
     // Only a location already selected in search has an actionable marker.
@@ -668,7 +741,22 @@ async function mount(){
     if(!command||command.bridgeVersion!==1||!command.data)return;
     const d=command.data;
     if(command.event==='setMarkers'){
-      if(Array.isArray(d.places))places=(d.places as Place[]).filter(p=>p&&typeof p.id==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lng));
+      if(Array.isArray(d.places)){
+        places=(d.places as Place[]).filter(p=>p&&typeof p.id==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lng));
+        catalogCitiesByName.clear();
+        cityMatches=new WeakMap();
+        for(const place of places){
+          if(place.kind!=='city')continue;
+          const names=new Set([place.name.zh,place.name.en,...(place.aliases||[])].map(cityNameKey));
+          for(const key of names){
+            if(!key)continue;
+            const matches=catalogCitiesByName.get(key);
+            if(matches)matches.push(place);
+            else catalogCitiesByName.set(key,[place]);
+          }
+        }
+        renderedLabels=new WeakMap();
+      }
       if((d.locale==='zh'||d.locale==='en')&&d.locale!==cityLabelLocale){
         cityLabelLocale=d.locale;
         localizeGlobe();
@@ -684,9 +772,14 @@ async function mount(){
     if(command.event==='focusPlace'){
       const p=d.place as Place|undefined;
       if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)){
-        untouched=false;
         const area=d.area as typeof cityArea;
-        setCityArea(p.kind!=='country'&&(area?.geometry?.type==='Polygon'||area?.geometry?.type==='MultiPolygon')?normalizeCityArea(area):undefined);
+        const boundary=p.kind!=='country'&&(area?.geometry?.type==='Polygon'||area?.geometry?.type==='MultiPolygon')?area:undefined;
+        if(d.updateCityAreaOnly===true){
+          if(focusedLocalPlace&&locatedPlace?.id===p.id){setCityArea(boundary);repaint();}
+          return;
+        }
+        untouched=false;
+        setCityArea(boundary);
         const polygon=highlight(cityArea||p.kind!=='country'&&d.locateOnly===true?undefined:p);
         focusedCountryId=p.kind==='country'?(polygon?countryKey(polygon):p.id):undefined;
         focusedCatalogCountryId=p.kind==='country'?p.id:undefined;
@@ -698,12 +791,18 @@ async function mount(){
         const bounds=d.bounds as [[number,number],[number,number]]|undefined;
         if(cityArea&&bounds){
           const [[west,south],[east,north]]=bounds;
-          const lat=(south+north)/2,lng=(west+east)/2;
+          const lat=d.centerOnPlace===true?p.lat:(south+north)/2;
+          const lng=d.centerOnPlace===true?p.lng:(west+east)/2;
           const fov=(globe.camera() as PerspectiveCamera).fov;
-          const span=Math.max(north-south,(east-west)*Math.cos(lat*Math.PI/180)*lastHeight/Math.max(lastWidth,1));
+          const span=2*Math.max(Math.abs(south-lat),Math.abs(north-lat),
+            Math.max(Math.abs(west-lng),Math.abs(east-lng))*Math.cos(lat*Math.PI/180)*lastHeight/Math.max(lastWidth,1));
           const altitude=Math.max(.024,span*Math.PI/180/(1.35*Math.tan(fov*Math.PI/360)));
           focusCamera({lat,lng,altitude});
-        }else focusCamera({lat:p.lat,lng:p.lng,altitude:p.kind==='country'?countryAltitude(polygon):d.locateOnly===true?.056:.65});
+        }else{
+          const altitude=p.kind==='country'?countryAltitude(polygon):d.keepZoom===true?
+            Math.min(globe.pointOfView().altitude,.065):d.locateOnly===true?.056:.65;
+          focusCamera({lat:p.lat,lng:p.lng,altitude},d.keepZoom===true?550:850);
+        }
       }
     }
     if(command.event==='clearCountryFocus')clearCountryFocus();
@@ -730,18 +829,55 @@ async function mount(){
   window.OurworldGlobe={receive,get ready(){return texturesReady&&!contextLost;}};
   window.addEventListener('message',e=>{if(e.source===window.parent&&(e.origin===window.location.origin||e.origin==='null'))receive(e.data);});
   const resumeView=()=>{if(document.hidden)return;resize();syncAnimation();};
-  document.addEventListener('visibilitychange',()=>{document.hidden?syncAnimation():resumeView();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){syncAnimation();updateCityDetail();}
+    else resumeView();
+  });
   window.addEventListener('pageshow',resumeView);
   window.addEventListener('focus',resumeView);
+  const material=globe.globeMaterial() as MeshPhongMaterial;
+  const textureLoader=new TextureLoader();
+  let fullDayLoaded=false,upgradeStarted=false;
+  const useDayTexture=(texture:Texture)=>{
+    const previous=material.map;
+    material.map=texture;
+    material.color.set(0xffffff);
+    texture.colorSpace=SRGBColorSpace;
+    texture.anisotropy=Math.min(globe.renderer().capabilities.getMaxAnisotropy(),4);
+    if(!previous)material.needsUpdate=true;
+    previous?.dispose();
+    repaint();
+  };
+  const upgradeTextures=()=>{
+    if(upgradeStarted||!progressiveTextures)return;
+    upgradeStarted=true;
+    const upgrade=(url:string,apply:(texture:Texture)=>void)=>{
+      const load=()=>textureLoader.loadAsync(url).then(apply);
+      void load().catch(()=>window.setTimeout(()=>{void load().catch(()=>{});},2000));
+    };
+    if(!fullDayLoaded)upgrade(fullDayUrl,useDayTexture);
+    upgrade(reliefUrl,texture=>{
+      material.bumpMap=texture;
+      texture.anisotropy=Math.min(globe.renderer().capabilities.getMaxAnisotropy(),4);
+      material.bumpScale=.6;
+      material.needsUpdate=true;
+      repaint();
+    });
+  };
   const announceReady=(recovered=false)=>{
     document.getElementById('boot')?.classList.add('done');
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!contextLost)emit('rendererReady',{version:1,style:'blue-marble',borders:true,texturesReady:true,textureCount:2,loadedTextureCount:2,lighting:'uniform-view-relative',clouds:'baked',dayNight:false,recovered});}));
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(contextLost)return;
+      emit('rendererReady',{version:1,style:'blue-marble',borders:true,texturesReady:true,textureCount:2,
+        loadedTextureCount:material.bumpMap?2:1,lighting:'uniform-view-relative',clouds:'baked',dayNight:false,recovered});
+      upgradeTextures();
+    }));
   };
   const canvas=globe.renderer().domElement;
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault();contextLost=true;controls.enabled=false;
     finishFocus();tap=null;pointers.clear();touchPointers.clear();
-    syncAnimation();
+    syncAnimation();updateCityDetail();
     document.getElementById('boot')?.classList.remove('done');
     clearTimeout(recoveryTimer);recoveryTimer=window.setTimeout(()=>{
       if(contextLost)emit('rendererError',{message:'WebGL context recovery timed out',recoverable:true});
@@ -749,18 +885,27 @@ async function mount(){
   });
   canvas.addEventListener('webglcontextrestored',()=>{
     contextLost=false;clearTimeout(recoveryTimer);configureRenderer();
-    appearance.configure(globe.globeMaterial() as import('three').MeshPhongMaterial,globe.renderer().capabilities.getMaxAnisotropy());
+    appearance.configure(material,globe.renderer().capabilities.getMaxAnisotropy());
     controls.enabled=active;resize();syncAnimation();
     if(texturesReady)announceReady(true);
   });
-  globe.onGlobeReady(()=>{
-    // globe.gl has applied the day + bump textures to its Phong material; tune colour
-    // space, anisotropy and relief strength once so the photographs stay accurate.
-    appearance.configure(globe.globeMaterial() as import('three').MeshPhongMaterial,globe.renderer().capabilities.getMaxAnisotropy());
+  const texturesAvailable=()=>{
+    appearance.configure(material,globe.renderer().capabilities.getMaxAnisotropy());
     texturesReady=true;resize();
     syncAnimation();
     announceReady();
-  });
+  };
+  if(progressiveTextures){
+    let day:Texture;
+    try{
+      day=await textureLoader.loadAsync(new URL('textures/earth-preview.jpg',document.baseURI).href);
+    }catch{
+      day=await textureLoader.loadAsync(fullDayUrl);
+      fullDayLoaded=true;
+    }
+    useDayTexture(day);
+    texturesAvailable();
+  }else globe.onGlobeReady(texturesAvailable);
 }
 void mount().catch(error=>{
   document.getElementById('boot')?.classList.add('done');

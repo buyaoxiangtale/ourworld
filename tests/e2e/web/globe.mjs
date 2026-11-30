@@ -12,7 +12,7 @@ const context=await browser.newContext({viewport:{width:390,height:844},locale:'
 const page=await context.newPage();page.setDefaultTimeout(15000);
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
-page.on('response',r=>{const path=new URL(r.url()).pathname;if(/\/globe\/textures\/earth-(day\.jpg|topology\.png)$/.test(path))textures.set(path,r.status());});
+page.on('response',r=>{const path=new URL(r.url()).pathname;if(/\/globe\/textures\/earth-(preview\.jpg|day\.jpg|topology\.png)$/.test(path))textures.set(path,r.status());});
 page.on('request',r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==new URL(base).origin)external.push(r.url());});
 await page.addInitScript(()=>{window.__globeEvents=[];window.addEventListener('message',e=>{if(e.data?.bridgeVersion===1)window.__globeEvents.push(e.data);});});
 const command=async data=>{
@@ -32,9 +32,13 @@ const freezeAt=(pov,theme)=>page.frameLocator('.globe-frame').locator('body').ev
 try{
  await page.goto(base,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__globeEvents.some(e=>e.event==='rendererReady'&&e.data.texturesReady===true),null,{timeout:30000});
+ await Promise.all(['earth-day.jpg','earth-topology.png'].map(file=>{
+  if(textures.has('/globe/textures/'+file))return;
+  return page.waitForResponse(response=>new URL(response.url()).pathname==='/globe/textures/'+file);
+ }));
  await page.waitForTimeout(500);await pause();
  assert(errors.length===0,'no JavaScript, Three.js or WebGL shader errors on startup');
- assert(textures.size===2&&textures.get('/globe/textures/earth-day.jpg')===200&&textures.get('/globe/textures/earth-topology.png')===200,'only the baked-cloud surface image and the topology bump load; no cloud or night texture requests');
+ assert(textures.size===3&&[...textures.values()].every(status=>status===200||status===304),'the preview upgrades to full baked-cloud imagery and terrain relief');
  const appearance=await page.evaluate(()=>window.__globeEvents.find(e=>e.event==='rendererReady').data);
  assert(appearance.style==='blue-marble'&&appearance.clouds==='baked'&&appearance.dayNight===false&&appearance.lighting==='uniform-view-relative','photographic blue-marble renderer has baked clouds and no sun-dependent lighting');
  assert((await page.locator('body').innerText()).trim()==='搜索国家或城市','first screen only shows the search hint');
@@ -150,7 +154,11 @@ try{
  assert(await page.locator('.demo-profile-grid>button').count()===4,'Profile still shows real example profile links');
  const credits=await context.request.get(`${base}/globe/credits.html`);
  assert(credits.status()===200&&(await credits.text()).includes('NASA'),'offline imagery attribution page is bundled');
- assert(external.length===0,'exploration uses no runtime CDN or external imagery requests');
+ assert(external.every(request=>{
+  const url=new URL(request);
+  return url.origin==='https://tiles.openfreemap.org'&&
+    (url.pathname==='/backup_planet'||url.pathname.startsWith('/backup_planet/'));
+ }),'only city-detail vector tiles are requested externally; the Earth imagery is bundled');
  assert(errors.length===0,'no browser errors throughout real search and country navigation');
  await context.close();
  const reduced=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),quiet=await reduced.newPage();

@@ -13,13 +13,21 @@ export type DecodeResult={id:number;data?:TileData};
 
 const radians=Math.PI/180;
 const marineParkClass=/(?:^|[_ -])(?:marine|maritime|ocean|marino|marinha|marin)(?:$|[_ -])/i;
-const marineParkName=/海洋|海域|\b(?:marine|maritime|ocean)\s+(?:(?:national|nature|natural|protected|conservation)\s+)*(?:park|reserves?|sanctuar(?:y|ies)|areas?)\b|\b(?:parc|parque|réserve|reserva)\b.*\b(?:marin|marine|marino|marinha)\b/i;
-
+const marineParkName=/海洋|海域|\b(?:marine|maritime|ocean)\s+(?:(?:national|provincial|state|nature|natural|protected|conservation)\s+)*(?:park|reserves?|sanctuar(?:y|ies)|areas?)\b|(?:^|\s)(?:parc|parque|réserve|reserva|área)\b.*\b(?:marin|marine|marino|marinha)\b/i;
 function isMarinePark(properties:Record<string,unknown>){
  if(marineParkClass.test(String(properties.class)))return true;
  // The tile provider also uses nature_reserve for marine parks, including their fills.
  return Object.entries(properties).some(([key,value])=>
   /^name(?:$|[:_])/.test(key)&&typeof value==='string'&&marineParkName.test(value));
+}
+
+function insideRing(x:number,y:number,ring:Position[]){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const [ax,ay]=ring[i],[bx,by]=ring[j];
+  if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;
+ }
+ return inside;
 }
 
 export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:number):TileData{
@@ -67,12 +75,27 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
    previous=point;last=next;
   }
  };
- const polygonTriangles=(rings:Position[][],positions:number[])=>{
+ const ocean:{rings:Position[][];west:number;south:number;east:number;north:number}[]=[];
+ const isOffshore=(x:number,y:number)=>ocean.some(({rings:[outer,...holes],west,south,east,north})=>
+  x>=west&&x<=east&&y>=south&&y<=north&&insideRing(x,y,outer)&&!holes.some(ring=>insideRing(x,y,ring)));
+ const polygonTriangles=(rings:Position[][],positions:number[],checkOffshore=false)=>{
   const points=rings.map(ring=>ring.slice(0,-1).map(([lng,lat])=>new Vector2(lng,lat)));
   const [outer,...holes]=points;
   if(!outer||outer.length<3)return;
   const triangles=ShapeUtils.triangulateShape(outer,holes);
-  const vertices=[outer,...holes].flat().map(({x,y})=>vertex([x,y]));
+  const flat=[outer,...holes].flat();
+  if(checkOffshore&&ocean.length){
+   // Compare areas, so a handful of tiny shoreline triangles do not decide a large offshore fill.
+   let total=0,offshore=0;
+   for(const [a,b,c] of triangles){
+    const p=flat[a],q=flat[b],r=flat[c];
+    const area=Math.abs((q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x));
+    total+=area;
+    if(isOffshore((p.x+q.x+r.x)/3,(p.y+q.y+r.y)/3))offshore+=area;
+   }
+   if(total>0&&offshore>=total*.9)return;
+  }
+  const vertices=flat.map(({x,y})=>vertex([x,y]));
   for(const [a,b,c] of triangles)appendTriangle(vertices[a],vertices[b],vertices[c],positions);
  };
   const {layers}=new VectorTile(new PbfReader(bytes));
@@ -107,15 +130,6 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
     if(geometry.type==='MultiLineString')for(const line of geometry.coordinates)toSegments(line,data.geometry[layerName]);
    }
   }
-  const parks=tile.z>=8?layers.park:undefined;
-  for(let i=0;parks&&i<parks.length;i++){
-   const feature=parks.feature(i);
-   if(isMarinePark(feature.properties))continue;
-   const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
-   if(geometry.type==='Point')addLabel(feature.properties,geometry.coordinates,'park');
-   if(geometry.type==='Polygon')polygonTriangles(geometry.coordinates,data.geometry.parks);
-   if(geometry.type==='MultiPolygon')for(const rings of geometry.coordinates)polygonTriangles(rings,data.geometry.parks);
-  }
   for(const [layer,target,classes] of [
    [layers.water,'water',['lake']],
    [tile.z>=8?layers.water:undefined,'coastalWater',['river','ocean']],
@@ -125,9 +139,35 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
     const feature=layer.feature(i);
     if(feature.type!==3||!classes.some(kind=>kind===feature.properties.class))continue;
     const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
-    if(geometry.type==='Polygon')polygonTriangles(geometry.coordinates,data.geometry[target]);
-    if(geometry.type==='MultiPolygon')for(const rings of geometry.coordinates)polygonTriangles(rings,data.geometry[target]);
+    const polygons=geometry.type==='Polygon'?[geometry.coordinates]:
+     geometry.type==='MultiPolygon'?geometry.coordinates:[];
+    for(const rings of polygons){
+     if(layers.park&&feature.properties.class==='ocean'&&rings[0]?.length){
+      let west=Infinity,south=Infinity,east=-Infinity,north=-Infinity;
+      for(const [x,y] of rings[0]){
+       west=Math.min(west,x);south=Math.min(south,y);
+       east=Math.max(east,x);north=Math.max(north,y);
+      }
+      ocean.push({rings,west,south,east,north});
+     }
+     polygonTriangles(rings,data.geometry[target]);
+    }
    }
+  }
+  const parks=tile.z>=8?layers.park:undefined;
+  for(let i=0;parks&&i<parks.length;i++){
+   const feature=parks.feature(i);
+   if(isMarinePark(feature.properties))continue;
+   const geometry=feature.toGeoJSON(tile.x,tile.y,tile.z).geometry;
+   if(geometry.type==='Point'){
+    const [lng,lat]=geometry.coordinates;
+    // Buffered labels may be outside the area covered by this tile's ocean geometry.
+    const point=feature.loadGeometry()[0]?.[0];
+    if(point&&point.x>=0&&point.y>=0&&point.x<feature.extent&&point.y<feature.extent&&!isOffshore(lng,lat))
+     addLabel(feature.properties,geometry.coordinates,'park');
+   }
+   if(geometry.type==='Polygon')polygonTriangles(geometry.coordinates,data.geometry.parks,true);
+   if(geometry.type==='MultiPolygon')for(const rings of geometry.coordinates)polygonTriangles(rings,data.geometry.parks,true);
   }
   if(tile.z>=8){
    for(const [layer,kind] of [[layers.water_name,'water'],[layers.mountain_peak,'peak']] as const){

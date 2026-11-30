@@ -1,20 +1,21 @@
 import {SlidePresence} from './SlidePresence';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
 import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, MapPin, Search, SlidersHorizontal, Trophy, Users } from 'lucide-react';
 import type { GlobeCommand, GlobeEvent, PeopleFeed, Place, Conversation } from '@ourworld/contracts';
 import { api, send } from './api';
-import { countryName } from './i18n';
+import { countryName, unitLabels } from './i18n';
 import { useApp } from './context';
 import { errorMessage, useLoad } from './hooks';
 import { Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader, Sheet } from './ui';
-import { Stories } from './Stories';
 import { useSwipeDeck } from './useSwipeDeck';
-import { unitLabels } from './features/profile/Profile';
 import {CountryDialog} from './features/explore/CountryDialog';
 import {ExploreSearch} from './features/explore/ExploreSearch';
 import {CountryCities,type CountryTarget} from './features/explore/CountryCities';
 import {loadCityArea,type CityArea} from './features/explore/city-map';
+
+const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
+type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean};
 
 export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;appViewport:RefObject<HTMLElement|null>;onEntranceFinished:()=>void}){
  const {t,locale,user,requireAuth,toast}=useApp();
@@ -26,8 +27,8 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
  const [globeVersion,setGlobeVersion]=useState(0);const [frameLoad,setFrameLoad]=useState(0);const recoveryAttempts=useRef(0);
  const activatedGlobe=useRef<HTMLIFrameElement|null>(null);
  const [showSearch,setShowSearch]=useState(false);
- const [citySelection,setCitySelection]=useState<{place:Place;area?:CityArea}|null>(null);
- const [searchDestination,setSearchDestination]=useState<{place:Place;area?:CityArea}|null>(null);
+ const [citySelection,setCitySelection]=useState<MapDestination|null>(null);
+ const [searchDestination,setSearchDestination]=useState<MapDestination|null>(null);
  const [selected,setSelected]=useState<Place|null>(null);const [unknownCountry,setUnknownCountry]=useState<CountryTarget|null>(null);
  const [browsingCountry,setBrowsingCountry]=useState<{country:CountryTarget;index:number}|null>(null);const [browserCity,setBrowserCity]=useState<Place|null>(null);
  const [peopleCity,setPeopleCity]=useState<Place|null>(null);const [storyCity,setStoryCity]=useState<Place|null>(null);
@@ -72,14 +73,14 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
    command('focusPlace',{place:pendingDestination.current});
    pendingDestination.current=null;
   }else if(newGlobe&&citySelection&&!searchDestination){
-   const {place,area}=citySelection;
-   command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds});
+   const {place,area,centerOnPlace}=citySelection;
+   command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds,centerOnPlace});
   }else if(newGlobe&&camera.current)command('restoreCamera',camera.current);
  },[globeActive,ready,frameLoad]);
  useEffect(()=>{
   if(!ready||!globeActive||!searchDestination)return;
-  const {place,area}=searchDestination;
-  command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds});
+  const {place,area,centerOnPlace}=searchDestination;
+  command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds,centerOnPlace});
   setSearchDestination(null);
  },[ready,globeActive,frameLoad,searchDestination]);
  useEffect(()=>{
@@ -89,11 +90,18 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   return()=>clearTimeout(timeout);
  },[ready,globeError,globeVersion]);
  useEffect(()=>{if(!globeError||recoveryAttempts.current>=1)return;const timer=window.setTimeout(()=>{recoveryAttempts.current++;reloadGlobe();},1000);return()=>clearTimeout(timer);},[globeError]);
- const locateCityArea=async(place:Place,version:number)=>{
+ const locateCityArea=async(place:Place,version:number,centerOnPlace=false)=>{
+  if(centerOnPlace){
+   setCitySelection({place,centerOnPlace});
+   command('focusPlace',{place,locateOnly:true,keepZoom:true});
+  }
   const area=await loadCityArea(place);
   if(version!==selectionVersion.current)return;
-  setCitySelection({place,area});
-  setSearchDestination({place,area});
+  const destination={place,area,centerOnPlace};
+  setCitySelection(destination);
+  if(centerOnPlace){
+   if(area)command('focusPlace',{place,area:area.feature,updateCityAreaOnly:true});
+  }else setSearchDestination(destination);
  };
  useEffect(()=>{
   const receive=(e:MessageEvent<GlobeEvent>)=>{
@@ -101,7 +109,14 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
    const {event,data}=e.data;
    if(event==='rendererReady')markReady();
    if(event==='rendererError'){setReady(false);setGlobeError(true);}
-   if(event==='cameraChanged'){camera.current=data;if(data.cityAreaActive===false)setCitySelection(null);}
+   if(event==='cameraChanged'){
+    camera.current=data;
+    if(data.cityAreaActive===false){
+     selectionVersion.current++;
+     setCitySelection(null);
+     setSearchDestination(null);
+    }
+   }
    if(event==='placeSelected'){
     const place=data.place as Place|undefined;
     if(place&&place.kind!=='country'&&place.kind!=='city')return;
@@ -111,6 +126,11 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
     setPlaceError('');setBrowsingCountry(null);setBrowserCity(null);
     if(place){
      setUnknownCountry(null);
+     if(place.kind==='city'&&data.locateOnly===true){
+      setSelected(null);
+      void locateCityArea(place,version,true);
+      return;
+     }
      setSelected(place);
     }
     else if(data.geoName){
@@ -179,7 +199,7 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   <SlidePresence>{browsingCountry&&!showSearch&&!peopleCity&&!storyCity&&<CountryCities key={browsingCountry.country.id||browsingCountry.country.name.en} country={browsingCountry.country} initialIndex={browsingCountry.index} inert={!!browserCity} onIndexChange={index=>setBrowsingCountry(value=>value?{...value,index}:value)} onClose={()=>setBrowsingCountry(null)} onChoose={city=>{setBrowserCity(city);focusDestination(city);}} onSearch={()=>openSearch()}/>}</SlidePresence>
   {active&&appViewport.current&&createPortal(<SlidePresence>{cityForDetails&&!showSearch&&!peopleCity&&!storyCity&&<div className="city-detail-layer"><CitySheet place={cityForDetails} countries={catalog.data} favorite={favoriteIds.includes(cityForDetails.id)} busy={saving} onFavorite={favorite} onClose={()=>{pendingDestination.current=null;browserCity?setBrowserCity(null):setSelected(null);}} backLabel={browserCity?t('返回城市列表','Back to city list'):undefined} onSearch={openSearch} onPeople={setPeopleCity} onStories={setStoryCity} onGlobe={showCityOnGlobe}/></div>}</SlidePresence>,appViewport.current)}
   {peopleCity&&<PeopleCards city={peopleCity} onClose={()=>setPeopleCity(null)}/>}
-  {storyCity&&<div className="full-overlay"><Stories city={storyCity} onClose={()=>setStoryCity(null)}/></div>}
+  {storyCity&&<div className="full-overlay"><Suspense fallback={<Loading/>}><Stories city={storyCity} onClose={()=>setStoryCity(null)}/></Suspense></div>}
  </section>;
 }
 

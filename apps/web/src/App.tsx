@@ -1,5 +1,5 @@
 import {SlidePresence} from './SlidePresence';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import type { Locale, User } from '@ourworld/contracts';
 import { api, connectRealtime, getSession, send, setSession } from './api';
@@ -7,20 +7,27 @@ import { AppContext, useApp } from './context';
 import { readLocale, translator } from './i18n';
 import { Auth } from './Auth';
 import { Explore } from './Explore';
-import { Chat } from './Chat';
 import { NavEarth } from './NavEarth';
 import { NavPlanet } from './NavPlanet';
-import { Stories } from './Stories';
-import { Profile, PublicProfile } from './features/profile/Profile';
-import { Admin } from './Admin';
 import { Button, ErrorBox, Loading, Modal } from './ui';
 import { errorMessage } from './hooks';
+
+const Chat=lazy(()=>import('./Chat').then(module=>({default:module.Chat})));
+const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
+const Profile=lazy(()=>import('./features/profile/Profile').then(module=>({default:module.Profile})));
+const PublicProfile=lazy(()=>import('./features/profile/Profile').then(module=>({default:module.PublicProfile})));
+const Admin=lazy(()=>import('./Admin').then(module=>({default:module.Admin})));
 
 export function App(){
  const appViewport=useRef<HTMLElement>(null);
  const [navAnimated,setNavAnimated]=useState(false);
  const animateNav=useCallback(()=>setNavAnimated(true),[]);
  const [locale,setLanguage]=useState<Locale>(readLocale);const [user,setUser]=useState<User|null>(()=>getSession()?.user||null);const [tab,setTab]=useState<'earth'|'community'|'chat'|'profile'>(()=>{const restored=sessionStorage.getItem('ourworld.frontend.tab');return restored==='community'||restored==='chat'||restored==='profile'?restored:'earth';});const [auth,setAuth]=useState(false);const [profileId,setProfileId]=useState<string|null>(null);const [notification,setNotification]=useState('');const [newConversation,setNewConversation]=useState(false);const [emailAction,setEmailAction]=useState(()=>{const params=new URLSearchParams(location.search);const verify=params.get('verify');const reset=params.get('reset');const token=params.get('token');if(verify)return {token:verify,reset:false};if(reset)return {token:reset,reset:true};return token&&/verify|reset/.test(location.pathname)?{token,reset:location.pathname.includes('reset')}:null;});const pendingAction=useRef<(()=>void)|undefined>(undefined);const toastTimer=useRef<number|undefined>(undefined);const t=translator(locale);
+ const [visited,setVisited]=useState(()=>({chat:tab==='chat',profile:tab==='profile'}));
+ const activateTab=(next:typeof tab)=>{
+  if((next==='chat'||next==='profile')&&!visited[next])setVisited({...visited,[next]:true});
+  setTab(next);
+ };
  useEffect(()=>{sessionStorage.removeItem('ourworld.frontend.tab');},[]);
  const setLocale=(next:Locale)=>{setLanguage(next);localStorage.setItem('ourworld.locale',next);setNotification('');};
  useEffect(()=>{
@@ -37,25 +44,25 @@ export function App(){
  const requireAuth=(action?:()=>void)=>{const current=getSession()?.user;if(current?.verified)return true;pendingAction.current=action;setAuth(true);return false;};
  useEffect(()=>{const update=()=>document.documentElement.style.setProperty('--app-height',`${window.visualViewport?.height||window.innerHeight}px`);update();window.visualViewport?.addEventListener('resize',update);return()=>window.visualViewport?.removeEventListener('resize',update);},[]);
  const admin=location.pathname.startsWith('/admin');
- return <AppContext.Provider value={{user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification('');setProfileId(id);},refreshUser,conversationAdded:()=>{setNewConversation(true);window.dispatchEvent(new CustomEvent('ourworld:realtime',{detail:{event:'conversation.created',data:{}}}));}}}>{admin?<Admin key={getSession()?.clientId||'guest'}/>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
+ return <AppContext.Provider value={{user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification('');setProfileId(id);},refreshUser,conversationAdded:()=>{setNewConversation(true);window.dispatchEvent(new CustomEvent('ourworld:realtime',{detail:{event:'conversation.created',data:{}}}));}}}>{admin?<Suspense fallback={<Loading/>}><Admin key={getSession()?.clientId||'guest'}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
   <div className="tab-panel earth-panel" style={{display:tab==='earth'?'block':'none'}}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>
-  {tab==='community'&&<div className="tab-panel"><Stories/></div>}
-  <div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Chat key={getSession()?.clientId||'guest'} active={tab==='chat'} onListSeen={()=>setNewConversation(false)}/></div>
-  <div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Profile key={getSession()?.clientId||'guest'}/></div>
+  {tab==='community'&&<div className="tab-panel"><Suspense fallback={<Loading/>}><Stories/></Suspense></div>}
+  {visited.chat&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Suspense fallback={<Loading/>}><Chat key={getSession()?.clientId||'guest'} active={tab==='chat'} onListSeen={()=>setNewConversation(false)}/></Suspense></div>}
+  {visited.profile&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Suspense fallback={<Loading/>}><Profile key={getSession()?.clientId||'guest'}/></Suspense></div>}
   <nav className="bottom-nav" aria-label={t('主导航','Main navigation')}>
-    <button aria-label={t('地球','Explore')} aria-current={tab==='earth'?'page':undefined} data-tab="earth" className={tab==='earth'?'active':''} onClick={()=>{setNotification('');setTab('earth');}}>
+    <button aria-label={t('地球','Explore')} aria-current={tab==='earth'?'page':undefined} data-tab="earth" className={tab==='earth'?'active':''} onClick={()=>{setNotification('');activateTab('earth');}}>
       <span className="nav-planet" aria-hidden="true"><NavEarth animated={navAnimated}/></span>
     </button>
-    <button aria-label={t('社区','Community')} aria-current={tab==='community'?'page':undefined} data-tab="community" className={tab==='community'?'active':''} onClick={()=>{setNotification('');setTab('community');}}>
+    <button aria-label={t('社区','Community')} aria-current={tab==='community'?'page':undefined} data-tab="community" className={tab==='community'?'active':''} onClick={()=>{setNotification('');activateTab('community');}}>
       <span className="nav-planet"><NavPlanet kind="community" animated={navAnimated}/></span>
     </button>
-    <button aria-label={t('聊天','Chats')} aria-current={tab==='chat'?'page':undefined} data-tab="chat" className={tab==='chat'?'active':''} onClick={()=>{setNotification('');setTab('chat');setNewConversation(false);}}>
+    <button aria-label={t('聊天','Chats')} aria-current={tab==='chat'?'page':undefined} data-tab="chat" className={tab==='chat'?'active':''} onClick={()=>{setNotification('');activateTab('chat');setNewConversation(false);}}>
       <span className="nav-planet"><NavPlanet kind="chat" animated={navAnimated}/>{newConversation&&<i/>}</span>
     </button>
-    <button aria-label={t('我的','Profile')} aria-current={tab==='profile'?'page':undefined} data-tab="profile" className={tab==='profile'?'active':''} onClick={()=>{setNotification('');setTab('profile');}}>
+    <button aria-label={t('我的','Profile')} aria-current={tab==='profile'?'page':undefined} data-tab="profile" className={tab==='profile'?'active':''} onClick={()=>{setNotification('');activateTab('profile');}}>
       <span className="nav-planet"><NavPlanet kind="profile" animated={navAnimated}/></span>
     </button>
   </nav>
- </main></div>}{auth&&<Modal title={t('欢迎来到 Ourworld','Welcome to Ourworld')} onClose={()=>{setAuth(false);pendingAction.current=undefined;}}><Auth onClose={()=>setAuth(false)}/></Modal>}<SlidePresence>{profileId&&<PublicProfile userId={profileId} onClose={()=>setProfileId(null)}/>}</SlidePresence> {emailAction&&<EmailAction token={emailAction.token} reset={emailAction.reset} onClose={()=>{setEmailAction(null);history.replaceState({},'',location.pathname.startsWith('/admin')?'/admin':'/');}}/>}{notification&&<div className="toast" role="status"><Check size={16}/>{notification}</div>}</AppContext.Provider>;
+ </main></div>}{auth&&<Modal title={t('欢迎来到 Ourworld','Welcome to Ourworld')} onClose={()=>{setAuth(false);pendingAction.current=undefined;}}><Auth onClose={()=>setAuth(false)}/></Modal>}<Suspense fallback={<Loading/>}><SlidePresence>{profileId&&<PublicProfile userId={profileId} onClose={()=>setProfileId(null)}/>}</SlidePresence></Suspense> {emailAction&&<EmailAction token={emailAction.token} reset={emailAction.reset} onClose={()=>{setEmailAction(null);history.replaceState({},'',location.pathname.startsWith('/admin')?'/admin':'/');}}/>}{notification&&<div className="toast" role="status"><Check size={16}/>{notification}</div>}</AppContext.Provider>;
 }
 function EmailAction({token,reset,onClose}:{token:string;reset:boolean;onClose:()=>void}){const {t}=useApp();const [busy,setBusy]=useState(!reset);const [error,setError]=useState('');const [done,setDone]=useState(false);const [password,setPassword]=useState('');useEffect(()=>{if(!reset){send('/auth/verify',{token}).then(()=>{setDone(true);if(getSession())return api<User>('/me').then(user=>setSession({...getSession()!,user}));}).catch(e=>setError(errorMessage(e))).finally(()=>setBusy(false));}},[token,reset]);return <Modal title={reset?t('重置密码','Reset password'):t('邮箱验证','Verify email')} onClose={onClose}>{busy?<Loading/>:done?<div className="auth-form"><span className="auth-symbol"><Check size={28}/></span><h2>{reset?t('密码已更新','Password updated'):t('验证完成','Email verified')}</h2><Button onClick={onClose}>{t('继续','Continue')}</Button></div>:<><ErrorBox message={error}/>{reset&&<form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send('/auth/reset',{token,password});setDone(true);}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><label>{t('新密码','New password')}<input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></label><Button type="submit">{t('更新密码','Update password')}</Button></form>}</>}</Modal>;}

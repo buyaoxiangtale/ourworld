@@ -1,6 +1,14 @@
 <!doctype html><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"/>
-<link rel="preload" as="image" href="./textures/earth-day.jpg?v=4k" crossorigin>
-<link rel="preload" as="image" href="./textures/earth-topology.png" crossorigin>
+<script>
+for(const file of window.parent===window?['earth-day.jpg?v=4k','earth-topology.png']:['earth-preview.jpg']){
+ const preload=document.createElement('link');
+ preload.rel='preload';
+ preload.as='image';
+ preload.crossOrigin='anonymous';
+ preload.href='./textures/'+file;
+ document.head.append(preload);
+}
+</script>
 <link rel="stylesheet" href="/starlight.css"><style>
 html{background:var(--ow-space)}
 html,body,#globe{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
@@ -20,6 +28,8 @@ html.globe-idle #twinkle i{animation-play-state:paused}
 .city-marker::before{display:block;width:6px;height:6px;margin:0 auto 5px;border-radius:50%;background:#e5db87;box-shadow:0 0 0 2px #121112;content:""}
 .city-marker:focus-visible{outline:1px solid #e5db87;border-radius:6px}
 .city-map-label{padding:0 3px;color:var(--ow-ink);font-size:11px;font-weight:550;pointer-events:none;opacity:var(--map-label-opacity,0);text-shadow:0 1px 2px var(--ow-sea);transition:opacity .16s ease-out}
+.city-map-label{--map-label-floor:0;--map-label-opacity:clamp(0,calc((var(--map-label-band,0) - var(--map-label-floor)) / (1 - var(--map-label-floor))),1)}
+.city-marker[data-map-city]{pointer-events:none}
 .city-map-label-enter{animation:city-map-label-appear .32s ease-out}
 .city-map-label-enter:is([data-kind="regional"],[data-kind="district"],[data-kind="route"],[data-kind="park"]){animation-duration:.46s}
 @keyframes city-map-label-appear{from{opacity:0}to{opacity:var(--map-label-opacity,0)}}

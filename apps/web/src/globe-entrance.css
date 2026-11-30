@@ -67,7 +67,7 @@
   position: absolute;
   inset: 0;
   background: var(--ow-atmosphere);
-  mask: url('/globe-entrance-coast.png') center / 100% 100% no-repeat;
+  mask: url('./assets/globe-entrance-coast.png') center / 100% 100% no-repeat;
   opacity: .78;
   animation: globe-entrance-coast 880ms ease-out 140ms both;
 }

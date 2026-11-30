@@ -42,7 +42,15 @@ async function guest(page){await page.getByRole('button',{name:'开始我的主�
 try{
  const {context,state,open}=await fixture();const page=await open();await login(page);
  const first=await saved(page);check(first.user.id===user.id&&!!first.clientId,'login is persisted with the account identity');check(await page.evaluate(()=>sessionStorage.getItem('ourworld.session'))===null,'legacy tab session is removed after persistence');
- await page.reload();await profile(page);await page.locator('.owner-name').waitFor();check(state.logins===1&&(await saved(page)).user.id===user.id,'refresh keeps the login without another password request');
+ const initialPaths=[];
+ const recordInitialRequest=request=>initialPaths.push(new URL(request.url()).pathname);
+ page.on('request',recordInitialRequest);
+ const profileCheck=page.waitForResponse(response=>response.url().endsWith('/api/v1/me'));
+ await page.reload();
+ await profileCheck;
+ page.off('request',recordInitialRequest);
+ check(!initialPaths.some(path=>path==='/api/v1/conversations'||path===`/api/v1/users/${user.id}`),'signed-in map opens without requesting unseen chats or the profile');
+ await profile(page);await page.locator('.owner-name').waitFor();check(state.logins===1&&(await saved(page)).user.id===user.id,'refresh keeps the login without another password request');
  const second=await open();await second.locator('.owner-name').waitFor();check((await saved(second)).clientId===first.clientId,'a new tab restores the existing login');
  state.expired=true;const refreshes=state.refreshes;await Promise.all([page.reload(),second.reload()]);await Promise.all([profile(page),profile(second)]);await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ourworld.session')).accessToken!=='access-1');await page.locator('.owner-name').waitFor();
  check(state.refreshes===refreshes+1,'concurrent tabs renew a rotating refresh token once');check((await saved(page)).accessToken===(await saved(second)).accessToken,'renewed tokens are shared across tabs');

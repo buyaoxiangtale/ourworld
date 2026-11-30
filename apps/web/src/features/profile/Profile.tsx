@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, Award, BadgeCheck, Bookmark, Check, ExternalLink, Flag, GraduationCap, ImagePlus, Languages, LayoutGrid, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Sparkles, Star, Trophy, Upload, Wallet, X } from 'lucide-react';
 import { CURRENCIES, PRICE_UNITS, type BlockType, type Conversation, type Currency, type Place, type Post, type PriceUnit, type ProfileBlock, type ProfileLayout, type ServicePackage, type User } from '@ourworld/contracts';
 import { api, getSession, send, setSession, upload } from '../../api';
-import { countryName } from '../../i18n';
+import { countryName, unitLabels } from '../../i18n';
 import { useApp } from '../../context';
 import { errorMessage, useLoad } from '../../hooks';
 import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
@@ -28,7 +28,6 @@ import {ServiceLanguagesPage,serviceLanguagesText} from './ProfileLanguages';
 interface Review {id:string;rating:number;body:string;author?:User;createdAt:string}
 export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;packages:ServicePackage[];posts:Post[];reviews:Review[];places:Place[]}
 const blockLabels:Record<BlockType,[string,string]>={intro:['关于我','A little about me'],prompts:['旅行问答','Travel prompts'],gallery:['我的照片','My photos'],experiences:['旅行经历','My journeys'],skills:['喜欢与擅长','Things I love'],cities:['我的城市','My places'],packages:['一起体验','Experiences together'],posts:['旅行手记','Journal'],reviews:['同行者说','Words from fellow travellers'],social:['找到我','Elsewhere']};
-export const unitLabels:Record<PriceUnit,[string,string]>={hour:['小时','hour'],'half-day':['半日','half-day'],day:['天','day'],experience:['次','experience']};
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 /* R4 owner affordances: when present, the renderer adds the editing layer

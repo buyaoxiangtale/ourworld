@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { PbfWriter } from 'pbf';
+import sharp from 'sharp';
 
 const base = process.env.OURWORLD_WEB_URL || 'http://127.0.0.1:8188';
 const browser = await chromium.launch({
@@ -8,6 +9,7 @@ const browser = await chromium.launch({
 });
 const pose = { lat: 35.68, lng: 139.69, altitude: .1 };
 const {center,tile}=cityFixture(7);
+const retryFixture=cityFixture(6,'Retry Test City');
 const started = () => Promise.withResolvers();
 
 try {
@@ -18,10 +20,13 @@ try {
   const allowMain = started();
   const allowEdges = started();
   const allTilesStarted = started();
-  const texturesStarted = started();
+  const previewStarted = started();
+  const upgradesStarted = started();
+  const allowUpgrades = started();
   const textures = new Map();
   const requests = [];
   let manifestRequests = 0;
+  let centerRetries = 0;
   await context.route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname;
     return path.startsWith('/api/v1/users/')
@@ -33,11 +38,15 @@ try {
     await allowMain.promise;
     await route.continue();
   });
-  await context.route(/\/globe\/textures\/earth-(?:day|topology)[^/]*$/, route => {
+  await context.route(/\/globe\/textures\/earth-(?:preview|day|topology)[^/]*$/, async route => {
     if(!route.request().frame().url().endsWith('/globe/index.html'))return route.continue();
     const path = new URL(route.request().url()).pathname;
     textures.set(path, (textures.get(path) || 0) + 1);
-    if (textures.size === 2) texturesStarted.resolve();
+    if(path.endsWith('/earth-preview.jpg'))previewStarted.resolve();
+    else {
+      if(textures.size===3)upgradesStarted.resolve();
+      await allowUpgrades.promise;
+    }
     return route.continue();
   });
   await context.route('https://tiles.openfreemap.org/backup_planet', route => {
@@ -46,6 +55,11 @@ try {
   });
   await context.route('https://tiles.openfreemap.org/speed-fixture/**', async route => {
     const path = new URL(route.request().url()).pathname;
+    if(path.endsWith(retryFixture.center)){
+      centerRetries++;
+      if(centerRetries===1)return route.fulfill({status:503,body:''});
+      return route.fulfill({contentType:'application/x-protobuf',body:retryFixture.tile});
+    }
     requests.push(path);
     if (requests.length === 9) allTilesStarted.resolve();
     const isCenter = path.endsWith(center);
@@ -58,10 +72,16 @@ try {
   try {
     await page.goto(base, { waitUntil: 'domcontentloaded' });
     await byDeadline(mainWaiting.promise, 'globe script started');
-    await byDeadline(texturesStarted.promise, 'both textures preload while the script is blocked', 6000);
+    await byDeadline(previewStarted.promise, 'the lightweight preview preloads while the script is blocked', 6000);
+    assert.equal(textures.size,1,'full textures do not compete with startup assets');
     allowMain.resolve();
     await page.locator('[data-entrance="settled"]').waitFor({ timeout: 40000 });
-    assert.deepEqual([...textures.values()], [1, 1], 'preloads are reused by the renderer');
+    await byDeadline(upgradesStarted.promise,'sharp imagery and relief start after the globe is usable');
+    assert.deepEqual([...textures.values()], [1, 1, 1], 'the renderer reuses the preview preload and fetches each upgrade once');
+    const preview=await frame.locator('#globe canvas').first().screenshot();
+    const middle=await sharp(preview).resize(5,5,{fit:'fill'}).removeAlpha().raw().toBuffer();
+    assert(middle[36]+middle[37]+middle[38]>30,'the preview alone draws the visible Earth');
+    allowUpgrades.resolve();
     const mapLabels=frame.locator('.city-map-label');
     assert.equal(await mapLabels.count(),0,'the unlocked globe starts without overview names');
     const setLocale=locale=>frame.locator('body').evaluate((_,language)=>{
@@ -71,7 +91,7 @@ try {
     const setAltitude = altitude => frame.locator('body').evaluate((_, next) => {
       window.OurworldGlobe.receive({ bridgeVersion: 1, event: 'restoreCamera', data: next });
     }, { ...pose, altitude });
-    await setAltitude(.38);
+    await setAltitude(.60);
     await page.waitForFunction(() => performance.getEntriesByName('https://tiles.openfreemap.org/backup_planet').length > 0 ||
       document.querySelector('.globe-frame').contentWindow.performance.getEntriesByName('https://tiles.openfreemap.org/backup_planet').length > 0);
     assert.equal(manifestRequests, 1);
@@ -87,7 +107,7 @@ try {
     await page.waitForFunction(() => document.querySelector('.globe-frame').contentWindow.performance.getEntriesByType('resource')
       .filter(entry => entry.name.includes('/speed-fixture/')).length === 9);
 
-    await setAltitude(.55);
+    await setAltitude(.62);
     await credits.waitFor({ state: 'hidden' });
     await setAltitude(pose.altitude);
     await credits.waitFor();
@@ -102,7 +122,12 @@ try {
     await frame.getByText('测试城市',{exact:true}).waitFor();
     await credits.waitFor();
     assert.equal(requests.length,9,'a reload retrieves previously seen tiles from IndexedDB');
-    console.log('globe-map-loading: parallel textures, early source prep, center-first rendering and decoded tile reuse passed');
+    await setLocale('en');
+    await setAltitude(.17);
+    await frame.getByText('Retry Test City',{exact:true}).waitFor();
+    assert.equal(centerRetries,2,'a failed central tile retries while the camera is stationary');
+    await setLocale('zh');
+    console.log('globe-map-loading: progressive textures, early source prep, center-first rendering and decoded tile reuse passed');
 
     assert.equal(await frame.getByText('中国',{exact:true}).count(),0,'an unlocked country stays unlabeled at regional zoom');
     await frame.locator('body').evaluate(()=>{
@@ -156,6 +181,7 @@ try {
   } finally {
     allowEdges.resolve();
     allowMain.resolve();
+    allowUpgrades.resolve();
     await context.close();
   }
 
@@ -171,13 +197,20 @@ try {
   const allowCloseTiles=started();
   const closeTileRequested=started();
   const regionalLevels=new Set();
+  const city={...pose,lng:pose.lng+.08,id:'city-tokyo',kind:'city',name:{zh:'目录城市',en:'Catalog Test City'},
+    aliases:['Loading Test City'],description:{zh:'',en:''},country:'Japan',image:''};
   try{
     await mobile.route('**/api/v1/**',route=>{
       const url=new URL(route.request().url());
       if(url.pathname.startsWith('/api/v1/users/'))return route.fulfill({status:404,json:{message:'No fixture profile'}});
-      const city={...pose,id:'city-loading',kind:'city',name:{zh:'目录城市',en:'Catalog Test City'}};
+      if(url.pathname==='/api/v1/places/city-tokyo')return route.fulfill({json:city});
       return route.fulfill({json:{items:url.searchParams.get('kind')==='city'?[city]:[]}});
     });
+    await mobile.route('**/city-boundaries/tokyo.geojson',route=>route.fulfill({json:{
+      type:'Feature',
+      properties:{source:'Boundary fixture',sourceUrl:'https://example.com/source',license:'Fixture',licenseUrl:'https://example.com/license'},
+      geometry:{type:'Polygon',coordinates:[[[139.45,35.45],[140.12,35.45],[140.12,35.87],[139.45,35.87],[139.45,35.45]]]},
+    }}));
     await mobile.route('**/globe/assets/city-tile-worker-*.js',route=>{
       workerRequested.resolve();
       return route.continue();
@@ -205,7 +238,10 @@ try {
       localStorage.setItem('ourworld.locale','en');
       window.lastGlobePose=null;
       window.addEventListener('message',event=>{
-        if(event.data?.event==='cameraChanged')window.lastGlobePose=event.data.data;
+        if(event.data?.event==='cameraChanged'){
+          window.lastGlobePose=event.data.data;
+          if(event.data.data?.cityAreaActive===false)window.lastCityUnlockPose=event.data.data;
+        }
       });
     });
     const phone=await mobile.newPage();
@@ -216,7 +252,7 @@ try {
     const placeCamera=altitude=>globe.locator('body').evaluate((_,next)=>{
       window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:next});
     },{...pose,altitude});
-    await placeCamera(.63);
+    await placeCamera(.96);
     await byDeadline(workerRequested.promise,'the phone prepares its background tile decoder');
     const box=await earth.boundingBox();
     const cdp=await mobile.newCDPSession(phone);
@@ -234,21 +270,25 @@ try {
       },start);
       return start-await result.jsonValue();
     };
-    const wideZoomChange=await pinchIn(.63);
-    assert(wideZoomChange>.025&&wideZoomChange<.13,'the same two-finger spread stays at a wider zoom');
-    // Fix the center after exercising the real pinch so the requested fixture
-    // is independent of small camera shifts caused by touch emulation.
-    await placeCamera(.43);
+    await placeCamera(.83);
     allowRegionalTiles.resolve();
     const regionalLabel=globe.getByText('Loading Test City',{exact:true});
     await regionalLabel.waitFor();
     assert.equal(await regionalLabel.getAttribute('data-kind'),'capital');
+    const majorCity=globe.getByText('Major Test City',{exact:true});
+    assert.equal(await majorCity.count(),0,'capitals precede other major cities');
+    await placeCamera(.71);
+    await majorCity.waitFor();
+    assert.equal(await majorCity.getAttribute('data-kind'),'city');
     assert.equal(await globe.getByText('Secondary Test City',{exact:true}).count(),0,'initial regional scale keeps secondary cities hidden');
     assert(regionalLevels.has(5)||regionalLevels.has(6),'the pinch starts at regional tile levels');
     const canvas=globe.locator('#globe canvas').first();
     const pixelCount=()=>canvas.evaluate(element=>element.width*element.height);
     const overviewPixels=await pixelCount();
     assert(overviewPixels<=725000,'a high-density phone stays inside its overview render budget');
+    await placeCamera(.63);
+    const wideZoomChange=await pinchIn(.63);
+    assert(wideZoomChange>.025&&wideZoomChange<.13,'the same two-finger spread stays at a wider zoom');
 
     await placeCamera(.16);
     await byDeadline(sharperTileRequested.promise,'the renderer requests sharper tiles as zoom increases');
@@ -256,7 +296,11 @@ try {
     assert.equal(await phone.getByRole('dialog',{name:'城市地图'}).count(),0);
     allowSharperTiles.resolve();
     const secondaryCity=globe.getByText('Secondary Test City',{exact:true});
+    const lowerRankedCity=globe.getByText('Lower Ranked Test City',{exact:true});
     await secondaryCity.waitFor();
+    await lowerRankedCity.waitFor();
+    const opacityOf=label=>label.evaluate(element=>Number(getComputedStyle(element).opacity));
+    assert(await opacityOf(lowerRankedCity)<await opacityOf(secondaryCity),'lower priority labels fade before nearby major labels');
     const regionalOpacity=()=>secondaryCity.evaluate(label=>Number(getComputedStyle(label).opacity));
     const closerOpacity=await regionalOpacity();
     await placeCamera(.185);
@@ -265,7 +309,10 @@ try {
       const opacity=Number(doc.querySelector('#globe').style.getPropertyValue('--map-label-regional'));
       return opacity>0&&opacity<closer;
     },closerOpacity);
-    assert(await regionalOpacity()<closerOpacity,'secondary cities fade in continuously within the same tile zoom');
+    assert(await regionalOpacity()<closerOpacity,'secondary city labels fade as the view zooms out within the same tile level');
+    await placeCamera(.22);
+    await lowerRankedCity.waitFor({state:'hidden'});
+    await secondaryCity.waitFor();
     await placeCamera(.024);
     await byDeadline(closeTileRequested.promise,'close zoom requests the level 10 tiles');
     await regionalLabel.waitFor();
@@ -288,6 +335,31 @@ try {
     await globe.locator('#city-detail-credits').waitFor();
     await placeCamera(.55);
     assert.equal(await pixelCount(),overviewPixels,'zooming out restores the overview render budget');
+    await placeCamera(.71);
+    const catalogCity=globe.getByRole('button',{name:'Loading Test City',exact:true});
+    const tapCity=async label=>{
+      await label.waitFor();
+      const bounds=await label.boundingBox();
+      await phone.touchscreen.tap(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+    };
+    await tapCity(catalogCity);
+    await globe.locator('#city-boundary-credit').waitFor();
+    await phone.waitForFunction(({lat,lng})=>window.lastGlobePose&&
+      Math.abs(window.lastGlobePose.lat-lat)<.005&&Math.abs(window.lastGlobePose.lng-lng)<.005,{lat:city.lat,lng:city.lng});
+    assert.equal(await phone.getByRole('dialog',{name:city.name.en}).count(),0);
+    const lockedPose=await phone.evaluate(()=>window.lastGlobePose);
+    await phone.evaluate(()=>{window.lastCityUnlockPose=null;});
+    await phone.touchscreen.tap(box.x+box.width*.25,box.y+box.height*.72);
+    await globe.locator('#city-boundary-credit').waitFor({state:'hidden'});
+    await phone.waitForFunction(()=>window.lastCityUnlockPose);
+    const unlockedPose=await phone.evaluate(()=>window.lastCityUnlockPose);
+    for(const coordinate of ['lat','lng','altitude'])
+      assert(Math.abs(unlockedPose[coordinate]-lockedPose[coordinate])<.001,'unlocking keeps the current viewport');
+    await placeCamera(.71);
+    await tapCity(catalogCity);
+    await globe.locator('#city-boundary-credit').waitFor();
+    await tapCity(globe.getByRole('button',{name:city.name.en,exact:true}));
+    await phone.getByRole('dialog',{name:city.name.en,exact:true}).waitFor();
     console.log('globe-map-loading: pinch and pan retain details while sharper tiles load');
   }finally{
     allowRegionalTiles.resolve();
@@ -323,13 +395,26 @@ function cityFixture(z,name='Loading Test City',withSecondary=false){
       feature.writeVarintField(3, 1);
       feature.writePackedVarint(4, [9, Math.round((x % 1) * 4096) * 2, Math.round((y % 1) * 4096) * 2]);
     }, null);
-    if(withSecondary)layer.writeMessage(2,(_,feature)=>{
-      feature.writePackedVarint(2,[0,3,1,1,3,4]);
-      feature.writeVarintField(3,1);
-      feature.writePackedVarint(4,[9,Math.round((x%1+.42)*4096)*2,Math.round((y%1)*4096)*2]);
-    },null);
+    if(withSecondary){
+      layer.writeMessage(2,(_,feature)=>{
+        feature.writePackedVarint(2,[0,3,1,1,3,4]);
+        feature.writeVarintField(3,1);
+        feature.writePackedVarint(4,[9,Math.round((x%1+.42)*4096)*2,Math.round((y%1)*4096)*2]);
+      },null);
+      layer.writeMessage(2,(_,feature)=>{
+        feature.writePackedVarint(2,[0,5,1,1,3,6]);
+        feature.writeVarintField(3,1);
+        feature.writePackedVarint(4,[9,Math.round((x%1)*4096)*2,Math.round((y%1+.35)*4096)*2]);
+      },null);
+      layer.writeMessage(2,(_,feature)=>{
+        feature.writePackedVarint(2,[0,7,1,1,3,8]);
+        feature.writeVarintField(3,1);
+        const offset=Math.round((x%1-.42)*4096);
+        feature.writePackedVarint(4,[9,offset>=0?2*offset:-2*offset-1,Math.round((y%1)*4096)*2]);
+      },null);
+    }
     for (const key of withSecondary?['name','class','capital','rank']:['name','class','name:zh-Hans']) layer.writeStringField(3, key);
-    for (const value of withSecondary?[name,'city','2','Secondary Test City','6']:[name,'city','测试城市']) {
+    for (const value of withSecondary?[name,'city','2','Secondary Test City','6','Major Test City','4','Lower Ranked Test City','8']:[name,'city','测试城市']) {
       layer.writeMessage(4, (label, field) => field.writeStringField(1, label), value);
     }
     layer.writeVarintField(5, 4096);
