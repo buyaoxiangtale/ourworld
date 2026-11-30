@@ -30,7 +30,29 @@ function insideRing(x:number,y:number,ring:Position[]){
  return inside;
 }
 
+// Clipping triangles preserves the holes and concave outlines resolved by triangulation.
+function clipFillEdge(points:Vector2[],axis:'x'|'y',edge:number,keepGreater:boolean){
+ const output:Vector2[]=[];
+ for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const previous=points[j],point=points[i];
+  const inside=keepGreater?point[axis]>=edge:point[axis]<=edge;
+  const previousInside=keepGreater?previous[axis]>=edge:previous[axis]<=edge;
+  if(inside!==previousInside){
+   const intersection=previous.clone().lerp(point,(edge-previous[axis])/(point[axis]-previous[axis]));
+   intersection[axis]=edge;
+   output.push(intersection);
+  }
+  if(inside)output.push(point);
+ }
+ return output;
+}
+
 export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:number):TileData{
+ const tileScale=2**tile.z;
+ const tileLatitude=(row:number)=>Math.atan(Math.sinh(Math.PI*(1-2*row/tileScale)))/radians;
+ const west=tile.x/tileScale*360-180,east=(tile.x+1)/tileScale*360-180;
+ const north=tileLatitude(tile.y),south=tileLatitude(tile.y+1);
+
  const minStep=360/(2**tile.z*768);
  const maxChordSquared=(2*radius*Math.sin(2*radians))**2;
  const distanceSquared=(a:number[],b:number[])=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
@@ -75,6 +97,7 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
    previous=point;last=next;
   }
  };
+ const withinTile=({x,y}:Vector2)=>x>=west&&x<=east&&y>=south&&y<=north;
  const ocean:{rings:Position[][];west:number;south:number;east:number;north:number}[]=[];
  const isOffshore=(x:number,y:number)=>ocean.some(({rings:[outer,...holes],west,south,east,north})=>
   x>=west&&x<=east&&y>=south&&y<=north&&insideRing(x,y,outer)&&!holes.some(ring=>insideRing(x,y,ring)));
@@ -96,7 +119,23 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
    if(total>0&&offshore>=total*.9)return;
   }
   const vertices=flat.map(({x,y})=>vertex([x,y]));
-  for(const [a,b,c] of triangles)appendTriangle(vertices[a],vertices[b],vertices[c],positions);
+  for(const [a,b,c] of triangles){
+   if(withinTile(flat[a])&&withinTile(flat[b])&&withinTile(flat[c])){
+    appendTriangle(vertices[a],vertices[b],vertices[c],positions);
+    continue;
+   }
+   // Buffered fills from neighboring tiles would otherwise darken their shared edges.
+   let clipped=clipFillEdge([flat[a],flat[b],flat[c]],'x',west,true);
+   clipped=clipFillEdge(clipped,'x',east,false);
+   clipped=clipFillEdge(clipped,'y',south,true);
+   clipped=clipFillEdge(clipped,'y',north,false);
+   if(clipped.length<3)continue;
+   const root=vertex([clipped[0].x,clipped[0].y]);
+   for(let i=1;i+1<clipped.length;i++){
+    const p=clipped[i],q=clipped[i+1];
+    appendTriangle(root,vertex([p.x,p.y]),vertex([q.x,q.y]),positions);
+   }
+  }
  };
   const {layers}=new VectorTile(new PbfReader(bytes));
  const data:{geometry:Record<DetailLayer,number[]>;labels:CityLabel[]}={geometry:{highways:[],trunks:[],arterials:[],secondaryRoads:[],rivers:[],boundaries:[],localBoundaries:[],water:[],coastalWater:[],urban:[],parks:[]},labels:[]};
@@ -117,8 +156,9 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
    [layers.boundary,(_:string,properties:Record<string,unknown>):DetailLayer|undefined=>{
     const level=Number(properties.admin_level);
     if(Number(properties.maritime)||Number(properties.disputed))return;
-    if(level===4)return 'boundaries';
-    if(level===6&&tile.z>=8)return 'localBoundaries';
+    // National borders come from the continuous world atlas.
+    if(level===3||level===4)return 'boundaries';
+    if((level===5||level===6)&&tile.z>=7)return 'localBoundaries';
    }],
   ] as const){
    for(let i=0;layer&&i<layer.length;i++){
@@ -150,7 +190,9 @@ export function decodeCityTile(bytes:ArrayBuffer,tile:TileCoordinates,radius:num
       }
       ocean.push({rings,west,south,east,north});
      }
-     polygonTriangles(rings,data.geometry[target]);
+     // Ocean polygons carry tile-edge buffers. Their translucent overlaps
+     // leave a rectangular grid, so let the continuous globe shade the sea.
+     if(feature.properties.class!=='ocean')polygonTriangles(rings,data.geometry[target]);
     }
    }
   }

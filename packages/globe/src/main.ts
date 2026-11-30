@@ -81,6 +81,8 @@ async function mount(){
   document.getElementById('fallback')!.style.background=theme.space;
   const appearance=createEarthAppearance();
   let locatedPlace:Place|undefined;
+  let locatedCityLabelKind='city';
+  let unlockedCity:Place|undefined;
   let cityLabelLocale:'zh'|'en'=navigator.language.toLowerCase().startsWith('zh')?'zh':'en';
   if(window.parent!==window){
     try{cityLabelLocale=localStorage.getItem('ourworld.locale')==='en'?'en':'zh';}catch{/* The host sends its locale once ready. */}
@@ -167,11 +169,18 @@ async function mount(){
     cityMatches.set(label,nearest);
     return nearest;
   };
-  const selectPlace=(placeId:string)=>{
+  const selectPlace=(placeId:string,cityLabelKind?:string)=>{
     if(!active)return;
-    const place=locatedPlace?.id===placeId?locatedPlace:places.find(place=>place.id===placeId);
+    if(cityDetailEnabled&&focusedLocalPlace&&locatedPlace?.id!==placeId){
+      clearCountryFocus();
+      return;
+    }
+    const place=locatedPlace?.id===placeId?locatedPlace:
+      unlockedCity?.id===placeId?unlockedCity:places.find(place=>place.id===placeId);
     if(place)emit('placeSelected',{
-      place,locateOnly:cityDetailEnabled&&place.kind==='city'&&locatedPlace?.id!==place.id,
+      place,...(cityLabelKind?{cityLabelKind}:{}),
+      locateOnly:cityDetailEnabled&&place.kind==='city'&&locatedPlace?.id!==place.id,
+      focusedAreaPending:cityDetailEnabled&&place.kind==='city'&&locatedPlace?.id===place.id&&!cityArea,
     });
   };
   const bindPlaceButton=(button:HTMLButtonElement,placeId:string,mapCity:boolean)=>{
@@ -179,7 +188,7 @@ async function mount(){
     // Let the canvas receive every pointer in a drag or pinch, including over labels.
     if(mapCity)button.dataset.mapCity=placeId;
     else button.addEventListener('pointerdown',event=>event.stopPropagation());
-    button.addEventListener('click',()=>selectPlace(placeId));
+    button.addEventListener('click',()=>selectPlace(placeId,button.dataset.kind));
   };
   const progressiveTextures=window.parent!==window;
   const fullDayUrl=new URL('textures/earth-day.jpg?v=4k',document.baseURI).href;
@@ -221,6 +230,7 @@ async function mount(){
       const button=document.createElement('button');
       bindPlaceButton(button,city.id,cityDetailEnabled&&city.kind==='city');
       button.className='city-marker';
+      if(cityDetailEnabled&&city.kind==='city')button.dataset.kind=locatedCityLabelKind;
       button.textContent=city.name[cityLabelLocale]||city.name.en;
       anchor.append(button);
       return anchor;
@@ -238,7 +248,7 @@ async function mount(){
   let focusTimer:number|undefined;
   let pendingFocus:{lat:number;lng:number;altitude:number}|undefined;
   let mapDetail:ReturnType<typeof import('./map-detail').createMapDetail>|undefined;
-  let buildMapDetail:typeof import('./map-detail').createMapDetail|undefined;
+  let buildMapDetail:typeof import('./map-detail')|undefined;
   let loadingMapDetail=false;
   let showingMapDetail=false;
   const outlineRadius=globe.getGlobeRadius()*(1+mapSurfaceAltitude);
@@ -390,13 +400,17 @@ async function mount(){
     const magnification=Math.sqrt(overview*(2+overview)/(altitude*(2+altitude)));
     const near=magnification>=(showingMapDetail?1.17:1.27);
     if(near&&!mapDetail&&buildMapDetail&&gestureAltitude===undefined&&!pendingFocus){
-      mapDetail=buildMapDetail(outlineRadius);
+      mapDetail=buildMapDetail.createMapDetail(outlineRadius);
+      if(cityDetailEnabled){
+        const landMask=buildMapDetail.createLandMask(mapDetail.countries);
+        if(landMask)appearance.setMapLandMask(landMask);
+      }
       globe.scene().add(mapDetail.outlines);
     }
     if(near&&!mapDetail&&!loadingMapDetail){
       loadingMapDetail=true;
-      void import('./map-detail').then(({createMapDetail})=>{
-        buildMapDetail=createMapDetail;
+      void import('./map-detail').then(detail=>{
+        buildMapDetail=detail;
         updateMapDetail(globe.pointOfView().altitude);
       }).catch(()=>{ /* Keep the coarse map if the optional detail layer fails to load. */ });
     }
@@ -562,6 +576,9 @@ async function mount(){
     // Copy records so the renderer's object references never enter bridge payloads.
     const markers=countryId&&!cityDetailEnabled?places.filter(p=>p.kind==='city'&&p.parentId===countryId):[];
     if(locatedPlace&&locatedPlace.kind!=='country')markers.unshift(locatedPlace);
+    // Keep the same city marker selectable after unlock, even if the next tiles omit its label.
+    const visibleUnlockedCity=cityDetailEnabled&&globe.pointOfView().altitude<=regionalDetailAltitude?unlockedCity:undefined;
+    if(visibleUnlockedCity)markers.unshift(visibleUnlockedCity);
     const altitude=markerAltitude();
     const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,altitude));
     const names=new Set(markers.map(place=>place.name[cityLabelLocale]));
@@ -589,6 +606,7 @@ async function mount(){
       if(!remaining[kind])return false;
       const name=label[cityLabelLocale];
       if(names.has(name))return false;
+      if(visibleUnlockedCity&&matchCatalogCity(label)?.id===visibleUnlockedCity.id)return false;
       const screen=globe.getScreenCoords(label.lat,label.lng,altitude);
       if(screen.x<8||screen.y<12||screen.x>lastWidth-8||screen.y>lastHeight-12)return false;
       if(occupied.some(other=>Math.abs(other.x-screen.x)<54&&Math.abs(other.y-screen.y)<22))return false;
@@ -624,6 +642,7 @@ async function mount(){
     lockedCountryLabel=undefined;
     focusedLocalPlace=false;
     setCityArea();
+    unlockedCity=locatedPlace?.kind==='city'?locatedPlace:undefined;
     setLocatedPlace();
     updateCityMarkers();
     highlight();
@@ -638,6 +657,7 @@ async function mount(){
     const countryId=countryKey(polygon);
     const alreadyFocused=focusedCountryId===countryId;
     const locatedCountry=alreadyFocused&&locatedPlace?.kind==='country'?locatedPlace:undefined;
+    unlockedCity=undefined;
     setLocatedPlace();
     if(focusedLocalPlace)emit('cameraChanged',{...globe.pointOfView(),cityAreaActive:false});
     setCityArea();
@@ -680,23 +700,26 @@ async function mount(){
   host.addEventListener('pointerup',event=>{
     releasePointer(event.pointerId);const pressed=tap;tap=null;
     if(!active||!pressed||pressed.id!==event.pointerId||Math.hypot(event.clientX-pressed.x,event.clientY-pressed.y)>7)return;
+    const rect=host.getBoundingClientRect();
+    const x=event.clientX-rect.left,y=event.clientY-rect.top;
     if(cityDetailEnabled){
       for(const label of Array.from(host.querySelectorAll<HTMLButtonElement>('button[data-map-city]'))){
         const bounds=label.getBoundingClientRect();
         if(bounds.width&&bounds.height&&event.clientX>=bounds.left&&event.clientX<=bounds.right&&
           event.clientY>=bounds.top&&event.clientY<=bounds.bottom&&getComputedStyle(label).visibility==='visible'&&
           Number(getComputedStyle(label).opacity)>.1){
-          selectPlace(label.dataset.mapCity!);
+          selectPlace(label.dataset.mapCity!,label.dataset.kind);
           return;
         }
       }
-      if(focusedLocalPlace){
-        clearCountryFocus();
+      if(focusedLocalPlace||globe.pointOfView().altitude<=regionalDetailAltitude){
+        const coords=globe.toGlobeCoords(x,y);
+        if(coords)emit('cityAreaTapped',{...coords,focusedCity:locatedPlace?.kind==='city'?locatedPlace:undefined,
+          focusedAreaReady:!!cityArea,focusedLocalPlace});
+        else if(focusedLocalPlace)clearCountryFocus();
         return;
       }
     }
-    const rect=host.getBoundingClientRect();
-    const x=event.clientX-rect.left,y=event.clientY-rect.top;
     // Only a location already selected in search has an actionable marker.
     if(locatedPlace?.kind==='country'){
       const marker=globe.getScreenCoords(locatedPlace.lat,locatedPlace.lng,countryMarkerAltitude);
@@ -706,8 +729,6 @@ async function mount(){
         return;
       }
     }
-    // At regional zoom, a background tap leaves the camera and country lock alone.
-    if(cityDetailEnabled&&globe.pointOfView().altitude<=regionalDetailAltitude)return;
     const coords=globe.toGlobeCoords(x,y);
     if(!coords){clearCountryFocus();return;}
     const features=showingMapDetail&&mapDetail?mapDetail.countries.features:countries.features;
@@ -732,7 +753,7 @@ async function mount(){
       updateMapDetail(globe.pointOfView().altitude);
       if(cityDetailEnabled){syncAnimation();updateCityDetail();}
       if(pendingFocus)return;
-      if(cityLabels.length)updateCityMarkers();
+      if(cityLabels.length||unlockedCity)updateCityMarkers();
       const pose=globe.pointOfView();
       emit('cameraChanged',{...pose});
     },cityDetailEnabled?160:400);
@@ -779,6 +800,7 @@ async function mount(){
           return;
         }
         untouched=false;
+        unlockedCity=undefined;
         setCityArea(boundary);
         const polygon=highlight(cityArea||p.kind!=='country'&&d.locateOnly===true?undefined:p);
         focusedCountryId=p.kind==='country'?(polygon?countryKey(polygon):p.id):undefined;
@@ -786,6 +808,8 @@ async function mount(){
         if(p.kind==='country')setLockedCountryLabel(String(polygon?.properties?.name||p.name.en),p.lat,p.lng,p,polygon?.id);
         else lockedCountryLabel=undefined;
         focusedLocalPlace=p.kind!=='country';
+        const kind=d.cityLabelKind;
+        locatedCityLabelKind=kind==='capital'||kind==='regional'||kind==='district'?kind:'city';
         setLocatedPlace(d.locateOnly===true?p:undefined);
         updateCityMarkers();
         const bounds=d.bounds as [[number,number],[number,number]]|undefined;

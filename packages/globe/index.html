@@ -33,18 +33,19 @@ html.globe-idle #twinkle i{animation-play-state:paused}
 .city-map-label-enter{animation:city-map-label-appear .32s ease-out}
 .city-map-label-enter:is([data-kind="regional"],[data-kind="district"],[data-kind="route"],[data-kind="park"]){animation-duration:.46s}
 @keyframes city-map-label-appear{from{opacity:0}to{opacity:var(--map-label-opacity,0)}}
-.city-map-label::before{display:none}
-.city-map-label:is([data-kind="capital"],[data-kind="city"],[data-kind="regional"]){font-size:14px;font-weight:700}
+.city-map-label::before,.city-marker[data-kind="district"]::before{display:none}
+.city-marker:is([data-kind="capital"],[data-kind="city"],[data-kind="regional"]){font-weight:700}
 .city-map-label[data-kind="locked-country"]{transform:translate(-50%,-110%);color:var(--ow-mapCityDot);font-size:17px;font-weight:750;text-shadow:0 1px 3px var(--ow-sea),0 0 5px var(--ow-space)}
 .city-marker[data-overlaps-locked-country]{visibility:hidden}
-.city-map-label:is([data-kind="capital"],[data-kind="city"],[data-kind="regional"])::before{display:block;width:5px;height:5px;margin:0 auto 3px;background:var(--ow-mapCityDot);border:1px solid var(--ow-raised);box-shadow:0 0 0 1px var(--ow-mapCityDot)}
-.city-map-label:is([data-kind="capital"],[data-kind="city"]){font-size:16px}
-.city-map-label[data-kind="capital"]::before{width:7px;height:7px}
-.city-map-label[data-kind="regional"]{font-size:12px}
-.city-map-label[data-kind="regional"]::before{background:var(--ow-sea);border-color:var(--ow-inkMuted);box-shadow:none}
+.city-marker:is([data-kind="capital"],[data-kind="city"],[data-kind="regional"])::before{display:block;width:5px;height:5px;margin:0 auto 3px;background:var(--ow-mapCityDot);border:1px solid var(--ow-raised);box-shadow:0 0 0 1px var(--ow-mapCityDot)}
+.city-marker:is([data-kind="capital"],[data-kind="city"]){font-size:16px}
+.city-marker[data-kind="capital"]::before{width:7px;height:7px}
+.city-marker[data-kind="regional"]{font-size:12px}
+.city-marker[data-kind="district"]{font-size:11px;font-weight:550}
+.city-marker[data-kind="regional"]::before{background:var(--ow-sea);border-color:var(--ow-inkMuted);box-shadow:none}
 .city-map-label[data-kind="water"]{color:var(--ow-mapRiver);font-size:11px;font-weight:650}
 .city-map-label[data-kind="peak"]{color:var(--ow-mapCityDot);font-size:10px}
-.city-map-label:is([data-kind="water"],[data-kind="peak"],[data-kind="district"],[data-kind="route"]){transform:translate(-50%,-50%)}
+.city-map-label:is([data-kind="water"],[data-kind="peak"],[data-kind="route"]),.city-marker[data-kind="district"]{transform:translate(-50%,-50%)}
 .city-map-label[data-kind="route"]{padding:1px 3px;border:1px solid color-mix(in srgb,var(--ow-mapParkLabel) 65%,transparent);border-radius:3px;background:color-mix(in srgb,var(--ow-seaShelf) 85%,transparent);font-size:9px;font-weight:700}
 .city-map-label[data-kind="district"]{color:color-mix(in srgb,var(--ow-ink) 68%,var(--ow-inkMuted))}
 .city-map-label[data-kind="park"]{color:var(--ow-mapParkLabel);font-size:10px}

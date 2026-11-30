@@ -23,6 +23,8 @@ try {
   const previewStarted = started();
   const upgradesStarted = started();
   const allowUpgrades = started();
+  const allowReloadManifest=started();
+  let holdManifest=false;
   const textures = new Map();
   const requests = [];
   let manifestRequests = 0;
@@ -49,8 +51,9 @@ try {
     }
     return route.continue();
   });
-  await context.route('https://tiles.openfreemap.org/backup_planet', route => {
+  await context.route('https://tiles.openfreemap.org/backup_planet', async route => {
     manifestRequests++;
+    if(holdManifest)await allowReloadManifest.promise;
     return route.fulfill({ json: { tiles: ['https://tiles.openfreemap.org/speed-fixture/{z}/{x}/{y}.pbf'] } });
   });
   await context.route('https://tiles.openfreemap.org/speed-fixture/**', async route => {
@@ -115,13 +118,37 @@ try {
     await setLocale('zh');
     await frame.getByText('测试城市',{exact:true}).waitFor();
     assert.equal(await frame.getByText('Loading Test City',{exact:true}).count(),0);
+    const centerKey=center.replace(/^\//,'').replace(/\.pbf$/,'');
+    await page.waitForFunction(async key=>{
+      const {indexedDB}=document.querySelector('.globe-frame').contentWindow;
+      return new Promise(resolve=>{
+        const open=indexedDB.open('ourworld-city-tiles',1);
+        open.onsuccess=()=>{
+          const db=open.result;
+          const transaction=db.transaction('tiles','readwrite');
+          const store=transaction.objectStore('tiles');
+          const read=store.get(key);
+          let hasDecoded=false;
+          read.onsuccess=()=>{
+            hasDecoded=Boolean(read.result?.decoded);
+            // Leave the parsed labels and geometry as the only source for the warmed center tile.
+            if(hasDecoded)store.put({...read.result,bytes:new ArrayBuffer(0)});
+          };
+          transaction.oncomplete=()=>{db.close();resolve(hasDecoded);};
+          transaction.onabort=()=>{db.close();resolve(false);};
+        };
+        open.onerror=()=>resolve(false);
+      });
+    },centerKey);
+    holdManifest=true;
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('[data-entrance="settled"]').waitFor({timeout:40000});
     assert.equal(await mapLabels.count(),0,'the overview stays free of default labels after reloading');
     await setAltitude(pose.altitude);
     await frame.getByText('测试城市',{exact:true}).waitFor();
     await credits.waitFor();
-    assert.equal(requests.length,9,'a reload retrieves previously seen tiles from IndexedDB');
+    assert.equal(requests.length,9,'a reload retrieves previously seen tiles before the tile source responds');
+    allowReloadManifest.resolve();
     await setLocale('en');
     await setAltitude(.17);
     await frame.getByText('Retry Test City',{exact:true}).waitFor();
@@ -170,9 +197,9 @@ try {
       delete canvas.releasePointerCapture;
       return {unlockedClose,firstCountryTap,lockedClose,afterZoomOut,lockedName,lockedOpacity,lockedSize,chinaNames};
     });
-    assert.deepEqual(countryTapEvents.unlockedClose,[],'a near land tap does not zoom out or select a country');
+    assert.deepEqual(countryTapEvents.unlockedClose,['cityAreaTapped'],'a near land tap looks up a city boundary without selecting a country');
     assert(countryTapEvents.firstCountryTap.includes('cameraChanged')&&!countryTapEvents.firstCountryTap.includes('placeSelected'),'country selection still starts with a lock at wider zoom');
-    assert.deepEqual(countryTapEvents.lockedClose,[],'a near background tap does not clear the country lock');
+    assert.deepEqual(countryTapEvents.lockedClose,['cityAreaTapped'],'a near background tap looks up cities without clearing the country lock');
     assert(countryTapEvents.afterZoomOut.includes('placeSelected'),'zooming out preserves the lock so the next tap opens the country');
     assert.equal(countryTapEvents.lockedName,'中国','the locked country uses its localized map label');
     assert.equal(countryTapEvents.chinaNames,1,'only the locked country name appears');
@@ -182,6 +209,7 @@ try {
     allowEdges.resolve();
     allowMain.resolve();
     allowUpgrades.resolve();
+    allowReloadManifest.resolve();
     await context.close();
   }
 

@@ -9,20 +9,60 @@ export type CityArea={
  bounds:[Coordinate,Coordinate];
 };
 
-export async function loadCityArea(city:Place):Promise<CityArea|undefined>{
- const slug=boundaryIndex[city.id as keyof typeof boundaryIndex];
- const boundaryUrl=slug?`/city-boundaries/${slug}.geojson`:undefined;
- if(boundaryUrl){
-  try{
-   const response=await fetch(boundaryUrl,{signal:AbortSignal.timeout(2500)});
-   if(response.ok){
-    const feature=await response.json() as CityArea['feature'];
-    if(feature.geometry?.type==='Polygon'||feature.geometry?.type==='MultiPolygon')
-     return {feature,bounds:areaBounds(feature.geometry,city)};
-   }
-  }catch{
-   // The city can still be located when the boundary asset is unavailable.
+// Bounds enclose all rings, including outlying islands. Camera bounds below may omit distant islands.
+const boundaries=new Map(Object.entries(boundaryIndex));
+const areaRequests=new Map<string,Promise<CityArea|undefined>>();
+
+export function loadCityArea(city:Place):Promise<CityArea|undefined>{
+ const entry=boundaries.get(city.id);
+ if(!entry)return Promise.resolve(undefined);
+ const cached=areaRequests.get(city.id);
+ if(cached)return cached;
+ const request=fetchCityArea(city,entry.slug).then(area=>{
+  if(!area)areaRequests.delete(city.id);
+  return area;
+ });
+ areaRequests.set(city.id,request);
+ return request;
+}
+
+async function fetchCityArea(city:Place,slug:string):Promise<CityArea|undefined>{
+ try{
+  const response=await fetch(`/city-boundaries/${slug}.geojson`,{signal:AbortSignal.timeout(2500)});
+  if(response.ok){
+   const feature=await response.json() as CityArea['feature'];
+   if(feature.geometry?.type==='Polygon'||feature.geometry?.type==='MultiPolygon')
+    return {feature,bounds:areaBounds(feature.geometry,city)};
   }
+ }catch{
+  // The city can still be located when the boundary asset is unavailable.
+ }
+}
+
+function ringContains(ring:number[][],lng:number,lat:number){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const [x1,y1]=ring[j], [x2,y2]=ring[i];
+  if((y1>lat)!==(y2>lat)&&lng<x1+(x2-x1)*(lat-y1)/(y2-y1))inside=!inside;
+ }
+ return inside;
+}
+
+export async function findCityAt(places:Place[],lng:number,lat:number){
+ const candidates=places.filter(place=>{
+  if(place.kind!=='city')return false;
+  const entry=boundaries.get(place.id);
+  if(!entry)return false;
+  const {west,south,east,north}=entry;
+  return lng>=west&&lng<=east&&lat>=south&&lat<=north;
+ }).sort((a,b)=>Math.hypot(a.lng-lng,a.lat-lat)-Math.hypot(b.lng-lng,b.lat-lat));
+ const areas=await Promise.all(candidates.map(loadCityArea));
+ for(const [index,area] of areas.entries()){
+  if(!area)continue;
+  const {geometry}=area.feature;
+  const polygons=geometry.type==='Polygon'?[geometry.coordinates]:geometry.coordinates;
+  if(polygons.some(([outer,...holes])=>ringContains(outer,lng,lat)&&!holes.some(hole=>ringContains(hole,lng,lat))))
+   return {place:candidates[index],area};
  }
 }
 

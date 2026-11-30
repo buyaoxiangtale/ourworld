@@ -3,10 +3,10 @@ import test from 'node:test';
 import {PbfWriter} from 'pbf';
 import {decodeCityTile} from '../../packages/globe/src/city-tile.ts';
 
-function parkTile(parks,withOcean=false){
+function parkTile(parks,withOcean=false,layerName='park'){
  const writer=new PbfWriter();
  writer.writeMessage(3,(_,layer)=>{
-  layer.writeStringField(1,'park');
+  layer.writeStringField(1,layerName);
   for(const [index,[,,,x=512]] of parks.entries()){
    const tags=[0,3*index,1,3*index+1,2,3*index+2];
    layer.writeMessage(2,(_,feature)=>{
@@ -70,9 +70,52 @@ test('water geometry filters offshore reserves without marine names or classes',
  assert.deepEqual(mapped.labels.map(label=>label.zh),[land[1]]);
  assert.deepEqual(mapped.geometry.parks,decode([land],true).geometry.parks);
  assert.ok(mapped.geometry.parks.length>0);
- assert.ok(mapped.geometry.coastalWater.length>0);
+ assert.equal(mapped.geometry.coastalWater.length,0,'ocean polygons do not draw a tile-shaped sea overlay');
  const island=['nature_reserve','Island Forest Park','Island Forest Park',3000];
  const islandTile=decode([land,island,offshore],'island');
  assert.deepEqual(islandTile.labels.map(label=>label.zh),[land[1],island[1]]);
  assert.deepEqual(islandTile.geometry.parks,decode([land,island],'island').geometry.parks);
+});
+
+
+test('regional and local boundaries are available at the corresponding tile levels',()=>{
+ const writer=new PbfWriter();
+ const boundaries=[[2,0,0],[3,0,0],[4,0,0],[5,0,0],[6,0,0],[4,1,0],[6,0,1]];
+ writer.writeMessage(3,(_,layer)=>{
+  layer.writeStringField(1,'boundary');
+  for(const [index] of boundaries.entries()){
+   layer.writeMessage(2,(_,feature)=>{
+    feature.writePackedVarint(2,[0,3*index,1,3*index+1,2,3*index+2]);
+    feature.writeVarintField(3,2);
+    feature.writePackedVarint(4,[9,1024,1024,10,1024,512]);
+   },null);
+  }
+  for(const key of ['admin_level','maritime','disputed'])layer.writeStringField(3,key);
+  for(const properties of boundaries)
+   for(const value of properties)layer.writeMessage(4,(number,field)=>field.writeVarintField(5,number),value);
+  layer.writeVarintField(5,4096);
+  layer.writeVarintField(15,2);
+ },null);
+ const bytes=writer.finish().buffer;
+ const regional=decodeCityTile(bytes,{x:57,y:24,z:6},100);
+ const local=decodeCityTile(bytes,{x:113,y:50,z:7},100);
+ assert.equal(regional.geometry.boundaries.length,12);
+ assert.equal(regional.geometry.localBoundaries.length,0);
+ assert.equal(local.geometry.boundaries.length,12);
+ assert.equal(local.geometry.localBoundaries.length,12);
+});
+
+
+test('land fills stop at the unbuffered tile edge without removing the in-tile area',()=>{
+ const tile={x:853,y:405,z:10};
+ const east=(tile.x+1)/2**tile.z*360-180;
+ for(const [name,kind,output] of [['landuse','residential','urban'],['park','nature_reserve','parks']]){
+  const bytes=parkTile([[kind,'Buffered area','Buffered area',3800]],false,name);
+  const geometry=decodeCityTile(bytes,tile,100).geometry[output];
+  const longitudes=[];
+  for(let i=0;i<geometry.length;i+=3)longitudes.push(Math.atan2(geometry[i],geometry[i+2])*180/Math.PI);
+  assert.ok(longitudes.length>0,`${output} retains its visible fill`);
+  assert.ok(Math.min(...longitudes)<east-.01);
+  assert.ok(Math.abs(Math.max(...longitudes)-east)<.00001,`${output} reaches the boundary without overlapping the next tile`);
+ }
 });

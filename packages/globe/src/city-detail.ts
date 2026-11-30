@@ -31,7 +31,7 @@ function smoothstep(value:number){
 
 export function createCityDetail(radius:number,detailScale:number,onLabels:(labels:CityLabel[],loaded:boolean)=>void){
  const decodeTile=createCityTileDecoder();
- const storedTiles=createCityTileCache();
+ const storedTiles=createCityTileCache(radius);
  const group=new Group();
  const zoomThresholds=[.21*detailScale,.12*detailScale,.06*detailScale,.033*detailScale,.028];
  const paint={
@@ -101,7 +101,12 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const cached=await storedTiles.read(tile.key);
   if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
   if(cached){
-   try{return await decodeTile(cached,tile,radius);}catch{ /* Refresh an unreadable tile. */ }
+   if(cached.data)return cached.data;
+   try{
+    const data=await decodeTile(cached.bytes,tile,radius);
+    void storedTiles.write(tile.key,cached.bytes,data,cached.savedAt);
+    return data;
+   }catch{ /* Refresh an unreadable tile. */ }
   }
   const url=(await tileTemplate()).replace('{z}',String(tile.z)).replace('{x}',String(tile.x)).replace('{y}',String(tile.y));
   if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
@@ -112,7 +117,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const bytes=await response.arrayBuffer();
   if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
   const data=await decodeTile(bytes,tile,radius);
-  void storedTiles.write(tile.key,bytes);
+  void storedTiles.write(tile.key,bytes,data);
   return data;
  };
  const draw=(tiles:TileData[],pose:Pose,levelChanged:boolean)=>{
@@ -267,12 +272,12 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   const opacity={
    water:.94*fade(altitude,.34,.22),
    rivers:.54*fade(altitude,.30,.145),
-   boundaries:.68*fade(altitude,.25,.12),
+   boundaries:.68*fade(altitude,.40,.21),
    highways:.65*fade(altitude,.225,.10),
    trunks:.53*fade(altitude,.135,.065),
    coastalWater:.90*fade(pose.altitude,.095,.052),
    urban:.64*fade(pose.altitude,.087,.04),
-   localBoundaries:.48*fade(pose.altitude,.078,.036),
+   localBoundaries:.55*fade(altitude,.18,.074),
    arterials:.48*fade(pose.altitude,.073,.033),
    parks:.35*fade(pose.altitude,.054,.025),
    secondaryRoads:.35*fade(pose.altitude,.043,.020),
@@ -324,7 +329,11 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
     for(const request of pending.values())request.abort();
     pending.clear();
    }
-   if(drawn&&!group.visible){drawn=false;onLabels([],false);}
+   if(drawn&&!group.visible){
+    drawn=false;
+    nextPaint=0;
+    onLabels([],false);
+   }
    return;
   }
   // Fetch enough surrounding tiles to keep roads on the sphere while it is dragged.
@@ -380,5 +389,5 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  };
  group.name='city-detail';
  return {group,update,labelOpacity:(kind:CityLabel['kind'],altitude:number)=>labelOpacity(kind,altitude/detailScale,altitude),
-  prepare:()=>{void tileTemplate().catch(()=>{});}};
+  prepare:()=>{void storedTiles.prepare();void tileTemplate().catch(()=>{});}};
 }

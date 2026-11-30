@@ -12,10 +12,10 @@ import { useSwipeDeck } from './useSwipeDeck';
 import {CountryDialog} from './features/explore/CountryDialog';
 import {ExploreSearch} from './features/explore/ExploreSearch';
 import {CountryCities,type CountryTarget} from './features/explore/CountryCities';
-import {loadCityArea,type CityArea} from './features/explore/city-map';
+import {findCityAt,loadCityArea,type CityArea} from './features/explore/city-map';
 
 const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
-type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean};
+type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean;cityLabelKind?:string};
 
 export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;appViewport:RefObject<HTMLElement|null>;onEntranceFinished:()=>void}){
  const {t,locale,user,requireAuth,toast}=useApp();
@@ -36,6 +36,7 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
  const camera=useRef<Record<string,unknown>|null>(null);
  const pendingDestination=useRef<Place|null>(null);
  const selectionVersion=useRef(0);
+ const mapPlaces=useRef<Place[]>([]);
  const catalog=useLoad(async()=>{const [countries,cities]=await Promise.all([api<{items:Place[]}>('/places?kind=country'),api<{items:Place[]}>('/places?kind=city')]);return [...countries.items,...cities.items];},[]);
  const command=(event:GlobeCommand['event'],data:Record<string,unknown>)=>iframe.current?.contentWindow?.postMessage({bridgeVersion:1,event,data} satisfies GlobeCommand,location.origin);
  const reloadGlobe=()=>{setReady(false);setGlobeError(false);setSlowBoot(false);setOfferRetry(false);setGlobeVersion(version=>version+1);};
@@ -61,7 +62,10 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
  },[entranceFinished,ready,onEntranceFinished]);
  useEffect(()=>{if(!user){setFavoriteIds([]);return;}api<{items:Place[]}>('/favorites').then(r=>setFavoriteIds(r.items.map(p=>p.id))).catch(()=>{});},[user?.id]);
  useEffect(()=>{const refresh=()=>{if(user)api<{items:Place[]}>('/favorites').then(r=>setFavoriteIds(r.items.map(p=>p.id))).catch(()=>{});};window.addEventListener('ourworld:favorites',refresh);return()=>window.removeEventListener('ourworld:favorites',refresh);},[user?.id]);
- useEffect(()=>{if(ready)command('setMarkers',{places:catalog.data||[],locale,cityDetail:true});},[ready,frameLoad,catalog.data,locale]);
+ useEffect(()=>{
+  mapPlaces.current=catalog.data||[];
+  if(ready)command('setMarkers',{places:mapPlaces.current,locale,cityDetail:true});
+ },[ready,frameLoad,catalog.data,locale]);
  const globeActive=active&&!peopleCity&&!storyCity&&!browsingCountry;
  useEffect(()=>{
   if(!ready)return;
@@ -73,8 +77,8 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
    command('focusPlace',{place:pendingDestination.current});
    pendingDestination.current=null;
   }else if(newGlobe&&citySelection&&!searchDestination){
-   const {place,area,centerOnPlace}=citySelection;
-   command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds,centerOnPlace});
+   const {place,area,centerOnPlace,cityLabelKind}=citySelection;
+   command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds,centerOnPlace,cityLabelKind});
   }else if(newGlobe&&camera.current)command('restoreCamera',camera.current);
  },[globeActive,ready,frameLoad]);
  useEffect(()=>{
@@ -90,18 +94,23 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   return()=>clearTimeout(timeout);
  },[ready,globeError,globeVersion]);
  useEffect(()=>{if(!globeError||recoveryAttempts.current>=1)return;const timer=window.setTimeout(()=>{recoveryAttempts.current++;reloadGlobe();},1000);return()=>clearTimeout(timer);},[globeError]);
- const locateCityArea=async(place:Place,version:number,centerOnPlace=false)=>{
+ const applyFocusedBoundary=(place:Place,area:CityArea,cityLabelKind?:string)=>{
+  setCitySelection({place,area,centerOnPlace:true,cityLabelKind});
+  command('focusPlace',{place,area:area.feature,updateCityAreaOnly:true});
+ };
+ const locateCityArea=async(place:Place,version:number,centerOnPlace=false,cityLabelKind?:string)=>{
   if(centerOnPlace){
-   setCitySelection({place,centerOnPlace});
-   command('focusPlace',{place,locateOnly:true,keepZoom:true});
+   setCitySelection({place,centerOnPlace,cityLabelKind});
+   command('focusPlace',{place,locateOnly:true,keepZoom:true,cityLabelKind});
   }
   const area=await loadCityArea(place);
   if(version!==selectionVersion.current)return;
-  const destination={place,area,centerOnPlace};
-  setCitySelection(destination);
-  if(centerOnPlace){
-   if(area)command('focusPlace',{place,area:area.feature,updateCityAreaOnly:true});
-  }else setSearchDestination(destination);
+  const destination={place,area,centerOnPlace,cityLabelKind};
+  if(centerOnPlace&&area)applyFocusedBoundary(place,area,cityLabelKind);
+  else{
+   setCitySelection(destination);
+   if(!centerOnPlace)setSearchDestination(destination);
+  }
  };
  useEffect(()=>{
   const receive=(e:MessageEvent<GlobeEvent>)=>{
@@ -117,6 +126,30 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
      setSearchDestination(null);
     }
    }
+   if(event==='cityAreaTapped'&&typeof data.lng==='number'&&typeof data.lat==='number'){
+    const version=++selectionVersion.current;
+    const cityLocked=data.focusedLocalPlace===true;
+    const focusedCity=data.focusedCity as Place|undefined;
+    const candidates=cityLocked?(focusedCity?[focusedCity]:[]):mapPlaces.current;
+    void findCityAt(candidates,data.lng,data.lat).then(destination=>{
+     if(version!==selectionVersion.current)return;
+     if(!destination){
+      if(cityLocked)command('clearCountryFocus',{});
+      return;
+     }
+     const {place,area}=destination;
+     if(cityLocked){
+      if(data.focusedAreaReady!==true)applyFocusedBoundary(place,area);
+      setPlaceError('');setBrowsingCountry(null);setBrowserCity(null);setUnknownCountry(null);
+      setSelected(place);
+      return;
+     }
+     pendingDestination.current=null;
+     setSearchDestination(null);setSelected(null);setUnknownCountry(null);
+     setCitySelection({place,area,centerOnPlace:true});
+     command('focusPlace',{place,locateOnly:true,keepZoom:true,area:area.feature});
+    });
+   }
    if(event==='placeSelected'){
     const place=data.place as Place|undefined;
     if(place&&place.kind!=='country'&&place.kind!=='city')return;
@@ -128,8 +161,14 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
      setUnknownCountry(null);
      if(place.kind==='city'&&data.locateOnly===true){
       setSelected(null);
-      void locateCityArea(place,version,true);
+      void locateCityArea(place,version,true,typeof data.cityLabelKind==='string'?data.cityLabelKind:undefined);
       return;
+     }
+     if(place.kind==='city'&&data.focusedAreaPending===true){
+      const cityLabelKind=typeof data.cityLabelKind==='string'?data.cityLabelKind:undefined;
+      void loadCityArea(place).then(area=>{
+       if(area&&version===selectionVersion.current)applyFocusedBoundary(place,area,cityLabelKind);
+      });
      }
      setSelected(place);
     }
