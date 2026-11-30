@@ -81,6 +81,8 @@ Vite 在 5173 热更新。共享 Web 入口 8188 默认通过 Docker 发布卷�
 
 省略分支名时使用当前检出分支。脚本从该分支同一个 Git 提交构建两个镜像，停止旧的前端监听容器，再执行数据库迁移。两个 API 实例与 worker 使用新版镜像、且经网关验证 API 就绪后，脚本才原子切换前端目录。迁移失败时，原版本继续服务。API 就绪或前端切换失败时，脚本保留原前端并尝试恢复旧后端，已经完成的数据库迁移会保留。此入口适用于已有数据库和网关的共享环境，首次初始化使用上面的完整容器流程。
 
+当 npm 下载遇阻，且 BuildKit 缓存已经包含锁文件所需的依赖包时，可加 `YOTRIP_NPM_OFFLINE=true` 重试发布。缺少依赖时会在构建阶段退出，当前线上版本继续服务。
+
 ### YoTrip 改名后接续已有环境
 
 新安装使用 `yotrip` Compose 项目和 `yotrip-*` 镜像。启动和发布脚本会识别旧的 `ourworld_postgres-data` 数据卷，并保留原 Compose 项目和数据库、存储桶及 Redis 队列标识。两套数据卷同时存在时默认选择 `yotrip`，可用 `YOTRIP_COMPOSE_PROJECT` 指定目标。对旧环境手动运行 Compose 命令时，请设置 `YOTRIP_COMPOSE_PROJECT=ourworld YOTRIP_STATE_NAMESPACE=ourworld`。原有安装的 Android/iOS 标识、浏览器会话与已保存内容的内部标识继续兼容。

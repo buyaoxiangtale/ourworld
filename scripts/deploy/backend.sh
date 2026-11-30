@@ -63,11 +63,16 @@ if [[ -n $previous_image ]]; then
     docker image tag "$previous_image" "$rollback_image"
 fi
 
-docker build --file "$work_dir/source/scripts/deploy/backend.Dockerfile" --target api \
+npm_build_args=()
+if [[ ${YOTRIP_NPM_OFFLINE:-false} == true ]]; then
+    npm_build_args+=(--build-arg NPM_CONFIG_OFFLINE=true)
+fi
+
+docker build "${npm_build_args[@]}" --file "$work_dir/source/scripts/deploy/backend.Dockerfile" --target api \
     --label "org.opencontainers.image.revision=$revision" \
-    --iidfile "$work_dir/image-id" "$work_dir/source"
-docker build --target frontend-release --label "org.opencontainers.image.revision=$revision" \
-    --iidfile "$work_dir/frontend-image-id" "$work_dir/source"
+    --iidfile "$work_dir/image-id" "$work_dir/source" 9>&-
+docker build "${npm_build_args[@]}" --target frontend-release --label "org.opencontainers.image.revision=$revision" \
+    --iidfile "$work_dir/frontend-image-id" "$work_dir/source" 9>&-
 candidate=$(docker image inspect --format '{{.Id}}' "$(cat -- "$work_dir/image-id")")
 docker image tag "$(cat -- "$work_dir/frontend-image-id")" "$frontend_image"
 

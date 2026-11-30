@@ -1,6 +1,7 @@
 ARG NODE_BASE=mirror.gcr.io/library/node@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
 FROM ${NODE_BASE} AS build
 WORKDIR /app
+ARG NPM_CONFIG_OFFLINE=false
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json

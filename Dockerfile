@@ -1,5 +1,6 @@
 FROM node:24-bookworm-slim AS source
 WORKDIR /app
+ARG NPM_CONFIG_OFFLINE=false
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
