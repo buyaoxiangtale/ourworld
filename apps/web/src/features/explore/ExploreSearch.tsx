@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowRight,Search,X} from 'lucide-react';
-import type {Place} from '@ourworld/contracts';
+import type {Place} from '@yotrip/contracts';
 import {api} from '../../api';
 import {countryName} from '../../i18n';
 import {useApp} from '../../context';

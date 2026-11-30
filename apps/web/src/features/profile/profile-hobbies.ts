@@ -1,4 +1,4 @@
-import type {ProfileLayout} from '@ourworld/contracts';
+import type {ProfileLayout} from '@yotrip/contracts';
 
 type HobbyTuple=[string,string,string,string,string[]?];
 export interface Hobby {id:string;emoji:string;zh:string;en:string;aliases:string[]}

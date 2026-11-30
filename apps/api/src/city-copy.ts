@@ -1,4 +1,4 @@
-import type {Localized} from '@ourworld/contracts';
+import type {Localized} from '@yotrip/contracts';
 
 export const CITY_COPY:Record<string,Localized>={
  'city-adelaide':{zh:'中央市场里有南澳的奶酪、海鲜和果蔬。往北走到北台地大道，可以在美术馆、博物馆和植物园之间换一种节奏。',en:'South Australian cheeses, seafood and produce fill the Central Market. North Terrace changes the pace with its art gallery, museums and botanic garden.'},

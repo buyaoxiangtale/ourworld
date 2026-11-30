@@ -1,4 +1,4 @@
-import {CURRENCIES,PRICE_UNITS,type ProfileBlock,type ProfileLayout,type User} from '@ourworld/contracts';
+import {CURRENCIES,PRICE_UNITS,type ProfileBlock,type ProfileLayout,type User} from '@yotrip/contracts';
 
 // A caption uses the existing gallery contract: one owned image, title and text.
 export const PHOTO_CAPTION_ID='photo-caption';
@@ -10,6 +10,7 @@ export const profileGalleryPhotos=(layout:ProfileLayout|null)=>[...new Set((layo
 
 // Gallery content already round-trips through drafts and publications. Keep wall
 // captions separate from photo story blocks and key them by the upload, not its order.
+// This prefix is part of saved profile layouts.
 const PHOTO_WALL_CONTENT = 'ourworld:photo-wall:1:';
 export const photoWallPhotoKey = (ref: string) => ref.match(/\/(?:media|uploads)\/([^/?#]+)/)?.[1] || ref;
 

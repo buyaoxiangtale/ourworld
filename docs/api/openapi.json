@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Ourworld API",
+    "title": "YoTrip API",
     "version": "0.1.0",
-    "description": "Local travel connections, no payment processing. Full behavior and response types: docs/api/contract.md and @ourworld/contracts."
+    "description": "Local travel connections, no payment processing. Full behavior and response types: docs/api/contract.md and @yotrip/contracts."
   },
   "servers": [
     {
@@ -2881,6 +2881,11 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{32}$",
+                    "description": "Reuse the same request ID to retry a creation with the same content."
                   }
                 },
                 "required": [
@@ -2890,6 +2895,231 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    "/posts/{id}": {
+      "get": {
+        "operationId": "GET_posts_id",
+        "tags": [
+          "posts"
+        ],
+        "summary": "GET /posts/:id",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "PATCH_posts_id",
+        "tags": [
+          "posts"
+        ],
+        "summary": "PATCH /posts/:id",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cityId": {
+                    "type": "string",
+                    "description": "Opaque resource identifier"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 15000
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 9
+                  }
+                },
+                "minProperties": 1,
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DELETE_posts_id",
+        "tags": [
+          "posts"
+        ],
+        "summary": "DELETE /posts/:id",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
           }
         }
       }
@@ -2923,7 +3153,23 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "liked": {
+                      "type": "boolean"
+                    },
+                    "likes": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "liked",
+                    "likes"
+                  ]
                 }
               }
             }
@@ -2986,7 +3232,23 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "liked": {
+                      "type": "boolean"
+                    },
+                    "likes": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "liked",
+                    "likes"
+                  ]
                 }
               }
             }
@@ -3030,6 +3292,7 @@
         ],
         "summary": "GET /posts/:id/comments",
         "security": [
+          {},
           {
             "bearerAuth": []
           }
@@ -3042,6 +3305,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3051,7 +3322,52 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Opaque resource identifier"
+                          },
+                          "body": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "$ref": "#/components/schemas/User"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "editedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "body",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
                 }
               }
             }
@@ -3157,6 +3473,11 @@
                 "properties": {
                   "body": {
                     "type": "string"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{32}$",
+                    "description": "Reuse the same request ID to retry a creation with the same content."
                   }
                 },
                 "required": [
@@ -3164,6 +3485,169 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    "/posts/{id}/comments/{commentId}": {
+      "patch": {
+        "operationId": "PATCH_posts_id_comments_commentId",
+        "tags": [
+          "posts"
+        ],
+        "summary": "PATCH /posts/:id/comments/:commentId",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DELETE_posts_id_comments_commentId",
+        "tags": [
+          "posts"
+        ],
+        "summary": "DELETE /posts/:id/comments/:commentId",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
           }
         }
       }
@@ -3259,7 +3743,345 @@
             "bearerAuth": []
           }
         ],
+        "parameters": [
+          {
+            "name": "includeGroups",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/Conversation"
+                          },
+                          {
+                            "$ref": "#/components/schemas/GroupConversation"
+                          }
+                        ]
+                      }
+                    },
+                    "groupsEnabled": {
+                      "const": true
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/conversations/group/contacts": {
+      "get": {
+        "operationId": "GET_conversations_group_contacts",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "GET /conversations/group/contacts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConversationMember"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/conversations/group": {
+      "post": {
+        "operationId": "POST_conversations_group",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "POST /conversations/group",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupConversation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "memberIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "Opaque resource identifier"
+                    }
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{32}$",
+                    "description": "Reuse the same request ID to retry a creation with the same content."
+                  }
+                },
+                "required": [
+                  "title",
+                  "memberIds"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conversations/{id}/members": {
+      "get": {
+        "operationId": "GET_conversations_id_members",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "GET /conversations/:id/members",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see API_CONTRACT.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConversationMember"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/conversations/{id}/members/me": {
+      "delete": {
+        "operationId": "DELETE_conversations_id_members_me",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "DELETE /conversations/:id/members/me",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Resource or page; see API_CONTRACT.md",
@@ -3348,7 +4170,28 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Message"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "peerReadSequence": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
                 }
               }
             }
@@ -3462,8 +4305,7 @@
                       "image",
                       "contact",
                       "place",
-                      "package",
-                      "trip"
+                      "package"
                     ]
                   },
                   "body": {
@@ -3712,6 +4554,11 @@
                   "endAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{32}$",
+                    "description": "Reuse the same request ID to retry a creation with the same content."
                   }
                 },
                 "required": [
@@ -3801,6 +4648,10 @@
                   "endAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -3977,6 +4828,11 @@
                   },
                   "reason": {
                     "type": "string"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{32}$",
+                    "description": "Reuse the same request ID to retry a creation with the same content."
                   }
                 },
                 "required": [
@@ -4447,6 +5303,71 @@
         }
       }
     },
+    "/admin/reports/{id}/media": {
+      "get": {
+        "operationId": "GET_admin_reports_id_media",
+        "tags": [
+          "admin"
+        ],
+        "summary": "GET /admin/reports/:id/media",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private reported image",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
     "/admin/reports/{id}/resolve": {
       "post": {
         "operationId": "POST_admin_reports_id_resolve",
@@ -4508,6 +5429,33 @@
           },
           "503": {
             "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "resolve",
+                      "dismiss",
+                      "hide",
+                      "suspend"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action",
+                  "reason"
+                ]
+              }
+            }
           }
         }
       }
@@ -4831,7 +5779,32 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Resource or page; see API_CONTRACT.md",
@@ -4839,7 +5812,25 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
                 }
               }
             }
@@ -4887,7 +5878,24 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Resource or page; see API_CONTRACT.md",
@@ -4895,7 +5903,25 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
                 }
               }
             }
@@ -5172,6 +6198,10 @@
                   "expectedEndAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
                   }
                 }
               }
@@ -5711,6 +6741,63 @@
           "baseRevision"
         ]
       },
+      "GroupConversation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "kind": {
+            "const": "group"
+          },
+          "title": {
+            "type": "string"
+          },
+          "lastMessage": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "unread",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ConversationMember": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "name": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "avatar"
+        ]
+      },
       "Conversation": {
         "type": "object",
         "properties": {
@@ -5763,6 +6850,9 @@
             "type": "string",
             "description": "Opaque resource identifier"
           },
+          "senderName": {
+            "type": "string"
+          },
           "clientMessageId": {
             "type": "string",
             "description": "Opaque resource identifier"
@@ -5809,6 +6899,10 @@
           "id": {
             "type": "string",
             "description": "Opaque resource identifier"
+          },
+          "proposalVersion": {
+            "type": "integer",
+            "minimum": 1
           },
           "conversationId": {
             "type": "string",

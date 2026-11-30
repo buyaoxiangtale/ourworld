@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {ImagePlus} from 'lucide-react';
-import type {User} from '@ourworld/contracts';
+import type {User} from '@yotrip/contracts';
 import {getSession,send,setSession,upload} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';

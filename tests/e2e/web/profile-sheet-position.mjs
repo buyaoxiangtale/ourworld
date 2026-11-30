@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188';const out=resolve('artifacts/profile-sheet-position');await mkdir(out,{recursive:true});
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';const out=resolve('artifacts/profile-sheet-position');await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});const checks=[],reports=[];
 const check=(value,label)=>{assert(value,label);checks.push(label);};
 try{

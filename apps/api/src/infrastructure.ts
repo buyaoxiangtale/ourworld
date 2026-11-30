@@ -10,8 +10,8 @@ export const redis = new Redis(config.redisUrl,{lazyConnect:true,maxRetriesPerRe
 redis.on('error',()=>{});
 export const queueConnection = new Redis(config.redisUrl,{maxRetriesPerRequest:null,lazyConnect:true});
 queueConnection.on('error',()=>{});
-export const MAIL_QUEUE_NAME='ourworld-mail';
-export const LAYOUT_QUEUE_NAME='ourworld-layout';
+export const MAIL_QUEUE_NAME=`${config.stateNamespace}-mail`;
+export const LAYOUT_QUEUE_NAME=`${config.stateNamespace}-layout`;
 export const mailTasks = new Queue(MAIL_QUEUE_NAME,{connection:queueConnection});
 export const layoutTasks = new Queue(LAYOUT_QUEUE_NAME,{connection:queueConnection});
 export const s3 = new S3Client({endpoint:config.s3Endpoint,region:process.env.S3_REGION||'us-east-1',forcePathStyle:true,credentials:{accessKeyId:config.s3Access,secretAccessKey:config.s3Secret}});
@@ -54,7 +54,18 @@ export async function readMedia(id:string,actor:Row|undefined,q:Record<string,un
  const file=await one('SELECT * FROM files WHERE id=$1',[id]);assert(file,404,'NOT_FOUND','File not found');
  const privileged=actor&&(actor.id===file.user_id||(actor.role==='admin'&&file.purpose==='verification'));
  assert(file.purpose==='public'||privileged||validMediaSignature(id,q.expires,q.sig),403,'FORBIDDEN','Private file access denied');
+ return streamMedia(file,file.purpose!=='public');
+}
+export async function readReportedMedia(reportId:string){
+ const file=await one(`SELECT f.* FROM reports r JOIN messages m ON r.target_type='message' AND r.target_id=m.id
+  JOIN files f ON f.id=COALESCE(m.data->>'fileId',substring(m.body FROM '/media/([^?/]+)'))
+   AND f.user_id=m.sender_id AND f.purpose IN ('chat','public')
+  WHERE r.id=$1 AND m.type='image'`,[reportId]);
+ assert(file,404,'NOT_FOUND','Report image not found');
+ return streamMedia(file,true);
+}
+async function streamMedia(file:Row,isPrivate:boolean){
  const object=await s3.send(new GetObjectCommand({Bucket:config.s3Bucket,Key:file.storage_key}));
- return {body:object.Body,mime:file.mime,private:file.purpose!=='public'};
+ return {body:object.Body,mime:file.mime,private:isPrivate};
 }
 export async function sendMail(to:string,subject:string,text:string):Promise<void> { await mailTasks.add('mail',{to,subject,text},{attempts:4,backoff:{type:'exponential',delay:1500},removeOnComplete:100,removeOnFail:100}); }

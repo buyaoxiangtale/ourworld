@@ -1,7 +1,7 @@
 import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import type { Locale, User } from '@ourworld/contracts';
+import type { Locale, User } from '@yotrip/contracts';
 import { api, connectRealtime, getSession, send, setSession } from './api';
 import { AppContext, useApp } from './context';
 import { readLocale, translator } from './i18n';
@@ -32,19 +32,19 @@ export function App(){
  const setLocale=(next:Locale)=>{setLanguage(next);localStorage.setItem('ourworld.locale',next);setNotification('');};
  useEffect(()=>{
   document.documentElement.lang=locale==='zh'?'zh-CN':'en';
-  document.title=locale==='zh'?'Ourworld · 与世界相遇':'Ourworld · Meet the world';
-  document.querySelector('meta[name="description"]')?.setAttribute('content',locale==='zh'?'Ourworld，探索世界，遇见当地人。':'Ourworld — find a place, meet its people.');
+  document.title=locale==='zh'?'YoTrip · 与世界相遇':'YoTrip · Meet the world';
+  document.querySelector('meta[name="description"]')?.setAttribute('content',locale==='zh'?'YoTrip，探索世界，遇见当地人。':'YoTrip — find a place, meet its people.');
  },[locale]);
  const toast=(message:string)=>{setNotification(message);clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setNotification(''),3800);};
- useEffect(()=>{const update=()=>{const next=getSession()?.user||null;setUser(next);if(!next){pendingAction.current=undefined;setAuth(false);setProfileId(null);setNewConversation(false);}if(next?.verified&&pendingAction.current){const action=pendingAction.current;pendingAction.current=undefined;setAuth(false);setTimeout(action,0);}};window.addEventListener('ourworld:session',update);return()=>window.removeEventListener('ourworld:session',update);},[]);
+ useEffect(()=>{const update=()=>{const next=getSession()?.user||null;setUser(next);if(!next){pendingAction.current=undefined;setAuth(false);setProfileId(null);setNewConversation(false);}if(next?.verified&&pendingAction.current){const action=pendingAction.current;pendingAction.current=undefined;setAuth(false);setTimeout(action,0);}};window.addEventListener('yotrip:session',update);return()=>window.removeEventListener('yotrip:session',update);},[]);
  useEffect(()=>{if(!user)return;return connectRealtime();},[user?.id,getSession()?.accessToken]);
- useEffect(()=>{const notify=(e:Event)=>{const kind=(e as CustomEvent).detail?.event;if(tab!=='chat'&&['conversation.created','message.created'].includes(kind))setNewConversation(true);};window.addEventListener('ourworld:realtime',notify);return()=>window.removeEventListener('ourworld:realtime',notify);},[tab]);
+ useEffect(()=>{const notify=(e:Event)=>{const kind=(e as CustomEvent).detail?.event;if(tab!=='chat'&&['conversation.created','message.created','group.created','group.message.created'].includes(kind))setNewConversation(true);};window.addEventListener('yotrip:realtime',notify);return()=>window.removeEventListener('yotrip:realtime',notify);},[tab]);
  const refreshUser=async()=>{const before=getSession();if(!before)return;const next=await api<User>('/me');const current=getSession();if(current?.clientId===before.clientId)setSession({...current,user:next});};
  useEffect(()=>{if(getSession())void refreshUser().catch(()=>{});},[]);
  const requireAuth=(action?:()=>void)=>{const current=getSession()?.user;if(current?.verified)return true;pendingAction.current=action;setAuth(true);return false;};
  useEffect(()=>{const update=()=>document.documentElement.style.setProperty('--app-height',`${window.visualViewport?.height||window.innerHeight}px`);update();window.visualViewport?.addEventListener('resize',update);return()=>window.visualViewport?.removeEventListener('resize',update);},[]);
  const admin=location.pathname.startsWith('/admin');
- return <AppContext.Provider value={{user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification('');setProfileId(id);},refreshUser,conversationAdded:()=>{setNewConversation(true);window.dispatchEvent(new CustomEvent('ourworld:realtime',{detail:{event:'conversation.created',data:{}}}));}}}>{admin?<Suspense fallback={<Loading/>}><Admin key={getSession()?.clientId||'guest'}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
+ return <AppContext.Provider value={{user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification('');setProfileId(id);},refreshUser,conversationAdded:()=>{setNewConversation(true);window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'conversation.created',data:{}}}));}}}>{admin?<Suspense fallback={<Loading/>}><Admin key={getSession()?.clientId||'guest'}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
   <div className="tab-panel earth-panel" style={{display:tab==='earth'?'block':'none'}}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>
   {tab==='community'&&<div className="tab-panel"><Suspense fallback={<Loading/>}><Stories/></Suspense></div>}
   {visited.chat&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Suspense fallback={<Loading/>}><Chat key={getSession()?.clientId||'guest'} active={tab==='chat'} onListSeen={()=>setNewConversation(false)}/></Suspense></div>}
@@ -63,6 +63,6 @@ export function App(){
       <span className="nav-planet"><NavPlanet kind="profile" animated={navAnimated}/></span>
     </button>
   </nav>
- </main></div>}{auth&&<Modal title={t('欢迎来到 Ourworld','Welcome to Ourworld')} onClose={()=>{setAuth(false);pendingAction.current=undefined;}}><Auth onClose={()=>setAuth(false)}/></Modal>}<Suspense fallback={<Loading/>}><SlidePresence>{profileId&&<PublicProfile userId={profileId} onClose={()=>setProfileId(null)}/>}</SlidePresence></Suspense> {emailAction&&<EmailAction token={emailAction.token} reset={emailAction.reset} onClose={()=>{setEmailAction(null);history.replaceState({},'',location.pathname.startsWith('/admin')?'/admin':'/');}}/>}{notification&&<div className="toast" role="status"><Check size={16}/>{notification}</div>}</AppContext.Provider>;
+ </main></div>}{auth&&<Modal title={t('欢迎来到 YoTrip','Welcome to YoTrip')} onClose={()=>{setAuth(false);pendingAction.current=undefined;}}><Auth onClose={()=>setAuth(false)}/></Modal>}<Suspense fallback={<Loading/>}><SlidePresence>{profileId&&<PublicProfile userId={profileId} onClose={()=>setProfileId(null)}/>}</SlidePresence></Suspense> {emailAction&&<EmailAction token={emailAction.token} reset={emailAction.reset} onClose={()=>{setEmailAction(null);history.replaceState({},'',location.pathname.startsWith('/admin')?'/admin':'/');}}/>}{notification&&<div className="toast" role="status"><Check size={16}/>{notification}</div>}</AppContext.Provider>;
 }
 function EmailAction({token,reset,onClose}:{token:string;reset:boolean;onClose:()=>void}){const {t}=useApp();const [busy,setBusy]=useState(!reset);const [error,setError]=useState('');const [done,setDone]=useState(false);const [password,setPassword]=useState('');useEffect(()=>{if(!reset){send('/auth/verify',{token}).then(()=>{setDone(true);if(getSession())return api<User>('/me').then(user=>setSession({...getSession()!,user}));}).catch(e=>setError(errorMessage(e))).finally(()=>setBusy(false));}},[token,reset]);return <Modal title={reset?t('重置密码','Reset password'):t('邮箱验证','Verify email')} onClose={onClose}>{busy?<Loading/>:done?<div className="auth-form"><span className="auth-symbol"><Check size={28}/></span><h2>{reset?t('密码已更新','Password updated'):t('验证完成','Email verified')}</h2><Button onClick={onClose}>{t('继续','Continue')}</Button></div>:<><ErrorBox message={error}/>{reset&&<form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send('/auth/reset',{token,password});setDone(true);}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><label>{t('新密码','New password')}<input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></label><Button type="submit">{t('更新密码','Update password')}</Button></form>}</>}</Modal>;}

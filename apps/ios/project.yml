@@ -1,6 +1,6 @@
-name: Ourworld
+name: YoTrip
 options:
-  bundleIdPrefix: app.ourworld
+  bundleIdPrefix: app.yotrip
   deploymentTarget:
     iOS: "16.0"
 settings:
@@ -9,7 +9,7 @@ settings:
     API_BASE_URL: http://127.0.0.1:8188/api/v1
     DEVELOPMENT_TEAM: ""
 targets:
-  Ourworld:
+  YoTrip:
     type: application
     platform: iOS
     sources:
@@ -20,6 +20,7 @@ targets:
         buildPhase: resources
     settings:
       base:
+        # Preserve installed app and Keychain access across upgrades.
         PRODUCT_BUNDLE_IDENTIFIER: app.ourworld.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
@@ -28,10 +29,10 @@ targets:
         Debug:
           INFOPLIST_FILE: Info-Debug.plist
 schemes:
-  Ourworld:
+  YoTrip:
     build:
       targets:
-        Ourworld: all
+        YoTrip: all
     run:
       config: Debug
     archive:

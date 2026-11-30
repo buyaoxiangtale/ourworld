@@ -1,4 +1,4 @@
-package app.ourworld
+package app.yotrip
 
 import android.annotation.SuppressLint
 import android.os.Bundle
@@ -86,13 +86,13 @@ class MainActivity:ComponentActivity(){
                 error=OWVisual.ink,errorContainer=OWVisual.raised,onError=OWVisual.accentInk,onErrorContainer=Ink,
                 inverseSurface=OWVisual.ink,inverseOnSurface=OWVisual.accentInk,inversePrimary=OWVisual.inkFaint,surfaceTint=OWVisual.surface,
                 surfaceContainerLowest=OWVisual.space,surfaceContainerLow=OWVisual.surface,surfaceContainer=OWVisual.surface,
-                surfaceContainerHigh=OWVisual.raised,surfaceContainerHighest=OWVisual.raised),typography=typography){Ourworld(vm)}
+                surfaceContainerHigh=OWVisual.raised,surfaceContainerHighest=OWVisual.raised),typography=typography){YoTrip(vm)}
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun Ourworld(vm:WorldModel=viewModel()) {
+@Composable fun YoTrip(vm:WorldModel=viewModel()) {
     val t=vm::t
     val globePage=vm.tab==0 && vm.route in listOf("","city","country","people")
     val activity=LocalContext.current as? ComponentActivity
@@ -242,7 +242,7 @@ class MainActivity:ComponentActivity(){
 @Composable fun Globe(vm:WorldModel){
     var web by remember{mutableStateOf<WebView?>(null)}
     val context=LocalContext.current
-    fun command(value:JSONObject){web?.evaluateJavascript("window.OurworldGlobe&&window.OurworldGlobe.receive(${value});",null)}
+    fun command(value:JSONObject){web?.evaluateJavascript("window.YoTripGlobe&&window.YoTripGlobe.receive(${value});",null)}
     AndroidView(factory={
         WebView(context).apply {
             setBackgroundColor(OWVisual.space.toArgb());settings.javaScriptEnabled=true;settings.domStorageEnabled=false;settings.allowFileAccess=false;settings.allowContentAccess=false
@@ -396,7 +396,7 @@ fun profileRows(blocks:List<JSONObject>):List<List<JSONObject>> {
 }
 fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","About");"prompts"->vm.t("旅行问答","Travel prompts");"gallery"->vm.t("照片","Gallery");"experiences"->vm.t("旅行经历","Experiences");"skills"->vm.t("特长与兴趣","Skills");"cities"->vm.t("服务城市","Cities");"packages"->vm.t("服务套餐","Services");"posts"->vm.t("我的动态","Stories");"reviews"->vm.t("服务评价","Reviews");else->vm.t("社交链接","Social")}
 
-@Composable fun Auth(vm:WorldModel){var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var name by remember{mutableStateOf("")};var token by remember{mutableStateOf("")};var mode by remember{mutableStateOf("login")};Form(vm,vm.t("欢迎来到 Ourworld","Welcome to Ourworld")){
+@Composable fun Auth(vm:WorldModel){var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var name by remember{mutableStateOf("")};var token by remember{mutableStateOf("")};var mode by remember{mutableStateOf("login")};Form(vm,vm.t("欢迎来到 YoTrip","Welcome to YoTrip")){
     if(vm.tab==2 && vm.user==null){
         Text(vm.t("示例主页","Example profiles"),style=MaterialTheme.typography.titleLarge)
         Text(vm.t("当地向导","Local guides"),style=MaterialTheme.typography.titleMedium)

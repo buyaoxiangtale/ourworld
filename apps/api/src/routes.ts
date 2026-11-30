@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AppService } from './service.js';
 import { query, one } from './db.js';
 import { ApiError, assert, parse } from './security.js';
-import { limit, uploadFile, readMedia, redis, s3 } from './infrastructure.js';
+import { limit, uploadFile, readMedia, readReportedMedia, redis, s3 } from './infrastructure.js';
 import { HeadBucketCommand } from '@aws-sdk/client-s3';
 import { config } from './config.js';
 import { getDraft, saveDraft, publishProfile, createLayoutJob, applyJob } from './profile-layout.js';
@@ -32,7 +32,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
    return handler(r,reply);
   }});
  };
- add('GET','/health','none',()=>({ok:true,service:'ourworld-api'}));
+ add('GET','/health','none',()=>({ok:true,service:'yotrip-api'}));
  add('GET','/ready','none',async()=>{
   try { await Promise.race([Promise.all([query('SELECT 1 FROM users LIMIT 1'),redis.ping(),s3.send(new HeadBucketCommand({Bucket:config.s3Bucket}))]),new Promise((_,reject)=>{const t=setTimeout(()=>reject(new Error('Dependency timeout')),3000);t.unref();})]);return {ok:true}; }
   catch{throw new ApiError(503,'NOT_READY','One or more dependencies are unavailable');}
@@ -52,7 +52,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('PUT','/favorites/:cityId','verified',r=>s.favorite(actor(r),params(r).cityId,true),[180,60]);
  add('DELETE','/favorites/:cityId','verified',r=>s.favorite(actor(r),params(r).cityId,false),[180,60]);
  add('GET','/cities/:cityId/people-feed','optional',r=>s.feed(r.actor,params(r).cityId,qs(r)),[180,60]);
- add('GET','/users/:id','optional',r=>s.publicProfile(params(r).id));
+ add('GET','/users/:id','optional',r=>s.publicProfile(params(r).id,r.actor));
  add('GET','/profile/draft','user',r=>getDraft(actor(r).id));
  add('PUT','/profile/draft','verified',r=>{const b=parse(revisionSchema.extend({layout:z.unknown()}),body(r));return saveDraft(actor(r).id,b.revision,b.layout);},[60,60]);
  add('POST','/profile/publish','verified',r=>{const b=parse(revisionSchema,body(r));return publishProfile(actor(r).id,b.revision);},[20,60]);
@@ -69,17 +69,27 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/verification','user',r=>s.verification(actor(r)));
  add('POST','/verification','verified',r=>s.submitVerification(actor(r),body(r)),[10,3600]);
  add('POST','/uploads','verified',async r=>{const part=await r.file();assert(part,400,'FILE_REQUIRED','Choose a file');const bytes=await part.toBuffer();const purpose=(part.fields.purpose as any)?.value||'public';return uploadFile(actor(r),bytes,part.mimetype,purpose);},[60,3600]);
- const media=async(r:Request,reply:FastifyReply)=>{const file=await readMedia(params(r).id,r.actor,qs(r));reply.header('Content-Type',file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control',file.private?'private, no-store':'public, max-age=3600');if(file.mime==='application/pdf')reply.header('Content-Disposition','attachment');return reply.send(file.body);};
+ const sendMedia=(file:Awaited<ReturnType<typeof readMedia>>,reply:FastifyReply)=>{reply.header('Content-Type',file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control',file.private?'private, no-store':'public, max-age=3600');if(file.mime==='application/pdf')reply.header('Content-Disposition','attachment');return reply.send(file.body);};
+ const media=async(r:Request,reply:FastifyReply)=>sendMedia(await readMedia(params(r).id,r.actor,qs(r)),reply);
  add('GET','/media/:id','optional',media);
  add('GET','/uploads/:id','optional',media);
  add('GET','/posts','optional',r=>s.posts(r.actor,qs(r)));
  add('POST','/posts','verified',r=>s.createPost(actor(r),body(r)),[30,3600]);
+ add('GET','/posts/:id','optional',r=>s.post(r.actor,params(r).id));
+ add('PATCH','/posts/:id','verified',r=>s.editPost(actor(r),params(r).id,body(r)));
+ add('DELETE','/posts/:id','verified',r=>s.deletePost(actor(r),params(r).id));
  add('PUT','/posts/:id/like','verified',r=>s.like(actor(r),params(r).id,true));
  add('DELETE','/posts/:id/like','verified',r=>s.like(actor(r),params(r).id,false));
- add('GET','/posts/:id/comments','optional',r=>s.comments(params(r).id));
+ add('GET','/posts/:id/comments','optional',r=>s.comments(r.actor,params(r).id,qs(r).before));
  add('POST','/posts/:id/comments','verified',r=>s.comment(actor(r),params(r).id,body(r)),[60,3600]);
+ add('PATCH','/posts/:id/comments/:commentId','verified',r=>s.editComment(actor(r),params(r).id,params(r).commentId,body(r)));
+ add('DELETE','/posts/:id/comments/:commentId','verified',r=>s.deleteComment(actor(r),params(r).id,params(r).commentId));
  add('POST','/conversations/direct','verified',r=>s.direct(actor(r),body(r)),[60,60]);
- add('GET','/conversations','user',r=>s.conversations(actor(r)));
+ add('GET','/conversations','user',r=>s.conversations(actor(r),qs(r).includeGroups==='true',qs(r).cursor));
+ add('GET','/conversations/group/contacts','verified',r=>s.groupContacts(actor(r)));
+ add('POST','/conversations/group','verified',r=>s.createGroup(actor(r),body(r)),[20,3600]);
+ add('GET','/conversations/:id/members','user',r=>s.groupMembers(actor(r),params(r).id));
+ add('DELETE','/conversations/:id/members/me','user',r=>s.leaveGroup(actor(r),params(r).id));
  add('GET','/conversations/:id/messages','user',r=>s.messages(actor(r),params(r).id,qs(r)));
  add('POST','/conversations/:id/messages','verified',r=>s.sendMessage(actor(r),params(r).id,body(r)),[180,60]);
  add('PUT','/conversations/:id/read','user',r=>s.read(actor(r),params(r).id,body(r)),[300,60]);
@@ -95,6 +105,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('POST','/admin/places','admin',r=>s.savePlace(actor(r),body(r)),[120,60]);
  add('PATCH','/admin/places/:id','admin',r=>s.savePlace(actor(r),body(r),params(r).id),[120,60]);
  add('POST','/admin/verifications/:id/decision','admin',r=>s.decideVerification(actor(r),params(r).id,body(r)));
+ add('GET','/admin/reports/:id/media','admin',async(r,reply)=>sendMedia(await readReportedMedia(params(r).id),reply));
  add('POST','/admin/reports/:id/resolve','admin',r=>s.resolveReport(actor(r),params(r).id,body(r)));
  add('POST','/admin/trips/:id/action','admin',r=>s.adminTrip(actor(r),params(r).id,body(r)));
  add('POST','/admin/users/:id/action','admin',r=>s.adminUser(actor(r),params(r).id,body(r)));

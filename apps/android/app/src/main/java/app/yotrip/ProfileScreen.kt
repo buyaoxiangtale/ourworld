@@ -1,5 +1,5 @@
 @file:OptIn(ExperimentalLayoutApi::class)
-package app.ourworld
+package app.yotrip
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

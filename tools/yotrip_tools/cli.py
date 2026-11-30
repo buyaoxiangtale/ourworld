@@ -72,7 +72,7 @@ def clean(dry_run: bool) -> None:
 def browser_env() -> dict[str, str]:
     env = dict(os.environ)
     env.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / ".playwright-browsers"))
-    env.setdefault("OURWORLD_WEB_URL", "http://127.0.0.1:8188")
+    env.setdefault("YOTRIP_WEB_URL", "http://127.0.0.1:8188")
     return env
 
 
@@ -102,7 +102,7 @@ def doctor() -> None:
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(prog="ourworld", description=__doc__)
+    result = argparse.ArgumentParser(prog="yotrip", description=__doc__)
     commands = result.add_subparsers(dest="command", required=True)
     for name, help_text in {
         "doctor": "检查 uv、Node.js 24、npm 和 Docker Compose",
@@ -138,7 +138,7 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> None:
     args = parser().parse_args(argv)
     if not (ROOT / "package.json").is_file():
-        raise SystemExit("请在 Ourworld 源码仓库中运行此工具。")
+        raise SystemExit("请在 YoTrip 源码仓库中运行此工具。")
     try:
         if args.command == "doctor":
             doctor()

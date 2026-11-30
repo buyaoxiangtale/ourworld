@@ -6,12 +6,12 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/globe/package.json packages/globe/package.json
-RUN --mount=type=cache,id=ourworld-backend-npm,target=/root/.npm \
-    npm ci --workspace @ourworld/api --workspace @ourworld/contracts --prefer-offline --no-audit --no-fund
+RUN --mount=type=cache,id=yotrip-backend-npm,target=/root/.npm \
+    npm ci --workspace @yotrip/api --workspace @yotrip/contracts --prefer-offline --no-audit --no-fund
 COPY . .
-RUN chmod a+r apps/api/migrations/*.sql && npm run build -w @ourworld/contracts && npm run build -w @ourworld/api
-RUN --mount=type=cache,id=ourworld-backend-npm,target=/root/.npm \
-    npm prune --omit=dev --workspace @ourworld/api --workspace @ourworld/contracts --prefer-offline --no-audit --no-fund
+RUN chmod a+rx apps/api/migrations && chmod a+r apps/api/migrations/*.sql && npm run build -w @yotrip/contracts && npm run build -w @yotrip/api
+RUN --mount=type=cache,id=yotrip-backend-npm,target=/root/.npm \
+    npm prune --omit=dev --workspace @yotrip/api --workspace @yotrip/contracts --prefer-offline --no-audit --no-fund
 
 FROM ${NODE_BASE} AS api
 ENV NODE_ENV=production

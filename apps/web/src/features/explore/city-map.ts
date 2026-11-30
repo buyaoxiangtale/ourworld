@@ -1,4 +1,4 @@
-import type {Place} from '@ourworld/contracts';
+import type {Place} from '@yotrip/contracts';
 import type {Feature,MultiPolygon,Polygon} from 'geojson';
 import boundaryIndex from './city-boundary-index.json';
 

@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {ArrowLeft,Check,Languages,Search,X} from 'lucide-react';
-import type {User} from '@ourworld/contracts';
+import type {User} from '@yotrip/contracts';
 import {getSession,send,setSession} from '../../api';
 import {errorMessage} from '../../hooks';
 import {useDialogFocus} from '../../useDialogFocus';

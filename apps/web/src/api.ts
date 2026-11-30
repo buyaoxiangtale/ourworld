@@ -1,4 +1,4 @@
-import type { RealtimeEvent } from '@ourworld/contracts';
+import type { RealtimeEvent } from '@yotrip/contracts';
 import {getSession,setSession,syncSession,type Session} from './session';
 export {getSession,setSession} from './session';
 export const API_BASE=(import.meta.env.VITE_API_BASE||'/api/v1').replace(/\/$/,'');
@@ -50,7 +50,7 @@ async function refreshSession(snapshot:NonNullable<ReturnType<typeof getSession>
  const task={clientId:snapshot.clientId,promise};refreshTask=task;
  try{await promise;}finally{if(refreshTask===task)refreshTask=null;}
 }
-export async function api<T=unknown>(path:string,options:RequestInit={},retried=false):Promise<T>{
+export async function api<T=unknown>(path:string,options:RequestInit&{responseType?:'blob'}={},retried=false):Promise<T>{
   const session=getSession(),authPath=path.startsWith('/auth/');
   const headers=new Headers(options.headers);if(session)headers.set('Authorization',`Bearer ${session.accessToken}`);
   if(options.body&&!(options.body instanceof FormData))headers.set('Content-Type','application/json');
@@ -62,12 +62,14 @@ export async function api<T=unknown>(path:string,options:RequestInit={},retried=
   }
   if(!response.ok){let error:{message?:string;code?:string}={};try{error=await response.json();}catch{}throw new ApiError(response.status,error.code||'REQUEST_FAILED',error.message||`Request failed (${response.status})`);}
   if(response.status===204)return undefined as T;
-  const text=await response.text();if(session&&!authPath&&getSession()?.clientId!==session.clientId)throw changed();return (text?JSON.parse(text):undefined) as T;
+  const value=options.responseType==='blob'?await response.blob():await response.text();
+  if(session&&!authPath&&getSession()?.clientId!==session.clientId)throw changed();
+  return (typeof value==='string'?(value?JSON.parse(value):undefined):value) as T;
 }
 export const send=<T=unknown>(path:string,body?:unknown,method='POST')=>api<T>(path,{method,body:body===undefined?undefined:JSON.stringify(body)});
 export async function upload(file:File,purpose='public'){const form=new FormData();form.append('file',file);form.append('purpose',purpose);return api<{id:string;url:string}>('/uploads',{method:'POST',body:form});}
 export async function signOut(){const token=getSession()?.refreshToken;setSession(null);if(token)await revoke(token);}
 export function connectRealtime(){
   let socket:WebSocket|undefined;let stopped=false;let timer:number|undefined;let attempts=0;
-  const connect=()=>{const session=getSession();if(stopped||!session)return;const base=import.meta.env.VITE_WS_BASE||`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}`;socket=new WebSocket(`${base}${API_BASE.startsWith('http')?new URL(API_BASE).pathname:API_BASE}/ws`);socket.onopen=()=>{if(stopped||getSession()?.clientId!==session.clientId){socket?.close();return;}attempts=0;socket?.send(JSON.stringify({event:'auth',data:{token:getSession()?.accessToken}}));window.dispatchEvent(new CustomEvent('ourworld:realtime',{detail:{event:'reconnected',data:{}}}));};socket.onmessage=e=>{if(stopped||getSession()?.clientId!==session.clientId)return;try{const event=JSON.parse(e.data) as RealtimeEvent;window.dispatchEvent(new CustomEvent('ourworld:realtime',{detail:event}));}catch{}};socket.onclose=()=>{if(!stopped&&getSession()?.clientId===session.clientId)timer=window.setTimeout(connect,Math.min(30000,1000*2**attempts++));};socket.onerror=()=>socket?.close();};connect();return()=>{stopped=true;clearTimeout(timer);socket?.close();};
+  const connect=()=>{const session=getSession();if(stopped||!session)return;const base=import.meta.env.VITE_WS_BASE||`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}`;socket=new WebSocket(`${base}${API_BASE.startsWith('http')?new URL(API_BASE).pathname:API_BASE}/ws`);socket.onopen=()=>{if(stopped||getSession()?.clientId!==session.clientId){socket?.close();return;}attempts=0;socket?.send(JSON.stringify({event:'auth',data:{token:getSession()?.accessToken,includeGroups:true}}));window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'reconnected',data:{}}}));};socket.onmessage=e=>{if(stopped||getSession()?.clientId!==session.clientId)return;try{const event=JSON.parse(e.data) as RealtimeEvent;window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:event}));}catch{}};socket.onclose=()=>{if(!stopped&&getSession()?.clientId===session.clientId)timer=window.setTimeout(connect,Math.min(30000,1000*2**attempts++));};socket.onerror=()=>socket?.close();};connect();return()=>{stopped=true;clearTimeout(timer);socket?.close();};
 }

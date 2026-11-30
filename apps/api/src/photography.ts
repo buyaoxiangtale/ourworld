@@ -47,7 +47,7 @@ export function registerPhotography(server:FastifyInstance):void {
   const title=en?'Photography credits':'摄影素材与来源';
   const intro=en?'Portraits depict fictional adults created with OpenAI image_gen. Place photographs are credited below under their original licenses.':'人物照片为 AI 生成的成年虚构演示人物。地点照片来自下列摄影作品，按原许可提供。';
   const escape=(value:string)=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
-  reply.type('text/html; charset=utf-8');return `<!doctype html><html lang="${en?'en':'zh-CN'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Ourworld</title><style>body{font:16px/1.65 system-ui;background:#f5f4f1;color:#242322;max-width:800px;margin:40px auto;padding:20px}li{margin:20px 0}a{color:inherit}</style><h1>${title}</h1><p>${intro}</p><ul>${Object.values(manifest.places).map(p=>`<li><a href="${escape(p.source)}">${escape(p.title)}</a><br>${escape(p.author)} · <a href="${escape(p.licenseUrl||p.source)}">${escape(p.license)}</a></li>`).join('')}</ul></html>`;
+  reply.type('text/html; charset=utf-8');return `<!doctype html><html lang="${en?'en':'zh-CN'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · YoTrip</title><style>body{font:16px/1.65 system-ui;background:#f5f4f1;color:#242322;max-width:800px;margin:40px auto;padding:20px}li{margin:20px 0}a{color:inherit}</style><h1>${title}</h1><p>${intro}</p><ul>${Object.values(manifest.places).map(p=>`<li><a href="${escape(p.source)}">${escape(p.title)}</a><br>${escape(p.author)} · <a href="${escape(p.licenseUrl||p.source)}">${escape(p.license)}</a></li>`).join('')}</ul></html>`;
  });
 }
 export async function migrateSeedPhotography(c:PoolClient):Promise<void> {

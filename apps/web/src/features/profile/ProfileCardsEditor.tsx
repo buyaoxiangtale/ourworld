@@ -1,6 +1,6 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,ImagePlus,Star,Trash2} from 'lucide-react';
-import type {ProfileBlock,ProfileDraft,ProfileLayout} from '@ourworld/contracts';
+import type {ProfileBlock,ProfileDraft,ProfileLayout} from '@yotrip/contracts';
 import {api,send,upload} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage,useLoad} from '../../hooks';

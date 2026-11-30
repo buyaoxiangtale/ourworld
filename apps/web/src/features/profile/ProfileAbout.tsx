@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {ImagePlus, Pencil, Trash2} from 'lucide-react';
-import type {BioBackground, ProfileDraft, ProfileLayout} from '@ourworld/contracts';
+import type {BioBackground, ProfileDraft, ProfileLayout} from '@yotrip/contracts';
 import {api, send, upload} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';

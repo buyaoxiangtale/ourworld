@@ -19,7 +19,7 @@ from PIL import Image, ImageOps
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "apps/api/assets/photos/places"
 OUT.mkdir(parents=True, exist_ok=True)
-UA = "Ourworld/0.1 (travel application demo photography; attribution bundled with assets)"
+UA = "YoTrip/0.1 (travel application demo photography; attribution bundled with assets)"
 LOCK = threading.Lock()
 LAST = [0.0]
 

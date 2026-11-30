@@ -1,4 +1,4 @@
-import { DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS } from '@ourworld/contracts';
+import { DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, type Post, type PostComment, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import { randomUUID, randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -17,6 +17,63 @@ const url=z.string().max(2000).refine(x=>!x||/^https?:\/\//.test(x),'Use an HTTP
 const iso=z.string().datetime({offset:true});
 const bioBackground=z.object({fileId:z.string().uuid(),opacity:z.number().int().min(0).max(100).default(DEFAULT_BIO_BACKGROUND_OPACITY)}).strict();
 const priceRange=z.object({min:z.number().min(0).max(1000000),max:z.number().min(0).max(1000000),currency:z.enum(['USD','CNY','EUR','GBP','JPY']),unit:z.enum(['hour','half-day','day','experience'])}).strict().refine(v=>v.max>=v.min,'The upper rate cannot be below the lower rate');
+const storyFields=z.object({cityId:text(100),title:text(160),body:text(15000),images:z.array(url).max(9)});
+const commentFields=z.object({body:text(4000)});
+const noBlock=(viewer:string,author:string)=>`NOT EXISTS (
+ SELECT 1 FROM blocks b WHERE (b.user_id=${viewer} AND b.blocked_id=${author})
+ OR (b.blocked_id=${viewer} AND b.user_id=${author})
+)`;
+const visiblePost=(viewer:string)=>`NOT p.hidden AND p.deleted_at IS NULL AND u.active AND ${noBlock(viewer,'p.user_id')}`;
+const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
+ (SELECT count(*)::int FROM post_likes l WHERE l.post_id=p.id) AS likes,
+ EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=${viewer}) AS liked`;
+function storyPost(r:Row):Post {
+ return {id:r.id,userId:r.user_id,author:shapes.user(r.author),cityId:r.city_id,title:r.title,body:r.body,
+  images:/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images,
+  likes:r.likes,liked:r.liked,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
+}
+function storyComment(r:Row,author:Row):PostComment {
+ return {id:r.id,body:r.body,author:shapes.user(author),createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
+}
+const isConversationParticipant=`(v.user_a=$2 OR v.user_b=$2 OR EXISTS(
+ SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$2 AND m.left_at IS NULL
+))`;
+const directContacts=`SELECT CASE WHEN user_a=$1 THEN user_b ELSE user_a END AS id
+ FROM conversations WHERE user_a=$1 OR user_b=$1`;
+const creationRequestId=z.string().regex(/^[a-f0-9]{32}$/i).transform(id=>id.toLowerCase()).optional();
+async function reserveCreation(c:PoolClient,actor:Row,operation:'group'|'post'|'comment'|'trip'|'report',requestId:string|undefined,payload:unknown){
+ const id=randomUUID();
+ if(!requestId)return {id,created:true};
+ const hash=sha256(JSON.stringify(payload));
+ const key=[actor.id,operation,requestId];
+ const claim=await c.query(`INSERT INTO creation_requests(user_id,operation,request_id,payload_hash,resource_id)
+  VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[...key,hash,id]);
+ if(claim.rowCount)return {id,created:true};
+ // The unique key waits for the winning transaction, including the resource insert.
+ const {rows:[previous]}=await c.query('SELECT resource_id,payload_hash FROM creation_requests WHERE user_id=$1 AND operation=$2 AND request_id=$3',key);
+ assert(previous&&previous.payload_hash===hash,409,'CREATION_REQUEST_CONFLICT','This request ID was used with different content');
+ return {id:previous.resource_id as string,created:false};
+}
+const conversationCursor=z.tuple([z.string().datetime(),text(100)]);
+function readTimeCursor(cursor:unknown,resource:string):[string,string]|[null,null]{
+ if(cursor===undefined)return [null,null];
+ assert(typeof cursor==='string'&&/^[a-zA-Z0-9_-]{1,250}$/.test(cursor),400,'INVALID_CURSOR',`Invalid ${resource} cursor`);
+ let value:unknown;
+ try{value=JSON.parse(Buffer.from(cursor,'base64url').toString('utf8'));}catch{throw new ApiError(400,'INVALID_CURSOR',`Invalid ${resource} cursor`);}
+ const parsed=conversationCursor.safeParse(value);
+ assert(parsed.success,400,'INVALID_CURSOR',`Invalid ${resource} cursor`);
+ return parsed.data;
+}
+const moderationPageSize=200;
+function moderationPage(rows:Row[]){
+ const page=rows.slice(0,moderationPageSize);
+ const last=page.at(-1);
+ return {page,nextCursor:last&&rows.length>moderationPageSize?Buffer.from(JSON.stringify([last.cursor_time,last.id])).toString('base64url'):null};
+}
+const reportActions=z.enum(['resolve','dismiss','hide','suspend']);
+const canHideReportTarget=(type:string)=>type==='post'||type==='review';
+const canSuspendReportTarget=(type:string)=>['user','post','review','message'].includes(type);
+const proposalVersion=z.number().int().positive().max(2147483647);
 export class AppService {
  async authenticate(token:string):Promise<Row> {
   const session=await readAccess(token);
@@ -54,7 +111,7 @@ export class AppService {
  }
  async forgot(input:unknown):Promise<any> {
   const b=parse(z.object({email:z.string().email()}),input);const actor=await one('SELECT id,email FROM users WHERE email=$1 AND active=true',[b.email.toLowerCase()]);
-  if(actor) { const token=randomToken();await query("INSERT INTO email_tokens(hash,user_id,kind,expires_at) VALUES($1,$2,'reset',now()+interval '1 hour')",[sha256(token),actor.id]);await sendMail(actor.email,'Reset your Ourworld password / 重置密码',`Reset password:\n${config.publicBase}/?reset=${encodeURIComponent(token)}\n\nReset token: ${token}\nExpires in one hour.`); }
+  if(actor) { const token=randomToken();await query("INSERT INTO email_tokens(hash,user_id,kind,expires_at) VALUES($1,$2,'reset',now()+interval '1 hour')",[sha256(token),actor.id]);await sendMail(actor.email,'Reset your YoTrip password / 重置密码',`Reset password:\n${config.publicBase}/?reset=${encodeURIComponent(token)}\n\nReset token: ${token}\nExpires in one hour.`); }
   return {ok:true};
  }
  async reset(input:unknown):Promise<any> {
@@ -75,27 +132,29 @@ export class AppService {
  async editMe(actor:Row,input:unknown):Promise<any> {
   const b=parse(z.object({name:text(80).optional(),bio:z.string().max(5000).optional(),bioBackground:bioBackground.nullable().optional(),tags:z.array(text(40)).max(20).optional(),cityIds:ids.optional(),quote:z.string().max(100).optional(),avatar:url.optional(),socialLinks:z.array(z.object({label:text(50),url:url.refine(Boolean)})).max(10).optional(),accountType:z.enum(['individual','agency']).optional(),priceRange:priceRange.nullable().optional(),experienceYears:z.number().int().min(0).max(90).nullable().optional(),languages:z.array(text(30)).max(12).optional(),school:z.string().trim().max(120).nullable().optional(),educationLevel:z.enum(EDUCATION_LEVELS).nullable().optional()}).strict(),input);
   if(b.cityIds) await this.validCities(b.cityIds);
-  // Switching to an agency account restarts service review: agencies must hold the
-  // dedicated agency certification before they re-enter the people feed.
-  const becomesAgency=b.accountType==='agency'&&actor.account_type!=='agency';
-  const leavesAgency=b.accountType==='individual'&&actor.account_type==='agency';
-  const current={name:actor.name,bio:actor.bio,tags:actor.tags,cityIds:actor.city_ids,quote:actor.quote,avatar:actor.avatar,socialLinks:actor.social_links,accountType:actor.account_type||'individual',priceRange:actor.price_range??null,experienceYears:actor.experience_years??null,languages:actor.languages||[],school:actor.school??null,educationLevel:actor.education_level??null,...b};
-  // The type switch and the voiding of pending verifications commit together, so a
-  // concurrent approval decision can never restore the previous type's access.
   const u=await transaction(async c=>{
+   const {rows:[saved]}=await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   const accountType=saved.account_type||'individual';
+   const typeChanged=b.accountType!==undefined&&b.accountType!==accountType;
+   const current={name:saved.name,bio:saved.bio,tags:saved.tags,cityIds:saved.city_ids,quote:saved.quote,avatar:saved.avatar,socialLinks:saved.social_links,accountType,priceRange:saved.price_range??null,experienceYears:saved.experience_years??null,languages:saved.languages||[],school:saved.school??null,educationLevel:saved.education_level??null,...b};
    if(b.bioBackground){
     const image=await c.query("SELECT 1 FROM files WHERE id=$1 AND user_id=$2 AND purpose='public' AND mime IN ('image/jpeg','image/png','image/webp')",[b.bioBackground.fileId,actor.id]);
     assert(image.rowCount,400,'INVALID_FILE','Choose one of your uploaded images');
    }
-   const row=(await c.query(`UPDATE users SET name=$2,bio=$3,tags=$4,city_ids=$5,quote=$6,avatar=$7,social_links=$8,account_type=$9,price_range=$10,experience_years=$11,languages=$12,school=$13,education_level=$14,bio_background=CASE WHEN $15 THEN $16::jsonb ELSE bio_background END${becomesAgency||leavesAgency?",provider_status='none'":''} WHERE id=$1 RETURNING *`,[actor.id,current.name,current.bio,JSON.stringify(current.tags),current.cityIds,current.quote,current.avatar,JSON.stringify(current.socialLinks),current.accountType,current.priceRange?JSON.stringify(current.priceRange):null,current.experienceYears??null,current.languages,current.school||null,current.educationLevel,b.bioBackground!==undefined,b.bioBackground?JSON.stringify(b.bioBackground):null])).rows[0];
+   const row=(await c.query(`UPDATE users SET name=$2,bio=$3,tags=$4,city_ids=$5,quote=$6,avatar=$7,social_links=$8,account_type=$9,price_range=$10,experience_years=$11,languages=$12,school=$13,education_level=$14,bio_background=CASE WHEN $15 THEN $16::jsonb ELSE bio_background END${typeChanged?",provider_status='none'":''} WHERE id=$1 RETURNING *`,[actor.id,current.name,current.bio,JSON.stringify(current.tags),current.cityIds,current.quote,current.avatar,JSON.stringify(current.socialLinks),current.accountType,current.priceRange?JSON.stringify(current.priceRange):null,current.experienceYears??null,current.languages,current.school||null,current.educationLevel,b.bioBackground!==undefined,b.bioBackground?JSON.stringify(b.bioBackground):null])).rows[0];
    // Either direction of an account-type switch restarts service review, so any
    // pending application from the previous type must stop being approvable.
-   if(becomesAgency||leavesAgency)await c.query("UPDATE verifications SET status='rejected',reason='Superseded by an account type change' WHERE user_id=$1 AND status='pending'",[actor.id]);
+   if(typeChanged)await c.query("UPDATE verifications SET status='rejected',reason='Superseded by an account type change',reviewed_at=now() WHERE user_id=$1 AND status='pending'",[actor.id]);
    return row;
   });
   return shapes.user(u,true);
  }
- async validCities(cityIds:string[]):Promise<void> { if(!cityIds.length)return;const found=await query("SELECT id FROM places WHERE kind='city' AND id=ANY($1::text[])",[cityIds]);assert(found.length===new Set(cityIds).size,400,'INVALID_CITY','One or more cities do not exist'); }
+ async validCities(cityIds:string[],c?:PoolClient):Promise<void> {
+  if(!cityIds.length)return;
+  const sql="SELECT id FROM places WHERE kind='city' AND id=ANY($1::text[])";
+  const found=c?(await c.query(sql,[cityIds])).rows:await query(sql,[cityIds]);
+  assert(found.length===new Set(cityIds).size,400,'INVALID_CITY','One or more cities do not exist');
+ }
  async places(q:Record<string,any>):Promise<any> {
   const tokens=typeof q.q==='string'?q.q.slice(0,100).normalize('NFKC').toLowerCase().split(/[\s,]+/).filter(Boolean):[];
   const search=tokens.join(' ');
@@ -166,92 +225,419 @@ export class AppService {
   }
   return {feedId,items,nextCursor:offset<list.length?String(offset):null,exhausted:offset>=list.length};
  }
- async publicProfile(id:string):Promise<any> {
+ async publicProfile(id:string,viewer?:Row):Promise<any> {
   const account=await one('SELECT * FROM users WHERE id=$1 AND active=true',[id]);assert(account,404,'NOT_FOUND','User not found');
-  const [publication,packages,posts,reviews,places]=await Promise.all([one('SELECT layout FROM profile_publications WHERE user_id=$1',[id]),this.packages(undefined,{userId:id}),this.posts(undefined,{userId:id}),query('SELECT r.*,row_to_json(a) AS author FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.target_id=$1 AND r.hidden=false ORDER BY r.created_at DESC LIMIT 100',[id]),query('SELECT * FROM places WHERE id=ANY($1::text[])',[account.city_ids])]);
+  const [publication,packages,posts,reviews,places]=await Promise.all([one('SELECT layout FROM profile_publications WHERE user_id=$1',[id]),this.packages(undefined,{userId:id}),this.posts(viewer,{userId:id}),query('SELECT r.*,row_to_json(a) AS author FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.target_id=$1 AND r.hidden=false ORDER BY r.created_at DESC LIMIT 100',[id]),query('SELECT * FROM places WHERE id=ANY($1::text[])',[account.city_ids])]);
   // Full-history average so the profile rating matches the feed's calculation once
   // a person passes the 100-review display limit.
   const ratingRow=await one('SELECT round(avg(rating),1)::float AS rating FROM reviews WHERE target_id=$1 AND hidden=false',[id]);
   const rating=ratingRow?.rating??undefined;
-  return {user:{...shapes.user(account),...(rating!==undefined?{rating}:{})},layout:photographicLayout(publication?.layout??null,account.id),packages:packages.items,posts:posts.items,reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
+  const layout=photographicLayout(publication?.layout??null,account.id) as ProfileLayout|null;
+  if(layout){
+   const available={posts:new Set<string>(posts.items.map(item=>item.id)),packages:new Set<string>(packages.items.map((item:{id:string})=>item.id)),reviews:new Set<string>(reviews.map(item=>item.id))};
+   layout.blocks=layout.blocks.flatMap(block=>{
+    const type=block.type;
+    if(!block.refs?.length||(type!=='posts'&&type!=='packages'&&type!=='reviews'))return [block];
+    const refs=block.refs.filter(id=>available[type].has(id));
+    return refs.length?[{...block,refs}]:[];
+   });
+  }
+  return {user:{...shapes.user(account),...(rating!==undefined?{rating}:{})},layout,packages:packages.items,posts:posts.items,reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
  }
  async packages(actor:Row|undefined,q:Record<string,any>):Promise<any> {
   const owner=typeof q.userId==='string'?q.userId:null;const canSeeDraft=actor&&owner===actor.id;
-  const rows=await query("SELECT p.* FROM packages p JOIN users u ON u.id=p.user_id WHERE u.active AND ($1::text IS NULL OR p.user_id=$1) AND (p.status='published' OR ($2::boolean AND p.status='draft')) ORDER BY p.created_at DESC LIMIT 100",[owner,!!canSeeDraft]);return {items:rows.map(shapes.servicePackage)};
+  const rows=await query("SELECT p.* FROM packages p JOIN users u ON u.id=p.user_id WHERE u.active AND ($1::text IS NULL OR p.user_id=$1) AND ((p.status='published' AND (u.provider_status='approved' OR $2::boolean)) OR ($2::boolean AND p.status='draft')) ORDER BY p.created_at DESC LIMIT 100",[owner,!!canSeeDraft]);return {items:rows.map(shapes.servicePackage)};
  }
  async savePackage(actor:Row,input:unknown,id?:string):Promise<any> {
   const schema=z.object({title:text(160),description:text(15000),cityIds:ids.min(1),price:text(80),currency:z.string().regex(/^[A-Z]{3}$/).default('USD'),unit:text(30).default('day'),image:url.default(''),status:z.enum(['draft','published']).default('draft')});
-  let existing:Row|undefined;if(id){existing=await one('SELECT * FROM packages WHERE id=$1 AND user_id=$2',[id,actor.id]);assert(existing,404,'NOT_FOUND','Package not found');}
-  const b=parse(schema,existing?{...shapes.servicePackage(existing),...(input as any)}:input);
-  await this.validCities(b.cityIds);if(b.status==='published')assert(actor.provider_status==='approved',403,'VERIFICATION_REQUIRED','Service approval is required before publishing');
-  const row=id?(await query('UPDATE packages SET title=$3,description=$4,city_ids=$5,price=$6,currency=$7,unit=$8,image=$9,status=$10 WHERE id=$1 AND user_id=$2 RETURNING *',[id,actor.id,b.title,b.description,b.cityIds,b.price,b.currency,b.unit,b.image,b.status]))[0]:(await query('INSERT INTO packages(user_id,title,description,city_ids,price,currency,unit,image,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',[actor.id,b.title,b.description,b.cityIds,b.price,b.currency,b.unit,b.image,b.status]))[0];return shapes.servicePackage(row);
+  return transaction(async c=>{
+   const {rows:[owner]}=await c.query('SELECT provider_status FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   const {rows:[existing]}=id?await c.query('SELECT * FROM packages WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,actor.id]):{rows:[]};
+   if(id)assert(existing,404,'NOT_FOUND','Package not found');
+   const b=parse(schema,existing?{...shapes.servicePackage(existing),...(input as any)}:input);
+   await this.validCities(b.cityIds,c);
+   if(b.status==='published')assert(owner.provider_status==='approved',403,'VERIFICATION_REQUIRED','Service approval is required before publishing');
+   const values=[actor.id,b.title,b.description,b.cityIds,b.price,b.currency,b.unit,b.image,b.status];
+   const {rows:[row]}=id
+    ?await c.query('UPDATE packages SET title=$2,description=$3,city_ids=$4,price=$5,currency=$6,unit=$7,image=$8,status=$9 WHERE id=$10 AND user_id=$1 RETURNING *',[...values,id])
+    :await c.query('INSERT INTO packages(user_id,title,description,city_ids,price,currency,unit,image,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',values);
+   return shapes.servicePackage(row);
+  });
  }
  async archivePackage(actor:Row,id:string):Promise<any>{const rows=await query("UPDATE packages SET status='archived' WHERE id=$1 AND user_id=$2 RETURNING id",[id,actor.id]);assert(rows.length,404,'NOT_FOUND','Package not found');return {ok:true};}
- async verification(actor:Row):Promise<any>{const r=await one('SELECT * FROM verifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1',[actor.id]);return r?this.verificationShape(r):null;}
+ async verification(actor:Row):Promise<any>{const r=await one('SELECT * FROM verifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[actor.id]);return r?this.verificationShape(r):null;}
  async verificationShape(r:Row):Promise<any>{const files=await query('SELECT id,purpose FROM files WHERE id=ANY($1::text[])',[r.file_ids]);return {id:r.id,userId:r.user_id,kind:r.kind,name:r.name,description:r.description,fileIds:r.file_ids,files:files.map(f=>({id:f.id,url:mediaUrl(f.id,f.purpose)})),status:r.status,reason:r.reason,createdAt:r.created_at.toISOString()};}
- async submitVerification(actor:Row,input:unknown):Promise<any>{const b=parse(z.object({kind:z.enum(['professional','experience','agency']),name:text(100),description:text(10000),fileIds:ids.default([])}),input);if(b.kind!=='experience')assert(b.fileIds.length>0,400,'DOCUMENT_REQUIRED','Professional and agency verification need a document');if((actor.account_type||'individual')==='agency')assert(b.kind==='agency',400,'AGENCY_CERTIFICATION_REQUIRED','Agency accounts can only apply for agency certification');else if(b.kind==='agency')assert(false,400,'AGENCY_ACCOUNT_REQUIRED','Switch your account to an agency before applying for agency certification');if(b.fileIds.length){const f=await query("SELECT id FROM files WHERE id=ANY($1::text[]) AND user_id=$2 AND purpose='verification'",[b.fileIds,actor.id]);assert(f.length===new Set(b.fileIds).size,400,'INVALID_FILE','Verification files must be your private uploads');}const r=await transaction(async c=>{await c.query("UPDATE users SET provider_status='pending' WHERE id=$1",[actor.id]);return (await c.query('INSERT INTO verifications(user_id,kind,name,description,file_ids) VALUES($1,$2,$3,$4,$5) RETURNING *',[actor.id,b.kind,b.name,b.description,b.fileIds])).rows[0];});return this.verificationShape(r);}
- async posts(actor:Row|undefined,q:Record<string,any>):Promise<any>{
-  const last=typeof q.cursor==='string'?q.cursor:null;
-  const rows=await query("SELECT p.*,row_to_json(u) AS author,(SELECT count(*)::int FROM post_likes l WHERE l.post_id=p.id) AS likes,EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=$4) AS liked FROM posts p JOIN users u ON u.id=p.user_id WHERE p.hidden=false AND u.active AND ($1::text IS NULL OR p.city_id=$1) AND ($2::text IS NULL OR p.user_id=$2) AND ($3::text IS NULL OR (p.created_at,p.id)<(SELECT created_at,id FROM posts WHERE id=$3)) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=$4 AND b.blocked_id=p.user_id) OR (b.blocked_id=$4 AND b.user_id=p.user_id)) ORDER BY p.created_at DESC,p.id DESC LIMIT 21",[typeof q.cityId==='string'?q.cityId:null,typeof q.userId==='string'?q.userId:null,last,actor?.id||'']);
-  const page=rows.slice(0,20);return {items:page.map(r=>({id:r.id,userId:r.user_id,author:shapes.user(r.author),cityId:r.city_id,title:r.title,body:r.body,images:/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images,likes:r.likes,liked:r.liked,createdAt:r.created_at.toISOString()})),nextCursor:rows.length>20?page.at(-1)!.id:null};
+ async submitVerification(actor:Row,input:unknown):Promise<any>{
+  const b=parse(z.object({kind:z.enum(['professional','experience','agency']),name:text(100),description:text(10000),fileIds:ids.default([])}),input);
+  const fileIds=[...new Set(b.fileIds)];
+  if(b.kind!=='experience')assert(fileIds.length,400,'DOCUMENT_REQUIRED','Professional and agency verification need a document');
+  const row=await transaction(async c=>{
+   const {rows:[account]}=await c.query('SELECT account_type FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   if(account.account_type==='agency')assert(b.kind==='agency',400,'AGENCY_CERTIFICATION_REQUIRED','Agency accounts can only apply for agency certification');
+   else assert(b.kind!=='agency',400,'AGENCY_ACCOUNT_REQUIRED','Switch your account to an agency before applying for agency certification');
+   if(fileIds.length){
+    const files=await c.query("SELECT id FROM files WHERE id=ANY($1::text[]) AND user_id=$2 AND purpose='verification'",[fileIds,actor.id]);
+    assert(files.rowCount===fileIds.length,400,'INVALID_FILE','Verification files must be your private uploads');
+   }
+   await c.query("UPDATE verifications SET status='rejected',reason='Superseded by a newer application',reviewed_at=now() WHERE user_id=$1 AND status='pending'",[actor.id]);
+   await c.query("UPDATE users SET provider_status='pending' WHERE id=$1",[actor.id]);
+   const {rows:[saved]}=await c.query('INSERT INTO verifications(user_id,kind,name,description,file_ids,created_at) VALUES($1,$2,$3,$4,$5,clock_timestamp()) RETURNING *',[actor.id,b.kind,b.name,b.description,fileIds]);
+   return saved;
+  });
+  return this.verificationShape(row);
  }
- async createPost(actor:Row,input:unknown):Promise<any>{const b=parse(z.object({cityId:text(100),title:text(160),body:text(15000),images:z.array(url).max(9).default([])}),input);await this.validCities([b.cityId]);const r=(await query('INSERT INTO posts(user_id,city_id,title,body,images) VALUES($1,$2,$3,$4,$5) RETURNING id',[actor.id,b.cityId,b.title,b.body,JSON.stringify(b.images)]))[0];return (await this.posts(actor,{userId:actor.id})).items.find((p:any)=>p.id===r.id);}
- async like(actor:Row,id:string,add:boolean):Promise<any>{assert(await one('SELECT id FROM posts WHERE id=$1 AND hidden=false',[id]),404,'NOT_FOUND','Post not found');if(add)await query('INSERT INTO post_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,actor.id]);else await query('DELETE FROM post_likes WHERE post_id=$1 AND user_id=$2',[id,actor.id]);return {ok:true};}
- async comments(id:string):Promise<any>{assert(await one('SELECT id FROM posts WHERE id=$1 AND hidden=false',[id]),404,'NOT_FOUND','Post not found');const rows=await query('SELECT c.*,row_to_json(u) AS author FROM comments c JOIN users u ON u.id=c.user_id WHERE c.post_id=$1 AND u.active ORDER BY c.created_at LIMIT 200',[id]);return {items:rows.map(r=>({id:r.id,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()}))};}
- async comment(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({body:text(4000)}),input);await this.comments(id);const row=(await query('INSERT INTO comments(post_id,user_id,body) VALUES($1,$2,$3) RETURNING *',[id,actor.id,b.body]))[0];return {id:row.id,body:row.body,author:shapes.user(actor),createdAt:row.created_at.toISOString()};}
+ async posts(actor:Row|undefined,q:Record<string,any>):Promise<{items:Post[];nextCursor:string|null}> {
+  const rows=await query(`SELECT ${postColumns('$4')} FROM posts p JOIN users u ON u.id=p.user_id
+   WHERE ${visiblePost('$4')} AND ($1::text IS NULL OR p.city_id=$1) AND ($2::text IS NULL OR p.user_id=$2)
+   AND ($3::text IS NULL OR (p.created_at,p.id)<(SELECT created_at,id FROM posts WHERE id=$3))
+   ORDER BY p.created_at DESC,p.id DESC LIMIT 21`,
+   [typeof q.cityId==='string'?q.cityId:null,typeof q.userId==='string'?q.userId:null,typeof q.cursor==='string'?q.cursor:null,actor?.id||'']);
+  const page=rows.slice(0,20);
+  return {items:page.map(storyPost),nextCursor:rows.length>20?page.at(-1)!.id:null};
+ }
+ async post(actor:Row|undefined,id:string,c?:PoolClient):Promise<Post> {
+  const sql=`SELECT ${postColumns('$2')} FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=$1 AND ${visiblePost('$2')}`;
+  const args=[id,actor?.id||''];
+  const row=c?(await c.query(sql,args)).rows[0]:await one(sql,args);
+  assert(row,404,'NOT_FOUND','Post not found');
+  return storyPost(row);
+ }
+ async createPost(actor:Row,input:unknown):Promise<Post> {
+  const {requestId,...b}=parse(storyFields.extend({images:storyFields.shape.images.default([]),requestId:creationRequestId}),input);
+  return transaction(async c=>{
+   const {id,created}=await reserveCreation(c,actor,'post',requestId,b);
+   if(created){
+    await this.validCities([b.cityId],c);
+    await c.query('INSERT INTO posts(id,user_id,city_id,title,body,images) VALUES($1,$2,$3,$4,$5,$6)',
+     [id,actor.id,b.cityId,b.title,b.body,JSON.stringify(b.images)]);
+   }
+   return this.post(actor,id,c);
+  });
+ }
+ async editPost(actor:Row,id:string,input:unknown):Promise<Post> {
+  const images=z.array(url.or(z.string().regex(/^\/api\/v1\/(?:seed|assets)\/(?:city|country|avatar)\/[a-z0-9-]+\.(?:jpg|png|svg)$/))).max(9);
+  const b=parse(storyFields.extend({images}).partial().strict().refine(value=>Object.keys(value).length>0,'Provide a field to edit'),input);
+  if(b.cityId)await this.validCities([b.cityId]);
+  return transaction(async c=>{
+   const result=await c.query(`UPDATE posts SET city_id=COALESCE($3,city_id),title=COALESCE($4,title),
+    body=COALESCE($5,body),images=COALESCE($6,images),edited_at=now()
+    WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND NOT hidden`,
+    [id,actor.id,b.cityId,b.title,b.body,b.images===undefined?null:JSON.stringify(b.images)]);
+   assert(result.rowCount,404,'NOT_FOUND','Post not found');
+   return this.post(actor,id,c);
+  });
+ }
+ async deletePost(actor:Row,id:string):Promise<{ok:true}> {
+  await transaction(async c=>{
+   const result=await c.query('UPDATE posts SET deleted_at=now() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL',[id,actor.id]);
+   if(result.rowCount)await this.audit(c,actor,'post.delete',id,'Deleted by the author');
+   else assert((await c.query('SELECT 1 FROM posts WHERE id=$1 AND user_id=$2 AND deleted_at IS NOT NULL',[id,actor.id])).rowCount,404,'NOT_FOUND','Post not found');
+  });
+  return {ok:true};
+ }
+ private async lockVisiblePost(c:PoolClient,actor:Row,id:string):Promise<void> {
+  const result=await c.query(`SELECT p.id FROM posts p JOIN users u ON u.id=p.user_id
+   WHERE p.id=$1 AND ${visiblePost('$2')} FOR UPDATE OF p`,[id,actor.id]);
+  assert(result.rowCount,404,'NOT_FOUND','Post not found');
+ }
+ async like(actor:Row,id:string,add:boolean):Promise<{ok:true;liked:boolean;likes:number}> {
+  return transaction(async c=>{
+   await this.lockVisiblePost(c,actor,id);
+   if(add)await c.query('INSERT INTO post_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,actor.id]);
+   else await c.query('DELETE FROM post_likes WHERE post_id=$1 AND user_id=$2',[id,actor.id]);
+   const {rows:[count]}=await c.query('SELECT count(*)::int AS likes FROM post_likes WHERE post_id=$1',[id]);
+   return {ok:true,liked:add,likes:count.likes};
+  });
+ }
+ async comments(actor:Row|undefined,id:string,before:unknown):Promise<{items:PostComment[];nextCursor:string|null}> {
+  assert(before===undefined||typeof before==='string'&&before.length>0&&before.length<=100,400,'INVALID_CURSOR','Invalid comments cursor');
+  const rows=await query(`SELECT replies.*, ($3::text IS NULL OR anchor.id IS NOT NULL) AS cursor_valid
+   FROM posts p JOIN users u ON u.id=p.user_id
+   LEFT JOIN comments anchor ON anchor.id=$3 AND anchor.post_id=p.id
+   LEFT JOIN LATERAL (
+    SELECT c.*,row_to_json(a) AS author FROM comments c JOIN users a ON a.id=c.user_id
+    WHERE c.post_id=p.id AND c.deleted_at IS NULL AND a.active AND ${noBlock('$2','c.user_id')}
+      AND ($3::text IS NULL OR (c.created_at,c.id)<(anchor.created_at,anchor.id))
+    ORDER BY c.created_at DESC,c.id DESC LIMIT 201
+   ) replies ON true
+   WHERE p.id=$1 AND ${visiblePost('$2')} ORDER BY replies.created_at DESC,replies.id DESC`,[id,actor?.id||'',before??null]);
+  assert(rows.length,404,'NOT_FOUND','Post not found');
+  assert(rows[0].cursor_valid,400,'INVALID_CURSOR','Invalid comments cursor');
+  const newest=rows.filter(row=>row.id!==null);
+  const page=newest.slice(0,200);
+  const nextCursor=newest.length>200?page.at(-1)!.id:null;
+  return {items:page.reverse().map(row=>storyComment(row,row.author)),nextCursor};
+ }
+ async comment(actor:Row,id:string,input:unknown):Promise<PostComment> {
+  const b=parse(commentFields.extend({requestId:creationRequestId}),input);
+  return transaction(async c=>{
+   const claim=await reserveCreation(c,actor,'comment',b.requestId,[id,b.body]);
+   await this.lockVisiblePost(c,actor,id);
+   const result=claim.created?
+    await c.query('INSERT INTO comments(id,post_id,user_id,body) VALUES($1,$2,$3,$4) RETURNING *',[claim.id,id,actor.id,b.body]):
+    await c.query('SELECT * FROM comments WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NULL',[claim.id,id,actor.id]);
+   const row=result.rows[0];
+   assert(row,404,'NOT_FOUND','Comment not found');
+   return storyComment(row,actor);
+  });
+ }
+ async editComment(actor:Row,id:string,commentId:string,input:unknown):Promise<PostComment> {
+  const b=parse(commentFields.strict(),input);
+  return transaction(async c=>{
+   await this.lockVisiblePost(c,actor,id);
+   const {rows:[row]}=await c.query(`UPDATE comments SET body=$4,edited_at=now()
+    WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NULL RETURNING *`,[commentId,id,actor.id,b.body]);
+   assert(row,404,'NOT_FOUND','Comment not found');
+   return storyComment(row,actor);
+  });
+ }
+ async deleteComment(actor:Row,id:string,commentId:string):Promise<{ok:true}> {
+  await transaction(async c=>{
+   await this.lockVisiblePost(c,actor,id);
+   const args=[commentId,id,actor.id];
+   const result=await c.query('UPDATE comments SET deleted_at=now() WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NULL',args);
+   if(result.rowCount)await this.audit(c,actor,'comment.delete',commentId,'Deleted by the author');
+   else assert((await c.query('SELECT 1 FROM comments WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NOT NULL',args)).rowCount,404,'NOT_FOUND','Comment not found');
+  });
+  return {ok:true};
+ }
  async blocked(a:string,b:string,c?:PoolClient):Promise<boolean>{const sql='SELECT 1 FROM blocks WHERE (user_id=$1 AND blocked_id=$2) OR (user_id=$2 AND blocked_id=$1)';return !!(c?(await c.query(sql,[a,b])).rowCount:(await one(sql,[a,b])));}
- async conversation(actor:Row,id:string,c?:PoolClient,lock=false):Promise<Row>{const sql=`SELECT * FROM conversations WHERE id=$1 AND (user_a=$2 OR user_b=$2)${lock?' FOR UPDATE':''}`;const r=c?(await c.query(sql,[id,actor.id])).rows[0]:await one(sql,[id,actor.id]);assert(r,404,'NOT_FOUND','Conversation not found');return r;}
+ async conversation(actor:Row,id:string,c?:PoolClient,lock=false):Promise<Row>{
+  const sql=`SELECT v.* FROM conversations v WHERE v.id=$1 AND ${isConversationParticipant}${lock?' FOR UPDATE OF v':''}`;
+  const args=[id,actor.id];
+  const row=c?(await c.query(sql,args)).rows[0]:await one(sql,args);
+  assert(row,404,'NOT_FOUND','Conversation not found');
+  // A leave may have committed while this transaction waited for the conversation lock.
+  if(c&&lock&&row.kind==='group'){
+   const member=await c.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2 AND left_at IS NULL',args);
+   assert(member.rowCount,404,'NOT_FOUND','Conversation not found');
+  }
+  return row;
+ }
+ async groupContacts(actor:Row):Promise<{items:ConversationMember[]}> {
+  const users=await query(`SELECT u.* FROM users u JOIN (${directContacts}) contacts ON contacts.id=u.id
+   WHERE u.active AND ${noBlock('$1','u.id')} ORDER BY lower(u.name),u.id`,[actor.id]);
+  return {items:users.map(row=>this.groupMember(row))};
+ }
+ private groupMember(row:Row):ConversationMember {
+  const {id,name,avatar}=shapes.user(row);
+  return {id,name,avatar};
+ }
+ async createGroup(actor:Row,input:unknown):Promise<GroupConversation>{
+  const b=parse(z.object({title:text(80),memberIds:z.array(text(100)).max(50),requestId:creationRequestId}).strict(),input);
+  const invited=[...new Set(b.memberIds)].filter(id=>id!==actor.id).sort();
+  assert(invited.length>=2&&invited.length<=19,400,'INVALID_GROUP_SIZE','Select 2 to 19 contacts');
+  const members=[actor.id,...invited];
+  return transaction(async c=>{
+   const {id,created}=await reserveCreation(c,actor,'group',b.requestId,[b.title,invited]);
+   if(!created)return this.groupShape(await this.conversation(actor,id,c),0);
+   const eligible=await c.query(`SELECT u.id FROM users u JOIN (${directContacts}) contacts ON contacts.id=u.id
+    WHERE u.active AND u.id=ANY($2::text[])`,[actor.id,invited]);
+   assert(eligible.rowCount===invited.length,400,'INVALID_GROUP_CONTACTS','Choose active contacts from your private chats');
+   const blocked=await c.query('SELECT 1 FROM blocks WHERE user_id=ANY($1::text[]) AND blocked_id=ANY($1::text[]) LIMIT 1',[members]);
+   assert(!blocked.rowCount,403,'GROUP_BLOCKED','Some selected members cannot join the same group');
+   const {rows:[row]}=await c.query("INSERT INTO conversations(id,kind,title) VALUES($1,'group',$2) RETURNING *",[id,b.title]);
+   await c.query('INSERT INTO conversation_members(conversation_id,user_id) SELECT $1,unnest($2::text[])',[row.id,members]);
+   await emit(c,members,'group.created',{conversationId:row.id});
+   return this.groupShape(row,0);
+  });
+ }
+ async groupMembers(actor:Row,id:string):Promise<{items:ConversationMember[]}> {
+  const row=await this.conversation(actor,id);
+  assert(row.kind==='group',404,'NOT_FOUND','Group not found');
+  const members=await query(`SELECT u.* FROM conversation_members m JOIN users u ON u.id=m.user_id
+   WHERE m.conversation_id=$1 AND m.left_at IS NULL ORDER BY lower(u.name),u.id`,[id]);
+  return {items:members.map(member=>this.groupMember(member))};
+ }
+ async leaveGroup(actor:Row,id:string):Promise<{ok:true}> {
+  return transaction(async c=>{
+   const {rows:[row]}=await c.query(`SELECT v.id,m.left_at FROM conversations v JOIN conversation_members m ON m.conversation_id=v.id
+    WHERE v.id=$1 AND v.kind='group' AND m.user_id=$2 FOR UPDATE OF v,m`,[id,actor.id]);
+   assert(row,404,'NOT_FOUND','Group not found');
+   if(!row.left_at){
+    await c.query('UPDATE conversation_members SET left_at=now() WHERE conversation_id=$1 AND user_id=$2',[id,actor.id]);
+    await emit(c,[actor.id],'group.left',{conversationId:id});
+    await emit(c,await this.activeGroupMemberIds(id,c),'group.members.changed',{conversationId:id});
+   }
+   return {ok:true};
+  });
+ }
+ async activeGroupMemberIds(id:string,c?:PoolClient):Promise<string[]> {
+  const sql='SELECT m.user_id FROM conversation_members m JOIN users u ON u.id=m.user_id WHERE m.conversation_id=$1 AND m.left_at IS NULL AND u.active';
+  const rows=c?(await c.query(sql,[id])).rows:await query(sql,[id]);
+  return rows.map(row=>row.user_id);
+ }
  async direct(actor:Row,input:unknown):Promise<any>{
   const b=parse(z.object({userId:text(100),cityId:text(100).optional()}),input);assert(b.userId!==actor.id,400,'INVALID_PEER','Cannot chat with yourself');
   if(b.cityId)await this.validCities([b.cityId]);const peer=await one('SELECT * FROM users WHERE id=$1 AND active',[b.userId]);assert(peer,404,'NOT_FOUND','User not found');
   const [a,other]=[actor.id,b.userId].sort();
   const result=await transaction(async c=>{assert(!await this.blocked(actor.id,b.userId,c),403,'BLOCKED','This conversation is blocked');const inserted=(await c.query('INSERT INTO conversations(user_a,user_b,city_id) VALUES($1,$2,$3) ON CONFLICT(user_a,user_b) DO NOTHING RETURNING *',[a,other,b.cityId||null])).rows[0];const row=inserted||(await c.query('SELECT * FROM conversations WHERE user_a=$1 AND user_b=$2',[a,other])).rows[0];if(inserted)await emit(c,[a,other],'conversation.created',{conversationId:row.id});return row;});return this.conversationShape(actor,result);
  }
- async conversationShape(actor:Row,r:Row):Promise<any>{const peer=(await one('SELECT * FROM users WHERE id=$1',[r.user_a===actor.id?r.user_b:r.user_a]))!;const unread=await one('SELECT count(*)::int AS n FROM messages m WHERE m.conversation_id=$1 AND m.sender_id<>$2 AND m.sequence>COALESCE((SELECT sequence FROM read_positions WHERE conversation_id=$1 AND user_id=$2),0)',[r.id,actor.id]);return {id:r.id,peer:shapes.user(peer),cityId:r.city_id||undefined,lastMessage:r.last_message||undefined,unread:unread?.n||0,createdAt:r.created_at.toISOString(),updatedAt:r.updated_at.toISOString()};}
- async conversations(actor:Row):Promise<any>{const rows=await query('SELECT * FROM conversations WHERE user_a=$1 OR user_b=$1 ORDER BY updated_at DESC LIMIT 200',[actor.id]);return {items:await Promise.all(rows.map(r=>this.conversationShape(actor,r)))};}
- messageShape(r:Row):any {let body=r.body,data={...r.data};if(r.type==='image'){const id=data.fileId||(body.match(/\/media\/([^?\/]+)/)?.[1]);if(id){body=mediaUrl(id,'chat');data={...data,fileId:id,url:body};}}return {id:r.id,conversationId:r.conversation_id,senderId:r.sender_id,clientMessageId:r.client_message_id,sequence:r.sequence,type:r.type,body,data,createdAt:r.created_at.toISOString()};}
- async messages(actor:Row,id:string,q:Record<string,any>):Promise<any>{await this.conversation(actor,id);const after=q.after!==undefined?Number(q.after):null,before=q.before!==undefined?Number(q.before):q.cursor!==undefined?Number(q.cursor):null;assert((after===null||Number.isSafeInteger(after)&&after>=0)&&(before===null||Number.isSafeInteger(before)&&before>0),400,'INVALID_CURSOR','Invalid message cursor');const rows=await query(`SELECT * FROM messages WHERE conversation_id=$1 AND ($2::int IS NULL OR sequence>$2) AND ($3::int IS NULL OR sequence<$3) ORDER BY sequence ${after!==null?'ASC':'DESC'} LIMIT 101`,[id,after,before]);const page=rows.slice(0,100);if(after===null)page.reverse();return {items:page.map(r=>this.messageShape(r)),nextCursor:rows.length>100?String(after!==null?page.at(-1)!.sequence:page[0].sequence):null};}
+ private baseConversationShape(r:Row,unread:number){
+  return {id:r.id,lastMessage:r.last_message||undefined,unread,createdAt:r.created_at.toISOString(),updatedAt:r.updated_at.toISOString()};
+ }
+ private groupShape(r:Row,unread:number):GroupConversation{
+  return {...this.baseConversationShape(r,unread),kind:'group',title:r.title};
+ }
+ async conversationShape(actor:Row,r:Row):Promise<Conversation|GroupConversation>{
+  const unread=await one(`SELECT count(*)::int AS n FROM messages m WHERE m.conversation_id=$1 AND m.sender_id<>$2
+   AND m.sequence>COALESCE((SELECT sequence FROM read_positions WHERE conversation_id=$1 AND user_id=$2),0)`,[r.id,actor.id]);
+  if(r.kind==='group')return this.groupShape(r,unread?.n||0);
+  const peer=(await one('SELECT * FROM users WHERE id=$1',[r.user_a===actor.id?r.user_b:r.user_a]))!;
+  return {...this.baseConversationShape(r,unread?.n||0),peer:shapes.user(peer),cityId:r.city_id||undefined};
+ }
+ async conversations(actor:Row,includeGroups=false,cursor?:unknown){
+  const [updatedAt,id]=readTimeCursor(cursor,'conversation');
+  const limit=includeGroups?50:200;
+  const rows=await query(`SELECT v.*,to_char(v.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,
+    row_to_json(peer) AS peer,
+    (SELECT count(*)::int FROM messages m WHERE m.conversation_id=v.id AND m.sender_id<>$1
+     AND m.sequence>COALESCE(r.sequence,0)) AS unread
+   FROM conversations v
+   LEFT JOIN users peer ON peer.id=CASE WHEN v.user_a=$1 THEN v.user_b ELSE v.user_a END
+   LEFT JOIN read_positions r ON r.conversation_id=v.id AND r.user_id=$1
+   WHERE (v.user_a=$1 OR v.user_b=$1 OR ($2::boolean AND EXISTS(
+    SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$1 AND m.left_at IS NULL)))
+   AND ($3::timestamptz IS NULL OR (v.updated_at,v.id)<($3::timestamptz,$4::text))
+   ORDER BY v.updated_at DESC,v.id DESC LIMIT $5`,[actor.id,includeGroups,updatedAt,id,limit+(includeGroups?1:0)]);
+  const page=rows.slice(0,limit);
+  const items=page.map(r=>r.kind==='group'?this.groupShape(r,r.unread):{
+   ...this.baseConversationShape(r,r.unread),peer:shapes.user(r.peer),cityId:r.city_id||undefined,
+  });
+  if(!includeGroups)return {items};
+  const last=page.at(-1);
+  const nextCursor=last&&rows.length>limit?Buffer.from(JSON.stringify([last.cursor_time,last.id])).toString('base64url'):null;
+  return {items,groupsEnabled:true,nextCursor};
+ }
+ messageShape(r:Row):Message {let body=r.body,data={...r.data};if(r.type==='image'){const id=data.fileId||(body.match(/\/media\/([^?\/]+)/)?.[1]);if(id){body=mediaUrl(id,'chat');data={...data,fileId:id,url:body};}}
+  return {id:r.id,conversationId:r.conversation_id,senderId:r.sender_id,...(r.sender_name?{senderName:r.sender_name}:{}),clientMessageId:r.client_message_id,sequence:r.sequence,type:r.type,body,data,createdAt:r.created_at.toISOString()};
+ }
+ async messages(actor:Row,id:string,q:Record<string,any>):Promise<any>{
+  const conv=await this.conversation(actor,id);
+  const after=q.after!==undefined?Number(q.after):null,before=q.before!==undefined?Number(q.before):q.cursor!==undefined?Number(q.cursor):null;
+  assert((after===null||Number.isSafeInteger(after)&&after>=0&&after<=2147483647)&&(before===null||Number.isSafeInteger(before)&&before>0&&before<=2147483647),400,'INVALID_CURSOR','Invalid message cursor');
+  const sender=conv.kind==='group'?',u.name AS sender_name':'';
+  const join=conv.kind==='group'?'JOIN users u ON u.id=m.sender_id':'';
+  const rows=await query(`SELECT m.*${sender} FROM messages m ${join} WHERE m.conversation_id=$1 AND ($2::int IS NULL OR m.sequence>$2)
+   AND ($3::int IS NULL OR m.sequence<$3) ORDER BY m.sequence ${after!==null?'ASC':'DESC'} LIMIT 101`,[id,after,before]);
+  const page=rows.slice(0,100);
+  if(after===null)page.reverse();
+  const peer=conv.kind==='group'?null:conv.user_a===actor.id?conv.user_b:conv.user_a;
+  const receipt=peer&&await one('SELECT sequence FROM read_positions WHERE conversation_id=$1 AND user_id=$2',[id,peer]);
+  return {items:page.map(r=>this.messageShape(r)),nextCursor:rows.length>100?String(after!==null?page.at(-1)!.sequence:page[0].sequence):null,
+   ...(peer?{peerReadSequence:receipt?receipt.sequence:0}:{})};
+ }
  async sendMessage(actor:Row,id:string,input:unknown):Promise<any>{
   const b=parse(z.object({clientMessageId:text(150),type:z.enum(['text','image','contact','place','package','trip']),body:z.string().max(15000),data:z.record(z.unknown()).default({})}),input);
   assert(b.body.trim()||Object.keys(b.data).length,400,'EMPTY_MESSAGE','Message is empty');assert(JSON.stringify(b.data).length<=20000,400,'MESSAGE_TOO_LARGE','Message metadata is too large');
   return transaction(async c=>{
-   const conv=await this.conversation(actor,id,c,true),peer=conv.user_a===actor.id?conv.user_b:conv.user_a;
-   assert(!await this.blocked(actor.id,peer,c),403,'BLOCKED','This conversation is blocked');
-   assert((await c.query('SELECT 1 FROM users WHERE id=$1 AND active',[peer])).rowCount,403,'PEER_UNAVAILABLE','This account is unavailable');
-   const existing=(await c.query('SELECT * FROM messages WHERE sender_id=$1 AND client_message_id=$2',[actor.id,b.clientMessageId])).rows[0];
-   if(existing){assert(existing.conversation_id===id,409,'MESSAGE_ID_CONFLICT','This message identifier was used in another conversation');return this.messageShape(existing);}
-   if(b.type==='image'){const fileId=typeof b.data.fileId==='string'?b.data.fileId:b.body.match(/\/media\/([^?\/]+)/)?.[1];assert(fileId&&(await c.query("SELECT 1 FROM files WHERE id=$1 AND user_id=$2 AND purpose IN ('public','chat')",[fileId,actor.id])).rowCount,400,'INVALID_FILE','Image must be your upload');b.data.fileId=fileId;}
-   if(b.type==='trip'){assert(typeof b.data.tripId==='string'&&(await c.query('SELECT 1 FROM trips WHERE id=$1 AND conversation_id=$2',[b.data.tripId,id])).rowCount,400,'INVALID_REFERENCE','Trip does not belong to this conversation');}
+   const conv=await this.conversation(actor,id,c,true);
+   const group=conv.kind==='group';
+   if(group){
+    assert(b.type==='text'&&b.body.trim()&&Object.keys(b.data).length===0,400,'GROUP_TEXT_ONLY','Groups support text messages only');
+   }else{
+    const peer=conv.user_a===actor.id?conv.user_b:conv.user_a;
+    await this.assertContactable(c,actor.id,peer);
+   }
+   // Older image clients inferred the file ID from the body instead of sending it in data.
+   const fileId=b.type==='image'?
+    (typeof b.data.fileId==='string'?b.data.fileId:b.body.match(/\/media\/([^?\/]+)/)?.[1]):undefined;
+   if(fileId)b.data.fileId=fileId;
+   const data=JSON.stringify(b.data);
+   const {rows:[existing]}=await c.query(`SELECT m.*, m.type=$3 AND m.body=$4 AND m.data=$5::jsonb AS same_payload
+    FROM messages m WHERE m.sender_id=$1 AND m.client_message_id=$2`,[actor.id,b.clientMessageId,b.type,b.body,data]);
+   if(existing){
+    assert(existing.conversation_id===id&&existing.same_payload,409,'MESSAGE_ID_CONFLICT','This message identifier was used with a different conversation or content');
+    return this.messageShape(group?{...existing,sender_name:actor.name}:existing);
+   }
+   assert(b.type!=='trip',400,'TRIP_MESSAGE_NOT_ALLOWED','Use the trip endpoints to share a proposal');
+   if(b.type==='image')assert(fileId&&(await c.query("SELECT 1 FROM files WHERE id=$1 AND user_id=$2 AND purpose IN ('public','chat')",[fileId,actor.id])).rowCount,400,'INVALID_FILE','Image must be your upload');
    const sequence=conv.last_sequence+1;
-   const r=(await c.query('INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[id,actor.id,b.clientMessageId,sequence,b.type,b.body,JSON.stringify(b.data)])).rows[0];
+   const r=(await c.query('INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(sender_id,client_message_id) DO NOTHING RETURNING *',[id,actor.id,b.clientMessageId,sequence,b.type,b.body,data])).rows[0];
+   assert(r,409,'MESSAGE_ID_CONFLICT','This message identifier was used in a different conversation');
    await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3,updated_at=now() WHERE id=$1',[id,sequence,b.type==='text'?b.body.slice(0,200):`[${b.type}] ${b.body.slice(0,120)}`]);
-   const message=this.messageShape(r);await emit(c,[conv.user_a,conv.user_b],'message.created',message);return message;
+   const message=this.messageShape(group?{...r,sender_name:actor.name}:r);
+   if(group)await emit(c,await this.activeGroupMemberIds(id,c),'group.message.created',{conversationId:id,sequence});
+   else await emit(c,[conv.user_a,conv.user_b],'message.created',message);
+   return message;
   });
  }
- async read(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({sequence:z.number().int().nonnegative()}),input);await transaction(async c=>{const conv=await this.conversation(actor,id,c);assert(b.sequence<=conv.last_sequence,400,'INVALID_SEQUENCE','Read position exceeds message history');await c.query('INSERT INTO read_positions(conversation_id,user_id,sequence) VALUES($1,$2,$3) ON CONFLICT(conversation_id,user_id) DO UPDATE SET sequence=GREATEST(read_positions.sequence,EXCLUDED.sequence)',[id,actor.id,b.sequence]);await emit(c,[conv.user_a,conv.user_b],'conversation.read',{conversationId:id,userId:actor.id,sequence:b.sequence});});return {ok:true};}
- async trips(actor:Row,id:string):Promise<any>{await this.conversation(actor,id);const rows=await query('SELECT * FROM trips WHERE conversation_id=$1 ORDER BY created_at DESC',[id]);return {items:rows.map(shapes.trip)};}
- async createTrip(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({cityId:text(100),title:text(160),endAt:iso}),input);await this.validCities([b.cityId]);return transaction(async c=>{const conv=await this.conversation(actor,id,c,true),peer=conv.user_a===actor.id?conv.user_b:conv.user_a;assert(!await this.blocked(actor.id,peer,c),403,'BLOCKED','This conversation is blocked');const row=(await c.query('INSERT INTO trips(conversation_id,creator_id,peer_id,city_id,title,end_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[id,actor.id,peer,b.cityId,b.title,b.endAt])).rows[0];const sequence=conv.last_sequence+1;const m=(await c.query("INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data) VALUES($1,$2,$3,$4,'trip',$5,$6) RETURNING *",[id,actor.id,`trip:${row.id}`,sequence,b.title,JSON.stringify({tripId:row.id})])).rows[0];await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3,updated_at=now() WHERE id=$1',[id,sequence,`[trip] ${b.title}`]);await emit(c,[actor.id,peer],'message.created',this.messageShape(m));await emit(c,[actor.id,peer],'trip.updated',shapes.trip(row));return shapes.trip(row);});}
+ async read(actor:Row,id:string,input:unknown):Promise<{ok:true}>{
+  const b=parse(z.object({sequence:z.number().int().nonnegative()}),input);
+  await transaction(async c=>{
+   const conv=await this.conversation(actor,id,c,true);
+   assert(b.sequence<=conv.last_sequence,400,'INVALID_SEQUENCE','Read position exceeds message history');
+   const position=await c.query(`INSERT INTO read_positions(conversation_id,user_id,sequence) VALUES($1,$2,$3)
+    ON CONFLICT(conversation_id,user_id) DO UPDATE SET sequence=EXCLUDED.sequence
+    WHERE read_positions.sequence<EXCLUDED.sequence`,[id,actor.id,b.sequence]);
+   const data={conversationId:id,userId:actor.id,sequence:b.sequence};
+   if(!position.rowCount)return;
+   if(conv.kind!=='group')await emit(c,[conv.user_a,conv.user_b],'conversation.read',data);
+   else await emit(c,[actor.id],'group.read',data);
+  });
+  return {ok:true};
+ }
+ async trips(actor:Row,id:string):Promise<any>{const conv=await this.conversation(actor,id);assert(conv.kind!=='group',404,'NOT_FOUND','Conversation not found');const rows=await query('SELECT * FROM trips WHERE conversation_id=$1 ORDER BY created_at DESC',[id]);return {items:rows.map(shapes.trip)};}
+ async createTrip(actor:Row,id:string,input:unknown):Promise<any>{
+  const b=parse(z.object({cityId:text(100),title:text(160),endAt:iso,requestId:creationRequestId}),input);
+  const endAt=new Date(b.endAt).toISOString();
+  return transaction(async c=>{
+   const claim=await reserveCreation(c,actor,'trip',b.requestId,[id,b.cityId,b.title,endAt]);
+   const conv=await this.conversation(actor,id,c,true);
+   assert(conv.kind!=='group',404,'NOT_FOUND','Conversation not found');
+   if(!claim.created){
+    const {rows:[previous]}=await c.query('SELECT * FROM trips WHERE id=$1 AND conversation_id=$2',[claim.id,id]);
+    assert(previous,404,'NOT_FOUND','Trip not found');
+    return shapes.trip(previous);
+   }
+   const peer=conv.user_a===actor.id?conv.user_b:conv.user_a;
+   await this.assertContactable(c,actor.id,peer);
+   await this.validCities([b.cityId],c);
+   const {rows:[trip]}=await c.query(`INSERT INTO trips(id,conversation_id,creator_id,peer_id,city_id,title,end_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[claim.id,id,actor.id,peer,b.cityId,b.title,endAt]);
+   const sequence=conv.last_sequence+1;
+   const {rows:[message]}=await c.query(`INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data)
+    VALUES($1,$2,$3,$4,'trip',$5,$6) RETURNING *`,[id,actor.id,`trip:${trip.id}`,sequence,b.title,JSON.stringify({tripId:trip.id})]);
+   await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3,updated_at=now() WHERE id=$1',[id,sequence,`[trip] ${b.title}`]);
+   await emit(c,[actor.id,peer],'message.created',this.messageShape(message));
+   await emit(c,[actor.id,peer],'trip.updated',shapes.trip(trip));
+   return shapes.trip(trip);
+  });
+ }
  async amendTrip(actor:Row,id:string,input:unknown):Promise<any>{
-  const b=parse(z.object({endAt:iso,title:text(160).optional()}).strict(),input);
+  const b=parse(z.object({endAt:iso,title:text(160).optional(),expectedVersion:proposalVersion.optional()}).strict(),input);
   return transaction(async c=>{
    const current=(await c.query('SELECT * FROM trips WHERE id=$1 AND (creator_id=$2 OR peer_id=$2) FOR UPDATE',[id,actor.id])).rows[0];
-   assert(current,404,'NOT_FOUND','Trip not found');assert(current.status!=='cancelled',409,'INVALID_TRIP_STATE','Cancelled trips cannot be changed');assert(!current.frozen,409,'TRIP_FROZEN','The trip is frozen');
+   assert(current,404,'NOT_FOUND','Trip not found');
+   if(b.expectedVersion!==undefined)assert(b.expectedVersion===current.proposal_version,409,'TRIP_CHANGED','The trip proposal changed. Review the latest version before editing.');
+   assert(current.status!=='cancelled',409,'INVALID_TRIP_STATE','Cancelled trips cannot be changed');assert(!current.frozen,409,'TRIP_FROZEN','The trip is frozen');
    assert(!(await c.query('SELECT 1 FROM reviews WHERE trip_id=$1 LIMIT 1',[id])).rowCount,409,'TRIP_ALREADY_REVIEWED','A reviewed trip cannot be changed');
    const peer=current.creator_id===actor.id?current.peer_id:current.creator_id;
-   assert(!await this.blocked(actor.id,peer,c),403,'BLOCKED','This conversation is blocked');
+   await this.assertContactable(c,actor.id,peer);
    const conv=await this.conversation(actor,current.conversation_id,c,true);
-   const row=(await c.query("UPDATE trips SET creator_id=$2,peer_id=$3,end_at=$4,title=$5,status='proposed',accepted_at=NULL,confirmations='{}',opened_by=NULL WHERE id=$1 RETURNING *",[id,actor.id,peer,b.endAt,b.title||current.title])).rows[0];
+   const row=(await c.query("UPDATE trips SET creator_id=$2,peer_id=$3,end_at=$4,title=$5,status='proposed',accepted_at=NULL,confirmations='{}',opened_by=NULL,proposal_version=proposal_version+1 WHERE id=$1 RETURNING *",[id,actor.id,peer,b.endAt,b.title||current.title])).rows[0];
    const sequence=conv.last_sequence+1;
    const message=(await c.query("INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data) VALUES($1,$2,$3,$4,'trip',$5,$6) RETURNING *",[conv.id,actor.id,`trip-amendment:${id}:${randomUUID()}`,sequence,`行程变更 / Trip updated: ${row.title}`,JSON.stringify({tripId:id,amendment:true,previousEndAt:current.end_at.toISOString(),previousTitle:current.title})])).rows[0];
    await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3,updated_at=now() WHERE id=$1',[conv.id,sequence,`[trip] ${row.title}`]);
    await emit(c,[actor.id,peer],'message.created',this.messageShape(message));await emit(c,[actor.id,peer],'trip.updated',shapes.trip(row));return shapes.trip(row);
   });
  }
- async tripAction(actor:Row,id:string,action:'accept'|'confirm-end'|'cancel',input:unknown={}):Promise<any>{const acceptance=action==='accept'?parse(z.object({expectedEndAt:iso.optional()}).strict(),input):{};return transaction(async c=>{
+ async tripAction(actor:Row,id:string,action:'accept'|'confirm-end'|'cancel',input:unknown={}):Promise<any>{const acceptance=action==='accept'?parse(z.object({expectedEndAt:iso.optional(),expectedVersion:proposalVersion.optional()}).strict(),input):{};return transaction(async c=>{
   let row=(await c.query('SELECT * FROM trips WHERE id=$1 AND (creator_id=$2 OR peer_id=$2) FOR UPDATE',[id,actor.id])).rows[0];assert(row,404,'NOT_FOUND','Trip not found');
-  if(action==='accept'){assert(row.peer_id===actor.id,403,'FORBIDDEN','Only the invited participant may accept');if(acceptance.expectedEndAt)assert(new Date(acceptance.expectedEndAt).getTime()===row.end_at.getTime(),409,'TRIP_CHANGED','The trip end time changed. Review the latest agreement before accepting.');assert(row.status==='proposed',409,'INVALID_TRIP_STATE','Trip is not awaiting acceptance');row=(await c.query("UPDATE trips SET status=CASE WHEN end_at<=now() AND NOT frozen THEN 'reviewable' ELSE 'active' END,opened_by=CASE WHEN end_at<=now() AND NOT frozen THEN 'scheduled' ELSE NULL END,accepted_at=now() WHERE id=$1 RETURNING *",[id])).rows[0];}
+  if(action==='accept'){
+   assert(row.peer_id===actor.id,403,'FORBIDDEN','Only the invited participant may accept');
+   await this.assertContactable(c,actor.id,row.creator_id);
+   if(acceptance.expectedEndAt)assert(new Date(acceptance.expectedEndAt).getTime()===row.end_at.getTime(),409,'TRIP_CHANGED','The trip end time changed. Review the latest agreement before accepting.');
+   if(acceptance.expectedVersion===undefined){
+    assert(row.proposal_version===1,409,'TRIP_VERSION_REQUIRED','Upgrade your app to review and accept amended trip proposals');
+   }else assert(acceptance.expectedVersion===row.proposal_version,409,'TRIP_CHANGED','The trip proposal changed. Review the latest agreement before accepting.');
+   if(row.accepted_at&&['active','reviewable'].includes(row.status))return shapes.trip(row);
+   assert(!row.frozen,409,'TRIP_FROZEN','The trip is frozen for review');
+   assert(row.status==='proposed',409,'INVALID_TRIP_STATE','Trip is not awaiting acceptance');
+   row=(await c.query("UPDATE trips SET status=CASE WHEN end_at<=now() AND NOT frozen THEN 'reviewable' ELSE 'active' END,opened_by=CASE WHEN end_at<=now() AND NOT frozen THEN 'scheduled' ELSE NULL END,accepted_at=now() WHERE id=$1 RETURNING *",[id])).rows[0];
+  }
   else if(action==='confirm-end'){assert(['active','reviewable'].includes(row.status)&&row.accepted_at,409,'INVALID_TRIP_STATE','Accept the trip before confirming completion');assert(!row.frozen,409,'TRIP_FROZEN','The trip is frozen for review');const confirmations=[...new Set([...row.confirmations,actor.id])];row=(await c.query("UPDATE trips SET confirmations=$2,status=CASE WHEN cardinality($2::text[])=2 THEN 'reviewable' ELSE status END,opened_by=CASE WHEN cardinality($2::text[])=2 AND opened_by IS NULL THEN 'mutual' ELSE opened_by END WHERE id=$1 RETURNING *",[id,confirmations])).rows[0];}
-  else {assert(['proposed','active'].includes(row.status),409,'INVALID_TRIP_STATE','This trip cannot be cancelled');row=(await c.query("UPDATE trips SET status='cancelled' WHERE id=$1 RETURNING *",[id])).rows[0];}
+  else {assert(!row.frozen,409,'TRIP_FROZEN','The trip is frozen for review');assert(['proposed','active'].includes(row.status),409,'INVALID_TRIP_STATE','This trip cannot be cancelled');row=(await c.query("UPDATE trips SET status='cancelled' WHERE id=$1 RETURNING *",[id])).rows[0];}
   await emit(c,[row.creator_id,row.peer_id],'trip.updated',shapes.trip(row));return shapes.trip(row);
  });}
  async review(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({rating:z.number().int().min(1).max(5),body:text(4000)}),input);return transaction(async c=>{
@@ -262,21 +648,81 @@ export class AppService {
   let r:Row;try{r=(await c.query('INSERT INTO reviews(trip_id,author_id,target_id,rating,body) VALUES($1,$2,$3,$4,$5) RETURNING *',[id,actor.id,t.creator_id===actor.id?t.peer_id:t.creator_id,b.rating,b.body])).rows[0];}catch(error:any){if(error.code==='23505')throw new ApiError(409,'ALREADY_REVIEWED','You already reviewed this trip');throw error;}
   return {id:r.id,rating:r.rating,body:r.body,author:shapes.user(actor),createdAt:r.created_at.toISOString()};
  });}
+ private async assertContactable(c:PoolClient,userId:string,peer:string){
+  assert(!await this.blocked(userId,peer,c),403,'BLOCKED','This conversation is blocked');
+  assert((await c.query('SELECT 1 FROM users WHERE id=$1 AND active',[peer])).rowCount,403,'PEER_UNAVAILABLE','This account is unavailable');
+ }
  async block(actor:Row,id:string,add:boolean):Promise<any>{assert(id!==actor.id,400,'INVALID_PEER','Cannot block yourself');assert(await one('SELECT id FROM users WHERE id=$1',[id]),404,'NOT_FOUND','User not found');if(add)await query('INSERT INTO blocks(user_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]);else await query('DELETE FROM blocks WHERE user_id=$1 AND blocked_id=$2',[actor.id,id]);return {ok:true};}
- async report(actor:Row,input:unknown):Promise<any>{const b=parse(z.object({targetType:z.enum(['user','post','message','review','trip']),targetId:text(100),reason:text(4000)}),input);let evidence:any={};
-  if(b.targetType==='message'){const m=await one('SELECT * FROM messages WHERE id=$1',[b.targetId]);assert(m,404,'NOT_FOUND','Message not found');await this.conversation(actor,m.conversation_id);evidence={message:this.messageShape(m)};}
-  else if(b.targetType==='trip'){const t=await one('SELECT * FROM trips WHERE id=$1 AND (creator_id=$2 OR peer_id=$2)',[b.targetId,actor.id]);assert(t,404,'NOT_FOUND','Trip not found');evidence={trip:shapes.trip(t)};}
-  else {const table=b.targetType==='user'?'users':b.targetType==='post'?'posts':'reviews';assert(await one(`SELECT id FROM ${table} WHERE id=$1`,[b.targetId]),404,'NOT_FOUND','Report target not found');}
-  const r=(await query('INSERT INTO reports(reporter_id,target_type,target_id,reason,evidence) VALUES($1,$2,$3,$4,$5) RETURNING id,status',[actor.id,b.targetType,b.targetId,b.reason,JSON.stringify(evidence)]))[0];return r;
+ async report(actor:Row,input:unknown):Promise<any>{
+  const b=parse(z.object({targetType:z.enum(['user','post','message','review','trip']),targetId:text(100),reason:text(4000),requestId:creationRequestId}),input);
+  return transaction(async c=>{
+   const claim=await reserveCreation(c,actor,'report',b.requestId,[b.targetType,b.targetId,b.reason]);
+   if(!claim.created){
+    const {rows:[row]}=await c.query('SELECT id,status FROM reports WHERE id=$1 AND reporter_id=$2',[claim.id,actor.id]);
+    assert(row,404,'NOT_FOUND','Report not found');
+    return row;
+   }
+   let evidence:Record<string,unknown>={};
+   if(b.targetType==='message'){
+    const {rows:[m]}=await c.query('SELECT * FROM messages WHERE id=$1',[b.targetId]);
+    assert(m,404,'NOT_FOUND','Message not found');
+    await this.conversation(actor,m.conversation_id,c,true);
+    const message=this.messageShape(m);
+    evidence={message:message.type==='image'?{...message,body:'',data:{fileId:message.data?.fileId}}:message};
+   }else if(b.targetType==='trip'){
+    const {rows:[t]}=await c.query('SELECT * FROM trips WHERE id=$1 AND (creator_id=$2 OR peer_id=$2)',[b.targetId,actor.id]);
+    assert(t,404,'NOT_FOUND','Trip not found');
+    evidence={trip:shapes.trip(t)};
+   }else if(b.targetType==='post'){
+    const {id,userId,cityId,title,body,images,createdAt,editedAt}=await this.post(actor,b.targetId,c);
+    evidence={post:{id,userId,cityId,title,body,images,createdAt,editedAt}};
+   }else if(b.targetType==='review'){
+    const {rows:[review]}=await c.query('SELECT id,author_id,target_id,rating,body,created_at FROM reviews WHERE id=$1 AND NOT hidden',[b.targetId]);
+    assert(review,404,'NOT_FOUND','Review not found');
+    evidence={review:{id:review.id,authorId:review.author_id,targetId:review.target_id,rating:review.rating,body:review.body,createdAt:review.created_at.toISOString()}};
+   }else assert((await c.query('SELECT 1 FROM users WHERE id=$1',[b.targetId])).rowCount,404,'NOT_FOUND','User not found');
+   const {rows:[row]}=await c.query('INSERT INTO reports(id,reporter_id,target_type,target_id,reason,evidence) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,status',
+    [claim.id,actor.id,b.targetType,b.targetId,b.reason,JSON.stringify(evidence)]);
+   return row;
+  });
  }
  async adminList(kind:string,q:Record<string,any>={}):Promise<any>{
-  if(kind==='overview'){const r=await one("SELECT (SELECT count(*)::int FROM users) AS users,(SELECT count(*)::int FROM users WHERE provider_status='approved') AS providers,(SELECT count(*)::int FROM verifications WHERE status='pending') AS pendingVerifications,(SELECT count(*)::int FROM reports WHERE status='open') AS openReports,(SELECT count(*)::int FROM messages) AS messages,(SELECT count(*)::int FROM posts WHERE hidden=false) AS posts");return r;}
+  if(kind==='overview'){const r=await one("SELECT (SELECT count(*)::int FROM users) AS users,(SELECT count(*)::int FROM users WHERE provider_status='approved') AS providers,(SELECT count(*)::int FROM verifications WHERE status='pending') AS pendingVerifications,(SELECT count(*)::int FROM reports WHERE status='open') AS openReports,(SELECT count(*)::int FROM messages) AS messages,(SELECT count(*)::int FROM posts WHERE hidden=false AND deleted_at IS NULL) AS posts");return r;}
   if(kind==='users')return {items:(await query('SELECT * FROM users ORDER BY created_at DESC LIMIT 300')).map(r=>({...shapes.user(r,true),active:r.active}))};
-  if(kind==='verifications'){const filter=q&&typeof q.kind==='string'&&['professional','experience','agency'].includes(q.kind)?q.kind:null;const rows=await query(`SELECT v.*,u.email,u.name AS user_name FROM verifications v JOIN users u ON u.id=v.user_id${filter?' WHERE v.kind=$1':''} ORDER BY v.created_at DESC LIMIT 200`,filter?[filter]:[]);return {items:await Promise.all(rows.map(async r=>({...await this.verificationShape(r),email:r.email,userName:r.user_name})))};}
+  if(kind==='verifications'){
+   const type=parse(z.enum(['professional','experience','agency']).optional(),q.kind);
+   const status=parse(z.enum(['pending','approved','rejected']).optional(),q.status);
+   const [time,id]=readTimeCursor(q.cursor,'verification');
+   const rows=await query(`SELECT v.*,u.email,u.name AS user_name,
+    to_char(v.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
+    FROM verifications v JOIN users u ON u.id=v.user_id
+    WHERE ($1::text IS NULL OR v.kind=$1) AND ($2::text IS NULL OR v.status=$2)
+      AND ($3::timestamptz IS NULL OR (v.created_at,v.id)<($3::timestamptz,$4::text))
+    ORDER BY v.created_at DESC,v.id DESC LIMIT $5`,[type??null,status??null,time,id,moderationPageSize+1]);
+   const {page,nextCursor}=moderationPage(rows);
+   const items=await Promise.all(page.map(async r=>({...await this.verificationShape(r),email:r.email,userName:r.user_name})));
+   return {items,nextCursor};
+  }
   if(kind==='trips')return {items:(await query('SELECT * FROM trips ORDER BY created_at DESC LIMIT 200')).map(shapes.trip)};
   if(kind==='places')return {items:(await query('SELECT * FROM places ORDER BY kind,id LIMIT 500')).map(shapes.place)};
-  if(kind==='posts'){const rows=await query('SELECT p.*,row_to_json(u) AS author FROM posts p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200');return {items:rows.map(r=>({id:r.id,userId:r.user_id,cityId:r.city_id,title:r.title,body:r.body,images:r.images,hidden:r.hidden,author:shapes.user(r.author),createdAt:r.created_at.toISOString()}))};}
-  if(kind==='reports')return {items:await query('SELECT id,reporter_id AS "reporterId",target_type AS "targetType",target_id AS "targetId",reason,evidence,status,resolution,created_at AS "createdAt" FROM reports ORDER BY created_at DESC LIMIT 200')};
+  if(kind==='posts'){const rows=await query('SELECT p.*,row_to_json(u) AS author FROM posts p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200');return {items:rows.map(r=>({id:r.id,userId:r.user_id,cityId:r.city_id,title:r.title,body:r.body,images:r.images,hidden:r.hidden||!!r.deleted_at,deletedAt:r.deleted_at?.toISOString()??null,author:shapes.user(r.author),createdAt:r.created_at.toISOString()}))};}
+  if(kind==='reports'){
+   const status=parse(z.enum(['open','resolved','dismissed']).optional(),q.status);
+   const [time,id]=readTimeCursor(q.cursor,'report');
+   const rows=await query(`SELECT r.id,r.reporter_id AS "reporterId",r.target_type AS "targetType",r.target_id AS "targetId",
+    r.reason,r.evidence,r.status,r.resolution,r.decision,r.created_at AS "createdAt",COALESCE(m.type='image',false) AS "hasMedia",
+    to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
+    FROM reports r LEFT JOIN messages m ON r.target_type='message' AND r.target_id=m.id
+    WHERE ($1::text IS NULL OR r.status=$1) AND ($2::timestamptz IS NULL OR (r.created_at,r.id)<($2::timestamptz,$3::text))
+    ORDER BY r.created_at DESC,r.id DESC LIMIT $4`,[status??null,time,id,moderationPageSize+1]);
+   const {page,nextCursor}=moderationPage(rows);
+   const items=page.map(({cursor_time,evidence,...row})=>{
+    const message=evidence?.message;
+    if(message?.type==='image')evidence={...evidence,message:{...message,body:'',data:{fileId:message.data?.fileId}}};
+    return {...row,evidence};
+   });
+   return {items,nextCursor};
+  }
   if(kind==='audit')return {items:await query('SELECT id,actor_id AS "actorId",action,target_id AS "targetId",reason,created_at AS "createdAt" FROM audit ORDER BY created_at DESC LIMIT 300')};
   throw new ApiError(404,'NOT_FOUND','Management resource not found');
  }
@@ -300,10 +746,83 @@ export class AppService {
    await this.audit(c,actor,existing?'place.update':'place.create',placeId,`${b.kind}: ${b.name.en}`);return shapes.place(row);
   });
  }
- async decideVerification(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({status:z.enum(['approved','rejected']),reason:z.string().max(2000).default('')}),input);await transaction(async c=>{const r=(await c.query("UPDATE verifications SET status=$2,reason=$3,reviewed_at=now() WHERE id=$1 AND status='pending' RETURNING *",[id,b.status,b.reason])).rows[0];assert(r,409,'NOT_PENDING','Application is no longer pending');await c.query('UPDATE users SET provider_status=$2 WHERE id=$1',[r.user_id,b.status]);
-  await this.audit(c,actor,`verification.${b.status}`,id,b.reason);});return {ok:true};}
+ async decideVerification(actor:Row,id:string,input:unknown):Promise<any>{
+  const b=parse(z.object({status:z.enum(['approved','rejected']),reason:z.string().max(2000).default('')}),input);
+  await transaction(async c=>{
+   const {rows:[application]}=await c.query('SELECT user_id FROM verifications WHERE id=$1',[id]);
+   assert(application,404,'NOT_FOUND','Application not found');
+   // Acquire the same owner lock as submissions and account-type changes.
+   await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[application.user_id]);
+   const result=await c.query("UPDATE verifications SET status=$2,reason=$3,reviewed_at=now() WHERE id=$1 AND status='pending'",[id,b.status,b.reason]);
+   assert(result.rowCount,409,'NOT_PENDING','Application is no longer pending');
+   await c.query('UPDATE users SET provider_status=$2 WHERE id=$1',[application.user_id,b.status]);
+   await this.audit(c,actor,`verification.${b.status}`,id,b.reason);
+  });
+  return {ok:true};
+ }
  async adminTrip(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({action:z.enum(['freeze','unfreeze','open']),reason:text(2000)}),input);return transaction(async c=>{let t=(await c.query('SELECT * FROM trips WHERE id=$1 FOR UPDATE',[id])).rows[0];assert(t,404,'NOT_FOUND','Trip not found');if(b.action==='open'){assert(t.accepted_at&&t.status!=='cancelled',409,'INVALID_TRIP_STATE','Only an accepted trip can be opened');assert(!t.frozen,409,'TRIP_FROZEN','Unfreeze the trip before opening reviews');t=(await c.query("UPDATE trips SET status='reviewable',opened_by='admin' WHERE id=$1 RETURNING *",[id])).rows[0];}else t=(await c.query('UPDATE trips SET frozen=$2 WHERE id=$1 RETURNING *',[id,b.action==='freeze'])).rows[0];await this.audit(c,actor,`trip.${b.action}`,id,b.reason);await emit(c,[t.creator_id,t.peer_id],'trip.updated',shapes.trip(t));return shapes.trip(t);});}
- async adminUser(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({action:z.enum(['suspend','restore']),reason:text(2000)}),input);assert(id!==actor.id,400,'INVALID_ACTION','Cannot suspend your own administrator account');await transaction(async c=>{const r=await c.query('UPDATE users SET active=$2 WHERE id=$1 RETURNING id',[id,b.action==='restore']);assert(r.rowCount,404,'NOT_FOUND','User not found');if(b.action==='suspend'){await c.query('UPDATE sessions SET revoked=true WHERE user_id=$1',[id]);await emit(c,[id],'session.revoked',{all:true});}await this.audit(c,actor,`user.${b.action}`,id,b.reason);});return {ok:true};}
- async adminPost(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({action:z.enum(['hide','restore']),reason:text(2000)}),input);await transaction(async c=>{const r=await c.query('UPDATE posts SET hidden=$2 WHERE id=$1 RETURNING id',[id,b.action==='hide']);assert(r.rowCount,404,'NOT_FOUND','Post not found');await this.audit(c,actor,`post.${b.action}`,id,b.reason);});return {ok:true};}
- async resolveReport(actor:Row,id:string,input:unknown):Promise<any>{const b=parse(z.object({action:text(100),reason:text(2000)}),input);await transaction(async c=>{const r=await c.query("UPDATE reports SET status='resolved',resolution=$2 WHERE id=$1 RETURNING id",[id,`${b.action}: ${b.reason}`]);assert(r.rowCount,404,'NOT_FOUND','Report not found');await this.audit(c,actor,`report.${b.action}`,id,b.reason);});return {ok:true};}
+ private async changeUserStatus(c:PoolClient,actor:Row,id:string,action:'suspend'|'restore',reason:string){
+  assert(id!==actor.id,400,'INVALID_ACTION','Cannot moderate your own administrator account');
+  const result=await c.query('UPDATE users SET active=$2 WHERE id=$1 RETURNING id',[id,action==='restore']);
+  assert(result.rowCount,404,'NOT_FOUND','User not found');
+  if(action==='suspend'){
+   await c.query('UPDATE sessions SET revoked=true WHERE user_id=$1',[id]);
+   await emit(c,[id],'session.revoked',{all:true});
+  }
+  await this.audit(c,actor,`user.${action}`,id,reason);
+ }
+ async adminUser(actor:Row,id:string,input:unknown):Promise<{ok:true}>{
+  const b=parse(z.object({action:z.enum(['suspend','restore']),reason:text(2000)}),input);
+  await transaction(c=>this.changeUserStatus(c,actor,id,b.action,b.reason));
+  return {ok:true};
+ }
+ private async changePostVisibility(c:PoolClient,actor:Row,id:string,action:'hide'|'restore',reason:string){
+  const result=await c.query('UPDATE posts SET hidden=$2 WHERE id=$1 AND deleted_at IS NULL RETURNING id',[id,action==='hide']);
+  assert(result.rowCount,404,'NOT_FOUND','Post not found');
+  await this.audit(c,actor,`post.${action}`,id,reason);
+ }
+ async adminPost(actor:Row,id:string,input:unknown):Promise<{ok:true}>{
+  const b=parse(z.object({action:z.enum(['hide','restore']),reason:text(2000)}),input);
+  await transaction(c=>this.changePostVisibility(c,actor,id,b.action,b.reason));
+  return {ok:true};
+ }
+ async resolveReport(actor:Row,id:string,input:unknown):Promise<{ok:true}>{
+  const b=parse(z.object({action:reportActions,reason:text(2000)}).strict(),input);
+  await transaction(async c=>{
+   const {rows:[report]}=await c.query('SELECT target_type,target_id,decision,resolution FROM reports WHERE id=$1 FOR UPDATE',[id]);
+   assert(report,404,'NOT_FOUND','Report not found');
+   const resolution=`${b.action}: ${b.reason}`;
+   if(report.decision){
+    assert(report.decision===b.action&&report.resolution===resolution,409,'REPORT_ALREADY_RESOLVED','This report already has a decision');
+    return;
+   }
+   if(b.action==='hide'){
+    assert(canHideReportTarget(report.target_type),400,'INVALID_REPORT_ACTION','This target cannot be hidden');
+    if(report.target_type==='post'){
+     const {rows:[target]}=await c.query('SELECT deleted_at FROM posts WHERE id=$1 FOR UPDATE',[report.target_id]);
+     assert(target,404,'NOT_FOUND','Post not found');
+     if(!target.deleted_at)await this.changePostVisibility(c,actor,report.target_id,'hide',b.reason);
+    }else{
+     const result=await c.query('UPDATE reviews SET hidden=true WHERE id=$1',[report.target_id]);
+     assert(result.rowCount,404,'NOT_FOUND','Review not found');
+     await this.audit(c,actor,'review.hide',report.target_id,b.reason);
+    }
+   }else if(b.action==='suspend'){
+    assert(canSuspendReportTarget(report.target_type),400,'INVALID_REPORT_ACTION','No single account can be suspended for this target');
+    let targetId=report.target_id;
+    if(report.target_type!=='user'){
+     const sql=report.target_type==='post'?'SELECT user_id FROM posts WHERE id=$1':
+      report.target_type==='review'?'SELECT author_id AS user_id FROM reviews WHERE id=$1':
+       'SELECT sender_id AS user_id FROM messages WHERE id=$1';
+     const {rows:[target]}=await c.query(sql,[report.target_id]);
+     assert(target,404,'NOT_FOUND','Report target not found');
+     targetId=target.user_id;
+    }
+    await this.changeUserStatus(c,actor,targetId,'suspend',b.reason);
+   }
+   await c.query("UPDATE reports SET status='resolved',decision=$2,resolution=$3 WHERE id=$1",[id,b.action,resolution]);
+   await this.audit(c,actor,`report.${b.action}`,id,b.reason);
+  });
+  return {ok:true};
+ }
 }

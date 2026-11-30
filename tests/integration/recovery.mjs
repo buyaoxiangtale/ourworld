@@ -13,7 +13,7 @@ import pg from 'pg';
 const root=dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 try{process.loadEnvFile(join(root,'.env'));}catch{}
 const execute=process.argv.includes('--execute');
-const project='ourworld';
+const project='yotrip';
 const base=(process.env.TEST_BASE_URL||'http://127.0.0.1:8188/api/v1').replace(/\/$/,'');
 const docker=process.platform==='win32'?'docker.exe':'docker';
 const exec=promisify(execFile),derive=promisify(scrypt);
@@ -31,9 +31,9 @@ async function inspect(id){
  assert.match(id,/^[0-9a-f]{12,64}$/,'Container identifier must come from Docker');
  const template='{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Config.Labels}},"state":{{json .State}},"ports":{{json .NetworkSettings.Ports}}}';
  const container=JSON.parse(await dockerCommand(['inspect','--format',template,id]));
- assert.equal(container.labels['com.docker.compose.project'],project,'Refusing to touch a container outside ourworld');
+ assert.equal(container.labels['com.docker.compose.project'],project,'Refusing to touch a container outside yotrip');
  const workingDir=container.labels['com.docker.compose.project.working_dir'];
- if(workingDir)assert.equal(workingDir.replace(/\\/g,'/').toLowerCase(),root.replace(/\\/g,'/').toLowerCase(),'Refusing to touch an ourworld stack from another workspace');
+ if(workingDir)assert.equal(workingDir.replace(/\\/g,'/').toLowerCase(),root.replace(/\\/g,'/').toLowerCase(),'Refusing to touch an yotrip stack from another workspace');
  container.service=container.labels['com.docker.compose.service'];container.name=container.name.replace(/^\//,'');return container;
 }
 async function inventory(service){
@@ -64,7 +64,7 @@ async function apiReady(container){
 }
 async function socketCounts(apis){
  const result={};
- for(const container of apis){const text=await dockerCommand(['exec',container.id,'node','-e',"fetch('http://127.0.0.1:3000/metrics').then(r=>r.text()).then(console.log)"],15000);const match=text.match(/^ourworld_ws_connections (\d+)$/m);assert(match,'API metrics must expose the actual socket count');result[container.id]=Number(match[1]);}
+ for(const container of apis){const text=await dockerCommand(['exec',container.id,'node','-e',"fetch('http://127.0.0.1:3000/metrics').then(r=>r.text()).then(console.log)"],15000);const match=text.match(/^yotrip_ws_connections (\d+)$/m);assert(match,'API metrics must expose the actual socket count');result[container.id]=Number(match[1]);}
  return result;
 }
 async function connect(token){
@@ -116,26 +116,26 @@ async function restore(){
 }
 
 async function run(){
- const address=new URL(base);assert(['localhost','127.0.0.1','[::1]'].includes(address.hostname)&&!address.username&&!address.password,'Recovery only targets the local ourworld gateway');
+ const address=new URL(base);assert(['localhost','127.0.0.1','[::1]'].includes(address.hostname)&&!address.username&&!address.password,'Recovery only targets the local yotrip gateway');
  process.once('SIGINT',()=>{interrupted=true;});process.once('SIGTERM',()=>{interrupted=true;});persist();
  try{
   const apis=await inventory('api'),redisContainers=await inventory('redis'),workers=await inventory('worker'),databases=await inventory('postgres');
-  assert(apis.length>=2,'At least two running ourworld API replicas are required');assert.equal(redisContainers.length,1);assert.equal(workers.length,1,'Scheduled recovery test requires one isolated Docker worker');assert.equal(databases.length,1);
+  assert(apis.length>=2,'At least two running yotrip API replicas are required');assert.equal(redisContainers.length,1);assert.equal(workers.length,1,'Scheduled recovery test requires one isolated Docker worker');assert.equal(databases.length,1);
   for(const container of [...apis,...redisContainers,...workers,...databases])assert(container.state.Running,`${container.name} must be running`);
   const cache=redisContainers[0],worker=workers[0],database=databases[0];
   report.containers={api:apis.map(x=>({id:x.id,name:x.name})),redis:{id:cache.id,name:cache.name},worker:{id:worker.id,name:worker.name},postgres:{id:database.id,name:database.name}};persist();
-  const dbUrl=new URL(process.env.DATABASE_URL||'postgresql://ourworld:ourworld_dev@localhost:5432/ourworld');
-  assert(['localhost','127.0.0.1','[::1]'].includes(dbUrl.hostname)&&dbUrl.pathname==='/ourworld','Fixture SQL is restricted to the local ourworld database');
-  const bindings=database.ports['5432/tcp']||[];assert(bindings.some(p=>p.HostPort===(dbUrl.port||'5432')),'Database port must match the inspected ourworld container');
+  const dbUrl=new URL(process.env.DATABASE_URL||'postgresql://yotrip:yotrip_dev@localhost:5432/yotrip');
+  assert(['localhost','127.0.0.1','[::1]'].includes(dbUrl.hostname)&&dbUrl.pathname==='/yotrip','Fixture SQL is restricted to the local yotrip database');
+  const bindings=database.ports['5432/tcp']||[];assert(bindings.some(p=>p.HostPort===(dbUrl.port||'5432')),'Database port must match the inspected yotrip container');
   await Promise.all(apis.map(apiReady));await api('/ready');
   pool=new pg.Pool({connectionString:dbUrl.toString(),max:2,connectionTimeoutMillis:5000,idleTimeoutMillis:2000});
   const city=(await api('/places?kind=city')).items[0];assert(city,'A seeded city is required');
   const password=`Recovery-${randomUUID()}`,salt=randomBytes(16).toString('hex'),hash=await derive(password,salt,64);
   const passwordHash=`scrypt:${salt}:${hash.toString('hex')}`;
   const users=[`${runId}-a`,`${runId}-b`];
-  for(const id of users)await pool.query('INSERT INTO users(id,email,password_hash,name,verified,city_ids) VALUES($1,$2,$3,$4,true,$5)',[id,`${id}@ourworld.test`,passwordHash,'Dedicated recovery fixture',[city.id]]);
+  for(const id of users)await pool.query('INSERT INTO users(id,email,password_hash,name,verified,city_ids) VALUES($1,$2,$3,$4,true,$5)',[id,`${id}@yotrip.test`,passwordHash,'Dedicated recovery fixture',[city.id]]);
   report.fixtures={userIds:users,cityId:city.id};persist();
-  const a=await api('/auth/login',{method:'POST',body:{email:`${users[0]}@ourworld.test`,password}}),b=await api('/auth/login',{method:'POST',body:{email:`${users[1]}@ourworld.test`,password}});
+  const a=await api('/auth/login',{method:'POST',body:{email:`${users[0]}@yotrip.test`,password}}),b=await api('/auth/login',{method:'POST',body:{email:`${users[1]}@yotrip.test`,password}});
   const conversation=await api('/conversations/direct',{method:'POST',token:a.accessToken,body:{userId:b.user.id,cityId:city.id}});report.fixtures.conversationId=conversation.id;persist();
 
   await test('single API restart: reconnect and fill persisted history',async()=>{
@@ -165,7 +165,7 @@ async function run(){
     assert([0,200,201,502,503,504].includes(outage.status),'Unexpected write status during dependency outage');
     await sleep(4000);await action('start',cache);
     await until(async()=>{assert.equal(await dockerCommand(['exec',cache.id,'redis-cli','ping']),'PONG');await Promise.all(apis.map(apiReady));return true;},{timeout:60000,label:'Redis and API readiness'});
-    await until(async()=>{const values=(await dockerCommand(['exec',cache.id,'redis-cli','--raw','PUBSUB','NUMSUB','ourworld:events'])).split(/\r?\n/);return Number(values.at(-1))>=apis.length;},{timeout:30000,label:'API Redis subscriptions'});
+    await until(async()=>{const values=(await dockerCommand(['exec',cache.id,'redis-cli','--raw','PUBSUB','NUMSUB','yotrip:events'])).split(/\r?\n/);return Number(values.at(-1))>=apis.length;},{timeout:30000,label:'API Redis subscriptions'});
     reconnect=await connect(b.accessToken);
     const retried=await until(()=>api(`/conversations/${conversation.id}/messages`,{token:a.accessToken,method:'POST',body}),{timeout:30000,label:'retry after Redis recovery'});
     const history=await api(`/conversations/${conversation.id}/messages?after=${baseline.sequence}`,{token:b.accessToken});assert.equal(history.items.filter(m=>m.clientMessageId===clientMessageId).length,1,'Retry must not duplicate a committed message');
@@ -204,5 +204,5 @@ async function run(){
 
 if(!execute){
  console.log('Not executed. After the load-test window closes, run: node tests/integration/recovery.mjs --execute');
- console.log('Scope: only inspected ourworld Compose API/Redis/worker containers; no removal, volume deletion or other-project actions. Expected duration: 60–120 seconds.');
+ console.log('Scope: only inspected yotrip Compose API/Redis/worker containers; no removal, volume deletion or other-project actions. Expected duration: 60–120 seconds.');
 }else await run();

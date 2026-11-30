@@ -1,5 +1,6 @@
-import type {User} from '@ourworld/contracts';
+import type {User} from '@yotrip/contracts';
 
+// Stable across rebrands so existing tabs share the same stored session.
 export const SESSION_KEY='ourworld.session';
 export type Session={accessToken:string;refreshToken:string;user:User;clientId?:string};
 type SavedSession=Session&{clientId:string};
@@ -24,7 +25,7 @@ let stored=parse(local)||parse(read(()=>sessionStorage));
 if(stored)persist(stored);else if(local){remove(()=>localStorage);remove(()=>sessionStorage);}
 
 export const getSession=()=>stored;
-const notify=()=>{if(typeof window!=='undefined')window.dispatchEvent(new Event('ourworld:session'));};
+const notify=()=>{if(typeof window!=='undefined')window.dispatchEvent(new Event('yotrip:session'));};
 export function setSession(value:Session|null){
  const next=value===null?null:parse(JSON.stringify(value));
  if(value!==null&&!next)return;

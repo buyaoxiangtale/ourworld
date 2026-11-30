@@ -41,7 +41,7 @@ try {
   assert(profile.layout && profile.posts.length, 'Traveller needs a published profile and journal');
  }
  checks.push('Three traveller examples have published profiles and journals, without provider approval');
- const session = await json('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'traveler@ourworld.test', password: process.env.DEMO_PASSWORD || 'Ourworld2026!' }) });
+ const session = await json('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'traveler@yotrip.test', password: process.env.DEMO_PASSWORD || 'YoTrip2026!' }) });
  const draft = await json('/profile/draft', { headers: { Authorization: 'Bearer ' + session.accessToken } });
  if (!process.env.LLM_API_KEY?.trim()) {
   const response = await fetch(base + '/profile/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.accessToken }, body: JSON.stringify({ prompt: '照片放最上面，城市和特长各半行', baseRevision: draft.revision }) });

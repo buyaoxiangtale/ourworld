@@ -9,7 +9,7 @@ import { query,one,pool } from '../src/db.js';
 import { redis,mailTasks,layoutTasks,queueConnection,MAIL_QUEUE_NAME,LAYOUT_QUEUE_NAME } from '../src/infrastructure.js';
 import { createTaskWorkers } from '../src/worker.js';
 import { processLayout } from '../src/profile-layout.js';
-import { DEFAULT_LAYOUT,BLOCK_TYPES } from '@ourworld/contracts';
+import { DEFAULT_LAYOUT,BLOCK_TYPES } from '@yotrip/contracts';
 
 // This fixture verifies the compatible HTTP protocol and queue isolation only.
 // It does not call or simulate a successful connection to the real DeepSeek service.
@@ -36,7 +36,7 @@ test('protocol fixture: two blocked model calls do not starve SMTP mail; every o
  config.llmBase=`http://127.0.0.1:${address.port}/v1`;config.llmModel='local-protocol-fixture';config.llmKey='fixture-only-not-a-provider-key';config.llmFormat='json_schema';
  const addRecord=async(userId:string)=>{const id=randomUUID();await query("INSERT INTO layout_jobs(id,user_id,status,base_revision,base_layout,prompt) VALUES($1,$2,'queued',1,$3,'Move the gallery above the introduction')",[id,userId,JSON.stringify(DEFAULT_LAYOUT)]);return id;};
  try {
-  for(const id of users){await query("INSERT INTO users(id,email,password_hash,name,verified) VALUES($1,$2,'unused-protocol-fixture','Queue protocol test',true)",[id,`${id}@ourworld.test`]);await query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[id,JSON.stringify(DEFAULT_LAYOUT)]);}
+  for(const id of users){await query("INSERT INTO users(id,email,password_hash,name,verified) VALUES($1,$2,'unused-protocol-fixture','Queue protocol test',true)",[id,`${id}@yotrip.test`]);await query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[id,JSON.stringify(DEFAULT_LAYOUT)]);}
   await Promise.all([mailEvents.waitUntilReady(),layoutEvents.waitUntilReady()]);
   processors=await createTaskWorkers(names);
   const ids=[await addRecord(users[0]),await addRecord(users[1])];
@@ -46,12 +46,12 @@ test('protocol fixture: two blocked model calls do not starve SMTP mail; every o
   assert.equal(await layoutQueue.getActiveCount(),2);
   assert.equal(await layoutQueue.getGlobalConcurrency(),2);
   assert.equal(await mailQueue.getGlobalConcurrency(),null,'The mail queue must not inherit the two-model concurrency cap');
-  const mail=await mailQueue.add('mail',{to:`${prefix}@ourworld.test`,subject:'Queue isolation protocol test',text:'Two model requests are deliberately blocked. This real SMTP message must finish first.'});
+  const mail=await mailQueue.add('mail',{to:`${prefix}@yotrip.test`,subject:'Queue isolation protocol test',text:'Two model requests are deliberately blocked. This real SMTP message must finish first.'});
   const started=performance.now();await mail.waitUntilFinished(mailEvents,5000);
   assert(performance.now()-started<5000,'SMTP delivery must finish while both model responses remain blocked');
   assert.equal(releaseModels,false);assert.equal(held.length,2);
   assert.equal((await query("SELECT id FROM layout_jobs WHERE id=ANY($1::text[]) AND status='running'",[ids])).length,2);
-  for(const request of requests){assert.equal(request.response_format.type,'json_schema');assert.equal(request.response_format.json_schema.strict,true);assert.equal(request.response_format.json_schema.name,'ourworld_profile_layout');assert.deepEqual(request.response_format.json_schema.schema.properties.blocks.items.properties.type.enum,BLOCK_TYPES);assert.equal(request.reasoning_effort,undefined,'Do not send DeepSeek-specific options to another provider');}
+  for(const request of requests){assert.equal(request.response_format.type,'json_schema');assert.equal(request.response_format.json_schema.strict,true);assert.equal(request.response_format.json_schema.name,'yotrip_profile_layout');assert.deepEqual(request.response_format.json_schema.schema.properties.blocks.items.properties.type.enum,BLOCK_TYPES);assert.equal(request.reasoning_effort,undefined,'Do not send DeepSeek-specific options to another provider');}
   releaseModels=true;for(const response of held)answer(response);
   await Promise.all(generationFinished);
   for(const id of ids){const row=await one('SELECT status,layout FROM layout_jobs WHERE id=$1',[id]);assert.equal(row?.status,'ready');assert.equal(row?.layout.blocks[0].title,undefined);}

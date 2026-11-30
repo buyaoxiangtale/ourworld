@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188';
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const browser=await chromium.launch({args:['--no-proxy-server','--disable-gpu']});
 const place=(id,kind,zh,en,country,parentId)=>({
  id,kind,country,parentId,name:{zh,en},description:{zh:'',en:''},image:'',lat:1,lng:2
@@ -27,7 +27,7 @@ try{
  await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><script>
  window.startGlobe=()=>{
   window.commands=[];
-  window.OurworldGlobe={ready:true};
+  window.YoTripGlobe={ready:true};
   addEventListener('message',event=>{if(event.data?.bridgeVersion===1)commands.push(event.data);});
   parent.postMessage({bridgeVersion:1,event:'rendererReady',data:{}},location.origin);
  };

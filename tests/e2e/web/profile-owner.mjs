@@ -7,8 +7,8 @@ import sharp from 'sharp';
 
 const root=resolve(import.meta.dirname,'../../..');
 const out=resolve(root,'artifacts/profile-owner');await mkdir(out,{recursive:true});
-const server=process.env.OURWORLD_WEB_URL?null:await preview({configFile:false,root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:5186,strictPort:true}});
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:5186';
+const server=process.env.YOTRIP_WEB_URL?null:await preview({configFile:false,root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:5186,strictPort:true}});
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5186';
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
 const portrait=await readFile(resolve(root,'apps/api/assets/photos/portraits/01.jpg'));
 const photo=await readFile(resolve(root,'apps/api/assets/photos/places/paris.jpg'));
@@ -144,7 +144,7 @@ try{
      check(await main.locator('img').getAttribute('src')===savedRefs[0]&&await others.locator('.photo-wall-card').count()===count-1,
       `${width}: an unmarked album of ${count} photos defaults to its first photo`);
     }
-    gallery.content='ourworld:photo-wall:1:'+JSON.stringify({featuredPhoto:savedRefs[2],captions:[[savedRefs[2],'山间的午后，微风吹过树梢。']]});
+    gallery.content='yotrip:photo-wall:1:'+JSON.stringify({featuredPhoto:savedRefs[2],captions:[[savedRefs[2],'山间的午后，微风吹过树梢。']]});
     await loadWall();
     check(await main.locator('img').getAttribute('src')===savedRefs[2]&&await others.locator('.photo-wall-card').count()===7,`${width}: a stored single main photo stays exclusively on the left`);
     const left=await main.boundingBox(),right=await others.boundingBox();

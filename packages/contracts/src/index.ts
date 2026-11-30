@@ -17,10 +17,13 @@ export interface ProfileBlock { id: string; type: BlockType; span: 1|2; size: 'c
 export interface ProfileLayout { schemaVersion: 1; theme: 'ocean'|'forest'|'nocturne'; accent: string; blocks: ProfileBlock[] }
 export interface ProfileDraft { revision: number; layout: ProfileLayout; publishedRevision: number|null }
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
-export interface Post { id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; createdAt:string }
+export interface Post { id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; createdAt:string; editedAt?:string|null }
+export interface PostComment { id:string; body:string; author?:User; createdAt:string; editedAt?:string|null }
 export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; unread:number; createdAt:string; updatedAt:string }
-export interface Message { id:string; conversationId:string; senderId:string; clientMessageId:string; sequence:number; type:'text'|'image'|'contact'|'place'|'package'|'trip'; body:string; data?:Record<string,unknown>; createdAt:string }
-export interface Trip { id:string; conversationId:string; creatorId:string; peerId:string; cityId:string; endAt:string; status:'proposed'|'active'|'reviewable'|'cancelled'; frozen:boolean; confirmations:string[]; openedBy?:'scheduled'|'mutual'|'admin'; title:string }
+export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
+export interface ConversationMember { id:string; name:string; avatar:string }
+export interface Message { id:string; conversationId:string; senderId:string; senderName?:string; clientMessageId:string; sequence:number; type:'text'|'image'|'contact'|'place'|'package'|'trip'; body:string; data?:Record<string,unknown>; createdAt:string }
+export interface Trip { id:string; proposalVersion?:number; conversationId:string; creatorId:string; peerId:string; cityId:string; endAt:string; status:'proposed'|'active'|'reviewable'|'cancelled'; frozen:boolean; confirmations:string[]; openedBy?:'scheduled'|'mutual'|'admin'; title:string }
 export interface LayoutJob { id:string; status:'queued'|'running'|'validating'|'ready'|'failed'|'cancelled'; baseRevision:number; layout?:ProfileLayout; error?:string }
 export interface RealtimeEvent { event:string; data:Record<string,unknown> }
 export type CityMapLabel={name:Localized;kind:'capital'|'city'|'regional'|'district'};

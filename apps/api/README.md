@@ -1,4 +1,4 @@
-# Ourworld API
+# YoTrip API
 
 Development artwork uses relative `/api/v1/seed/avatar/...` and `/api/v1/seed/city/...` URLs so gateway port changes do not alter stored content. Re-running seed repairs only known fixture rows whose old local resource exactly matches their expected artwork; uploads and outside URLs are preserved. Legacy `/api/v1/assets/...` URLs redirect to the canonical seed resources.
 
@@ -9,11 +9,11 @@ NestJS hosts the Fastify application, with PostgreSQL as the source of truth. Re
 From the repository root, install workspace dependencies and build contracts first. Local scripts load the root `.env` when present; injected environment variables take precedence.
 
 ```text
-npm run build -w @ourworld/contracts
-npm run migrate -w @ourworld/api
-npm run seed -w @ourworld/api
-npm run dev -w @ourworld/api
-npm run worker:dev -w @ourworld/api
+npm run build -w @yotrip/contracts
+npm run migrate -w @yotrip/api
+npm run seed -w @yotrip/api
+npm run dev -w @yotrip/api
+npm run worker:dev -w @yotrip/api
 ```
 
 Production commands after building are `node apps/api/dist/main.js`, `node apps/api/dist/worker.js`, `node apps/api/dist/migrate.js` and `node apps/api/dist/seed.js`. Copy `apps/api/migrations` alongside `dist` into the image. Run migrations once before API replicas. The independent worker is required for email delivery, realtime outbox relay, scheduled reviews and layout generation.
@@ -28,17 +28,17 @@ Set `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` and `LLM_OUTPUT_MODE=json` for a 
 
 `LLM_OUTPUT_MODE` accepts only `json`, `json_schema` and `plain`. JSON mode sends `response_format: {type: "json_object"}`; schema mode sends a strict named JSON Schema derived from the fixed component contract; plain mode omits `response_format`. Schema-mode optional component values are nullable and normalized before normal server-side layout/reference validation. DeepSeek's local default remains `json`; schema mode should only be selected for a provider/model that supports it.
 
-SMTP and model tasks use independent queues and workers: `ourworld-mail` has its own SMTP concurrency, while only `ourworld-layout` has a global concurrency limit of two. Model recovery targets the layout queue. The protocol/queue test blocks two local HTTP fixture requests and verifies real SMTP delivery still completes; it is explicitly not a real DeepSeek connectivity test.
+SMTP and model tasks use independent queues and workers: `yotrip-mail` has its own SMTP concurrency, while only `yotrip-layout` has a global concurrency limit of two. Model recovery targets the layout queue. The protocol/queue test blocks two local HTTP fixture requests and verifies real SMTP delivery still completes; it is explicitly not a real DeepSeek connectivity test.
 
-Seed creates the base catalogue of 50 cities and 200 illustrative attractions, then enriches it with additional countries, cities and demo profiles. It also creates verified development accounts `traveler@ourworld.test`, `local@ourworld.test`, `admin@ourworld.test` plus `load0000@ourworld.test` through `load0999@ourworld.test`. The demo password comes from the local `DEMO_PASSWORD` setting. Seed listings are fictional development examples. `LOAD_SEED=true` additionally inserts 100,000 historical messages in 250 deterministic load conversations. `AUTH_LOGIN_LIMIT` can be temporarily raised for a local load-test profile; its normal default is 60 logins/minute/IP.
+Seed creates the base catalogue of 50 cities and 200 illustrative attractions, then enriches it with additional countries, cities and demo profiles. It also creates verified development accounts `traveler@yotrip.test`, `local@yotrip.test`, `admin@yotrip.test` plus `load0000@yotrip.test` through `load0999@yotrip.test`. The demo password comes from the local `DEMO_PASSWORD` setting. Seed listings are fictional development examples. `LOAD_SEED=true` additionally inserts 100,000 historical messages in 250 deterministic load conversations. `AUTH_LOGIN_LIMIT` can be temporarily raised for a local load-test profile; its normal default is 60 logins/minute/IP.
 
 Uploads accept verified JPEG, PNG, WebP and verification-only PDF up to 10 MB. Private files have short-lived signed media URLs so native/browser images do not need bearer headers. Profile galleries accept only the owner's public uploads. Verification and private chat files cannot be published as gallery assets.
 
 ## Verification
 
 ```text
-npm run typecheck -w @ourworld/api
-npm run test -w @ourworld/api
+npm run typecheck -w @yotrip/api
+npm run test -w @yotrip/api
 ```
 
 The API suite includes pure tests and integration tests. Run integration tests against a dedicated PostgreSQL database, Redis, S3-compatible storage and SMTP fixture. They create unique test accounts and disable them afterwards. Coverage includes password hashing/signatures, email and reset flows, refresh rotation, access control, concurrent unique conversations, idempotent messages, monotonic reads, blocks, public/draft isolation, stale layout conflicts, private media, random snapshots, and all review-opening paths with freeze precedence.

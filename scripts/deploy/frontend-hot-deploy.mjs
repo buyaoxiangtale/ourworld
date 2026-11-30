@@ -85,12 +85,12 @@ while(!stopping){
         installFingerprint=dependencies;
       }
       run('node','scripts/generate/sync-design.mjs','--web-only');
-      run('npm','run','build','-w','@ourworld/contracts');
-      run('npm','run','build','-w','@ourworld/globe');
+      run('npm','run','build','-w','@yotrip/contracts');
+      run('npm','run','build','-w','@yotrip/globe');
       run('node','scripts/generate/sync-globe.mjs','--web-only');
       // Keep the OpenAPI document from the running backend release.
       await copyFile(join(releases,'current/openapi.json'),join(work,'apps/web/public/openapi.json'));
-      run('npm','run','build','-w','@ourworld/web');
+      run('npm','run','build','-w','@yotrip/web');
       if(!stopping&&(await scan(source,cache)).fingerprint===attempted){
         const version=`${Date.now()}-hot-${attempted.slice(0,12)}-${randomUUID().slice(0,8)}`;
         await publishRelease(join(work,'apps/web/dist'),releases,version);

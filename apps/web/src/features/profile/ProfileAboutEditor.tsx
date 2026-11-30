@@ -1,6 +1,6 @@
 import {useId,useRef,useState,type ReactNode} from 'react';
 import {Check,ImagePlus,Lightbulb,X} from 'lucide-react';
-import {DEFAULT_BIO_BACKGROUND_OPACITY,type BioBackground,type User} from '@ourworld/contracts';
+import {DEFAULT_BIO_BACKGROUND_OPACITY,type BioBackground,type User} from '@yotrip/contracts';
 import {getSession,send,setSession,upload} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';

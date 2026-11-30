@@ -1,5 +1,5 @@
 import {ArrowRight} from 'lucide-react';
-import type {Place} from '@ourworld/contracts';
+import type {Place} from '@yotrip/contracts';
 import {api} from '../../api';
 import {useApp} from '../../context';
 import {useLoad} from '../../hooks';

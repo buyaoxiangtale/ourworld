@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/auth-session');await mkdir(out,{recursive:true});
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/auth-session');await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
 const checks=[],errors=[];const check=(value,label)=>{assert(value,label);checks.push(label);console.log('ok: '+label);};
 const user={id:'auth-fixture',name:'登录测试用户',avatar:'',bio:'保留登录测试',verified:true,providerStatus:'none',role:'admin',accountType:'individual',tags:['摄影'],cityIds:[],priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
@@ -36,7 +36,7 @@ async function fixture(initial,withoutLocks=false){
  return {context,state,open};
 }
 async function profile(page){await page.locator('[data-tab="profile"]').click();}
-async function login(page){await page.getByRole('button',{name:'开始我的主页',exact:true}).click();const dialog=page.getByRole('dialog',{name:'欢迎来到 Ourworld',exact:true});await dialog.getByLabel('邮箱',{exact:true}).fill('login@example.test');await dialog.getByLabel('密码',{exact:true}).fill('Fixture-password-2026!');await dialog.getByRole('button',{name:'进入我的世界',exact:true}).click();await page.locator('.owner-name').waitFor();}
+async function login(page){await page.getByRole('button',{name:'开始我的主页',exact:true}).click();const dialog=page.getByRole('dialog',{name:'欢迎来到 YoTrip',exact:true});await dialog.getByLabel('邮箱',{exact:true}).fill('login@example.test');await dialog.getByLabel('密码',{exact:true}).fill('Fixture-password-2026!');await dialog.getByRole('button',{name:'进入我的世界',exact:true}).click();await page.locator('.owner-name').waitFor();}
 async function confirmSignOut(page,trigger){await trigger.click();const dialog=page.getByRole('dialog',{name:'确认退出登录',exact:true});await dialog.waitFor();await dialog.getByRole('button',{name:'确认退出',exact:true}).click();}
 async function guest(page){await page.getByRole('button',{name:'开始我的主页',exact:true}).waitFor();check(await page.locator('.owner-name').count()===0,'logged-out page hides private owner information');}
 try{

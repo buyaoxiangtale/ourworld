@@ -41,7 +41,7 @@ export async function applyEnrichedSeed(c:PoolClient,passwordHash:string):Promis
  return changed;
 }
 export async function enrichSeed():Promise<Awaited<ReturnType<typeof applyEnrichedSeed>>>{
- const hash=await hashPassword(process.env.DEMO_PASSWORD||'Ourworld2026!');
+ const hash=await hashPassword(process.env.DEMO_PASSWORD||'YoTrip2026!');
  const result=await transaction(c=>applyEnrichedSeed(c,hash));
  console.log(`Enriched catalog: 18 country stories/artworks; added ${result.countries} countries, ${result.cities} cities, ${result.demoProfiles} demo profiles; updated ${result.updatedCountries} legacy country templates.`);return result;
 }

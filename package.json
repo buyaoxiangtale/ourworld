@@ -1,5 +1,5 @@
 {
-  "name": "ourworld",
+  "name": "yotrip",
   "private": true,
   "version": "0.1.0",
   "workspaces": [
@@ -9,16 +9,16 @@
     "packages/globe"
   ],
   "scripts": {
-    "build": "npm run prepare:assets && npm run build -w @ourworld/api && npm run build -w @ourworld/web",
-    "dev:api": "npm run dev -w @ourworld/api",
-    "dev:web": "npm run dev -w @ourworld/web",
+    "build": "npm run prepare:assets && npm run build -w @yotrip/api && npm run build -w @yotrip/web",
+    "dev:api": "npm run dev -w @yotrip/api",
+    "dev:web": "npm run dev -w @yotrip/web",
     "frontend:watch": "npm run dev:web",
     "frontend:logs": "docker compose logs -f --tail=80 gateway api",
     "test:frontend-release": "node --test tests/unit/frontend-release.test.mjs",
-    "test": "npm run build -w @ourworld/contracts && npm run test -w @ourworld/api && node tests/unit/color-tokens.mjs && node --test tests/unit/*.test.mjs && node tests/unit/profile-refs.mjs",
-    "typecheck": "npm run build -w @ourworld/contracts && npm run typecheck -w @ourworld/contracts && npm run typecheck -w @ourworld/globe && npm run typecheck -w @ourworld/api && npm run typecheck -w @ourworld/web",
-    "prepare:assets": "node scripts/generate/sync-design.mjs && node scripts/generate/generate-openapi.mjs && npm run build -w @ourworld/contracts && npm run build -w @ourworld/globe && node scripts/generate/sync-globe.mjs",
-    "dev:worker": "npm run worker:dev -w @ourworld/api"
+    "test": "npm run build -w @yotrip/contracts && npm run test -w @yotrip/api && node tests/unit/color-tokens.mjs && node --test tests/unit/*.test.mjs && node tests/unit/profile-refs.mjs",
+    "typecheck": "npm run build -w @yotrip/contracts && npm run typecheck -w @yotrip/contracts && npm run typecheck -w @yotrip/globe && npm run typecheck -w @yotrip/api && npm run typecheck -w @yotrip/web",
+    "prepare:assets": "node scripts/generate/sync-design.mjs && node scripts/generate/generate-openapi.mjs && npm run build -w @yotrip/contracts && npm run build -w @yotrip/globe && node scripts/generate/sync-globe.mjs",
+    "dev:worker": "npm run worker:dev -w @yotrip/api"
   },
   "engines": {
     "node": ">=24"

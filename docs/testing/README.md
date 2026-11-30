@@ -5,40 +5,40 @@
 ## 默认检查
 
 ```sh
-uv run ourworld setup
-uv run ourworld check
+uv run yotrip setup
+uv run yotrip check
 ```
 
 检查包含四个 TypeScript 工作区的类型、API 单元与集成用例、视觉令牌、主页资源引用、前端发布工具，以及 Python 命令入口和清理边界。API 集成用例需要测试环境中的 PostgreSQL、Redis、文件存储和邮件服务。Python 格式和静态检查由锁定的 Ruff 执行。
 
 ## 浏览器回归
 
-先启动网页，再安装 Chromium。默认目标为 `http://127.0.0.1:8188`，可用 `OURWORLD_WEB_URL` 覆盖。
+先启动网页，再安装 Chromium。默认目标为 `http://127.0.0.1:8188`，可用 `YOTRIP_WEB_URL` 覆盖。
 
 ```sh
-uv run ourworld browsers
-uv run ourworld test web auth-session
-uv run ourworld test web profile-owner
-uv run ourworld test web profile-items
-uv run ourworld test web profile-hobbies
-uv run ourworld test web profile-package-cities
-uv run ourworld test web profile-sheet-position
-uv run ourworld test web slide-exit
-uv run ourworld test web globe
-uv run ourworld test web globe-country-dialog
-uv run ourworld test web country-cities
-uv run ourworld test web globe-first-open
-uv run ourworld test web globe-recovery
-uv run ourworld test web globe-boundaries
-uv run ourworld test web globe-search
-uv run ourworld test web globe-map-loading
-uv run ourworld test web globe-shanghai-focus
-uv run ourworld test web locale
+uv run yotrip browsers
+uv run yotrip test web auth-session
+uv run yotrip test web profile-owner
+uv run yotrip test web profile-items
+uv run yotrip test web profile-hobbies
+uv run yotrip test web profile-package-cities
+uv run yotrip test web profile-sheet-position
+uv run yotrip test web slide-exit
+uv run yotrip test web globe
+uv run yotrip test web globe-country-dialog
+uv run yotrip test web country-cities
+uv run yotrip test web globe-first-open
+uv run yotrip test web globe-recovery
+uv run yotrip test web globe-boundaries
+uv run yotrip test web globe-search
+uv run yotrip test web globe-map-loading
+uv run yotrip test web globe-shanghai-focus
+uv run yotrip test web locale
 ```
 
 `profile-*` 和 `slide-exit` 使用接口夹具；`globe-country-dialog` 使用两次触摸的桥接夹具，验证国家信息不会被后续兼容点击误关，并检查正常点击与键盘关闭。`country-cities` 验证国家弹窗到城市卡片的导航、触摸横滑、鼠标拖动、方向键切换、返回位置保留，以及空数据、单城市和失败重试。`globe-recovery` 使用真实 WebGL 与接口夹具，模拟上下文丢失、返回页面、静止画面缩放和恢复超时。`globe` 使用真实地点 API；`globe-boundaries` 使用本地网页构建预览和真实地点 API。`frontend-updates`、`globe-boundaries` 和 `all` 会先自动构建当前源码，保证清理过产物后仍可执行。`people-cards`、`experience-ui`、`swipe-physics`、`nav-layout`、`email-links`、`frontend-updates` 保留独立回归入口。
 
-`uv run ourworld test web all` 顺序运行全部网页脚本，其中含真实服务脚本，应使用开发或测试环境。
+`uv run yotrip test web all` 顺序运行全部网页脚本，其中含真实服务脚本，应使用开发或测试环境。
 
 `globe-search` 验证分页、请求过期、国家和城市各自定位、景点结果排除、城市真实边界高亮，以及边界缺失时的定位。布局回归覆盖两种桌面尺寸、手机底部四个选项卡与键盘弹出时的滚动。
 
@@ -55,10 +55,10 @@ uv run ourworld test web locale
 ## 集成与恢复
 
 ```sh
-uv run ourworld test integration api
-uv run ourworld test integration catalog
-uv run ourworld test integration frontend-release
-uv run ourworld test integration recovery
+uv run yotrip test integration api
+uv run yotrip test integration catalog
+uv run yotrip test integration frontend-release
+uv run yotrip test integration recovery
 ```
 
 API 验收会使用种子账户创建测试数据；恢复验收默认只生成计划，追加 `--execute` 后才实际中断并恢复本地服务。发布验收以只读方式检查 API、worker、当前前端版本和静态资源。提交发布核对三者的提交号，热部署验收核对前端版本标记及监听容器。应在允许这些操作的测试环境执行。测试读取 `.env`，不会在输出中列出密钥。

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/globe-recovery');await mkdir(out,{recursive:true});
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/globe-recovery');await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu','--enable-unsafe-swiftshader']});
 const checks=[],errors=[],measurements=[];const check=(value,label)=>{assert(value,label);checks.push(label);};
 const city={id:'city-paris',kind:'city',name:{zh:'巴黎',en:'Paris'},country:'France',lat:48.86,lng:2.35,description:{zh:'',en:''},image:''};
@@ -15,11 +15,11 @@ const setup=async({hidden=false}={})=>{
  },hidden);
  await context.route('**/api/v1/**',route=>{const url=new URL(route.request().url());if(url.pathname.includes('/users/'))return route.fulfill({status:404,json:{message:'No demo fixture'}});return route.fulfill({json:{items:url.pathname.endsWith('/places')?(url.searchParams.get('kind')==='country'?[country]:[city]):[]}});});
  const page=await context.newPage();page.setDefaultTimeout(20000);page.on('pageerror',error=>errors.push(error.message));await page.goto(base,{waitUntil:'domcontentloaded'});
- await page.waitForFunction(hidden=>hidden?document.querySelector('.globe-frame')?.contentWindow?.OurworldGlobe?.ready:window.__events.some(event=>event.event==='rendererReady'&&event.data.texturesReady),hidden,{timeout:45000});
+ await page.waitForFunction(hidden=>hidden?document.querySelector('.globe-frame')?.contentWindow?.YoTripGlobe?.ready:window.__events.some(event=>event.event==='rendererReady'&&event.data.texturesReady),hidden,{timeout:45000});
  return {page,context};
 };
 const frame=page=>page.frames().find(frame=>frame.url().includes('/globe/'));
-const command=(page,event,data)=>frame(page).evaluate(message=>window.OurworldGlobe.receive(message),{bridgeVersion:1,event,data});
+const command=(page,event,data)=>frame(page).evaluate(message=>window.YoTripGlobe.receive(message),{bridgeVersion:1,event,data});
 const visible=async(page,label)=>{
  const shot=await page.frameLocator('.globe-frame').locator('#globe canvas').first().screenshot({path:resolve(out,`${label}.png`)});
  const result=await page.evaluate(async data=>{const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);const size=Math.floor(Math.min(image.width,image.height)*.35),pixels=ctx.getImageData(Math.floor((image.width-size)/2),Math.floor((image.height-size)/2),size,size).data;let lit=0,min=255,max=0;for(let i=0;i<pixels.length;i+=4){const value=Math.max(pixels[i],pixels[i+1],pixels[i+2]);if(value>30)lit++;min=Math.min(min,value);max=Math.max(max,value);}const all=ctx.getImageData(0,0,canvas.width,canvas.height).data;let fullLit=0,fullMin=255,fullMax=0;for(let i=0;i<all.length;i+=4){const value=Math.max(all[i],all[i+1],all[i+2]);if(value>30)fullLit++;fullMin=Math.min(fullMin,value);fullMax=Math.max(fullMax,value);}return {lit:lit/(pixels.length/4),contrast:max-min,fullLit:fullLit/(all.length/4),fullContrast:fullMax-fullMin};},shot.toString('base64'));
@@ -31,7 +31,7 @@ try{
  const token=await frame(page).evaluate(()=>window.__loadToken);
  for(let i=1;i<=2;i++){
   const count=await page.evaluate(()=>window.__events.filter(event=>event.event==='rendererReady'&&event.data.recovered).length);await lose(page);await page.waitForTimeout(180);
-  check(await frame(page).evaluate(()=>!window.OurworldGlobe.ready&&!document.querySelector('#boot').classList.contains('done')),`loss ${i}: renderer readiness is cleared and recovery loading is shown`);
+  check(await frame(page).evaluate(()=>!window.YoTripGlobe.ready&&!document.querySelector('#boot').classList.contains('done')),`loss ${i}: renderer readiness is cleared and recovery loading is shown`);
   await frame(page).evaluate(()=>window.__lostContext.restoreContext());
   await page.waitForFunction(count=>window.__events.filter(event=>event.event==='rendererReady'&&event.data.recovered).length>count,count);await page.waitForTimeout(850);await visible(page,`restored-${i}`);
   check(await frame(page).evaluate(()=>window.__loadToken)===token,`restore ${i}: context recovery keeps the same iframe and scene`);
@@ -44,7 +44,7 @@ try{
  await page.emulateMedia({reducedMotion:'no-preference'});await command(page,'setActive',{active:true});await page.waitForTimeout(800);await lose(page);await page.waitForTimeout(180);await frame(page).evaluate(()=>window.__lostContext.restoreContext());await page.waitForTimeout(1100);await visible(page,'rotating-restore');
  await command(page,'focusPlace',{place:city});await page.waitForFunction(()=>window.__events.some(event=>event.event==='cameraChanged'&&Math.abs(event.data.lat-48.86)<.01));
  const camera=await page.evaluate(()=>window.__events.filter(event=>event.event==='cameraChanged').at(-1).data),oldToken=await frame(page).evaluate(()=>window.__loadToken);await lose(page);
- await page.waitForFunction(token=>{const globe=document.querySelector('.globe-frame')?.contentWindow;return globe?.__loadToken&&globe.__loadToken!==token&&globe.OurworldGlobe?.ready;},oldToken,{timeout:20000});
+ await page.waitForFunction(token=>{const globe=document.querySelector('.globe-frame')?.contentWindow;return globe?.__loadToken&&globe.__loadToken!==token&&globe.YoTripGlobe?.ready;},oldToken,{timeout:20000});
  await page.waitForTimeout(850);await visible(page,'automatic-reload');
  const restored=await frame(page).evaluate(()=>({markers:window.__commands.find(command=>command.event==='setMarkers'),camera:window.__commands.find(command=>command.event==='restoreCamera'),active:window.__commands.filter(command=>command.event==='setActive').at(-1)}));
  check(restored.markers?.data.places.some(place=>place.id==='city-paris'),'automatic reload restores city and country markers');

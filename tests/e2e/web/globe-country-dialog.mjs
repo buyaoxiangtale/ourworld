@@ -3,7 +3,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
 
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/globe-country-dialog');
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/globe-country-dialog');
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
 const checks=[],errors=[];
@@ -18,7 +18,7 @@ try{
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><style>html,body{margin:0;width:100%;height:100%}</style><body><div>Interactive globe</div><script>
    const emit=(event,data)=>parent.postMessage({bridgeVersion:1,event,data},location.origin);
    window.__commands=[];
-   window.OurworldGlobe={ready:true,receive(){}};addEventListener('message',({data})=>window.__commands.push(data.event));let taps=0;
+   window.YoTripGlobe={ready:true,receive(){}};addEventListener('message',({data})=>window.__commands.push(data.event));let taps=0;
    addEventListener('pointerup',()=>{if(++taps%2)emit('cameraChanged',{lat:46,lng:2,altitude:1.1});else emit('placeSelected',{place:${JSON.stringify(country)}});});
    setTimeout(()=>emit('rendererReady',{texturesReady:true}),30);
   </script>`}));

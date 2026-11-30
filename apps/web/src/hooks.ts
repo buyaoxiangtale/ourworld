@@ -1,13 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {ApiError} from './api';
 import {readLocale,translator} from './i18n';
-import type { RealtimeEvent } from '@ourworld/contracts';
+import type { RealtimeEvent } from '@yotrip/contracts';
 export function useLoad<T>(loader:()=>Promise<T>,deps:unknown[]=[]){
   const ref=useRef(loader);ref.current=loader;const [serial,setSerial]=useState(0);const [data,setData]=useState<T>();const [failure,setFailure]=useState<{cause:unknown}>();const [loading,setLoading]=useState(true);
   useEffect(()=>{let alive=true;setLoading(true);setFailure(undefined);ref.current().then(v=>{if(alive)setData(v);}).catch(e=>{if(alive)setFailure({cause:e});}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[...deps,serial]);
   const reload=useCallback(()=>setSerial(n=>n+1),[]);return {data,error:failure?errorMessage(failure.cause):'',loading,reload,setData};
 }
-export function useRealtime(listener:(event:RealtimeEvent)=>void){const ref=useRef(listener);ref.current=listener;useEffect(()=>{const callback=(e:Event)=>ref.current((e as CustomEvent<RealtimeEvent>).detail);window.addEventListener('ourworld:realtime',callback);return()=>window.removeEventListener('ourworld:realtime',callback);},[]);}
+export function newClientRequestId(){
+ return Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+export function useCreationRequests(){
+ const pending=useRef(new Map<string,string>());
+ return {
+  idFor(payload:object){
+   const key=JSON.stringify(payload);
+   const existing=pending.current.get(key);
+   if(existing)return existing;
+   const id=newClientRequestId();
+   pending.current.set(key,id);
+   return id;
+  },
+  complete(payload:object){pending.current.delete(JSON.stringify(payload));},
+ };
+}
+export function useRealtime(listener:(event:RealtimeEvent)=>void){const ref=useRef(listener);ref.current=listener;useEffect(()=>{const callback=(e:Event)=>ref.current((e as CustomEvent<RealtimeEvent>).detail);window.addEventListener('yotrip:realtime',callback);return()=>window.removeEventListener('yotrip:realtime',callback);},[]);}
 export function errorMessage(e:unknown){
   const locale=readLocale(),t=translator(locale);
   const code=e&&typeof e==='object'&&'code' in e?String(e.code):'';
@@ -27,6 +44,15 @@ export function errorMessage(e:unknown){
    case 'SESSION_CHANGED':
    case 'REFRESH_FAILED':
    case 'UNAUTHORIZED':return t('登录状态已失效，请重新登录。','Your session has expired. Sign in again.');
+   case 'INVALID_GROUP_SIZE':return t('请选择 2 至 19 位联系人。','Select 2 to 19 contacts.');
+   case 'INVALID_GROUP_CONTACTS':return t('部分联系人已不可用，请重新选择。','Some contacts are unavailable. Choose again.');
+   case 'GROUP_BLOCKED':return t('所选成员中存在拉黑关系，请调整选择。','Some selected members cannot join the same group. Change your selection.');
+   case 'GROUP_TEXT_ONLY':return t('群聊目前仅支持文字消息。','Group chats currently support text only.');
+   case 'CREATION_REQUEST_CONFLICT':return t('这次提交的编号已用于其他内容，请重新打开表单。','This request ID was already used for different content. Reopen the form.');
+   case 'TRIP_VERSION_REQUIRED':return t('请刷新或更新客户端后确认新版行程。','Refresh or update your app before accepting this proposal.');
+   case 'MESSAGE_ID_CONFLICT':return t('消息编号被重复用于不同内容，请重新发送。','This message ID was reused with different content. Send a new message.');
+   case 'INVALID_REPORT_ACTION':return t('该举报不支持此处理方式。','This action is not available for the reported target.');
+   case 'REPORT_ALREADY_RESOLVED':return t('这条举报已由管理员处理。','An administrator has already handled this report.');
    case 'RATE_LIMITED':return t('操作太频繁，请稍后重试。','Too many requests. Please try again later.');
   }
   if(locale==='en'&&!/\p{Script=Han}/u.test(message)&&e.status<500)return message;

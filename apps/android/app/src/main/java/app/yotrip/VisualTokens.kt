@@ -1,5 +1,5 @@
 // Generated from packages/contracts/assets/visual.json. Run node scripts/generate/sync-design.mjs.
-package app.ourworld
+package app.yotrip
 import androidx.compose.ui.graphics.Color
 internal object OWVisual {
     val bg = Color(0xff121112)

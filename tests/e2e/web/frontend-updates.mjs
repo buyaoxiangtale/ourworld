@@ -11,7 +11,7 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844}});let version='initial',unavailable=false,loads=0;
  const user={id:'update-fixture',name:'更新验收',avatar:'',bio:'',verified:true,providerStatus:'none',role:'user',accountType:'individual',tags:[],cityIds:[]};
  await context.addInitScript(user=>{sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));localStorage.setItem('ourworld.locale','zh');},user);
- await context.route('http://127.0.0.1:5190/',async route=>{const response=await route.fetch();const html=(await response.text()).replace('</head>',`<meta name="ourworld-frontend-version" content="${version}"></head>`);await route.fulfill({response,body:html});});
+ await context.route('http://127.0.0.1:5190/',async route=>{const response=await route.fetch();const html=(await response.text()).replace('</head>',`<meta name="yotrip-frontend-version" content="${version}"></head>`);await route.fulfill({response,body:html});});
  await context.route('**/frontend-version.json',route=>route.fulfill({status:unavailable?503:200,json:{version}}));
  await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html></html>'}));
  await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());

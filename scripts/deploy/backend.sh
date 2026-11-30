@@ -5,12 +5,13 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 project_dir=$(cd -- "$script_dir/../.." && pwd -P)
 cd -- "$project_dir"
 
-image=ourworld-api:local
+image=yotrip-api:local
 base_url=http://127.0.0.1:8188
+source "$script_dir/compose-project.sh"
 
 git_dir=$(git rev-parse --git-common-dir)
 exec 9>"$git_dir/ourworld-release.lock"
-flock -n 9 || { printf '%s\n' '已有 Ourworld 发布在执行。' >&2; exit 1; }
+flock -n 9 || { printf '%s\n' '已有 YoTrip 发布在执行。' >&2; exit 1; }
 
 deploy_backend() {
     local expected_image=$1
@@ -32,12 +33,12 @@ deploy_backend() {
 # Build the committed release without copying uncommitted changes or local environment files.
 branch=${1:-$(git branch --show-current)}
 revision=$(git rev-parse --verify "refs/heads/$branch^{commit}")
-frontend_image="ourworld-frontend-release:$revision"
+frontend_image="yotrip-frontend-release:$revision"
 work_dir=$(mktemp -d --tmpdir="${TMPDIR:-$project_dir}" .backend-release.XXXXXXXX)
 paused_hot_watcher=
 cleanup() {
     rm -rf -- "$work_dir"
-    if [[ -n $paused_hot_watcher ]] && ! docker start "$paused_hot_watcher" >/dev/null; then
+    if [[ -n $paused_hot_watcher ]] && ! printf '%s\n' "$paused_hot_watcher" | xargs -r docker start >/dev/null; then
         printf '%s\n' '前端热部署容器恢复失败，请检查 Docker。' >&2
         exit 1
     fi
@@ -45,7 +46,7 @@ cleanup() {
 trap cleanup EXIT
 mkdir -- "$work_dir/source"
 (umask 022; git archive "$revision" | tar -xf - -C "$work_dir/source")
-compose=(docker compose --project-directory "$project_dir" -p ourworld -f "$work_dir/source/compose.yaml")
+compose=(docker compose --project-directory "$project_dir" -p "$YOTRIP_COMPOSE_PROJECT" -f "$work_dir/source/compose.yaml")
 
 containers=$("${compose[@]}" ps -q api worker)
 previous_image=
@@ -58,7 +59,7 @@ if [[ -n $containers ]]; then
     fi
 fi
 if [[ -n $previous_image ]]; then
-    rollback_image="ourworld-api:rollback-${previous_image:7:12}"
+    rollback_image="yotrip-api:rollback-${previous_image:7:12}"
     docker image tag "$previous_image" "$rollback_image"
 fi
 
@@ -70,15 +71,14 @@ docker build --target frontend-release --label "org.opencontainers.image.revisio
 candidate=$(docker image inspect --format '{{.Id}}' "$(cat -- "$work_dir/image-id")")
 docker image tag "$(cat -- "$work_dir/frontend-image-id")" "$frontend_image"
 
-# A container from the old configuration can still be writing to the release volume.
-legacy_watcher=$(docker ps -q --filter label=com.docker.compose.project=ourworld \
-    --filter label=com.docker.compose.service=frontend-watch)
-if [[ -n $legacy_watcher ]]; then
-    xargs -r docker stop <<< "$legacy_watcher"
+hot_watcher=$(docker ps -q --filter label=com.yotrip.frontend-hot-deploy=8188)
+legacy_hot_watcher=$(docker ps -q --filter label=com.ourworld.frontend-hot-deploy=8188)
+if [[ -n $legacy_hot_watcher ]]; then
+    # Its image contains the old workspace scope. A successful YoTrip release replaces it.
+    hot_watcher=$(printf '%s\n' "$hot_watcher" "$legacy_hot_watcher" | awk 'NF' | sort -u)
 fi
-hot_watcher=$(docker ps -q --filter label=com.ourworld.frontend-hot-deploy=8188)
 if [[ -n $hot_watcher ]]; then
-    docker stop --timeout 30 "$hot_watcher" >/dev/null
+    printf '%s\n' "$hot_watcher" | xargs -r docker stop --timeout 30 >/dev/null
     paused_hot_watcher=$hot_watcher
 fi
 
@@ -92,13 +92,16 @@ if ! "${compose[@]}" run --rm --no-deps migrate; then
 fi
 if deploy_backend "$candidate" "$revision"; then
     previous_frontend=$(curl --fail --silent --max-time 5 "$base_url/frontend-version.json") || previous_frontend=
-    if OURWORLD_FRONTEND_RELEASE_IMAGE="$frontend_image" "${compose[@]}" run --rm --no-deps -T frontend-release "$revision"; then
+    if YOTRIP_FRONTEND_RELEASE_IMAGE="$frontend_image" "${compose[@]}" run --rm --no-deps -T frontend-release "$revision"; then
         if ! metadata=$(curl --fail --silent --show-error --retry 5 --retry-delay 1 --max-time 10 "$base_url/frontend-version.json") ||
             [[ $metadata != *\"revision\":\"$revision\"* ]]; then
             printf '%s\n' '前端发布已执行，但网关返回的版本无法确认。后端保持新版。' >&2
             exit 1
         fi
-        printf 'Ourworld 前后端已就绪，提交 %s\n' "$revision"
+        if [[ -n $legacy_hot_watcher ]]; then
+            paused_hot_watcher=$(printf '%s\n' "$paused_hot_watcher" | awk -v skip="$legacy_hot_watcher" 'BEGIN{n=split(skip,ids,"\n");for(i=1;i<=n;i++)omit[ids[i]]=1} NF&&!omit[$0]')
+        fi
+        printf 'YoTrip 前后端已就绪，提交 %s\n' "$revision"
         exit 0
     fi
     if [[ -z $previous_frontend ]] ||

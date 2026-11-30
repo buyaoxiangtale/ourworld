@@ -1,4 +1,4 @@
-package app.ourworld
+package app.yotrip
 
 import android.annotation.SuppressLint
 import android.graphics.BitmapFactory

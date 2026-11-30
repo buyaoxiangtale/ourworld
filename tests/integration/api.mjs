@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const base=(process.env.TEST_BASE_URL||'http://127.0.0.1:8188/api/v1').replace(/\/$/,'');
-const password=process.env.DEMO_PASSWORD||'Ourworld2026!';
+const password=process.env.DEMO_PASSWORD||'YoTrip2026!';
 const results=[];
 async function request(path,{token,method='GET',body,expected}={}) {
  const response=await fetch(base+path,{method,headers:{...(token?{Authorization:`Bearer ${token}`} : {}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
@@ -14,9 +14,9 @@ async function request(path,{token,method='GET',body,expected}={}) {
 }
 async function test(name,run){const start=Date.now();try{await run();results.push({name,passed:true,ms:Date.now()-start});console.log('PASS '+name)}catch(e){results.push({name,passed:false,error:e.message,ms:Date.now()-start});console.error('FAIL '+name+': '+e.message)}}
 const login=async email=>request('/auth/login',{method:'POST',body:{email,password}});
-const traveler=await login('traveler@ourworld.test');
-const local=await login('local@ourworld.test');
-const admin=await login('admin@ourworld.test');
+const traveler=await login('traveler@yotrip.test');
+const local=await login('local@yotrip.test');
+const admin=await login('admin@yotrip.test');
 let city,conversation,trip;
 await test('health and access isolation',async()=>{await request('/health');await request('/profile/draft',{expected:401});await request('/admin/users',{token:traveler.accessToken,expected:403});});
 await test('bilingual place search',async()=>{const a=await request('/places?q=Paris');const b=await request('/places?q='+encodeURIComponent('巴黎'));city=a.items.find(x=>x.kind==='city');assert.ok(city);assert.ok(b.items.some(x=>x.id===city.id));});

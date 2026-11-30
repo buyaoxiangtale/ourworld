@@ -4,7 +4,7 @@
 
 `apps` 是可交付应用，保持 Android、iOS 的原生工程约定；`packages` 保存跨客户端共享源码和源素材。网页业务模块按功能归类，个人主页统一放在 `apps/web/src/features/profile`。
 
-`scripts` 保存构建、开发、部署、素材及压测自动化；`tools/ourworld_tools` 提供 uv 命令入口。执行外部工具时保留其退出码，以仓库根目录为工作目录，不经过拼接的 shell 命令。
+`scripts` 保存构建、开发、部署、素材及压测自动化；`tools/yotrip_tools` 提供 uv 命令入口。执行外部工具时保留其退出码，以仓库根目录为工作目录，不经过拼接的 shell 命令。
 
 `tests/unit` 为仓库和前端逻辑检查，`tests/tools` 为 Python 工具测试，`tests/e2e/web` 为浏览器回归，`tests/integration` 为真实服务验收，`tests/load` 为 k6。API 工作区单元测试位于 `apps/api/test`。
 
@@ -27,8 +27,8 @@
 
 ## 清理
 
-`uv run ourworld clean --dry-run` 显示清理列表，`uv run ourworld clean` 仅删除允许列表中的可再生成内容。工具不会跟随路径跳出仓库删除外部目录。报告、依赖缓存和持久化数据不在默认清理范围内。
+`uv run yotrip clean --dry-run` 显示清理列表，`uv run yotrip clean` 仅删除允许列表中的可再生成内容。工具不会跟随路径跳出仓库删除外部目录。报告、依赖缓存和持久化数据不在默认清理范围内。
 
-同步地球构建产物时会清理目标目录里已被替换的地球入口、地图细节模块和瓦片解析脚本。部署环境的发布目录由部署脚本管理。当前应用数据库由 Compose 的 PostgreSQL 数据卷 `ourworld_postgres-data` 持久化。仓库通过迁移与种子脚本初始化数据库，构建和发布均复用持久卷。迁移 `001` 至 `006` 属于现行数据库初始化和升级路径，其中 `005` 是由迁移程序执行的城市介绍数据迁移。
+同步地球构建产物时会清理目标目录里已被替换的地球入口、地图细节模块和瓦片解析脚本。部署环境的发布目录由部署脚本管理。新安装使用 `yotrip_postgres-data` 持久化。改名前部署的环境继续使用 `ourworld_postgres-data`。仓库通过迁移与种子脚本初始化数据库，构建和发布均复用持久卷。迁移从 `001` 开始依次执行。城市介绍迁移 `005` 由程序执行，其余迁移使用 `apps/api/migrations` 中的 SQL。现行迁移链包括社区权限、群聊、分页、重试去重、行程修订、举报与认证一致性。
 
 历史设计和验收记录位于 `docs/archive`。其中的旧版命令、截图和安装包信息保留原记录的含义，当前操作方式以根 README 为准。

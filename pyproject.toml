@@ -1,13 +1,13 @@
 [project]
-name = "ourworld-tools"
+name = "yotrip-tools"
 version = "0.1.0"
-description = "Repository tooling for the Ourworld applications"
+description = "Repository tooling for the YoTrip applications"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = []
 
 [project.scripts]
-ourworld = "ourworld_tools.cli:main"
+yotrip = "yotrip_tools.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]

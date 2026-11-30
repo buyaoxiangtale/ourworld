@@ -1,7 +1,7 @@
 import {useId,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowLeft,Check,MapPin,Search,X} from 'lucide-react';
-import {EDUCATION_LEVELS,type EducationLevel,type Place,type User} from '@ourworld/contracts';
+import {EDUCATION_LEVELS,type EducationLevel,type Place,type User} from '@yotrip/contracts';
 import {countryName} from '../../i18n';
 import {ApiError,api,getSession,send,setSession} from '../../api';
 import {useApp} from '../../context';

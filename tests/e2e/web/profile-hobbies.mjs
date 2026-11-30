@@ -3,13 +3,13 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
 const out=resolve('artifacts/profile-hobbies');await mkdir(out,{recursive:true});
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188';
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
 const hobbyPhoto=await readFile(resolve('apps/api/assets/photos/portraits/01.jpg'));
 const mediaId='caa8389a-bfcc-4026-9245-63c20d012345';
-const sampleFiles=process.env.OURWORLD_HOBBY_PHOTOS?.split(':')??[];
+const sampleFiles=process.env.YOTRIP_HOBBY_PHOTOS?.split(':')??[];
 const samplePhotos=await Promise.all(sampleFiles.map(file=>readFile(file)));
-const preview=process.env.OURWORLD_HOBBY_PREVIEW;
+const preview=process.env.YOTRIP_HOBBY_PREVIEW;
 const checks=[],errors=[];const check=(value,label)=>{assert(value,label);checks.push(label);};
 try{
  for(const width of [360,390,430]){

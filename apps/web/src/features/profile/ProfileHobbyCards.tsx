@@ -1,6 +1,6 @@
 import {useState,type KeyboardEvent} from 'react';
 import {Heart,Pencil,Plus} from 'lucide-react';
-import type {ProfileLayout} from '@ourworld/contracts';
+import type {ProfileLayout} from '@yotrip/contracts';
 import {API_BASE} from '../../api';
 import {useApp} from '../../context';
 import {groupSelectedHobbies,hobbyKey,readHobbyDetails} from './profile-hobbies';

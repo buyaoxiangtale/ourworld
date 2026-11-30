@@ -1,4 +1,4 @@
-package app.ourworld
+package app.yotrip
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

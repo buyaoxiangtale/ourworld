@@ -21,11 +21,11 @@ context.on('request',r=>{if(new URL(r.url()).hostname!=='127.0.0.1')external.pus
 const page=await context.newPage();page.setDefaultTimeout(30000);
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('Failed to load resource'))errors.push(m.text());});
-const command=(event,data)=>page.evaluate(({event,data})=>window.OurworldGlobe.receive({bridgeVersion:1,event,data}),{event,data});
+const command=(event,data)=>page.evaluate(({event,data})=>window.YoTripGlobe.receive({bridgeVersion:1,event,data}),{event,data});
 // Set the view and tap in a single task so the test uses a deterministic
 // point on the spinning globe even under software rendering.
 const tapGlobe=(x,y,pov)=>page.evaluate(({x,y,pov})=>{
- if(pov)window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:pov});
+ if(pov)window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:pov});
  const target=document.querySelector('#globe canvas');
  const proto=Element.prototype,capture=proto.setPointerCapture,release=proto.releasePointerCapture;
  proto.setPointerCapture=function(){};proto.releasePointerCapture=function(){};
@@ -104,7 +104,7 @@ try{
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.evaluate(china=>{
   window.__events=[];
-  const send=(event,data)=>window.OurworldGlobe.receive({bridgeVersion:1,event,data});
+  const send=(event,data)=>window.YoTripGlobe.receive({bridgeVersion:1,event,data});
   send('focusPlace',{place:china});
   send('clearCountryFocus',{});
  },china);
@@ -176,7 +176,7 @@ try{
  assert.equal(String(taiwan.geoId),'156');
  countries.push({name:'Taiwan',lat:23.7,lng:121,geoId:taiwan.geoId,selected:true,mergedInto:'China'});
  const city={id:'test-paris',kind:'city',name:{zh:'巴黎',en:'Paris'},lat:48.86,lng:2.35};
- await page.evaluate(city=>{window.__events=[];for(const [event,data]of [['focusPlace',{place:city}],['setActive',{active:false}]])window.OurworldGlobe.receive({bridgeVersion:1,event,data});},city);
+ await page.evaluate(city=>{window.__events=[];for(const [event,data]of [['focusPlace',{place:city}],['setActive',{active:false}]])window.YoTripGlobe.receive({bridgeVersion:1,event,data});},city);
  const frozen=await page.evaluate(()=>window.__events.filter(e=>e.event==='cameraChanged').at(-1)?.data);
  assert(frozen);for(const key of ['lat','lng'])assert(Math.abs(frozen[key]-city[key])<1e-6);assert(Math.abs(frozen.altitude-.65)<1e-6);
  await page.mouse.click(195,422);await page.mouse.move(195,422);await page.mouse.down();await page.mouse.move(285,440,{steps:8});await page.mouse.up();

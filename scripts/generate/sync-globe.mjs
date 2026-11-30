@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const source=resolve(root,'packages/globe/dist');
-if(!existsSync(resolve(source,'index.html'))) throw new Error('Build @ourworld/globe before syncing resources.');
+if(!existsSync(resolve(source,'index.html'))) throw new Error('Build @yotrip/globe before syncing resources.');
 const targets=['apps/web/public/globe'];
 if(!process.argv.includes('--web-only')) targets.push('apps/android/app/src/main/assets/globe','apps/ios/Resources/globe');
 function copyTree(from,to){

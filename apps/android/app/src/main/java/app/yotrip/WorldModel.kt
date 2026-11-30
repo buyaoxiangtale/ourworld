@@ -1,4 +1,4 @@
-package app.ourworld
+package app.yotrip
 
 import android.app.Application
 import android.net.Uri
@@ -16,7 +16,7 @@ import java.util.UUID
 class WorldModel(app:Application):AndroidViewModel(app) {
     val api=Api(app)
     private val prefs=app.getSharedPreferences("preferences",0)
-    private val cache=Room.databaseBuilder(app,LocalCache::class.java,"ourworld-cache").build().cache()
+    private val cache=Room.databaseBuilder(app,LocalCache::class.java,"yotrip-cache").build().cache()
     var locale by mutableStateOf(prefs.getString("locale","zh")?:"zh")
     var tab by mutableIntStateOf(0)
     var route by mutableStateOf("")
@@ -185,8 +185,42 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     }
     fun retryMessage(m:JSONObject){send(m.s("body"),m.s("type"),m.o("data"),m.s("clientMessageId"))}
     suspend fun loadTrips(){conversation?.let{trips=api.call("/conversations/${it.s("id")}/trips").a("items").objects()}}
-    fun createTrip(title:String,date:String){run{val end=runCatching{Instant.parse(date)}.getOrElse{throw IllegalArgumentException(t("请输入 UTC 时间，例如 2026-12-01T18:00:00Z","Use ISO UTC, e.g. 2026-12-01T18:00:00Z"))};api.call("/conversations/${conversation!!.s("id")}/trips","POST",json("cityId" to (conversation!!.s("cityId").ifEmpty{city?.s("id").orEmpty()}),"title" to title,"endAt" to end.toString()));loadTrips()}}
-    fun tripAction(trip:JSONObject,action:String){run{try{api.call("/trips/${trip.s("id")}/$action","POST",if(action=="accept")json("expectedEndAt" to trip.s("endAt")) else JSONObject())}catch(e:Exception){runCatching{loadTrips()};throw e};loadTrips()}}
+    private val tripCreationRequests = mutableMapOf<List<String>, String>()
+    fun createTrip(title: String, date: String) {
+        val current = conversation ?: return
+        val conversationId = current.s("id")
+        val cityId = current.s("cityId").ifEmpty { city?.s("id").orEmpty() }
+        run {
+            val end = runCatching { Instant.parse(date) }.getOrElse {
+                throw IllegalArgumentException(t("请输入 UTC 时间，例如 2026-12-01T18:00:00Z", "Use ISO UTC, e.g. 2026-12-01T18:00:00Z"))
+            }.toString()
+            val name = title.trim()
+            val draft = listOf(conversationId, cityId, name, end)
+            val requestId = tripCreationRequests.getOrPut(draft) { UUID.randomUUID().toString().replace("-", "") }
+            api.call("/conversations/$conversationId/trips", "POST", json(
+                "cityId" to cityId, "title" to name, "endAt" to end, "requestId" to requestId
+            ))
+            tripCreationRequests.remove(draft)
+            loadTrips()
+        }
+    }
+    fun tripAction(trip: JSONObject, action: String) {
+        run {
+            val confirmation = JSONObject()
+            if (action == "accept") {
+                confirmation.put("expectedEndAt", trip.s("endAt"))
+                val proposalVersion = trip.optInt("proposalVersion")
+                if (proposalVersion > 0) confirmation.put("expectedVersion", proposalVersion)
+            }
+            try {
+                api.call("/trips/${trip.s("id")}/$action", "POST", confirmation)
+            } catch (error: Exception) {
+                runCatching { loadTrips() }
+                throw error
+            }
+            loadTrips()
+        }
+    }
     fun editTrip(trip:JSONObject,date:String){run{api.call("/trips/${trip.s("id")}","PATCH",json("endAt" to date));loadTrips();notice=t("结束时间已修改，等待对方重新确认","End time updated; waiting for the other person to accept again.")}}
     fun review(trip:JSONObject,rating:Int,body:String){run{api.call("/trips/${trip.s("id")}/reviews","POST",json("rating" to rating,"body" to body));notice=t("评价已提交","Review submitted")}}
     fun editProfileCard(section:String){if(!requireLogin() || section !in listOf("gallery","prompts"))return;run{draft=api.call("/profile/draft");layout=JSONObject(draft.o("layout").toString());route="profile-$section"}}

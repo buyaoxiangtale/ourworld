@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188';
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const browser=await chromium.launch({args:['--no-proxy-server','--disable-gpu']});
 const country={id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'},description:{zh:'法国介绍',en:'About France'},lat:46,lng:2,image:''};
 const city={...country,id:'city-paris',kind:'city',parentId:country.id,name:{zh:'巴黎',en:'Paris'},description:{zh:'巴黎介绍',en:'About Paris'}};
@@ -19,8 +19,8 @@ try{
  await page.route('**/api/v1/auth/verify',route=>route.fulfill({json:{}}));
  await page.goto(base);
  for(const copy of [
-  {locale:'zh',lang:'zh-CN',title:'Ourworld · 与世界相遇',credits:'地球影像来源',profile:'我的',settings:'设置',close:'关闭',explore:'地球',search:'搜索国家或城市',city:'巴黎',countryLine:'法国 · 城市',details:'法国',error:'操作未能完成，请稍后重试。',reset:'重置密码',password:'新密码',verify:'邮箱验证',verified:'验证完成'},
-  {locale:'en',lang:'en',title:'Ourworld · Meet the world',credits:'Earth imagery credits',profile:'Profile',settings:'Settings',close:'Close',explore:'Explore',search:'Search countries or cities',city:'Paris',countryLine:'France · City',details:'France',error:'Something went wrong. Please try again later.',reset:'Reset password',password:'New password',verify:'Verify email',verified:'Email verified'},
+  {locale:'zh',lang:'zh-CN',title:'YoTrip · 与世界相遇',credits:'地球影像来源',profile:'我的',settings:'设置',close:'关闭',explore:'地球',search:'搜索国家或城市',city:'巴黎',countryLine:'法国 · 城市',details:'法国',error:'操作未能完成，请稍后重试。',reset:'重置密码',password:'新密码',verify:'邮箱验证',verified:'验证完成'},
+  {locale:'en',lang:'en',title:'YoTrip · Meet the world',credits:'Earth imagery credits',profile:'Profile',settings:'Settings',close:'Close',explore:'Explore',search:'Search countries or cities',city:'Paris',countryLine:'France · City',details:'France',error:'Something went wrong. Please try again later.',reset:'Reset password',password:'New password',verify:'Verify email',verified:'Email verified'},
  ]){
   const nav=page.getByRole('navigation');
   if(copy.locale==='en'){

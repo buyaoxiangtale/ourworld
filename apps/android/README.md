@@ -1,4 +1,4 @@
-# Ourworld Android
+# YoTrip Android
 
 Kotlin / Jetpack Compose 原生应用，主地球和底栏微缩地球使用 WebView，其他页面使用原生 Compose。会话使用 Android Keystore，缓存使用 Room。
 
@@ -12,8 +12,8 @@ Kotlin / Jetpack Compose 原生应用，主地球和底栏微缩地球使用 Web
 
 ```sh
 uv sync --locked
-uv run ourworld setup
-uv run ourworld prepare
+uv run yotrip setup
+uv run yotrip prepare
 uv run --directory apps/android sh gradlew --no-daemon assembleDebug -PapiBase=http://10.0.2.2:8188/api/v1
 ```
 
@@ -23,11 +23,11 @@ APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。调试包应该使用
 
 ## 资源和签名
 
-`app/src/main/assets/globe` 由 `uv run ourworld prepare` 生成。源地图纹理与脚本位于 `packages/globe`。字体和原始素材署名继续随应用打包。
+`app/src/main/assets/globe` 由 `uv run yotrip prepare` 生成。源地图纹理与脚本位于 `packages/globe`。字体和原始素材署名继续随应用打包。
 
-debug 密钥位于 Gradle 用户目录的 `ourworld-debug.keystore`。既有 Docker 构建可复用 `ourworld-gradle-cache` 卷以保留签名。清理工具不删除密钥或该卷。
+debug 密钥位于 Gradle 用户目录的 `yotrip-debug.keystore`。既有 Docker 构建可复用 `yotrip-gradle-cache` 卷以保留签名。清理工具不删除密钥或该卷。
 
-可选构建容器：`uv run docker build -f infra/docker/android.Dockerfile -t ourworld-android-builder:local .`。
+可选构建容器：`uv run docker build -f infra/docker/android.Dockerfile -t yotrip-android-builder:local .`。
 
 ## 验证
 

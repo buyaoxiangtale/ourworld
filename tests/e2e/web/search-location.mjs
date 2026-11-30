@@ -1,18 +1,18 @@
 export async function openLocatedResult(page,result,{lat,lng}){
  await page.evaluate(({lat,lng})=>{
-  window.ourworldTestLocationReady=false;
+  window.yotripTestLocationReady=false;
   const receive=event=>{
    const {event:name,data}=event.data??{};
    if(name!=='cameraChanged'||!data||event.source!==document.querySelector('.globe-frame')?.contentWindow)return;
    if(Math.abs(data.lat-lat)>.05||Math.abs(data.lng-lng)>.05)return;
    window.removeEventListener('message',receive);
-   window.ourworldTestLocationReady=true;
+   window.yotripTestLocationReady=true;
   };
   window.addEventListener('message',receive);
  },{lat,lng});
  await result.click();
  await page.locator('.explore-search-sheet').waitFor({state:'detached'});
- await page.waitForFunction(()=>window.ourworldTestLocationReady);
+ await page.waitForFunction(()=>window.yotripTestLocationReady);
  const canvas=page.frameLocator('.globe-frame').locator('#globe canvas').first();
  const box=await canvas.boundingBox();
  await canvas.click({position:{x:box.width/2,y:box.height/2}});

@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {publishRelease,pruneReleases} from '../../scripts/deploy/frontend-release.mjs';
 
 async function fixture(t){
- const root=await mkdtemp(join(tmpdir(),'ourworld-release-test-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const root=await mkdtemp(join(tmpdir(),'yotrip-release-test-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const dist=join(root,'dist'),releases=join(root,'releases');
  await mkdir(join(dist,'assets'),{recursive:true});
  return {dist,releases};
@@ -18,7 +18,7 @@ async function output(dist,name='first'){
 test('a release becomes visible with its version and all entry assets together',async t=>{
  const {dist,releases}=await fixture(t);await output(dist);await publishRelease(dist,releases,'100-first');
  assert.equal(await readlink(join(releases,'current')),'releases/100-first');
- const html=await readFile(join(releases,'current/index.html'),'utf8');assert.match(html,/<meta name="ourworld-frontend-version" content="100-first">/);
+ const html=await readFile(join(releases,'current/index.html'),'utf8');assert.match(html,/<meta name="yotrip-frontend-version" content="100-first">/);
  assert.equal(JSON.parse(await readFile(join(releases,'current/frontend-version.json'),'utf8')).version,'100-first');
  assert.match(await readFile(join(releases,'shared/assets/first.js'),'utf8'),/first/);
  await output(dist,'second');await publishRelease(dist,releases,'200-second');

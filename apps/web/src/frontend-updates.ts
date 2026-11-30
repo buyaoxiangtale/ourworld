@@ -1,6 +1,6 @@
 /** Production builds publish a version only after all assets are ready. */
 export function startFrontendUpdates(){
- const current=document.querySelector<HTMLMetaElement>('meta[name="ourworld-frontend-version"]')?.content;
+ const current=document.querySelector<HTMLMetaElement>('meta[name="yotrip-frontend-version"]')?.content;
  if(!current)return;
  let checking=false;let reloading=false;
  const editing=()=>{

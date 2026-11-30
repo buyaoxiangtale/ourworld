@@ -1,6 +1,6 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {Check,ChevronDown,ImagePlus,Search,X} from 'lucide-react';
-import type {ProfileDraft,ProfileLayout,User} from '@ourworld/contracts';
+import type {ProfileDraft,ProfileLayout,User} from '@yotrip/contracts';
 import {API_BASE,api,getSession,send,setSession,upload} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';

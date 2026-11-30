@@ -4,7 +4,7 @@ const root=new URL('../../',import.meta.url);
 const tokens=JSON.parse(await readFile(new URL('packages/contracts/assets/visual.json',root),'utf8'));
 const header='Generated from packages/contracts/assets/visual.json. Run node scripts/generate/sync-design.mjs.';
 const css=`/* ${header} */\n:root{${Object.entries(tokens.colors).map(([k,v])=>`--ow-${k}:${v};`).join('')}${['radii','spacing','type'].flatMap(group=>Object.entries(tokens[group]).map(([k,v])=>`--ow-${group}-${k}:${v}px;`)).join('')}}\n`;
-const kotlin=`// ${header}\npackage app.ourworld\nimport androidx.compose.ui.graphics.Color\ninternal object OWVisual {\n${Object.entries(tokens.colors).map(([k,v])=>`    val ${k} = Color(0xff${v.slice(1)})`).join('\n')}\n${['radii','spacing','type','motion'].flatMap(g=>Object.entries(tokens[g]).map(([k,v])=>`    const val ${g}_${k} = ${v}`)).join('\n')}\n}\n`;
+const kotlin=`// ${header}\npackage app.yotrip\nimport androidx.compose.ui.graphics.Color\ninternal object OWVisual {\n${Object.entries(tokens.colors).map(([k,v])=>`    val ${k} = Color(0xff${v.slice(1)})`).join('\n')}\n${['radii','spacing','type','motion'].flatMap(g=>Object.entries(tokens[g]).map(([k,v])=>`    const val ${g}_${k} = ${v}`)).join('\n')}\n}\n`;
 const swift=`// ${header}\nimport SwiftUI\nenum OWVisual {\n${Object.entries(tokens.colors).map(([k,v])=>`    static let ${k} = Color(hex: "${v.slice(1)}")`).join('\n')}\n${['radii','spacing','type','motion'].flatMap(g=>Object.entries(tokens[g]).map(([k,v])=>`    static let ${g}_${k}: CGFloat = ${v}`)).join('\n')}\n}\n`;
 const globeTs=`// ${header}\nexport const theme = {\n${Object.entries(tokens.colors).map(([k,v])=>`  ${k}: '${v}',`).join('\n')}\n} as const;\nexport type ThemeColor = keyof typeof theme;\n`;
 const launchColors={
@@ -34,7 +34,7 @@ const iosLaunch=`{
 `;
 const outputs=[
  ['apps/web/src/visual-tokens.css',css],
- ['apps/android/app/src/main/java/app/ourworld/VisualTokens.kt',kotlin],
+ ['apps/android/app/src/main/java/app/yotrip/VisualTokens.kt',kotlin],
  ['apps/ios/Sources/VisualTokens.swift',swift],
  ['packages/globe/src/theme.ts',globeTs],
  ['packages/globe/public/starlight-tokens.css',css],

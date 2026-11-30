@@ -4,9 +4,9 @@ import {fileURLToPath} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
 process.env.PLAYWRIGHT_BROWSERS_PATH=resolve(root,'.playwright-browsers');
 const {chromium}=await import('playwright');
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:5175';
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5175';
 const api='http://127.0.0.1:8188/api/v1';
-const email=`ui-links-${Date.now()}@ourworld.test`;
+const email=`ui-links-${Date.now()}@yotrip.test`;
 const initial='Local-UI-Start-2026!';const updated='Local-UI-Updated-2026!';
 const checks=[];
 async function post(path,body){const response=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const text=await response.text();if(!response.ok)throw new Error(`${path}: ${response.status} ${text.slice(0,150)}`);return text?JSON.parse(text):null;}

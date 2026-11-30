@@ -1,5 +1,5 @@
 {
-  "name": "@ourworld/api",
+  "name": "@yotrip/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -21,7 +21,7 @@
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-fastify": "^11.1.0",
-    "@ourworld/contracts": "0.1.0",
+    "@yotrip/contracts": "0.1.0",
     "bullmq": "^5.58.0",
     "fastify": "^5.6.0",
     "ioredis": "^5.7.0",

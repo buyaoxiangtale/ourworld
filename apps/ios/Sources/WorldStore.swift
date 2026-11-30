@@ -148,8 +148,44 @@ import SwiftUI
     }
     func retryMessage(_ message: JSON) { send(message.str("body"), type: message.str("type"), data: message.obj("data"), clientId: message.str("clientMessageId")) }
     func loadTrips() async throws { guard let conversation else { return }; trips = try await api.call("/conversations/\(conversation.str("id"))/trips").rows() }
-    func createTrip(_ title: String, end: String) { guard let c = conversation else { return }; run { guard let date = ISO8601DateFormatter().date(from: end) else { throw APIError(message: self.t("请输入 ISO UTC 时间", "Use ISO UTC time")) }; _ = try await self.api.call("/conversations/\(c.str("id"))/trips", method: "POST", body: ["title": title, "cityId": c.str("cityId", self.city?.str("id") ?? ""), "endAt": ISO8601DateFormatter().string(from: date)]); try await self.loadTrips() } }
-    func tripAction(_ trip: JSON, _ action: String) { run { do { _ = try await self.api.call("/trips/\(trip.str("id"))/\(action)", method: "POST", body: action == "accept" ? ["expectedEndAt": trip.str("endAt")] : [:]) } catch { try? await self.loadTrips(); throw error }; try await self.loadTrips() } }
+    private var tripCreationRequests: [[String]: String] = [:]
+    func createTrip(_ title: String, end: String) {
+        guard let conversation else { return }
+        let conversationId = conversation.str("id")
+        let cityId = conversation.str("cityId", city?.str("id") ?? "")
+        run {
+            guard let date = ISO8601DateFormatter().date(from: end) else {
+                throw APIError(message: self.t("请输入 ISO UTC 时间", "Use ISO UTC time"))
+            }
+            let endAt = ISO8601DateFormatter().string(from: date)
+            let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let draft = [conversationId, cityId, name, endAt]
+            let requestId = self.tripCreationRequests[draft] ?? UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            self.tripCreationRequests[draft] = requestId
+            _ = try await self.api.call("/conversations/\(conversationId)/trips", method: "POST",
+                body: ["title": name, "cityId": cityId, "endAt": endAt, "requestId": requestId])
+            self.tripCreationRequests.removeValue(forKey: draft)
+            try await self.loadTrips()
+        }
+    }
+
+    func tripAction(_ trip: JSON, _ action: String) {
+        run {
+            var confirmation: JSON = [:]
+            if action == "accept" {
+                confirmation["expectedEndAt"] = trip.str("endAt")
+                let version = trip.int("proposalVersion")
+                if version > 0 { confirmation["expectedVersion"] = version }
+            }
+            do {
+                _ = try await self.api.call("/trips/\(trip.str("id"))/\(action)", method: "POST", body: confirmation)
+            } catch {
+                try? await self.loadTrips()
+                throw error
+            }
+            try await self.loadTrips()
+        }
+    }
     func editTrip(_ trip: JSON, end: Date) { run { _ = try await self.api.call("/trips/\(trip.str("id"))", method: "PATCH", body: ["endAt": ISO8601DateFormatter().string(from: end)]); try await self.loadTrips(); self.notice = self.t("结束时间已修改，等待对方重新确认", "End time updated; waiting for the other person to accept again.") } }
     func editProfileCard(_ section: String) { guard ["gallery", "prompts"].contains(section), requireLogin() else { return }; run { self.draft = try await self.api.call("/profile/draft"); self.layout = self.draft.obj("layout"); self.route = "profile-" + section } }
     func saveDraft() async throws { draft = try await api.call("/profile/draft", method: "PUT", body: ["revision": draft.int("revision"), "layout": layout]); layout = draft.obj("layout") }

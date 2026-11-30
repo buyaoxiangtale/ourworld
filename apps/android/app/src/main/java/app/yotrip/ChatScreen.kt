@@ -1,4 +1,4 @@
-package app.ourworld
+package app.yotrip
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest

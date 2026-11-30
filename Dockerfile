@@ -5,11 +5,11 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/globe/package.json packages/globe/package.json
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,id=yotrip-backend-npm,target=/root/.npm npm ci --prefer-offline --no-audit --no-fund
 COPY . .
 
 FROM source AS api-build
-RUN chmod a+r apps/api/migrations/*.sql && npm run build -w @ourworld/contracts && npm run build -w @ourworld/api
+RUN chmod a+rx apps/api/migrations && chmod a+r apps/api/migrations/*.sql && npm run build -w @yotrip/contracts && npm run build -w @yotrip/api
 RUN npm prune --omit=dev --no-audit --no-fund
 
 FROM node:24-bookworm-slim AS api
@@ -24,7 +24,7 @@ EXPOSE 3000
 CMD ["node", "apps/api/dist/main.js"]
 
 FROM source AS web-build
-RUN node scripts/generate/sync-design.mjs --web-only && node scripts/generate/generate-openapi.mjs && npm run build -w @ourworld/contracts && npm run build -w @ourworld/globe && node scripts/generate/sync-globe.mjs --web-only && npm run build -w @ourworld/web
+RUN node scripts/generate/sync-design.mjs --web-only && node scripts/generate/generate-openapi.mjs && npm run build -w @yotrip/contracts && npm run build -w @yotrip/globe && node scripts/generate/sync-globe.mjs --web-only && npm run build -w @yotrip/web
 
 FROM node:24-bookworm-slim AS frontend-release
 WORKDIR /app

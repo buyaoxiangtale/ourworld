@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {browseLocatedCity,openLocatedResult} from './search-location.mjs';
 process.env.PLAYWRIGHT_BROWSERS_PATH=resolve('.playwright-browsers');
 const {chromium}=await import('playwright');
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188';
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const out=resolve('artifacts/photo-focus');await mkdir(out,{recursive:true});
 const checks=[],errors=[],textures=new Map(),external=[];
 const assert=(ok,label)=>{if(!ok)throw new Error(label);checks.push(label);};
@@ -16,15 +16,15 @@ page.on('response',r=>{const path=new URL(r.url()).pathname;if(/\/globe\/texture
 page.on('request',r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==new URL(base).origin)external.push(r.url());});
 await page.addInitScript(()=>{window.__globeEvents=[];window.addEventListener('message',e=>{if(e.data?.bridgeVersion===1)window.__globeEvents.push(e.data);});});
 const command=async data=>{
- await page.waitForFunction(()=>typeof document.querySelector('.globe-frame')?.contentWindow?.OurworldGlobe?.receive==='function');
- return page.frameLocator('.globe-frame').locator('body').evaluate((_,message)=>window.OurworldGlobe.receive(message),{bridgeVersion:1,...data});
+ await page.waitForFunction(()=>typeof document.querySelector('.globe-frame')?.contentWindow?.YoTripGlobe?.receive==='function');
+ return page.frameLocator('.globe-frame').locator('body').evaluate((_,message)=>window.YoTripGlobe.receive(message),{bridgeVersion:1,...data});
 };
 const pause=()=>command({event:'setActive',data:{active:false}});
 const resume=()=>command({event:'setActive',data:{active:true}});
 // Pause and restore in one frame task: slow software rendering can otherwise let
 // the rotation hold expire between bridge calls and invalidate pixel comparisons.
 const freezeAt=(pov,theme)=>page.frameLocator('.globe-frame').locator('body').evaluate((_,{pov,theme})=>{
- const receive=(event,data)=>window.OurworldGlobe.receive({bridgeVersion:1,event,data});
+ const receive=(event,data)=>window.YoTripGlobe.receive({bridgeVersion:1,event,data});
  if(theme)receive('setTheme',{theme});
  receive('setActive',{active:false});receive('restoreCamera',pov);
  return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -119,7 +119,7 @@ try{
  // trips), so the tap resolves against the settled camera like a real touch would.
  const canvas=page.frameLocator('.globe-frame').locator('#globe canvas').first(),box=await canvas.boundingBox();
  const tapFrance=()=>page.frameLocator('.globe-frame').locator('body').evaluate((_,point)=>{
-  window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:{lat:46.6,lng:2.35,altitude:2.8}});
+  window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:{lat:46.6,lng:2.35,altitude:2.8}});
   const target=document.querySelector('#globe canvas');
   // A synthetic pointer has no live pointer id, so the controls' capture call would
   // throw; neuter it for the duration of the tap only.

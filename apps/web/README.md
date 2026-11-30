@@ -1,4 +1,4 @@
-# Ourworld Web
+# YoTrip Web
 
 React 19 + TypeScript + Vite。网页和管理后台共用同源 API；地球通过 `/globe/index.html` 加载 `packages/globe` 生成的离线资源。
 
@@ -8,8 +8,8 @@ React 19 + TypeScript + Vite。网页和管理后台共用同源 API；地球通
 
 ```sh
 uv sync --locked
-uv run ourworld setup
-uv run ourworld dev web
+uv run yotrip setup
+uv run yotrip dev web
 ```
 
 Vite 默认端口为 5173，请求默认代理到 8188。真实 API 与容器网页运行方式见 [开发指南](../../docs/development.md)。
@@ -42,9 +42,9 @@ Vite 默认端口为 5173，请求默认代理到 8188。真实 API 与容器网
 ## 构建、预览和部署
 
 ```sh
-uv run ourworld build
-uv run ourworld watch
-uv run ourworld logs
+uv run yotrip build
+uv run yotrip watch
+uv run yotrip logs
 ```
 
 前端监听器用于本机热更新预览。共享环境使用 `./scripts/deploy/backend.sh yubs`，从同一 Git 提交构建前后端，等待 API 就绪后原子切换前端。旧页面需要的哈希资源会暂时保留，编辑表单或聊天输入时会延迟自动刷新。
@@ -54,12 +54,12 @@ uv run ourworld logs
 ## 测试
 
 ```sh
-uv run ourworld browsers
-uv run ourworld test web profile-owner
-uv run ourworld test web profile-hobbies
-uv run ourworld test web slide-exit
-uv run ourworld test web globe-first-open
-uv run ourworld test web globe-recovery
+uv run yotrip browsers
+uv run yotrip test web profile-owner
+uv run yotrip test web profile-hobbies
+uv run yotrip test web slide-exit
+uv run yotrip test web globe-first-open
+uv run yotrip test web globe-recovery
 ```
 
 浏览器脚本集中在 `tests/e2e/web/`，纯逻辑检查位于 `tests/unit/`。完整分类见 [测试指南](../../docs/testing/README.md)。
@@ -68,4 +68,4 @@ uv run ourworld test web globe-recovery
 
 网页在同源浏览器存储中保存有效会话，刷新和重新打开页面会恢复登录，访问令牌过期后自动续期。临时网络或服务错误保留本机登录；服务端明确撤销或过期的会话会清除。原有标签页会话会自动迁移。
 
-个人主页管理区、设置和管理后台均提供退出登录。点击退出先显示确认弹窗；取消或关闭弹窗保留登录，确认后立即清理本机状态并同步其他标签页，服务器注销不可用时也可退出当前设备。回归入口：`uv run ourworld test web auth-session`。
+个人主页管理区、设置和管理后台均提供退出登录。点击退出先显示确认弹窗；取消或关闭弹窗保留登录，确认后立即清理本机状态并同步其他标签页，服务器注销不可用时也可退出当前设备。回归入口：`uv run yotrip test web auth-session`。

@@ -1,4 +1,4 @@
-package app.ourworld
+package app.yotrip
 
 import kotlin.math.abs
 import kotlin.math.sign

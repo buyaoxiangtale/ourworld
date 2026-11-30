@@ -1,8 +1,8 @@
-# Ourworld · 我的世界
+# YoTrip · 我的世界
 
 通过地球发现城市，认识当地人，并分享照片、个人故事与旅行服务。
 
-仓库包含 React 网页及管理后台、TypeScript API、Android Compose、iOS SwiftUI，以及三端共用的离线地球和数据契约。Web 首屏在搜索和底栏可用后衔接到可交互地球。放大地球时，城市名、道路与陆地公园会逐步出现在球面上。Web 支持搜索国家和城市，选择城市可直接定位并高亮已收录的边界。个人主页支持简介、生活拼图、足迹照片墙和可横滑的爱好卡片。
+仓库包含 React 网页及管理后台、TypeScript API、Android Compose、iOS SwiftUI，以及三端共用的离线地球和数据契约。Web 首屏在搜索和底栏可用后衔接到可交互地球。放大地球时，城市名、道路与陆地公园会逐步出现在球面上。Web 支持搜索国家和城市，选择城市可直接定位并高亮已收录的边界。个人主页支持简介、生活拼图、足迹照片墙和可横滑的爱好卡片。社区支持发布和管理旅行手记、评论及点赞。网页聊天支持私聊和文字群聊，私聊可发送媒体和创建行程记录。
 
 ## 环境与依赖
 
@@ -11,12 +11,12 @@
 - Docker Engine / Docker Desktop 与 Compose v2：运行数据库、缓存、存储、邮件和应用服务。
 - Python 3.12：由 uv 按 `.python-version` 自动准备。
 
-uv 管理的是 Python 依赖。项目通过 `uv run ourworld …` 调用各语言的工具链；Android 依赖仍由 Gradle 管理，iOS 构建仍使用 Xcode。相关边界见 [uv 官方依赖说明](https://docs.astral.sh/uv/concepts/projects/dependencies/)。
+uv 管理的是 Python 依赖。项目通过 `uv run yotrip …` 调用各语言的工具链；Android 依赖仍由 Gradle 管理，iOS 构建仍使用 Xcode。相关边界见 [uv 官方依赖说明](https://docs.astral.sh/uv/concepts/projects/dependencies/)。
 
 ```sh
 uv sync --locked
-uv run ourworld doctor
-uv run ourworld start
+uv run yotrip doctor
+uv run yotrip start
 ```
 
 `start` 初始化缺失的 `.env`、构建容器并启动服务，保留现有配置和持久化数据。首次启动需要下载镜像。
@@ -29,7 +29,7 @@ uv run ourworld start
 | 健康检查 | http://localhost:8188/api/v1/health |
 | OpenAPI | http://localhost:8188/api/v1/openapi.json |
 
-开发账号为 `traveler@ourworld.test`、`local@ourworld.test`、`admin@ourworld.test`；密码取自本地 `.env` 的 `DEMO_PASSWORD`。手机访问时，将 `PUBLIC_BASE_URL` 配置为电脑的局域网地址，并给原生应用设置相同的 API 地址。
+新建开发环境的示例账号为 `traveler@yotrip.test`、`local@yotrip.test`、`admin@yotrip.test`；密码取自本地 `.env` 的 `DEMO_PASSWORD`。已有数据库中的账号保持原登录名。手机访问时，将 `PUBLIC_BASE_URL` 配置为电脑的局域网地址，并给原生应用设置相同的 API 地址。
 
 ## 目录
 
@@ -44,11 +44,12 @@ packages/
   contracts/            三端契约、设计令牌、字体来源
   globe/                离线地球源码、地图纹理与署名
 scripts/
-  dev/                  本地配置、容器启动、前端自动部署
+  dev/                  本地配置与容器启动
+  deploy/               前后端发布与共享站点热部署
   generate/             设计令牌、OpenAPI、地球资源生成
   assets/               显式更新照片、字体和人像的工具
   load/                 压测监控
-tools/ourworld_tools/  uv 提供的 ourworld 命令
+tools/yotrip_tools/     uv 提供的 yotrip 命令
 tests/
   unit/                 仓库、前端逻辑和构建工具检查
   tools/                Python 工具测试
@@ -65,14 +66,14 @@ docs/                   当前文档及历史归档
 
 ```sh
 # 安装锁定的 npm 依赖；已有 .env 会保留
-uv run ourworld setup
+uv run yotrip setup
 
 # 网页开发；自动准备离线地球等静态资源
-uv run ourworld dev web
+uv run yotrip dev web
 
 # API 与队列 worker，分别在独立终端运行
-uv run --env-file .env ourworld dev api
-uv run --env-file .env ourworld dev worker
+uv run --env-file .env yotrip dev api
+uv run --env-file .env yotrip dev worker
 ```
 
 开发 API 前需启动 PostgreSQL、Redis、存储和邮件服务。具体步骤、端口及数据库迁移见 [开发指南](docs/development.md)。
@@ -82,26 +83,26 @@ uv run --env-file .env ourworld dev worker
 共享站点 8188 也可开启前端热部署，让本地工作区的前端改动在构建成功后自动上线。 [8188 前端热部署](docs/development.md#8188-前端热部署)
 
 ```sh
-uv run ourworld watch              # 启动本地前端热更新
-uv run ourworld logs               # 查看网关和 API 日志
+uv run yotrip watch              # 启动本地前端热更新
+uv run yotrip logs               # 查看网关和 API 日志
 ./scripts/deploy/backend.sh yubs   # 发布指定分支的前后端
 ```
 
 ## 构建与测试
 
 ```sh
-uv run ourworld prepare                 # 只生成共享资源
-uv run ourworld build                   # 构建 API、网页及三端地球资源
-uv run ourworld check                   # 类型、单元测试及 Python 检查
-uv run ourworld browsers                # 首次安装浏览器测试依赖
-uv run ourworld test web profile-hobbies
-uv run ourworld test web globe-first-open
-uv run ourworld test web globe-recovery
-uv run ourworld test web globe-map-loading
-uv run ourworld test integration api
+uv run yotrip prepare                 # 只生成共享资源
+uv run yotrip build                   # 构建 API、网页及三端地球资源
+uv run yotrip check                   # 类型、单元测试及 Python 检查
+uv run yotrip browsers                # 首次安装浏览器测试依赖
+uv run yotrip test web profile-hobbies
+uv run yotrip test web globe-first-open
+uv run yotrip test web globe-recovery
+uv run yotrip test web globe-map-loading
+uv run yotrip test integration api
 ```
 
-浏览器默认访问 `http://127.0.0.1:8188`，可通过 `OURWORLD_WEB_URL` 更改。不同测试的依赖、数据影响和完整命令见 [测试指南](docs/testing/README.md)。测试环境运行的集成用例会创建测试数据。
+浏览器默认访问 `http://127.0.0.1:8188`，可通过 `YOTRIP_WEB_URL` 更改。不同测试的依赖、数据影响和完整命令见 [测试指南](docs/testing/README.md)。测试环境运行的集成用例会创建测试数据。
 
 Android 构建需要 JDK 17 和 Android SDK 35；iOS 构建需要 macOS、Xcode 和 XcodeGen。详见 [Android](apps/android/README.md) 与 [iOS](apps/ios/README.md)。
 
@@ -110,11 +111,11 @@ Android 构建需要 JDK 17 和 Android SDK 35；iOS 构建需要 macOS、Xcode 
 `packages/globe` 是地球资源的源码来源。构建会将生成结果复制到网页与原生资源目录，这些副本不纳入版本控制。OpenAPI 的审阅版本位于 `docs/api/openapi.json`，网页副本在构建时生成。设计令牌由 `packages/contracts/assets/visual.json` 生成，检查会验证三端一致性。
 
 ```sh
-uv run ourworld clean --dry-run
-uv run ourworld clean
+uv run yotrip clean --dry-run
+uv run yotrip clean
 ```
 
-清理范围为构建输出、生成副本和 Python 字节码缓存；数据库卷、`.env`、依赖目录、原始素材、报告和签名密钥会保留。清理后运行 `uv run ourworld build` 重新生成资源。Docker 应用镜像和数据库属于部署环境，由部署主机单独盘点，详见 [开发指南](docs/development.md)。
+清理范围为构建输出、生成副本和 Python 字节码缓存；数据库卷、`.env`、依赖目录、原始素材、报告和签名密钥会保留。清理后运行 `uv run yotrip build` 重新生成资源。Docker 应用镜像和数据库属于部署环境，由部署主机单独盘点，详见 [开发指南](docs/development.md)。
 
 ## 文档入口
 

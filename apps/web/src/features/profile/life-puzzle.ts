@@ -1,4 +1,4 @@
-import type {ProfileBlock, ProfileLayout} from '@ourworld/contracts';
+import type {ProfileBlock, ProfileLayout} from '@yotrip/contracts';
 import {createPhotoCaptionId, isLifePuzzleBlock, isPhotoCaption, photoWallPhotoKey, profileGalleryPhotos, readPhotoWall} from './profile-content';
 
 export type PuzzleCrop = {zoom: number; panX: number; panY: number};

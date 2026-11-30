@@ -4,7 +4,7 @@ import {resolve} from 'node:path';
 import {chromium} from 'playwright';
 import {browseLocatedCity,openLocatedFixture} from './search-location.mjs';
 
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/slide-exit');await mkdir(out,{recursive:true});
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/slide-exit');await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
 const checks=[],errors=[],samples=[];const check=(value,label)=>{assert(value,label);checks.push(label);};
 try{

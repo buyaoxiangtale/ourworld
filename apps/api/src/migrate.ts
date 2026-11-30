@@ -34,6 +34,30 @@ export async function migrate():Promise<void> {
    const sql=await readFile(new URL('../migrations/006_profile_bio_background.sql',import.meta.url),'utf8');
    await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('006')"); await c.query('COMMIT');
   }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='007'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/007_community_author_controls.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('007')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='008'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/008_group_conversations.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('008')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='009'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/009_comments_pagination.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('009')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='010'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/010_creation_requests.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('010')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='011'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/011_trip_revisions_and_report_decisions.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('011')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='012'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/012_verification_and_report_consistency.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('012')"); await c.query('COMMIT');
+  }
  } catch(error) { await c.query('ROLLBACK').catch(()=>{}); throw error; }
  finally { await c.query('SELECT pg_advisory_unlock(74821091)').catch(()=>{}); c.release(); }
 }

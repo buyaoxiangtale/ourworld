@@ -1,6 +1,6 @@
 > 历史记录：本文保留当时的设计与验收结论。当前命令、目录和构建状态以仓库 README 为准。
 
-# OURWORLD · 深海探索与人物相遇
+# YOTRIP · 深海探索与人物相遇
 
 2026-11-03 实现记录。此文替代 `MATURE_VISUAL.md` 中的当前交付状态；旧文件保留为设计历史。
 
@@ -71,7 +71,7 @@ Android：`DiscoveryScreen.kt`、`SwipePhysics.kt`、`ProfileScreen.kt`、`World
 
 ## taste-skill 评审
 
-继续使用已存在的两个用户级安装：`C:/Users/Huawei/.codex/skills/taste-skill` 与 `C:/Users/Huawei/.agents/skills/taste-skill`，本轮没有覆盖全局文件。方向记录在 `.taste-skill/deep-sea/direction.json`，应用屏幕采用 `true-black-flat`，保留已约定的 OURWORLD 配色与字体。
+继续使用已存在的两个用户级安装：`C:/Users/Huawei/.codex/skills/taste-skill` 与 `C:/Users/Huawei/.agents/skills/taste-skill`，本轮没有覆盖全局文件。方向记录在 `.taste-skill/deep-sea/direction.json`，应用屏幕采用 `true-black-flat`，保留已约定的 YOTRIP 配色与字体。
 
 官方 inspector：0 FAIL、1 WARN；源码检查：0 FAIL、4 WARN。地图、人物、主页、会话列表、聊天详情分别通过真实浏览器截图及同一技能的 probe/rules 评审，结果见 `taste-pages.json`，同时保留未经豁免的 `rawFindings`。
 

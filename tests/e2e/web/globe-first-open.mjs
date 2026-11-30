@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-const base = process.env.OURWORLD_WEB_URL || 'http://127.0.0.1:8188';
+const base = process.env.YOTRIP_WEB_URL || 'http://127.0.0.1:8188';
 const browser = await chromium.launch({ args: ['--no-proxy-server', '--disable-gpu'] });
 const readyGlobe = `<!doctype html><script>
-  window.OurworldGlobe = { ready: true, receive() {} };
+  window.YoTripGlobe = { ready: true, receive() {} };
   parent.postMessage({ bridgeVersion: 1, event: 'rendererReady', data: { texturesReady: true } }, location.origin);
 </script>`;
 

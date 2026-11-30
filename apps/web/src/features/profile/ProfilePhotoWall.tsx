@@ -1,5 +1,5 @@
 import {ImagePlus, Pencil} from 'lucide-react';
-import type {ProfileLayout} from '@ourworld/contracts';
+import type {ProfileLayout} from '@yotrip/contracts';
 import {useApp} from '../../context';
 import {Cover} from '../../ui';
 import {photoWallPhotoKey, readPhotoWall} from './profile-content';

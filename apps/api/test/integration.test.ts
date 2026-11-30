@@ -6,7 +6,7 @@ import { AppService } from '../src/service.js';
 import { pool,query,one } from '../src/db.js';
 import { redis,mailTasks,layoutTasks,queueConnection,initStorage,mediaUrl } from '../src/infrastructure.js';
 import { hashPassword } from '../src/security.js';
-import { DEFAULT_LAYOUT } from '@ourworld/contracts';
+import { DEFAULT_LAYOUT } from '@yotrip/contracts';
 import { config } from '../src/config.js';
 import { openDueTrips } from '../src/worker.js';
 
@@ -18,7 +18,7 @@ async function request(method:string,url:string,token?:string,payload?:any):Prom
 before(async()=>{
  await redis.connect().catch((e:any)=>{if(!e.message.includes('already'))throw e;});await initStorage();
  instance=await buildApp();const service=new AppService();const hash=await hashPassword('Integration password 2026!');const tokens=[];
- for(const id of all){const row=(await query('INSERT INTO users(id,email,password_hash,name,verified,role,provider_status,city_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[id,`${id}@ourworld.test`,hash,id,id!==unverified,id===admin?'admin':'user',id===b?'approved':'none',['city-paris']]))[0];tokens.push((await service.tokens(row)).accessToken);await query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[id,JSON.stringify(DEFAULT_LAYOUT)]);}
+ for(const id of all){const row=(await query('INSERT INTO users(id,email,password_hash,name,verified,role,provider_status,city_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[id,`${id}@yotrip.test`,hash,id,id!==unverified,id===admin?'admin':'user',id===b?'approved':'none',['city-paris']]))[0];tokens.push((await service.tokens(row)).accessToken);await query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[id,JSON.stringify(DEFAULT_LAYOUT)]);}
  [tokenA,tokenB,tokenC,tokenAdmin,tokenUnverified]=tokens;
  await query('INSERT INTO profile_publications(user_id,revision,layout) VALUES($1,1,$2)',[a,JSON.stringify(DEFAULT_LAYOUT)]);
 });
@@ -193,7 +193,7 @@ test('an unconfigured model explicitly fails instead of generating a simulated l
  if(config.llmKey)return;const d=(await request('GET','/profile/draft',tokenC)).json();const r=await request('POST','/profile/jobs',tokenC,{prompt:'Put photos first',baseRevision:d.revision});assert.equal(r.statusCode,503);assert.equal(r.json().code,'MODEL_NOT_CONFIGURED');
 });
 test('registration is immediately usable, refresh rotation and password reset work together',async()=>{
- const email=`${prefix}-registered@ourworld.test`,original='Original password 2026!',changed='Changed password 2026!';
+ const email=`${prefix}-registered@yotrip.test`,original='Original password 2026!',changed='Changed password 2026!';
  const registered=await request('POST','/auth/register',undefined,{email,password:original,name:'Email flow test'});assert.equal(registered.statusCode,200,registered.body);const account=registered.json();all.push(account.user.id);assert.equal(account.user.verified,true);
  const mails=await mailTasks.getJobs(['waiting','active','completed','delayed'],0,200);
  const verification=mails.find(j=>j.data.to===email&&j.data.subject.includes('Verify'));assert(!verification,'No verification email should be queued anymore');
@@ -210,7 +210,7 @@ test('registration is immediately usable, refresh rotation and password reset wo
 test('S3 uploads enforce file purpose and short-lived private download signatures',async()=>{
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSfcAAAAASUVORK5CYII=','base64');
  const upload=async(purpose:string)=>{
-  const boundary=`ourworld-${randomUUID()}`;
+  const boundary=`yotrip-${randomUUID()}`;
   const payload=Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="purpose"\r\n\r\n${purpose}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="pixel.png"\r\nContent-Type: image/png\r\n\r\n`),png,Buffer.from(`\r\n--${boundary}--\r\n`)]);
   const response=await instance.server.inject({method:'POST',url:'/api/v1/uploads',headers:{authorization:`Bearer ${tokenA}`,'content-type':`multipart/form-data; boundary=${boundary}`},payload});assert.equal(response.statusCode,200,response.body);return response.json();
  };
@@ -260,7 +260,7 @@ test('accepted trip amendments preserve history and require the other participan
  const change=history.find((message:any)=>message.data.amendment&&message.data.tripId===m.id);assert(change);assert.equal(change.data.previousEndAt,originalEnd);
  const stale=await request('POST',`/trips/${m.id}/accept`,tokenA,{expectedEndAt:originalEnd});assert.equal(stale.statusCode,409);assert.equal(stale.json().code,'TRIP_CHANGED');assert.equal((await one('SELECT accepted_at FROM trips WHERE id=$1',[m.id]))!.accepted_at,null);
  const equivalentOffset=new Date(Date.parse(updatedEnd)+2*3600000).toISOString().replace('Z','+02:00');
- assert.equal((await request('POST',`/trips/${m.id}/accept`,tokenA,{expectedEndAt:equivalentOffset})).json().status,'active');
+ assert.equal((await request('POST',`/trips/${m.id}/accept`,tokenA,{expectedEndAt:equivalentOffset,expectedVersion:m.proposalVersion})).json().status,'active');
  await request('POST',`/admin/trips/${m.id}/action`,tokenAdmin,{action:'freeze',reason:'Freeze amendment'});
  assert.equal((await request('PATCH',`/trips/${m.id}`,tokenA,{endAt:updatedEnd})).statusCode,409);
  await request('POST',`/admin/trips/${m.id}/action`,tokenAdmin,{action:'unfreeze',reason:'Resolved'});await request('POST',`/admin/trips/${m.id}/action`,tokenAdmin,{action:'open',reason:'Service confirmed'});
@@ -294,4 +294,82 @@ test('multi-city coverage remains random and fixed for the whole feed round',asy
  assert.equal((await request('GET',`/cities/${cityA}/people-feed?feedId=${all.feedId}&cursor=0`,tokenAdmin)).json().items.length,0);
  assert.equal((await request('GET',`/cities/${cityA}/people-feed?coverage=rank`,tokenAdmin)).statusCode,400);
  assert.equal((await request('GET',`/cities/${cityA}/people-feed?cityIds=unknown-city`,tokenAdmin)).statusCode,400);
+});
+
+test('community author controls and block visibility agree across accounts',async()=>{
+ const draft={cityId:'city-paris',title:'Community author controls',body:'Original story',images:[]};
+ const published=await request('POST','/posts',tokenA,draft);
+ assert.equal(published.statusCode,200);
+ const path='/posts/'+published.json().id;
+ const comments=path+'/comments';
+ const posted=await request('POST',comments,tokenB,{body:'Original comment'});
+ assert.equal(posted.statusCode,200);
+ const comment=comments+'/'+posted.json().id;
+ assert.equal((await request('PATCH',path,tokenC,{title:'Another author'})).statusCode,404);
+ assert.equal((await request('DELETE',comment,tokenC)).statusCode,404);
+ assert.equal((await request('PUT',path+'/like',tokenB)).statusCode,200);
+ assert.equal((await request('PATCH',path,tokenA,{body:'Edited story'})).statusCode,200);
+ const reply=await request('PATCH',comment,tokenB,{body:'Edited comment'});
+ assert.equal(reply.statusCode,200);
+ assert.equal(reply.json().createdAt,posted.json().createdAt);
+ for(const viewer of [tokenA,tokenB,tokenC,undefined]){
+  const story=(await request('GET',path,viewer)).json();
+  assert.equal(story.createdAt,published.json().createdAt);
+  assert.equal(story.body,'Edited story');
+  assert.equal(story.likes,1);
+  assert.equal((await request('GET',comments,viewer)).json().items[0].body,'Edited comment');
+ }
+ await request('PUT','/blocks/'+a,tokenB);
+ try{
+  assert.equal((await request('GET',comments,tokenB)).statusCode,404);
+  assert.equal((await request('POST',comments,tokenB,{body:'Blocked'})).statusCode,404);
+  assert.equal((await request('PUT',path+'/like',tokenB)).statusCode,404);
+  assert.equal((await request('GET',comments,tokenC)).statusCode,200);
+ }finally{await request('DELETE','/blocks/'+a,tokenB);}
+ assert.equal((await request('DELETE',comment,tokenB)).statusCode,200);
+ assert.equal((await request('DELETE',comment,tokenB)).statusCode,200);
+ assert.deepEqual((await request('GET',comments,tokenC)).json().items,[]);
+ assert.equal((await request('DELETE',path,tokenA)).statusCode,200);
+ assert.equal((await request('DELETE',path,tokenA)).statusCode,200);
+ assert.equal((await request('GET',path)).statusCode,404);
+ assert.equal((await request('POST','/admin'+path+'/action',tokenAdmin,{action:'restore',reason:'Regression test'})).statusCode,404);
+});
+
+test('groups require private contacts and restrict history and sends to current members',async()=>{
+ const direct=await request('POST','/conversations/direct',tokenA,{userId:c,cityId:'city-paris'});
+ assert.equal(direct.statusCode,200);
+ const groupInput={title:'Weekend travellers',memberIds:[b,c,c]};
+ assert.equal((await request('POST','/conversations/group',tokenC,{title:'Non-contacts',memberIds:[a,admin]})).statusCode,400);
+ await request('PUT','/blocks/'+c,tokenB);
+ try{assert.equal((await request('POST','/conversations/group',tokenA,groupInput)).statusCode,403);}
+ finally{await request('DELETE','/blocks/'+c,tokenB);}
+ const result=await request('POST','/conversations/group',tokenA,groupInput);
+ assert.equal(result.statusCode,200);
+ const group=result.json();
+ const path='/conversations/'+group.id;
+ assert.equal(group.kind,'group');
+ assert.deepEqual(new Set((await request('GET',path+'/members',tokenB)).json().items.map((u:any)=>u.id)),new Set([a,b,c]));
+ const legacy=(await request('GET','/conversations',tokenA)).json();
+ assert(!legacy.items.some((item:any)=>item.id===group.id));
+ assert(!Object.hasOwn(legacy,'groupsEnabled'));
+ const unread=async(token:string)=>(await request('GET','/conversations?includeGroups=true',token)).json().items.find((item:any)=>item.id===group.id)?.unread;
+ const message={type:'text',body:'First group message',clientMessageId:randomUUID()};
+ const sent=await request('POST',path+'/messages',tokenA,message);
+ assert.equal(sent.statusCode,200);
+ assert.equal((await request('POST',path+'/messages',tokenA,message)).json().id,sent.json().id);
+ assert.equal(sent.json().senderName,a);
+ assert.equal((await request('GET',path+'/messages',tokenB)).json().items.length,1);
+ assert.equal(await unread(tokenB),1);
+ assert.equal((await request('PUT',path+'/read',tokenB,{sequence:sent.json().sequence})).statusCode,200);
+ assert.equal(await unread(tokenB),0);
+ assert.equal(await unread(tokenC),1);
+ assert.equal((await request('GET',path+'/messages',tokenAdmin)).statusCode,404);
+ assert.equal((await request('POST',path+'/messages',tokenAdmin,message)).statusCode,404);
+ assert.equal((await request('POST',path+'/messages',tokenB,{...message,type:'image'})).statusCode,400);
+ assert.equal((await request('GET',path+'/trips',tokenA)).statusCode,404);
+ assert.equal((await request('DELETE',path+'/members/me',tokenC)).statusCode,200);
+ assert.equal((await request('GET',path+'/messages',tokenC)).statusCode,404);
+ assert.equal((await request('PUT',path+'/read',tokenC,{sequence:1})).statusCode,404);
+ assert.equal((await request('POST',path+'/messages',tokenB,{...message,body:'Group continues'})).statusCode,200);
+ assert.equal((await request('GET',path+'/messages?after=1',tokenA)).json().items[0].senderName,b);
 });

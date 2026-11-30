@@ -1,4 +1,4 @@
-package app.ourworld
+package app.yotrip
 
 import android.animation.ValueAnimator
 import android.view.HapticFeedbackConstants

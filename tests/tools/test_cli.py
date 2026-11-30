@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ourworld_tools import cli
+from yotrip_tools import cli
 
 
 class CleanupTests(unittest.TestCase):
@@ -70,8 +70,8 @@ class CleanupTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
-    @patch("ourworld_tools.cli.subprocess.run")
-    @patch("ourworld_tools.cli.shutil.which", return_value="/usr/bin/node")
+    @patch("yotrip_tools.cli.subprocess.run")
+    @patch("yotrip_tools.cli.shutil.which", return_value="/usr/bin/node")
     def test_failure_is_reported_to_the_caller(self, _which, execute):
         execute.return_value = subprocess.CompletedProcess([], 7)
         with self.assertRaises(SystemExit) as error:
@@ -79,14 +79,14 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 7)
         self.assertEqual(execute.call_args.kwargs["cwd"], cli.ROOT)
 
-    @patch("ourworld_tools.cli.subprocess.run")
-    @patch("ourworld_tools.cli.shutil.which", return_value=None)
+    @patch("yotrip_tools.cli.subprocess.run")
+    @patch("yotrip_tools.cli.shutil.which", return_value=None)
     def test_missing_tool_does_not_start_a_process(self, _which, execute):
         with self.assertRaisesRegex(SystemExit, "缺少命令"):
             cli.run("missing")
         execute.assert_not_called()
 
-    @patch("ourworld_tools.cli.node")
+    @patch("yotrip_tools.cli.node")
     def test_web_suite_uses_the_central_test_directory(self, node):
         cli.main(["test", "web", "profile-hobbies"])
         self.assertEqual(node.call_args.args, ("tests/e2e/web/profile-hobbies.mjs",))
@@ -95,27 +95,27 @@ class CommandTests(unittest.TestCase):
             str(cli.ROOT / ".playwright-browsers"),
         )
 
-    @patch("ourworld_tools.cli.node")
+    @patch("yotrip_tools.cli.node")
     def test_test_name_cannot_escape_the_suite_directory(self, node):
         with self.assertRaises(SystemExit):
             cli.main(["test", "web", "../../integration/api"])
         node.assert_not_called()
 
-    @patch("ourworld_tools.cli.node")
-    @patch("ourworld_tools.cli.run")
+    @patch("yotrip_tools.cli.node")
+    @patch("yotrip_tools.cli.run")
     def test_preview_suites_prepare_a_current_local_build(self, run, node):
         cli.main(["test", "web", "frontend-updates"])
         run.assert_called_once_with("npm", "run", "build")
         self.assertEqual(node.call_args.args, ("tests/e2e/web/frontend-updates.mjs",))
 
-    @patch("ourworld_tools.cli.run")
+    @patch("yotrip_tools.cli.run")
     def test_setup_installs_the_javascript_lockfile(self, run):
         with patch.object(cli, "node") as node:
             cli.main(["setup"])
         run.assert_called_once_with("npm", "ci", "--no-audit", "--no-fund")
         node.assert_called_once_with("scripts/dev/setup.mjs")
 
-    @patch("ourworld_tools.cli.run")
+    @patch("yotrip_tools.cli.run")
     def test_stop_retains_persistent_volumes(self, run):
         cli.main(["stop"])
         run.assert_called_once_with("docker", "compose", "stop")

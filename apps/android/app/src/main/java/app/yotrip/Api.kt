@@ -1,4 +1,4 @@
-package app.ourworld
+package app.yotrip
 
 import android.content.Context
 import android.net.Uri
@@ -61,9 +61,9 @@ class SecureSession(appContext:Context) {
     private val prefs=appContext.getSharedPreferences("session",Context.MODE_PRIVATE)
     private fun key():javax.crypto.SecretKey {
         val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
-        (store.getKey("ourworld.session",null) as? javax.crypto.SecretKey)?.let{return it}
+        (store.getKey("yotrip.session",null) as? javax.crypto.SecretKey)?.let{return it}
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder("ourworld.session",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            init(KeyGenParameterSpec.Builder("yotrip.session",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
     fun get(name:String):String = runCatching {

@@ -7,8 +7,8 @@ import {preview} from 'vite';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
 process.env.PLAYWRIGHT_BROWSERS_PATH=resolve(root,'.playwright-browsers');
 const {chromium}=await import('playwright');
-const vite=process.env.OURWORLD_WEB_URL?null:await preview({configFile:false,root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:5179,strictPort:true}});
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:5179';
+const vite=process.env.YOTRIP_WEB_URL?null:await preview({configFile:false,root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:5179,strictPort:true}});
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5179';
 const output=resolve(root,'artifacts/photo-focus');await mkdir(output,{recursive:true});
 const user={id:'demo-traveler',name:'林予',avatar:'/api/v1/seed/avatar/demo-traveler.jpg',bio:'用步行认识一座城市。',verified:true,providerStatus:'none',role:'user',tags:['城市漫步','摄影'],cityIds:['city-paris']};
 const people=[{...user,id:'demo-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',tags:['建筑摄影','艺术','咖啡'],quote:'USD 95 / day'}, {...user,id:'demo-guide-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg',bio:'一起寻找这座城市安静的一面。',quote:'USD 110 / day'}, {...user,id:'load-0002',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/load-0002.jpg',quote:'USD 90 / day'}];
@@ -23,9 +23,9 @@ try{
  for(const viewport of [{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
   const context=await browser.newContext({viewport,locale:'zh-CN'});let failConnect=false,connects=0,missingPhoto=false,favorite=false;
   if(context.routeWebSocket)await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
-  await context.route('**/globe/index.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><script>window.OurworldGlobe={ready:true,receive(){}};</script>'}));
+  await context.route('**/globe/index.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><script>window.YoTripGlobe={ready:true,receive(){}};</script>'}));
   await context.route('**/assets/mount-miniature-*.js',route=>route.abort());
-  await context.addInitScript(session=>{if(!sessionStorage.getItem('ourworld.noTestSession'))sessionStorage.setItem('ourworld.session',JSON.stringify(session));},{accessToken:'isolated-ui-fixture',refreshToken:'isolated-ui-fixture',user});
+  await context.addInitScript(session=>{if(!sessionStorage.getItem('yotrip.noTestSession'))sessionStorage.setItem('ourworld.session',JSON.stringify(session));},{accessToken:'isolated-ui-fixture',refreshToken:'isolated-ui-fixture',user});
   await context.route('**/api/v1/**',async route=>{
    const u=new URL(route.request().url()),path=u.pathname.replace('/api/v1','');
    const photo=path.match(/^\/seed\/(avatar|city)\/(.+)\.jpg$/);
@@ -90,7 +90,7 @@ try{
    missingPhoto=false;await page.locator('.person-photo-name').waitFor();
    await page.evaluate(()=>{for(const el of document.querySelectorAll('.people-overlay h1,.people-overlay h2,.person-photo-name>span'))el.style.fontSize=`${parseFloat(getComputedStyle(el).fontSize)*1.25}px`;});
    const largeCard=await page.locator('.person-card.deck-front').boundingBox(),largeNav=await page.locator('.bottom-nav').boundingBox();assert(largeCard.y+largeCard.height<=largeNav.y+1,'large text keeps the card above navigation');await page.screenshot({path:resolve(output,'large-text-390.png'),animations:'disabled'});
-   await page.evaluate(()=>{sessionStorage.clear();localStorage.removeItem('ourworld.session');sessionStorage.setItem('ourworld.noTestSession','1');localStorage.setItem('ourworld.locale','zh');});await page.reload({waitUntil:'domcontentloaded'});await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'开始我的主页',exact:true}).click();await page.getByLabel('邮箱',{exact:true}).waitFor();await page.screenshot({path:resolve(output,'auth-390.png'),animations:'disabled'});
+   await page.evaluate(()=>{sessionStorage.clear();localStorage.removeItem('ourworld.session');sessionStorage.setItem('yotrip.noTestSession','1');localStorage.setItem('ourworld.locale','zh');});await page.reload({waitUntil:'domcontentloaded'});await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'开始我的主页',exact:true}).click();await page.getByLabel('邮箱',{exact:true}).waitFor();await page.screenshot({path:resolve(output,'auth-390.png'),animations:'disabled'});
    checks.push({scenario:'English, photo failure/recovery, 125% text, settings, editor and authentication',passed:true});
   }
   checks.push({viewport,passed:true,checks:['photo card and swipe-only navigation','card above safe area','profile return preserves current card','below threshold rebounds','failed connect keeps current card','right connect advances','left pass advances','long name','chat typography']});

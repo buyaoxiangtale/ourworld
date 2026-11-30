@@ -10,7 +10,7 @@ import { ENRICHED_COUNTRIES,EXTRA_CITIES,DEMO_PROFILES,demoLayout } from '../src
 import { BASE_CITY_IDS } from '../src/seed.js';
 import { countryEnrichmentPatch,applyEnrichedSeed } from '../src/enrich-seed.js';
 import { registerSeedAssets,renderSeedPng } from '../src/seed-assets.js';
-import { BLOCK_TYPES } from '@ourworld/contracts';
+import { BLOCK_TYPES } from '@yotrip/contracts';
 
 test('every city has distinct and substantive Chinese and English descriptions',()=>{
  const expected=new Set([...BASE_CITY_IDS,...EXTRA_CITIES.map(city=>city.id)]);

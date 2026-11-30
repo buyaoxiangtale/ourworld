@@ -8,9 +8,9 @@ import { createCityFill,createCityOutline,createMapOutlines } from './map-outlin
 import { countryLabelsZh } from './country-labels-zh';
 import type { Feature, Geometry,MultiPolygon,Polygon } from 'geojson';
 import type {CityLabel} from './city-detail';
-import type { Place, CityMapLabel, GlobeCommand, GlobeEvent } from '@ourworld/contracts';
+import type { Place, CityMapLabel, GlobeCommand, GlobeEvent } from '@yotrip/contracts';
 
-declare global { interface Window { OurworldGlobe:{receive:(command:GlobeCommand)=>void;readonly ready:boolean}; AndroidBridge?:{postMessage:(value:string)=>void}; AndroidGlobe?:{postMessage:(value:string)=>void}; webkit?:{messageHandlers?:{ourworldGlobe?:{postMessage:(value:unknown)=>void};globe?:{postMessage:(value:unknown)=>void}}} } }
+declare global { interface Window { YoTripGlobe:{receive:(command:GlobeCommand)=>void;readonly ready:boolean}; OurworldGlobe?:Window['YoTripGlobe']; AndroidBridge?:{postMessage:(value:string)=>void}; AndroidGlobe?:{postMessage:(value:string)=>void}; webkit?:{messageHandlers?:{yotripGlobe?:{postMessage:(value:unknown)=>void};globe?:{postMessage:(value:unknown)=>void}}} } }
 
 const host=document.getElementById('globe')!;
 let places:Place[]=[];
@@ -24,7 +24,7 @@ const emit=(event:GlobeEvent['event'],data:Record<string,unknown>)=>{
   if(window.parent!==window) window.parent.postMessage(message,window.location.origin==='null'?'*':window.location.origin);
   window.AndroidBridge?.postMessage(JSON.stringify(message));
   window.AndroidGlobe?.postMessage(JSON.stringify(message));
-  window.webkit?.messageHandlers?.ourworldGlobe?.postMessage(message);
+  window.webkit?.messageHandlers?.yotripGlobe?.postMessage(message);
   window.webkit?.messageHandlers?.globe?.postMessage(message);
 };
 const clean=(s:string)=>s.toLowerCase().replace(/[^a-z]/g,'').replace('unitedstatesofamerica','unitedstates').replace('russianfederation','russia');
@@ -865,7 +865,9 @@ async function mount(){
     if(command.event==='setTheme')document.documentElement.dataset.theme=String(d.theme||'ocean');
   };
   updateCityMarkers();
-  window.OurworldGlobe={receive,get ready(){return texturesReady&&!contextLost;}};
+  window.YoTripGlobe={receive,get ready(){return texturesReady&&!contextLost;}};
+  // Older host tabs can still load the independently refreshed globe frame.
+  window.OurworldGlobe=window.YoTripGlobe;
   window.addEventListener('message',e=>{if(e.source===window.parent&&(e.origin===window.location.origin||e.origin==='null'))receive(e.data);});
   const resumeView=()=>{if(document.hidden)return;resize();syncAnimation();};
   document.addEventListener('visibilitychange',()=>{

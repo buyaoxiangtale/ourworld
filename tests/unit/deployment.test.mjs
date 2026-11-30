@@ -13,12 +13,13 @@ const oldImage='sha256:previous1234567890';
 const newImage='sha256:candidate1234567890';
 
 async function fixture(t,failure=''){
- const root=await mkdtemp(join(tmpdir(),'ourworld-release-'));
+ const root=await mkdtemp(join(tmpdir(),'yotrip-release-'));
  t.after(()=>rm(root,{recursive:true,force:true}));
  const bin=join(root,'bin');
  await mkdir(bin);
  await mkdir(join(root,'scripts/deploy'),{recursive:true});
  await copyFile(script,join(root,'scripts/deploy/backend.sh'));
+ await copyFile(new URL('../../scripts/deploy/compose-project.sh',import.meta.url),join(root,'scripts/deploy/compose-project.sh'));
  await writeFile(join(root,'marker.txt'),'committed');
  await writeFile(join(root,'compose.yaml'),'committed compose');
  const git=(...args)=>execFileSync('git',args,{cwd:root,stdio:'pipe',encoding:'utf8'}).trim();
@@ -34,14 +35,16 @@ async function fixture(t,failure=''){
 set -eu
 log="$TEST_ROOT/events"
 case "$1" in
+  volume) [[ "$3" == ourworld_postgres-data && "$TEST_FAILURE" == legacy-project ]] ;;
   ps)
     if [[ "$*" == *com.ourworld.frontend-hot-deploy* ]]; then
+      exit 0
+    fi
+    if [[ "$*" == *com.yotrip.frontend-hot-deploy* ]]; then
       if [[ "$TEST_FAILURE" == hot-deploy ]]; then echo hot-frontend; fi
-    else
-      echo legacy-frontend
     fi
     ;;
-  stop) if [[ "$*" == *hot-frontend ]]; then echo pause-hot-deploy >> "$log"; else echo stop-watcher >> "$log"; fi ;;
+  stop) [[ "$*" == *hot-frontend ]] && echo pause-hot-deploy >> "$log" ;;
   start) echo resume-hot-deploy >> "$log" ;;
   inspect) cat "$TEST_ROOT/api-image" ;;
   build)
@@ -68,8 +71,8 @@ case "$1" in
       echo "$TEST_NEW"
       exit 0
     fi
-    if [[ "$4" == ourworld-api:local ]]; then
-      if [[ "$3" == ourworld-api:rollback-* ]]; then
+    if [[ "$4" == yotrip-api:local ]]; then
+      if [[ "$3" == yotrip-api:rollback-* ]]; then
         echo "$TEST_OLD" > "$TEST_ROOT/tagged"
       else
         echo "$3" > "$TEST_ROOT/tagged"
@@ -77,6 +80,11 @@ case "$1" in
     fi
     ;;
   compose)
+    if [[ "$TEST_FAILURE" == legacy-project ]]; then
+      [[ "$5" == ourworld && "$YOTRIP_STATE_NAMESPACE" == ourworld ]]
+    else
+      [[ "$5" == yotrip ]]
+    fi
     [[ "$(cat "$7")" == 'committed compose' ]]
     shift 7
     case "$1" in
@@ -129,7 +137,7 @@ test('both artifacts come from one committed snapshot and the frontend switches 
  const result=await release();
  assert.match(result.stdout,new RegExp(revision));
  assert.deepEqual(await events(),[
-  'build-api','build-frontend-release','stop-watcher','migrate','up-'+newImage,'reload-gateway','ready','publish','verify-frontend',
+  'build-api','build-frontend-release','migrate','up-'+newImage,'reload-gateway','ready','publish','verify-frontend',
  ]);
 });
 
@@ -137,9 +145,14 @@ test('a committed release pauses the hot publisher and resumes it after verifica
  const {release,events}=await fixture(t,'hot-deploy');
  await release();
  assert.deepEqual(await events(),[
-  'build-api','build-frontend-release','stop-watcher','pause-hot-deploy','migrate','up-'+newImage,
+  'build-api','build-frontend-release','pause-hot-deploy','migrate','up-'+newImage,
   'reload-gateway','ready','publish','verify-frontend','resume-hot-deploy',
  ]);
+});
+
+test('a legacy installation uses its original data namespace with the renamed image',async t=>{
+ const {release,revision}=await fixture(t,'legacy-project');
+ assert.match((await release()).stdout,new RegExp(revision));
 });
 
 test('a rebuild of the running revision accepts the existing image index',async t=>{
@@ -156,7 +169,7 @@ test('a failed frontend build leaves the running release untouched',async t=>{
 test('a failed migration leaves both running versions untouched',async t=>{
  const {release,events}=await fixture(t,'migrate');
  await assert.rejects(release());
- assert.deepEqual(await events(),['build-api','build-frontend-release','stop-watcher','migrate']);
+ assert.deepEqual(await events(),['build-api','build-frontend-release','migrate']);
 });
 
 for(const failure of ['api','image','ready','publish']){
@@ -191,7 +204,7 @@ test('a concurrent release fails before building or changing containers',async t
  const completed=once(lock,'exit');
  try{
   await once(lock.stdout,'data');
-  await assert.rejects(release(),/已有 Ourworld 发布在执行/);
+  await assert.rejects(release(),/已有 YoTrip 发布在执行/);
   await assert.rejects(events(),{code:'ENOENT'});
  }finally{
   lock.stdin.end('\n');

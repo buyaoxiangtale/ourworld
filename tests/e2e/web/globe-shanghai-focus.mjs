@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {PbfWriter} from 'pbf';
 
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188';
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const city={id:'city-shanghai',kind:'city',country:'China',name:{zh:'上海',en:'Shanghai'},lat:31.23,lng:121.47,
  description:{zh:'',en:''},image:''};
 const otherCity={...city,id:'city-hangzhou',name:{zh:'杭州',en:'Hangzhou'},lat:30.27,lng:120.16};
@@ -65,7 +65,7 @@ try{
  await page.locator('[data-entrance="settled"]').waitFor();
  const frame=page.frameLocator('.globe-frame');
  const original={lat:31.55,lng:121.08,altitude:.07};
- await frame.locator('body').evaluate((_,data)=>window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),original);
+ await frame.locator('body').evaluate((_,data)=>window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),original);
  const label=frame.getByRole('button',{name:'上海市',exact:true});
  await label.waitFor();
  await page.waitForFunction(()=>{
@@ -107,7 +107,7 @@ try{
  const tileColumn=Math.floor((city.lng+180)/360*1024);
  const tileRow=Math.floor((1-Math.asinh(Math.tan(city.lat*Math.PI/180))/Math.PI)*512);
  const closeTile=page.waitForResponse(response=>response.url().endsWith(`/shanghai-focus/10/${tileColumn}/${tileRow}.pbf`));
- await frame.locator('body').evaluate((_,data)=>window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),
+ await frame.locator('body').evaluate((_,data)=>window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),
   {lat:city.lat+.15,lng:city.lng-.15,altitude:.025});
  await (await closeTile).finished();
  await page.waitForFunction(()=>{
@@ -126,7 +126,7 @@ try{
  assert.deepEqual(await markerStyle(selectedLabel),originalStyle);
  assert.equal(await page.getByRole('dialog').count(),0);
  const tapMapAt=async(lat,lng)=>{
-  await frame.locator('body').evaluate((_,data)=>window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),
+  await frame.locator('body').evaluate((_,data)=>window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),
    {lat,lng,altitude:.065});
   const x=viewport.x+viewport.width/2,y=viewport.y+viewport.height/2;
   await page.waitForFunction(({x,y})=>{
@@ -171,7 +171,7 @@ try{
  await tapMapAt(30.38,120.05);
  await frame.locator('#city-boundary-credit').waitFor();
  assert.equal(otherBoundaryRequests,1,'the next tap can lock the other city normally');
- await frame.locator('body').evaluate((_,data)=>window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),
+ await frame.locator('body').evaluate((_,data)=>window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),
   {lat:city.lat,lng:city.lng,altitude:.065});
  const shanghaiLabel=frame.getByRole('button',{name:'上海市',exact:true});
  await shanghaiLabel.waitFor();

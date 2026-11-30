@@ -3,7 +3,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
 
-const base=process.env.OURWORLD_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/country-cities');await mkdir(out,{recursive:true});
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/country-cities');await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
 const checks=[],errors=[];const check=(value,label)=>{assert(value,label);checks.push(label);};
 const country={id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'},lat:46,lng:2,image:'/api/v1/fixture/france.svg',description:{zh:'法国的旅行，从城市街巷开始。\n\n留一点时间，发现日常的风景。',en:'Discover the streets of France.\n\nLeave time for everyday life.'}};
@@ -14,7 +14,7 @@ try{
   let mode='many',fail=false,cityRequests=0;
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:true,locale:'zh-CN'});
   await context.addInitScript(()=>localStorage.setItem('ourworld.locale','zh'));
-  await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body>Globe<script>window.__commands=[];window.OurworldGlobe={ready:true,receive:command=>window.__commands.push(command)};addEventListener("message",e=>{if(e.data?.bridgeVersion===1)window.__commands.push(e.data)});setTimeout(()=>parent.postMessage({bridgeVersion:1,event:"rendererReady",data:{texturesReady:true}},location.origin),30)</script>'}));
+  await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body>Globe<script>window.__commands=[];window.YoTripGlobe={ready:true,receive:command=>window.__commands.push(command)};addEventListener("message",e=>{if(e.data?.bridgeVersion===1)window.__commands.push(e.data)});setTimeout(()=>parent.postMessage({bridgeVersion:1,event:"rendererReady",data:{texturesReady:true}},location.origin),30)</script>'}));
   await context.route('**/api/v1/**',route=>{
    const url=new URL(route.request().url()),path=url.pathname;
    if(path.startsWith('/api/v1/fixture/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500"><rect width="700" height="500" fill="#294969"/><circle cx="500" cy="130" r="70" fill="#dfb76a"/><path d="M0 400V200H80V300H160V160H240V230H320V90H350V230H400V300H480V250H600V180H700V500H0" fill="#172840"/></svg>'});

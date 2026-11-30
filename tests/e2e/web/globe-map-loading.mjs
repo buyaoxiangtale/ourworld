@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { PbfWriter } from 'pbf';
 import sharp from 'sharp';
 
-const base = process.env.OURWORLD_WEB_URL || 'http://127.0.0.1:8188';
+const base = process.env.YOTRIP_WEB_URL || 'http://127.0.0.1:8188';
 const browser = await chromium.launch({
   args: ['--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
@@ -100,11 +100,11 @@ try {
     const mapLabels=frame.locator('.city-map-label');
     assert.equal(await mapLabels.count(),0,'the unlocked globe starts without overview names');
     const setLocale=locale=>frame.locator('body').evaluate((_,language)=>{
-      window.OurworldGlobe.receive({bridgeVersion:1,event:'setMarkers',data:{locale:language,cityDetail:true}});
+      window.YoTripGlobe.receive({bridgeVersion:1,event:'setMarkers',data:{locale:language,cityDetail:true}});
     },locale);
     await setLocale('en');
     const setAltitude = altitude => frame.locator('body').evaluate((_, next) => {
-      window.OurworldGlobe.receive({ bridgeVersion: 1, event: 'restoreCamera', data: next });
+      window.YoTripGlobe.receive({ bridgeVersion: 1, event: 'restoreCamera', data: next });
     }, { ...pose, altitude });
     await setAltitude(.60);
     await page.waitForFunction(() => performance.getEntriesByName('https://tiles.openfreemap.org/backup_planet').length > 0 ||
@@ -134,7 +134,7 @@ try {
     await page.waitForFunction(async key=>{
       const {indexedDB}=document.querySelector('.globe-frame').contentWindow;
       return new Promise(resolve=>{
-        const open=indexedDB.open('ourworld-city-tiles',1);
+        const open=indexedDB.open('yotrip-city-tiles',1);
         open.onsuccess=()=>{
           const db=open.result;
           const transaction=db.transaction('tiles','readwrite');
@@ -169,7 +169,7 @@ try {
     console.log('globe-map-loading: progressive textures, early source prep, center-first rendering and decoded tile reuse passed');
 
     const coverageView=altitude=>frame.locator('body').evaluate((_,data)=>
-      window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),{...coveragePose,altitude});
+      window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),{...coveragePose,altitude});
     await setLocale('en');
     await coverageView(.1);
     await frame.getByText('Close Coverage',{exact:true}).waitFor();
@@ -184,14 +184,14 @@ try {
     await setLocale('zh');
     assert.equal(await frame.getByText('中国',{exact:true}).count(),0,'an unlocked country stays unlabeled at regional zoom');
     await frame.locator('body').evaluate(()=>{
-      window.OurworldGlobe.receive({bridgeVersion:1,event:'setMarkers',data:{cityDetail:true,locale:'zh',places:[{
+      window.YoTripGlobe.receive({bridgeVersion:1,event:'setMarkers',data:{cityDetail:true,locale:'zh',places:[{
         id:'fixture-china',kind:'country',name:{zh:'中国',en:'China'},lat:35,lng:104,
       }]}});
     });
     const countryTapEvents=await frame.locator('body').evaluate(async()=>{
       const events=[];
       window.AndroidGlobe={postMessage:json=>events.push(JSON.parse(json))};
-      const send=(event,data={})=>window.OurworldGlobe.receive({bridgeVersion:1,event,data});
+      const send=(event,data={})=>window.YoTripGlobe.receive({bridgeVersion:1,event,data});
       const canvas=document.querySelector('#globe canvas');
       const {x,y,width,height}=canvas.getBoundingClientRect();
       canvas.setPointerCapture=()=>{};
@@ -306,7 +306,7 @@ try {
     const earth=phone.locator('.globe-frame');
     const globe=earth.contentFrame();
     const placeCamera=altitude=>globe.locator('body').evaluate((_,next)=>{
-      window.OurworldGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:next});
+      window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:next});
     },{...pose,altitude});
     await placeCamera(.96);
     await byDeadline(workerRequested.promise,'the phone prepares its background tile decoder');

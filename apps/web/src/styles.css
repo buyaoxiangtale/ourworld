@@ -85,3 +85,14 @@
 .earth-mode:has(.earth-panel :is(.people-overlay,.stories-page)) .bottom-nav .active>span:before{background:var(--ow-surface)}
 
 .signout-confirm-actions{justify-content:space-between;width:100%}
+
+.story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.story-actions .button.ghost{min-height:36px;padding:6px 10px}
+.story-comment-content{flex:1;min-width:0}
+
+.group-avatar{display:inline-flex;align-items:center;justify-content:center;background:var(--ow-raised);color:var(--ow-like)}
+.group-contacts{min-width:0;margin:0;padding:0;border:0;max-height:38vh;overflow:auto}
+.group-person,.form-stack label.group-person{display:flex;align-items:center;gap:10px;padding:7px 0;list-style:none}
+.group-person input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;accent-color:var(--ow-like)}
+.group-message-sender{display:block;font-size:12px;margin-bottom:3px;color:var(--ow-inkMuted)}
+.chat-history-more{margin:0 23px 16px}

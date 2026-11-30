@@ -30,7 +30,7 @@ export async function buildApp():Promise<any> {
  server.addHook('onResponse',async(request,reply)=>{requests++;if(reply.statusCode>=500)errors++;totalSeconds+=(performance.now()-(start.get(request)||performance.now()))/1000;});
  registerRoutes(server,app.get(AppService));
  const realtime=attachRealtime(server.server,app.get(AppService));
- server.get('/metrics',async(_request,reply)=>{reply.type('text/plain; version=0.0.4');return `# TYPE ourworld_http_requests_total counter\nourworld_http_requests_total ${requests}\n# TYPE ourworld_http_errors_total counter\nourworld_http_errors_total ${errors}\n# TYPE ourworld_http_duration_seconds_sum counter\nourworld_http_duration_seconds_sum ${totalSeconds}\n# TYPE ourworld_ws_connections gauge\nourworld_ws_connections ${realtime.count()}\n# TYPE ourworld_process_resident_memory_bytes gauge\nourworld_process_resident_memory_bytes ${process.memoryUsage().rss}\n`;});
+ server.get('/metrics',async(_request,reply)=>{reply.type('text/plain; version=0.0.4');return `# TYPE yotrip_http_requests_total counter\nyotrip_http_requests_total ${requests}\n# TYPE yotrip_http_errors_total counter\nyotrip_http_errors_total ${errors}\n# TYPE yotrip_http_duration_seconds_sum counter\nyotrip_http_duration_seconds_sum ${totalSeconds}\n# TYPE yotrip_ws_connections gauge\nyotrip_ws_connections ${realtime.count()}\n# TYPE yotrip_process_resident_memory_bytes gauge\nyotrip_process_resident_memory_bytes ${process.memoryUsage().rss}\n`;});
  await app.init();
  server.setErrorHandler((error:any,request,reply)=>{
   if(error instanceof ApiError)return reply.status(error.status).send({code:error.code,message:error.message,requestId:request.id});
@@ -46,7 +46,7 @@ export async function buildApp():Promise<any> {
 export async function start():Promise<void> {
  await redis.connect().catch((error:any)=>{if(!String(error.message).includes('already'))throw error;});
  await initStorage();const instance=await buildApp();await instance.app.listen(config.port,'0.0.0.0');
- console.log(`Ourworld API listening on ${config.port}`);
+ console.log(`YoTrip API listening on ${config.port}`);
  const close=async()=>{await instance.close();await mailTasks.close();await layoutTasks.close();await queueConnection.quit();await redis.quit();await pool.end();};
  process.once('SIGTERM',()=>void close());process.once('SIGINT',()=>void close());
 }

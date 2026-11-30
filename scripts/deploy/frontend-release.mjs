@@ -19,7 +19,7 @@ export async function publishRelease(dist,releaseRoot,version,revision){
   await cp(dist,stage,{recursive:true});
   const metadata={version,builtAt:new Date().toISOString(),...(revision?{revision}:{})};
   await writeFile(join(stage,'frontend-version.json'),JSON.stringify(metadata)+'\n');
-  const meta=`<meta name="ourworld-frontend-version" content="${version}">`;
+  const meta=`<meta name="yotrip-frontend-version" content="${version}">`;
   await writeFile(join(stage,'index.html'),html.replace('</head>',`${meta}</head>`));
   // Old documents may still request their original content-hashed modules after a switch.
   for(const path of ['assets','globe/assets'])if(await exists(join(stage,path))){

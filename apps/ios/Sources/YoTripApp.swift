@@ -21,7 +21,7 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
     if let match = UIFont.familyNames.first(where: { $0.localizedCaseInsensitiveContains(family) }), let name = UIFont.fontNames(forFamilyName: match).first { return .custom(name, size: size, relativeTo: display ? .title : .body) }
     return .system(size: size, design: .default)
 }
-@main @MainActor struct OurworldApp: App {
+@main @MainActor struct YoTripApp: App {
     @StateObject private var store = WorldStore()
     init() { for name in ["Manrope", "Newsreader", "NotoSansSC"] { if let file = Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Resources/fonts") ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "fonts") { CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil) } } }
     var body: some Scene { WindowGroup { WorldRoot().environmentObject(store).tint(ink).font(ourFont(16)) } }
@@ -188,7 +188,7 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
     @MainActor final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let store: WorldStore; weak var web: WKWebView?; var lastCommand = ""; var lastMarkers = ""; var lastNativeCommand = ""; var lastActive: Bool?; var inForeground = true
         init(_ store: WorldStore) { self.store = store }
-        func send(_ value: JSON) { guard let data = try? JSONSerialization.data(withJSONObject: value), let text = String(data: data, encoding: .utf8), text != lastCommand else { return }; lastCommand = text; web?.evaluateJavaScript("window.OurworldGlobe&&window.OurworldGlobe.receive(\(text));") }
+        func send(_ value: JSON) { guard let data = try? JSONSerialization.data(withJSONObject: value), let text = String(data: data, encoding: .utf8), text != lastCommand else { return }; lastCommand = text; web?.evaluateJavaScript("window.YoTripGlobe&&window.YoTripGlobe.receive(\(text));") }
         func activity() { let active = inForeground && store.tab == 0 && ["", "city", "country"].contains(store.route); if lastActive != active { lastActive = active; send(["bridgeVersion": 1, "event": "setActive", "data": ["active": active]]) } }
         func markers() { let value: JSON = ["bridgeVersion": 1, "event": "setMarkers", "data": ["places": store.places, "favoriteIds": Array(store.favorites), "locale": store.locale]]; guard let raw = try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys), let text = String(data: raw, encoding: .utf8), text != lastMarkers else { return }; lastMarkers = text; send(value) }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) { guard message.frameInfo.isMainFrame else { return }; let event: JSON; if let value = message.body as? JSON { event = value } else if let text = message.body as? String, let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? JSON { event = value } else { return }; guard event.int("bridgeVersion") == 1 else { return }; if event.str("event") == "rendererReady" { lastMarkers = ""; lastCommand = ""; lastActive = nil; markers(); activity(); if let camera = store.savedCamera { send(["bridgeVersion": 1, "event": "restoreCamera", "data": camera]) } }; if event.str("event") == "cameraChanged" { store.savedCamera = event.obj("data") }; if event.str("event") == "placeSelected" { let value = event.obj("data"); let id = value.str("placeId", value.str("id", value.obj("place").str("id"))); if let place = store.places.first(where: { $0.str("id") == id }) { store.select(place) } else if !value.obj("place").str("id").isEmpty { store.select(value.obj("place")) } else if !value.str("geoName").isEmpty { store.showUnlistedCountry(value) } } }
@@ -313,7 +313,7 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
 @MainActor struct OwnProfileView: View { @EnvironmentObject var s: WorldStore; var body: some View { if s.user == nil { AuthView() } else if s.profile.obj("user").str("id") != s.user?.str("id") { EarthLoading().frame(maxWidth: .infinity, maxHeight: .infinity).task { s.ownProfile() } } else { TravelOwnerProfileView() } } }
 @MainActor struct PublicProfileView: View { var body: some View { TravelPublicProfileView() } }
 
-@MainActor struct AuthView: View { @EnvironmentObject var s: WorldStore; @State private var email = ""; @State private var password = ""; @State private var name = ""; @State private var token = ""; @State private var mode = "login"; var body: some View { Page(s.t("欢迎来到 Ourworld", "Welcome to Ourworld")) {
+@MainActor struct AuthView: View { @EnvironmentObject var s: WorldStore; @State private var email = ""; @State private var password = ""; @State private var name = ""; @State private var token = ""; @State private var mode = "login"; var body: some View { Page(s.t("欢迎来到 YoTrip", "Welcome to YoTrip")) {
     if s.tab == 2 && s.user == nil {
         Text(s.t("示例主页", "Example profiles")).font(ourFont(24, display: true))
         Text(s.t("当地向导", "Local guides")).font(ourFont(18, display: true))

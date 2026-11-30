@@ -1,8 +1,9 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose"); id("org.jetbrains.kotlin.kapt") }
 android {
-    namespace = "app.ourworld"
+    namespace = "app.yotrip"
     compileSdk = 35
     defaultConfig {
+        // Keep the installed app identity and signing key across upgrades.
         applicationId = "app.ourworld"
         minSdk = 29
         targetSdk = 35

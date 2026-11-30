@@ -2,7 +2,7 @@ import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
 import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, MapPin, Search, SlidersHorizontal, Trophy, Users } from 'lucide-react';
-import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation } from '@ourworld/contracts';
+import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation } from '@yotrip/contracts';
 import { api, send } from './api';
 import { countryName, unitLabels } from './i18n';
 import { useApp } from './context';
@@ -44,8 +44,8 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
  const retryGlobe=()=>{recoveryAttempts.current=0;reloadGlobe();};
  const frameReady=()=>{
   try {
-   const frame=iframe.current?.contentWindow as (Window&{OurworldGlobe?:{ready?:boolean}})|null;
-   return frame?.OurworldGlobe?.ready===true;
+   const frame=iframe.current?.contentWindow as (Window&{YoTripGlobe?:{ready?:boolean}})|null;
+   return frame?.YoTripGlobe?.ready===true;
   } catch {
    return false;
   }
@@ -62,7 +62,7 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   return()=>clearTimeout(timer);
  },[entranceFinished,ready,onEntranceFinished]);
  useEffect(()=>{if(!user){setFavoriteIds([]);return;}api<{items:Place[]}>('/favorites').then(r=>setFavoriteIds(r.items.map(p=>p.id))).catch(()=>{});},[user?.id]);
- useEffect(()=>{const refresh=()=>{if(user)api<{items:Place[]}>('/favorites').then(r=>setFavoriteIds(r.items.map(p=>p.id))).catch(()=>{});};window.addEventListener('ourworld:favorites',refresh);return()=>window.removeEventListener('ourworld:favorites',refresh);},[user?.id]);
+ useEffect(()=>{const refresh=()=>{if(user)api<{items:Place[]}>('/favorites').then(r=>setFavoriteIds(r.items.map(p=>p.id))).catch(()=>{});};window.addEventListener('yotrip:favorites',refresh);return()=>window.removeEventListener('yotrip:favorites',refresh);},[user?.id]);
  useEffect(()=>{
   mapPlaces.current=catalog.data||[];
   if(ready)command('setMarkers',{places:mapPlaces.current,locale,cityDetail:true});
