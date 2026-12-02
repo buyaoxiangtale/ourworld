@@ -83,6 +83,37 @@ test('message retries are idempotent, ordered, and private even from administrat
  await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence:second.json().sequence});await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence:1});
  assert.equal((await one('SELECT sequence FROM read_positions WHERE conversation_id=$1 AND user_id=$2',[conversationId,a]))!.sequence,second.json().sequence);
 });
+test('retired peers disappear from both chat lists while active peers, groups and history remain',async()=>{
+ const peerId=prefix+'-retired';
+ await query("INSERT INTO users(id,email,name,password_hash,verified) VALUES($1,$2,'已注销 · Deleted account','disabled',true)",[peerId,peerId+'@example.test']);
+ all.push(peerId);
+ const open=async(userId:string)=>{
+  const result=await request('POST','/conversations/direct',tokenA,{userId});
+  assert.equal(result.statusCode,200);return result.json().id;
+ };
+ const old=await open(peerId),live=await open(b);
+ await open(c);
+ const group=await request('POST','/conversations/group',tokenA,{title:'Chat list regression',memberIds:[peerId,c]});
+ assert.equal(group.statusCode,200);
+ const path='/conversations/'+old+'/messages';
+ const sent=await request('POST',path,tokenA,{type:'text',body:'Historical message',clientMessageId:randomUUID()});
+ assert.equal(sent.statusCode,200);
+ const list=async(suffix:string)=>{
+  const result=await request('GET','/conversations'+suffix,tokenA);
+  assert.equal(result.statusCode,200);return result.json().items.map((row:any)=>row.id);
+ };
+ assert((await list('')).includes(old),'a display name cannot mark an active user as retired');
+ await query("UPDATE users SET active=false,email='retired:'||id WHERE id=$1",[peerId]);
+ for(const suffix of ['','?includeGroups=true']){
+  const ids=await list(suffix);assert(!ids.includes(old));assert(ids.includes(live));
+  assert.equal(ids.includes(group.json().id),!!suffix);
+ }
+ const contacts=await request('GET','/conversations/group/contacts',tokenA);
+ assert.equal(contacts.statusCode,200);assert(!contacts.json().items.some((row:any)=>row.id===peerId));
+ const history=await request('GET',path,tokenA);assert.equal(history.statusCode,200);
+ assert(history.json().items.some((row:any)=>row.id===sent.json().id));
+});
+
 test('city demo text replies survive retries and respect blocks',async()=>{
  const peer='city-local-'+randomUUID().replaceAll('-','')+'-3';
  await query("INSERT INTO users(id,email,name,password_hash,city_ids) VALUES($1,$1,'Fictional local','disabled',ARRAY['city-paris'])",[peer]);

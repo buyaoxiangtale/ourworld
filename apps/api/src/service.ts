@@ -500,6 +500,8 @@ export class AppService {
    LEFT JOIN read_positions r ON r.conversation_id=v.id AND r.user_id=$1
    WHERE (v.user_a=$1 OR v.user_b=$1 OR ($2::boolean AND EXISTS(
     SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$1 AND m.left_at IS NULL)))
+   -- Retired accounts retain their foreign-key identity for history.
+   AND (v.kind='group' OR peer.email <> ('retired:' || peer.id))
    AND ($3::timestamptz IS NULL OR (v.updated_at,v.id)<($3::timestamptz,$4::text))
    ORDER BY v.updated_at DESC,v.id DESC LIMIT $5`,[actor.id,includeGroups,updatedAt,id,limit+(includeGroups?1:0)]);
   const page=rows.slice(0,limit);
