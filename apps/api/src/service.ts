@@ -1,3 +1,4 @@
+import { localPersonaIndex, localReply } from './city-local-personas.js';
 import { DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, type Post, type PostComment, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -198,6 +199,7 @@ export class AppService {
  async favorite(actor:Row,id:string,add:boolean):Promise<any> { await this.validCities([id]);if(add)await query('INSERT INTO favorites(user_id,city_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]);else await query('DELETE FROM favorites WHERE user_id=$1 AND city_id=$2',[actor.id,id]);return {ok:true};}
  async feed(actor:Row|undefined,cityId:string,q:Record<string,any>):Promise<any> {
   await this.validCities([cityId]);const owner=actor?.id||'anonymous';let feedId=typeof q.feedId==='string'?q.feedId:undefined;let list:string[];
+  const excludesLegacyFixtures="u.id NOT LIKE 'demo-%' AND u.id NOT LIKE 'load-%'";
   assert(q.cityIds===undefined||typeof q.cityIds==='string',400,'INVALID_CITIES','cityIds must be comma-separated city identifiers');
   assert(q.coverage===undefined||q.coverage==='all'||q.coverage==='any',400,'INVALID_COVERAGE','coverage must be all or any');
   let cityIds=q.cityIds===undefined?[cityId]:[...new Set<string>((q.cityIds as string).split(',').map(x=>x.trim()).filter(Boolean))].sort();
@@ -212,7 +214,7 @@ export class AppService {
   }
   else {
    const citiesCondition=coverage==='all'?'u.city_ids @> $1::text[]':'u.city_ids && $1::text[]';
-   const found=await query(`SELECT u.id FROM users u WHERE u.active AND ${citiesCondition} AND u.id<>$2 AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=$2 AND b.blocked_id=u.id) OR (b.blocked_id=$2 AND b.user_id=u.id))`,[cityIds,owner]);
+   const found=await query(`SELECT u.id FROM users u WHERE u.active AND ${excludesLegacyFixtures} AND ${citiesCondition} AND u.id<>$2 AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=$2 AND b.blocked_id=u.id) OR (b.blocked_id=$2 AND b.user_id=u.id))`,[cityIds,owner]);
    list=found.map(x=>x.id);for(let i=list.length-1;i>0;i--){const j=randomInt(i+1);[list[i],list[j]]=[list[j],list[i]];}feedId=randomUUID();await redis.set(`feed:${owner}:${cityId}:${feedId}`,JSON.stringify({ids:list,cityIds,coverage}),'EX',7200);
   }
   let offset=q.cursor?Number(q.cursor):0;assert(Number.isSafeInteger(offset)&&offset>=0&&offset<=list.length,400,'INVALID_CURSOR','Invalid card cursor');
@@ -220,7 +222,7 @@ export class AppService {
   while(items.length<10&&offset<list.length) {
    const batch=list.slice(offset,offset+10);offset+=batch.length;
    const citiesCondition=coverage==='all'?'u.city_ids @> $2::text[]':'u.city_ids && $2::text[]';
-   const rows=await query(`SELECT u.*, (SELECT round(avg(r.rating),1)::float FROM reviews r WHERE r.target_id=u.id AND r.hidden=false) AS rating FROM users u WHERE u.id=ANY($1::text[]) AND u.active AND ${citiesCondition} AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=$3 AND b.blocked_id=u.id) OR (b.blocked_id=$3 AND b.user_id=u.id))`,[batch,cityIds,owner]);
+   const rows=await query(`SELECT u.*, (SELECT round(avg(r.rating),1)::float FROM reviews r WHERE r.target_id=u.id AND r.hidden=false) AS rating FROM users u WHERE u.id=ANY($1::text[]) AND u.active AND ${excludesLegacyFixtures} AND ${citiesCondition} AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=$3 AND b.blocked_id=u.id) OR (b.blocked_id=$3 AND b.user_id=u.id))`,[batch,cityIds,owner]);
    const byId=new Map(rows.map(x=>[x.id,x]));for(const id of batch){const u=byId.get(id);if(u)items.push({...shapes.user(u),rating:u.rating||undefined});}
   }
   return {feedId,items,nextCursor:offset<list.length?String(offset):null,exhausted:offset>=list.length};
@@ -558,7 +560,22 @@ export class AppService {
    await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3,updated_at=now() WHERE id=$1',[id,sequence,b.type==='text'?b.body.slice(0,200):`[${b.type}] ${b.body.slice(0,120)}`]);
    const message=this.messageShape(group?{...r,sender_name:actor.name}:r);
    if(group)await emit(c,await this.activeGroupMemberIds(id,c),'group.message.created',{conversationId:id,sequence});
-   else await emit(c,[conv.user_a,conv.user_b],'message.created',message);
+   else {
+    const participants=[conv.user_a,conv.user_b];
+    await emit(c,participants,'message.created',message);
+    const peer=conv.user_a===actor.id?conv.user_b:conv.user_a;
+    const persona=localPersonaIndex(peer);
+    if(b.type==='text'&&persona!==null){
+     const {rows:[city]}=await c.query("SELECT p.name FROM users u JOIN places p ON p.id=u.city_ids[1] WHERE u.id=$1 AND p.kind='city'",[peer]);
+     if(city){
+      const body=localReply(persona,city.name,b.body,sequence===1);
+      const {rows:[reply]}=await c.query(`INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body)
+       VALUES($1,$2,$3,$4,'text',$5) RETURNING *`,[id,peer,'local-reply-'+r.id,sequence+1,body]);
+      await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3 WHERE id=$1',[id,reply.sequence,body.slice(0,200)]);
+      await emit(c,participants,'message.created',this.messageShape(reply));
+     }
+    }
+   }
    return message;
   });
  }

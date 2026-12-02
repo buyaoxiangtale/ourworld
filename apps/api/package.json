@@ -11,6 +11,7 @@
     "worker:dev": "tsx src/worker.ts",
     "migrate": "tsx src/migrate.ts",
     "seed": "tsx src/seed.ts",
+    "seed:city-locals": "tsx src/seed-city-locals.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

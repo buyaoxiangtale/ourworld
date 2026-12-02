@@ -83,6 +83,24 @@ test('message retries are idempotent, ordered, and private even from administrat
  await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence:second.json().sequence});await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence:1});
  assert.equal((await one('SELECT sequence FROM read_positions WHERE conversation_id=$1 AND user_id=$2',[conversationId,a]))!.sequence,second.json().sequence);
 });
+test('city demo text replies survive retries and respect blocks',async()=>{
+ const peer='city-local-'+randomUUID().replaceAll('-','')+'-3';
+ await query("INSERT INTO users(id,email,name,password_hash,city_ids) VALUES($1,$1,'Fictional local','disabled',ARRAY['city-paris'])",[peer]);
+ all.push(peer);
+ const created=await request('POST','/conversations/direct',tokenA,{userId:peer,cityId:'city-paris'});
+ assert.equal(created.statusCode,200);
+ const path='/conversations/'+created.json().id+'/messages';
+ const payload={clientMessageId:randomUUID(),type:'text',body:'在巴黎哪里适合拍照？'};
+ const sent=await Promise.all([request('POST',path,tokenA,payload),request('POST',path,tokenA,payload)]);
+ assert.ok(sent.every(r=>r.statusCode===200));
+ assert.equal(sent[0].json().id,sent[1].json().id);
+ const history=(await request('GET',path,tokenA)).json().items;
+ assert.deepEqual(history.map((m:any)=>[m.senderId,m.sequence]),[[a,1],[peer,2]]);
+ assert.match(history[1].body,/自动回复/);assert.match(history[1].body,/巴黎/);
+ assert.equal((await request('PUT','/blocks/'+peer,tokenA)).statusCode,200);
+ assert.equal((await request('POST',path,tokenA,{...payload,clientMessageId:randomUUID()})).statusCode,403);
+});
+
 test('blocking prevents new conversations and messages in both directions',async()=>{
  assert.equal((await request('PUT',`/blocks/${a}`,tokenB)).statusCode,200);
  assert.equal((await request('POST','/conversations/direct',tokenA,{userId:b})).statusCode,403);
@@ -184,10 +202,15 @@ test('only participants can report private message evidence',async()=>{
  assert.equal((await request('POST','/reports',tokenA,{targetType:'message',targetId:message.id,reason:'Please investigate this message'})).statusCode,200);
  const reports=(await request('GET','/admin/reports',tokenAdmin)).json();assert(reports.items.some((r:any)=>r.evidence?.message?.id===message.id));
 });
-test('random snapshots do not repeat people across pages',async()=>{
+test('random snapshots omit legacy test accounts and do not repeat people across pages',async()=>{
  const first=await request('GET','/cities/city-paris/people-feed',tokenA);assert.equal(first.statusCode,200,first.body);const page=first.json();assert(page.items.length>0);
- const next=await request('GET',`/cities/city-paris/people-feed?feedId=${page.feedId}&cursor=${page.nextCursor}`,tokenA);assert.equal(next.statusCode,200,next.body);
- const ids=[...page.items,...next.json().items].map((x:any)=>x.id);assert.equal(new Set(ids).size,ids.length);
+ const ids=page.items.map((x:any)=>x.id);
+ if(page.nextCursor!==null){
+  const next=await request('GET',`/cities/city-paris/people-feed?feedId=${page.feedId}&cursor=${page.nextCursor}`,tokenA);assert.equal(next.statusCode,200,next.body);
+  ids.push(...next.json().items.map((x:any)=>x.id));
+ }else assert.equal(page.exhausted,true);
+ assert(ids.every((id:string)=>!/^(demo-|load-)/.test(id)));
+ assert.equal(new Set(ids).size,ids.length);
 });
 test('an unconfigured model explicitly fails instead of generating a simulated layout',async()=>{
  if(config.llmKey)return;const d=(await request('GET','/profile/draft',tokenC)).json();const r=await request('POST','/profile/jobs',tokenC,{prompt:'Put photos first',baseRevision:d.revision});assert.equal(r.statusCode,503);assert.equal(r.json().code,'MODEL_NOT_CONFIGURED');

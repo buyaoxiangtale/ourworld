@@ -6,6 +6,7 @@ import { migrate } from './migrate.js';
 import { normalizeSeedMedia } from './seed-media.js';
 import { LOAD_DEMO_NAMES } from './demo-copy.js';
 import { CITY_COPY } from './city-copy.js';
+import { seedCityLocals } from './seed-city-locals.js';
 import { enrichSeed } from './enrich-seed.js';
 import { migrateSeedPhotography } from './photography.js';
 
@@ -77,6 +78,7 @@ export async function seed():Promise<void>{
   await c.query("UPDATE conversations SET last_sequence=GREATEST(last_sequence,1),last_message=CASE WHEN last_sequence<2 THEN 'Hello, lovely to meet you!' ELSE last_message END WHERE id='demo-conversation'");
  });
  await enrichSeed();
+ await transaction(seedCityLocals);
  await transaction(migrateSeedPhotography);
  if(process.env.LOAD_SEED==='true')await seedLoadHistory();
  console.log('Seed complete: 50 cities, 200 illustrative attractions, 1,003 verified development users, 80 packages and 100 posts.');
