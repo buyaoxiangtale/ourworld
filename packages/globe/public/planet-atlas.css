@@ -7,10 +7,33 @@
 .planet-atlas[data-planet="earth"] { --planet-atlas: url('./textures/planet-earth.png'); }
 .planet-atlas[data-planet="community"] { --planet-atlas: url('./textures/planet-community.png'); }
 .planet-atlas[data-planet="chat"] { --planet-atlas: url('./textures/planet-chat.png'); }
-.planet-atlas[data-planet="profile"] { --planet-atlas: url('./textures/planet-profile.png'); }
+.planet-atlas[data-animated="false"],
+.planet-atlas[data-planet="profile"] {
+  background: var(--planet-still) center / contain no-repeat;
+  animation: none;
+}
+.planet-atlas[data-planet="chat"][data-animated="true"] {
+  background-size: 300% 100%;
+  animation: planet-chat-lights 1.8s steps(3, jump-none) infinite;
+}
+.planet-atlas[data-planet="profile"][data-animated="true"] {
+  animation: planet-profile-sway 2.8s ease-in-out infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .planet-atlas { animation: none; }
+  .planet-atlas[data-animated] {
+    background: var(--planet-still) center / contain no-repeat;
+    animation: none;
+  }
+  .planet-atlas[data-planet][data-animated="true"] { animation: none; }
+}
+
+@keyframes planet-chat-lights { to { background-position: 100% 0; } }
+@keyframes planet-profile-sway {
+  0%, 50%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2.5px); }
+  75% { transform: translateX(2.5px); }
 }
 
 @keyframes planet-rotation {

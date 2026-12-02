@@ -51,7 +51,7 @@ uv run yotrip prepare
 uv run yotrip build
 ```
 
-资源准备依次生成视觉令牌和 OpenAPI，构建共享契约与地球，再复制离线地球到三个客户端。交互小球的材质从 `packages/globe/src/planet-icons.ts` 维护。造型变化时，先按 [地球包说明](../packages/globe/README.md) 更新四套旋转图集和 Web 首帧，再准备共享资源。正常构建使用已入库的原始素材。
+资源准备依次生成视觉令牌和 OpenAPI，构建共享契约与地球，再复制离线地球到三个客户端。交互小球的材质从 `packages/globe/src/planet-icons.ts` 维护。造型变化时，先按 [地球包说明](../packages/globe/README.md) 更新地球、社区和聊天图集及四张 Web 静态图，再准备共享资源。正常构建使用已入库的原始素材。
 
 素材更新是显式操作：
 
@@ -104,5 +104,5 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 
 - 发布后检查 `/api/v1/ready`，并确认 `/frontend-version.json` 的 `revision` 与 API 和 worker 镜像的 Git 提交一致。部署地点搜索变更后，可用 `/api/v1/places?q=lon&limit=1` 检查伦敦优先排序。
 - 容器、镜像和数据卷需在同一部署主机和 Compose 项目下清点。清理旧镜像时，按镜像 ID 核对运行中及已停止的容器引用，并保留需要用于回滚的版本。不要通过全局 prune 清理同机项目。
-- 当前 PostgreSQL 服务使用 `postgres-data` 卷。可在 PostgreSQL 内查询 `pg_database` 盘点用户数据库，`yotrip` 是业务库，`postgres` 是默认管理库，模板库用于创建数据库。文件存储和 Redis 也各有持久卷。
+- 当前 PostgreSQL 服务使用 `postgres-data` 卷。可在 PostgreSQL 内查询 `pg_database` 盘点用户数据库，并对照当前 API 实际连接的数据库和容器绑定的数据卷。默认业务库 `yotrip` 在改名前的环境中可能仍叫 `ourworld`，`postgres` 是默认管理库，模板库用于创建数据库。文件存储和 Redis 也各有持久卷。
 - 只有确认用途、消费者和备份的旧库或旧卷才适合删除。停服务命令保留这些卷。仓库的 `apps/api/migrations/` 是新库初始化和旧库升级所需的迁移链。

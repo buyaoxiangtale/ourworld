@@ -1,12 +1,21 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavPlanet } from './NavPlanet';
 
-export function NavEarth({ animated }: { animated: boolean }) {
+export function NavEarth({ animated, active }: { animated: boolean; active: boolean }) {
   const host = useRef<HTMLSpanElement>(null);
   const fallback = useRef<HTMLSpanElement>(null);
+  const update = useRef<(active: boolean) => void>(undefined);
+  const [started, setStarted] = useState(false);
+  const playing = useRef(false);
+  playing.current = animated && active;
 
   useEffect(() => {
-    if (!animated) return;
+    if (animated && active) setStarted(true);
+    update.current?.(animated && active);
+  }, [animated, active]);
+
+  useEffect(() => {
+    if (!started) return;
     const surface = host.current;
     const atlas = fallback.current;
     if (!surface || !atlas) return;
@@ -15,11 +24,18 @@ export function NavEarth({ animated }: { animated: boolean }) {
       if (!lifetime.signal.aborted) {
         return mountMiniature(surface, atlas, new URL('/globe/textures/', location.href), lifetime.signal);
       }
+    }).then(setActive => {
+      if (lifetime.signal.aborted || !setActive) return;
+      update.current = setActive;
+      setActive(playing.current);
     }).catch(() => { /* Keep the existing icon if WebGL is unavailable. */ });
-    return () => lifetime.abort();
-  }, [animated]);
+    return () => {
+      update.current = undefined;
+      lifetime.abort();
+    };
+  }, [started]);
 
   return <span ref={host} className="nav-earth" aria-hidden="true">
-    <NavPlanet kind="earth" animated={animated} elementRef={fallback} />
+    <NavPlanet kind="earth" animated={animated && active} elementRef={fallback} />
   </span>;
 }

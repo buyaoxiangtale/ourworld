@@ -148,7 +148,7 @@ try{
  assert(await inactivePlanet.evaluate(el=>{const opacity=Number(getComputedStyle(el).opacity);return opacity>=.58&&opacity<=.65;}),'inactive planets are recognizably dimmer');
  const activePlanet=page.locator('.bottom-nav [aria-current="page"] .nav-planet');
  assert(await activePlanet.evaluate(el=>getComputedStyle(el,'::before').display==='block'),'only the selected planet has a bright ring');
- assert((await community.locator('.planet-atlas').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('planet-community.png'),'community keeps its rendered ringed planet');
+ assert(await inactivePlanet.evaluate(el=>{const style=getComputedStyle(el);return style.animationName==='none'&&style.backgroundImage.startsWith('url("data:image/webp;');}),'the inactive ringed planet keeps its still image');
  await page.locator('.bottom-nav [data-tab="profile"]').click();
  await page.getByText('看看示例主页',{exact:true}).waitFor();
  assert(await page.locator('.demo-profile-grid>button').count()===4,'Profile still shows real example profile links');

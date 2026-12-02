@@ -1,4 +1,4 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useEffect, useState, type CSSProperties, type Ref } from 'react';
 import earth from './assets/planet-icons/earth.webp?inline';
 import community from './assets/planet-icons/community.webp?inline';
 import chat from './assets/planet-icons/chat.webp?inline';
@@ -14,7 +14,7 @@ export function NavPlanet({ kind, animated, elementRef }: {
   const [atlasReady, setAtlasReady] = useState(false);
 
   useEffect(() => {
-    if (!animated) return;
+    if (!animated || atlasReady || kind === 'profile') return;
 
     const image = new Image();
     image.src = `/globe/textures/planet-${kind}.png`;
@@ -23,11 +23,10 @@ export function NavPlanet({ kind, animated, elementRef }: {
       if (!disposed) setAtlasReady(true);
     }).catch(() => { /* Keep the still if the atlas fails to load. */ });
     return () => { disposed = true; };
-  }, [animated, kind]);
+  }, [animated, atlasReady, kind]);
 
+  const play = animated && (kind === 'profile' || atlasReady);
   return <span ref={elementRef} className="planet-atlas" data-planet={kind} aria-hidden="true"
-    style={animated && atlasReady ? undefined : {
-      background: `url("${stills[kind]}") center / contain no-repeat`,
-      animation: 'none',
-    }} />;
+    data-animated={play}
+    style={{ '--planet-still': `url("${stills[kind]}")` } as CSSProperties} />;
 }

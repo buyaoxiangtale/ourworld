@@ -25,22 +25,28 @@ try {
         const model = await createPlanetIcon(kind, true);
         const size = 96;
         model.resize(size);
+        model.render(kind === 'chat' ? -1 : 0);
+        const firstFrame = model.canvas.toDataURL('image/webp', .88).split(',')[1];
+        if (kind === 'profile') {
+          model.dispose();
+          return { firstFrame };
+        }
         const atlas = document.createElement('canvas');
         atlas.width = columns * size;
         atlas.height = rows * size;
         const context = atlas.getContext('2d');
-        let firstFrame;
         for (let i = 0; i < columns * rows; i++) {
           model.render(i / (columns * rows));
-          if (i === 0) firstFrame = model.canvas.toDataURL('image/webp', .83).split(',')[1];
           context.drawImage(model.canvas, i % columns * size, Math.floor(i / columns) * size);
         }
         model.dispose();
         return { atlas: atlas.toDataURL('image/png').split(',')[1], firstFrame };
-      }, { kind, columns, rows });
-      const path = resolve(root, `public/textures/planet-${kind}.png`);
-      await writeFile(path, Buffer.from(data.atlas, 'base64'));
-      await chmod(path, 0o644);
+      }, { kind, columns: kind === 'chat' ? 3 : columns, rows: kind === 'chat' ? 1 : rows });
+      if (data.atlas) {
+        const path = resolve(root, `public/textures/planet-${kind}.png`);
+        await writeFile(path, Buffer.from(data.atlas, 'base64'));
+        await chmod(path, 0o644);
+      }
       const still = resolve(stillRoot, `${kind}.webp`);
       await writeFile(still, Buffer.from(data.firstFrame, 'base64'));
       await chmod(still, 0o644);

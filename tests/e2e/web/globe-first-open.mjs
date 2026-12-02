@@ -64,13 +64,18 @@ try {
   assert.equal(attemptedAtlases.size, 0, 'atlases do not compete with the startup downloads');
   assert.equal(await page.locator('.globe-fallback').count(), 0, 'the opening globe remains visible');
 
-  const communityRequest = page.waitForRequest(request => request.url().endsWith('planet-community.png'));
   globeResponse.resolve();
   await page.locator('.globe-entrance-scene[data-entrance=settled]').waitFor();
+  const communityRequest = page.waitForRequest(request => request.url().endsWith('planet-community.png'));
+  await page.locator('[data-tab="community"]').click();
   await communityRequest;
   assert.deepEqual(await loadedStills(), [true, true, true, true], 'delayed atlases leave all four stills intact');
   atlasResponse.resolve();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-planet="community"]')).backgroundImage.includes('planet-community.png'));
+  assert.ok(!attemptedAtlases.has('planet-chat.png'), 'the inactive chat atlas stays unloaded');
+  const chatFailure = page.waitForResponse(response => response.url().endsWith('planet-chat.png') && response.status() === 503);
+  await page.locator('[data-tab="chat"]').click();
+  await chatFailure;
   assert.ok((await loadedStills())[2], 'a failed atlas leaves its still visible');
   await context.close();
 

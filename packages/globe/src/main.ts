@@ -255,6 +255,7 @@ async function mount(){
   let buildMapDetail:typeof import('./map-detail')|undefined;
   let loadingMapDetail=false;
   let showingMapDetail=false;
+  let showSelectedStroke=false;
   const outlineRadius=globe.getGlobeRadius()*(1+mapSurfaceAltitude);
   let cityOutline:ReturnType<typeof createCityOutline>|undefined;
   let cityFill:ReturnType<typeof createCityFill>|undefined;
@@ -292,14 +293,14 @@ async function mount(){
   };
   // Keep the bundled overview mesh independent of the translucent country plates.
   const overviewOutlines=createMapOutlines(atlas,outlineRadius);
-  globe.scene().add(overviewOutlines);
+  globe.scene().add(overviewOutlines.group);
   const isSelected=(d:object)=>selectedCountryId!==undefined&&String((d as Feature).id??'')===selectedCountryId;
   const paintCountries=()=>globe.polygonsData(countries.features)
     .polygonCapCurvatureResolution(5)
     .polygonAltitude((d:object)=>isSelected(d)&&!showingMapDetail?SELECTED_ALTITUDE:BASE_ALTITUDE)
     .polygonCapMaterial((d:object)=>isSelected(d)?plateCap.selected:plateCap.base)
     .polygonSideMaterial((d:object)=>isSelected(d)?plateSide.selected:plateSide.base)
-    .polygonStrokeColor((d:object)=>!showingMapDetail&&isSelected(d)?selectedStroke:null)
+    .polygonStrokeColor((d:object)=>showSelectedStroke&&isSelected(d)?selectedStroke:null)
     .polygonsTransitionDuration(0);
   paintCountries();
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -402,6 +403,9 @@ async function mount(){
     // Apparent diameter changes with both zoom and viewport size. Use a small
     // gap between the two thresholds so a slow pinch doesn't flicker.
     const magnification=Math.sqrt(overview*(2+overview)/(altitude*(2+altitude)));
+    // Fade between 120% and 140% of the full-globe diameter, regardless of viewport.
+    const fade=Math.max(0,Math.min(1,(magnification-1.2)/.2));
+    const borderOpacity=fade*fade*(3-2*fade);
     const near=magnification>=(showingMapDetail?1.17:1.27);
     if(near&&!mapDetail&&buildMapDetail&&gestureAltitude===undefined&&!pendingFocus){
       mapDetail=buildMapDetail.createMapDetail(outlineRadius);
@@ -409,7 +413,7 @@ async function mount(){
         const landMask=buildMapDetail.createLandMask(mapDetail.countries);
         if(landMask)appearance.setMapLandMask(landMask);
       }
-      globe.scene().add(mapDetail.outlines);
+      globe.scene().add(mapDetail.outlines.group);
     }
     if(near&&!mapDetail&&!loadingMapDetail){
       loadingMapDetail=true;
@@ -419,13 +423,17 @@ async function mount(){
       }).catch(()=>{ /* Keep the coarse map if the optional detail layer fails to load. */ });
     }
     const show=near&&!!mapDetail;
-    if(show===showingMapDetail){updatePlateOpacity();return;}
+    overviewOutlines.setBorderOpacity(borderOpacity);
+    mapDetail?.outlines.setBorderOpacity(borderOpacity);
+    const selectionStroke=!show&&borderOpacity>0;
+    const repaintCountries=show!==showingMapDetail||
+      (selectedCountryId!==undefined&&selectionStroke!==showSelectedStroke);
+    showSelectedStroke=selectionStroke;
     showingMapDetail=show;
-    overviewOutlines.visible=!show;
-    if(mapDetail)mapDetail.outlines.visible=show;
+    overviewOutlines.group.visible=!show;
+    if(mapDetail)mapDetail.outlines.group.visible=show;
     updatePlateOpacity();
-    paintCountries();
-    repaint();
+    if(repaintCountries){paintCountries();repaint();}
   };
   let mapTilesVisible=false;
   let terrainRevealStart=0;
@@ -857,6 +865,7 @@ async function mount(){
       controls.update();
      }
      setCameraPose(pose);syncAnimation();
+     updateMapDetail(globe.pointOfView().altitude);
      updateCityDetail();
      // A restored view must land immediately, even while the animation loop is
      // paused, so hit-testing and the visible frame both use the settled camera.

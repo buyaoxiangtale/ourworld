@@ -1,4 +1,4 @@
-import source from 'world-atlas/countries-110m.json';
+import source from 'world-atlas/countries-110m.json' with { type: 'json' };
 import { feature, mesh } from 'topojson-client';
 import type { FeatureCollection, Geometry } from 'geojson';
 
@@ -17,6 +17,13 @@ interface AtlasTopology {
   bbox?: unknown;
 }
 
+const CHINA: [string, string] = ['156', 'China'];
+const SPECIAL_ADMINISTRATIVE_REGIONS: [string, string][] = [
+  ['344', 'Hong Kong'],
+  ['446', 'Macao'],
+  ['446', 'Macau'],
+];
+
 /**
  * Natural Earth ships Taiwan as a country of its own, which makes it a separate hit
  * target, a separate highlight and an unlisted country in every client. The product
@@ -29,7 +36,7 @@ interface AtlasTopology {
  * twice and topojson.mesh would redraw it as a coastline.
  */
 const MERGES: { into: [string, string]; from: [string, string] }[] = [
-  { into: ['156', 'China'], from: ['158', 'Taiwan'] },
+  { into: CHINA, from: ['158', 'Taiwan'] },
 ];
 
 const polygons = (geometry: AtlasGeometry): number[][][] =>
@@ -40,6 +47,10 @@ const arcIds = (geometry: AtlasGeometry) =>
 
 const matches = (geometry: AtlasGeometry, [id, name]: [string, string]) =>
   String(geometry.id ?? '') === id || geometry.properties?.name === name;
+
+const isChinaSpecialRegionBoundary = (a: AtlasGeometry, b: AtlasGeometry) =>
+  (matches(a, CHINA) && SPECIAL_ADMINISTRATIVE_REGIONS.some(region => matches(b, region))) ||
+  (matches(b, CHINA) && SPECIAL_ADMINISTRATIVE_REGIONS.some(region => matches(a, region)));
 
 export function mergeTerritories(source:unknown):AtlasTopology {
   const topology=source as AtlasTopology;
@@ -85,6 +96,8 @@ export const atlasCountries = (topology:AtlasTopology) => feature(
 ) as unknown as FeatureCollection<Geometry>;
 
 export const atlasOutlines = (topology:AtlasTopology,kind:'border'|'coast') =>
-  mesh(topology as never,topology.objects.countries as never,(a,b)=>kind==='border'?a!==b:a===b);
+  mesh(topology as never,topology.objects.countries as never,(a,b)=>kind==='border'
+    ? a!==b&&!isChinaSpecialRegionBoundary(a as AtlasGeometry,b as AtlasGeometry)
+    : a===b);
 
 export const countries = atlasCountries(atlas);

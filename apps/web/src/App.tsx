@@ -51,16 +51,16 @@ export function App(){
   {visited.profile&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Suspense fallback={<Loading/>}><Profile key={getSession()?.clientId||'guest'}/></Suspense></div>}
   <nav className="bottom-nav" aria-label={t('主导航','Main navigation')}>
     <button aria-label={t('地球','Explore')} aria-current={tab==='earth'?'page':undefined} data-tab="earth" className={tab==='earth'?'active':''} onClick={()=>{setNotification('');activateTab('earth');}}>
-      <span className="nav-planet" aria-hidden="true"><NavEarth animated={navAnimated}/></span>
+      <span className="nav-planet" aria-hidden="true"><NavEarth animated={navAnimated} active={tab==='earth'}/></span>
     </button>
     <button aria-label={t('社区','Community')} aria-current={tab==='community'?'page':undefined} data-tab="community" className={tab==='community'?'active':''} onClick={()=>{setNotification('');activateTab('community');}}>
-      <span className="nav-planet"><NavPlanet kind="community" animated={navAnimated}/></span>
+      <span className="nav-planet"><NavPlanet kind="community" animated={navAnimated&&tab==='community'}/></span>
     </button>
     <button aria-label={t('聊天','Chats')} aria-current={tab==='chat'?'page':undefined} data-tab="chat" className={tab==='chat'?'active':''} onClick={()=>{setNotification('');activateTab('chat');setNewConversation(false);}}>
-      <span className="nav-planet"><NavPlanet kind="chat" animated={navAnimated}/>{newConversation&&<i/>}</span>
+      <span className="nav-planet"><NavPlanet kind="chat" animated={navAnimated&&tab==='chat'}/>{newConversation&&<i/>}</span>
     </button>
     <button aria-label={t('我的','Profile')} aria-current={tab==='profile'?'page':undefined} data-tab="profile" className={tab==='profile'?'active':''} onClick={()=>{setNotification('');activateTab('profile');}}>
-      <span className="nav-planet"><NavPlanet kind="profile" animated={navAnimated}/></span>
+      <span className="nav-planet"><NavPlanet kind="profile" animated={navAnimated&&tab==='profile'}/></span>
     </button>
   </nav>
  </main></div>}{auth&&<Modal title={t('欢迎来到 YoTrip','Welcome to YoTrip')} onClose={()=>{setAuth(false);pendingAction.current=undefined;}}><Auth onClose={()=>setAuth(false)}/></Modal>}<Suspense fallback={<Loading/>}><SlidePresence>{profileId&&<PublicProfile userId={profileId} onClose={()=>setProfileId(null)}/>}</SlidePresence></Suspense> {emailAction&&<EmailAction token={emailAction.token} reset={emailAction.reset} onClose={()=>{setEmailAction(null);history.replaceState({},'',location.pathname.startsWith('/admin')?'/admin':'/');}}/>}{notification&&<div className="toast" role="status"><Check size={16}/>{notification}</div>}</AppContext.Provider>;

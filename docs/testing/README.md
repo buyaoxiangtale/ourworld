@@ -50,7 +50,7 @@ uv run yotrip test web locale
 
 手机回归还对比同一双指手势在远景和近景中的相对缩放幅度，验证近景灵敏度更低。
 
-`globe-first-open` 延迟地球和图集响应，检查底栏静态图、搜索、图集延后加载、超时后继续下载，以及手动重试。
+`globe-first-open` 延迟地球和图集响应，检查底栏静态图、搜索、按当前选项卡延后加载图集、失败回退静态图、超时后继续下载和手动重试。国界变化另有 `node --test tests/unit/atlas-boundaries.test.mjs` 验证香港、澳门相关线段过滤及其他边界与海岸线保留。
 
 ## 集成与恢复
 

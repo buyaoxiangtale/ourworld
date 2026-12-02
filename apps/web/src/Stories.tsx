@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react';
-import { ArrowRight, Flag, Heart, ImagePlus, MessageCircle, Plus, Send } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight, Flag, Heart, ImagePlus, MessageCircle, PenLine, Send } from 'lucide-react';
 import type { Page, Place, Post, PostComment, User } from '@yotrip/contracts';
 import { ApiError, api, send, upload } from './api';
 import { useApp } from './context';
 import { errorMessage, useCreationRequests, useLoad } from './hooks';
 import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from './ui';
 import { formatDate } from './i18n';
+import './stories.css';
 export function Stories({city,onClose,userId}:{city?:Place;onClose?:()=>void;userId?:string}){
- const {t,user,requireAuth,openProfile,toast}=useApp();const [compose,setCompose]=useState(false);const [detail,setDetail]=useState<Post|null>(null);const [moreBusy,setMoreBusy]=useState(false);const [error,setError]=useState('');
+ const {t,locale,user,requireAuth,openProfile,toast}=useApp();const [compose,setCompose]=useState(false);const [detail,setDetail]=useState<{post:Post;section:'post'|'comments'}|null>(null);const [moreBusy,setMoreBusy]=useState(false);const [error,setError]=useState('');
  const suffix=city?`cityId=${encodeURIComponent(city.id)}`:userId?`userId=${encodeURIComponent(userId)}`:'';
  const posts=useLoad(()=>api<Page<Post>>(`/posts?${suffix}`),[suffix,user?.id]);
  const pendingLikes=useRef(new Set<string>());
@@ -27,8 +28,67 @@ export function Stories({city,onClose,userId}:{city?:Place;onClose?:()=>void;use
   finally{pendingLikes.current.delete(post.id);setLiking([...pendingLikes.current]);}
  };
  const more=async()=>{if(!posts.data?.nextCursor||moreBusy)return;setMoreBusy(true);try{const r=await api<Page<Post>>(`/posts?${suffix}&cursor=${encodeURIComponent(posts.data.nextCursor)}`);posts.setData(prev=>prev?{...r,items:[...prev.items,...r.items]}:r);}catch(e){setError(errorMessage(e));}finally{setMoreBusy(false);}};
- return <section className="stories-page paper-page"><PageHeader title={city?t(`${city.name.zh}的故事`,`${city.name.en} stories`):onClose?t('旅行手记','Travel journal'):t('社区','Community')} eyebrow={t('小故事，大世界','SMALL STORIES, BIG WORLD')} back={onClose} actions={<IconButton label={t('发布','Write a story')} onClick={()=>{if(requireAuth(()=>setCompose(true)))setCompose(true);}}><Plus size={22}/></IconButton>}/><p className="page-lede">{t('把一个地方，讲给另一个人听。','A little piece of a place, told by its people.')}</p><ErrorBox message={posts.error||error} retry={posts.reload}/>{posts.loading&&!posts.data?<Loading/>:posts.data?.items.length?<div className="story-grid">{posts.data.items.map(post=><article className="story-tile" key={post.id}><button className="story-cover-button" onClick={()=>setDetail(post)}><Cover src={post.images[0]} alt={post.title}/></button><button className="story-title" onClick={()=>setDetail(post)}>{post.title}</button><p>{post.body.slice(0,100)}</p><div className="story-meta"><button className="story-author" onClick={()=>openProfile(post.userId)}><Avatar src={post.author?.avatar} name={post.author?.name||'Traveller'} size="small"/><span>{post.author?.name||t('旅行者','Traveller')}</span></button><button className={post.liked?'liked':''} onClick={()=>void like(post)} disabled={liking.includes(post.id)} aria-pressed={!!post.liked} aria-label={t('喜欢','Like')}><Heart size={16} fill={post.liked?'currentColor':'none'}/>{post.likes}</button></div></article>)}</div>:<Empty title={t('第一篇故事，留给你','The first story could be yours')} description={t('分享一段经历，或者一个喜欢的角落。','Share an experience or a favourite little corner.')} action={<Button onClick={()=>{if(requireAuth(()=>setCompose(true)))setCompose(true);}}>{t('写一篇手记','Write a story')}<ArrowRight size={16}/></Button>}/>} {posts.data?.nextCursor&&<Button kind="secondary" busy={moreBusy} onClick={()=>void more()}>{t('继续阅读','Read a little more')}</Button>}{compose&&<StoryComposer city={city} onClose={()=>setCompose(false)} onDone={()=>{setCompose(false);posts.reload();}}/>}{detail&&<StoryDetail key={`${detail.id}:${user?.id||''}`} initialPost={detail} onClose={()=>setDetail(null)}
-  onPostChanged={()=>posts.reload()} onPostRemoved={()=>{setDetail(null);posts.reload();}}/>}</section>;
+ const openComposer=()=>{if(requireAuth(()=>setCompose(true)))setCompose(true);};
+ const writeButton=<Button onClick={openComposer}><PenLine size={17} aria-hidden="true"/>{t('写手记','Write a story')}</Button>;
+ const community=!onClose&&!city&&!userId;
+ const title=community?t('社区','Community'):city?t(`${city.name.zh}的故事`,`${city.name.en} stories`):t('旅行手记','Travel journal');
+ const grid=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>{
+  const container=grid.current;
+  if(!community||!container||typeof ResizeObserver==='undefined')return;
+  const setSpan=(card:Element,height:number)=>{
+   // Each grid row is 4px. Reserve 12px below the card.
+   (card as HTMLElement).style.gridRowEnd=`span ${Math.ceil((height+12)/4)}`;
+  };
+  const cards=Array.from(container.children);
+  const heights=cards.map(card=>card.getBoundingClientRect().height);
+  cards.forEach((card,index)=>setSpan(card,heights[index]));
+  container.classList.add('story-masonry');
+  const observer=new ResizeObserver(entries=>{
+   for(const entry of entries)setSpan(entry.target,entry.borderBoxSize?.[0]?.blockSize??entry.target.getBoundingClientRect().height);
+  });
+  cards.forEach(card=>observer.observe(card,{box:'border-box'}));
+  return ()=>observer.disconnect();
+ },[community,posts.data?.items]);
+ return <section className={`stories-page paper-page${community?' community-feed':''}`}>
+  <PageHeader title={title} back={onClose} actions={writeButton}/>
+  <div className="story-feed">
+   <ErrorBox message={posts.error||error} retry={posts.reload}/>
+   {posts.loading&&!posts.data?<Loading/>:posts.data?.items.length?<section aria-labelledby="story-feed-title">
+    <h2 className="story-feed-heading" id="story-feed-title">{t('最新手记','Latest stories')}</h2>
+    <div className="story-grid" ref={grid}>{posts.data.items.map(post=>{
+     const author=post.author?.name||t('旅行者','Traveller');
+     return <article className={`story-tile${post.images[0]?'':' story-tile-text'}`} key={post.id}>
+      <button className="story-open" aria-label={post.title} onClick={()=>setDetail({post,section:'post'})}>
+       {post.images[0]&&<div className="story-card-cover"><Cover src={post.images[0]} alt=""/></div>}
+       <span className="story-title">{post.title}</span>
+       {(!community||!post.images[0])&&<span className="story-preview">{post.body}</span>}
+      </button>
+      <header className="story-card-byline">
+       <button className="story-author" onClick={()=>openProfile(post.userId)}>
+        <Avatar src={post.author?.avatar} name={author} size="small"/>
+        <span>{author}</span>
+       </button>
+       <time dateTime={post.createdAt}>{formatDate(post.createdAt,locale)}</time>
+      </header>
+      <div className="story-meta">
+       <button onClick={()=>setDetail({post,section:'comments'})}><MessageCircle size={17} aria-hidden="true"/>{t('评论','Comments')}</button>
+       <button className={post.liked?'liked':''} onClick={()=>void like(post)} disabled={liking.includes(post.id)}
+        aria-pressed={!!post.liked} aria-label={t('喜欢','Like')}>
+        <Heart size={17} aria-hidden="true" fill={post.liked?'currentColor':'none'}/>{post.likes}
+       </button>
+      </div>
+     </article>;
+    })}</div>
+   </section>:<Empty title={t('还没有旅行手记','No travel stories yet')}/>}
+   {posts.data?.nextCursor&&<div className="story-feed-more"><Button kind="secondary" busy={moreBusy} onClick={()=>void more()}>
+    {t('加载更多','Load more')}<ArrowRight size={16} aria-hidden="true"/>
+   </Button></div>}
+  </div>
+  {compose&&<StoryComposer city={city} onClose={()=>setCompose(false)} onDone={()=>{setCompose(false);posts.reload();}}/>}
+  {detail&&<StoryDetail key={`${detail.post.id}:${user?.id||''}`} initialPost={detail.post} startAtComments={detail.section==='comments'} onClose={()=>setDetail(null)}
+   onPostChanged={()=>posts.reload()} onPostRemoved={()=>{setDetail(null);posts.reload();}}/>}
+ </section>;
 }
 
 const postPath=(id:string)=>`/posts/${encodeURIComponent(id)}`;
@@ -89,7 +149,7 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
  </Modal>;
 }
 
-function StoryDetail({initialPost,onClose,onPostChanged,onPostRemoved}:{initialPost:Post;onClose:()=>void;onPostChanged:()=>void;onPostRemoved:()=>void}){
+function StoryDetail({initialPost,startAtComments,onClose,onPostChanged,onPostRemoved}:{initialPost:Post;startAtComments:boolean;onClose:()=>void;onPostChanged:()=>void;onPostRemoved:()=>void}){
  const {t,locale,user,requireAuth,openProfile}=useApp();
  const path=postPath(initialPost.id);
  const details=useLoad(()=>initialPost.editedAt===undefined?Promise.resolve(initialPost):api<Post>(path),[initialPost.id,user?.id]);
@@ -103,6 +163,25 @@ function StoryDetail({initialPost,onClose,onPostChanged,onPostRemoved}:{initialP
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[report,setReport]=useState(false);
  const [editing,setEditing]=useState(false),[deleting,setDeleting]=useState<'post'|PostComment|null>(null);
  const [unavailable,setUnavailable]=useState(false);
+ const [photoIndex,setPhotoIndex]=useState(0);
+ const activePhoto=Math.min(photoIndex,post.images.length-1);
+ const commentsHeading=useRef<HTMLHeadingElement>(null);
+ const positionedComments=useRef(false);
+ const revealSavedComment=useRef(false);
+ useLayoutEffect(()=>{
+  const heading=commentsHeading.current;
+  const scrollPanel=heading?.closest('.modal-body');
+  if(!startAtComments||positionedComments.current||!heading||!scrollPanel||comments.loading)return;
+  positionedComments.current=true;
+  heading.focus({preventScroll:true});
+  scrollPanel.scrollTop+=heading.getBoundingClientRect().top-scrollPanel.getBoundingClientRect().top-12;
+ },[startAtComments,details.loading,comments.loading,editing,deleting]);
+ useLayoutEffect(()=>{
+  if(!revealSavedComment.current||!comments.data)return;
+  revealSavedComment.current=false;
+  const scrollPanel=commentsHeading.current?.closest('.modal-body');
+  if(scrollPanel)scrollPanel.scrollTop=scrollPanel.scrollHeight;
+ },[comments.data]);
  const canEdit=post.editedAt!==undefined&&post.userId===user?.id;
  const authorName=(author?:User)=>author?.name||t('旅行者','Traveller');
  const commentPath=(item:{id:string})=>path+'/comments/'+encodeURIComponent(item.id);
@@ -143,6 +222,7 @@ function StoryDetail({initialPost,onClose,onPostChanged,onPostRemoved}:{initialP
     const data={body:body.trim()};
     const saved=await send<PostComment>(commentsPath,{...data,requestId:requests.idFor(data)});
     requests.complete(data);
+    revealSavedComment.current=true;
     comments.setData(current=>current&&{...current,items:[...current.items.filter(item=>item.id!==saved.id),saved]});
     setBody('');
    }
@@ -181,16 +261,35 @@ function StoryDetail({initialPost,onClose,onPostChanged,onPostRemoved}:{initialP
    ?<p>{t('这篇手记已不可见。','This story is no longer available.')}</p>
    :<ErrorBox message={details.error} retry={details.reload}/>}
  </Modal>;
- return <Modal title={post.title} onClose={onClose} wide>
+ const commentComposer=!commentDraft&&comments.data&&!comments.error&&<div className="story-comment-composer">
+  <ErrorBox message={error}/>
+  <form className="comment-form" onSubmit={saveComment}>
+   <input aria-label={t('写评论','Write a comment')} value={body} onChange={e=>setBody(e.target.value)} placeholder={t('说说你的想法…','Add a comment…')} maxLength={4000} required/>
+   <IconButton type="submit" disabled={busy||olderBusy||!body.trim()} label={t('发送','Send')}><Send size={18}/></IconButton>
+  </form>
+ </div>;
+ return <Modal title={post.title} onClose={onClose} wide className="story-detail-modal"
+  footer={details.loading&&initialPost.editedAt!==undefined?undefined:commentComposer}>
   {details.loading&&initialPost.editedAt!==undefined?<Loading/>:<>
-   <div className="story-detail-images">{post.images.map((src,i)=><Cover key={`${src}:${i}`} src={src} alt={`${post.title} ${i+1}`}/>)}</div>
+   <div className="story-reading">
    <div className="story-detail-author">
     <button className="story-author" onClick={()=>openProfile(post.userId)}><Avatar src={post.author?.avatar} name={authorName(post.author)}/><span>{authorName(post.author)}<small>{formatDate(post.createdAt,locale)}{post.editedAt?' · '+t('已编辑','Edited'):''}</small></span></button>
     {canEdit?<div className="story-actions"><Button kind="ghost" disabled={busy} onClick={()=>setEditing(true)}>{t('编辑手记','Edit story')}</Button><Button kind="ghost" disabled={busy} onClick={()=>{setError('');setDeleting('post');}}>{t('删除手记','Delete story')}</Button></div>
      :<IconButton label={t('举报','Report')} onClick={()=>setReport(true)}><Flag size={16}/></IconButton>}
    </div>
-   <p className="preserve-lines">{post.body}</p>
-   <div className="section-heading"><h3><MessageCircle size={17}/>{t('聊聊这个故事','A conversation about this story')}</h3></div>
+   {activePhoto>=0&&<div className="story-photo">
+    <Cover key={post.images[activePhoto]} src={post.images[activePhoto]} alt={t(`手记照片 ${activePhoto+1}`,`Story photo ${activePhoto+1}`)}/>
+    {post.images.length>1&&<div className="story-photo-navigation">
+     <IconButton label={t('上一张','Previous photo')} disabled={activePhoto===0} onClick={()=>setPhotoIndex(activePhoto-1)}><ChevronLeft size={19}/></IconButton>
+     <span aria-live="polite">{activePhoto+1} / {post.images.length}</span>
+     <IconButton label={t('下一张','Next photo')} disabled={activePhoto===post.images.length-1} onClick={()=>setPhotoIndex(activePhoto+1)}><ChevronRight size={19}/></IconButton>
+    </div>}
+   </div>}
+   <p className="story-body preserve-lines">{post.body}</p>
+   <section className="story-discussion" aria-labelledby="story-comments-heading">
+   <h3 id="story-comments-heading" ref={commentsHeading} tabIndex={-1}><MessageCircle size={17} aria-hidden="true"/>{t('评论','Comments')}</h3>
+   {comments.loading&&<Loading/>}
+   {comments.data&&!comments.error&&!visibleComments.length&&<p className="story-comments-empty">{t('还没有评论','No comments yet')}</p>}
    <ErrorBox message={comments.error} retry={refreshComments}/>
    {olderCursor&&!comments.error&&<Button kind="ghost" busy={olderBusy} disabled={busy} onClick={()=>void loadOlder()}>{t('加载较早的评论','Load earlier comments')}</Button>}
    <ErrorBox message={olderError}/>
@@ -210,11 +309,8 @@ function StoryDetail({initialPost,onClose,onPostChanged,onPostRemoved}:{initialP
      </div>}
     </div>
    </div>)}
-   {!commentDraft&&comments.data&&!comments.error&&<form className="comment-form" onSubmit={saveComment}>
-    <input value={body} onChange={e=>setBody(e.target.value)} placeholder={t('留下一句话…','Leave a little note…')} maxLength={4000} required/>
-    <IconButton type="submit" disabled={busy||olderBusy} label={t('发送','Send')}><Send size={18}/></IconButton>
-   </form>}
-   {!commentDraft&&<ErrorBox message={error}/>}
+   </section>
+   </div>
    {report&&<ReportDialog targetType="post" targetId={post.id} onClose={()=>setReport(false)}/>}
   </>}
  </Modal>;
