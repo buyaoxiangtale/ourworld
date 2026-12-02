@@ -132,6 +132,7 @@ body:has(.app-shell) .profile-gallery-editor .photo-wall-field{display:grid;gap:
 .profile-detail-items small{display:block;margin-top:5px;font-size:12px;line-height:1.5;color:var(--ow-inkMuted);overflow-wrap:anywhere}
 .profile-detail-items svg{flex:none;color:var(--ow-inkMuted)}
 .service-cities-page{position:fixed;inset:0;z-index:160;display:flex;flex-direction:column;min-height:0;background:var(--ow-bg);color:var(--ow-ink)}
+.mobile-app>.service-cities-page{position:absolute}
 .service-cities-header{display:flex;align-items:center;gap:8px;flex:none;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 14px}
 body:has(.app-shell) .service-cities-header h2{margin:0 0 4px;font-size:22px;line-height:1.3}
 .service-cities-header>div>span{font-size:12px;line-height:1.5;color:var(--ow-inkMuted)}
@@ -339,3 +340,13 @@ body:has(.app-shell) :is(.profile-about-save,.profile-hobbies-save):hover:not(:d
  outline:2px solid var(--ow-focus);outline-offset:3px
 }
 body:has(.app-shell) :is(.profile-about-text-field,.profile-hobbies-search) :is(input,textarea):focus-visible{outline:none}
+
+.profile-translatable-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+.profile-translatable-heading h3{margin:0}
+.profile-translate{
+ display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:4px 9px;
+ border:0;border-radius:8px;background:transparent;color:var(--profile-accent,var(--ow-accent));
+ font:inherit;font-size:12px;font-weight:600;cursor:pointer;
+}
+.profile-translate:hover,.profile-translate:focus-visible{background:var(--ow-surface)}
+.profile-translate:focus-visible{outline:2px solid currentColor;outline-offset:2px}

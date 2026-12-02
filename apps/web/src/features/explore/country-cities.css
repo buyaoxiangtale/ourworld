@@ -9,7 +9,7 @@
 .country-info-modal .unknown-country{padding:8px 0 0}
 .country-cities-page{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:var(--ow-bg);color:var(--ow-ink);overscroll-behavior:contain}
 .country-cities-header{display:flex;align-items:center;gap:12px;flex:none;padding:12px 16px 8px}
-.country-cities-header>div{min-width:0}
+.country-cities-header>div{flex:1;min-width:0}
 .country-cities-header span{display:block;color:var(--ow-inkMuted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body:has(.app-shell) .country-cities-header h1{font:500 24px/1.4 Manrope,"Noto Sans SC",sans-serif;margin:2px 0 0;letter-spacing:0}
 .country-cities-page>.loading,.country-cities-page>.empty,.country-cities-page>.error-box{margin:24px;align-self:center}
@@ -35,21 +35,24 @@ body:has(.app-shell) .country-city-controls p{font-size:12px;line-height:1.5;mar
 .city-detail-layer>.sheet-backdrop{position:absolute;inset:0;padding:0;background:var(--ow-bg);backdrop-filter:none}
 body:has(.app-shell) .city-detail-layer .city-details-page{height:100%;max-height:100%;min-height:0;max-width:none;border-radius:0;box-shadow:none;background:var(--ow-bg)}
 .city-details-page>.sheet-handle{display:none}
-.city-details-page>.sheet-body{flex:1;min-height:0;padding:calc(14px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}
-.city-details-page .place-detail-toolbar{min-height:44px;margin-bottom:14px}
+.city-details-page>.sheet-body{display:flex;flex:1;min-height:0;overflow:hidden;padding:calc(14px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}
+.city-details-page .place-details{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+.city-details-page .place-detail-content{flex:1;min-height:0;overflow-y:auto}
+.city-details-page .city-actions{flex:none;margin-top:12px}
+.city-details-page .place-detail-toolbar{flex:none;min-height:44px;margin-bottom:14px}
 .city-details-page .place-detail-toolbar>button{min-height:44px;font-size:14px}
 .city-details-page .place-detail-cover{height:clamp(240px,42dvh,480px)}
 .city-details-page .place-detail-description>p{font-size:15px;line-height:1.85;color:var(--ow-inkMuted)}
 @media (max-width:800px){
-  .compact-city-details>.sheet-body{display:flex;overflow:hidden;padding-block-end:calc(14px + env(safe-area-inset-bottom,0px))}
-  .compact-city-details .place-details,.compact-city-details .place-detail-content{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
-  .compact-city-details .place-detail-toolbar{flex:none;margin-bottom:8px}
+  .compact-city-details>.sheet-body{padding-block-end:calc(14px + env(safe-area-inset-bottom,0px))}
+  .compact-city-details .place-detail-content{display:flex;flex-direction:column}
+  .compact-city-details .place-detail-toolbar{margin-bottom:8px}
   .compact-city-details .place-detail-cover{flex:none;height:clamp(84px,23dvh,184px);margin-bottom:12px}
   .compact-city-details .city-title-row{flex:none}
   .compact-city-details .kind-city .city-title-row h2{margin-top:4px;font-size:26px}
   .compact-city-details .place-detail-description{min-height:0;margin:12px 0;overflow:auto;overscroll-behavior-y:contain}
   .compact-city-details .place-detail-description>p:last-child{margin-bottom:0}
-  .compact-city-details .city-actions{flex:none;margin-top:0}
+  .compact-city-details .city-actions{margin-top:0}
 }
 @media(prefers-reduced-motion:no-preference){.country-cities-page{animation:countryCitiesIn .32s cubic-bezier(.22,.8,.2,1)}.country-city-card{transition:transform .2s ease,opacity .2s ease}}
 @keyframes countryCitiesIn{from{translate:0 100%}to{translate:0 0}}
@@ -111,6 +114,10 @@ body:has(.app-shell) .explore-search-sheet .search-sheet-input > input:focus {
   outline: none;
   box-shadow: none;
 }
+.explore-search-sheet .search-sheet-input > input::-webkit-search-cancel-button {
+  appearance: none;
+  -webkit-appearance: none;
+}
 .explore-search-sheet .search-sheet-input > input::placeholder {
   color: var(--ow-inkFaint);
   opacity: 1;
@@ -125,6 +132,18 @@ body:has(.app-shell) .explore-search-sheet .search-sheet-input > input:focus {
   color: var(--ow-ink);
 }
 .explore-search-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+.explore-search-pagination {
+  display: flex;
+  justify-content: center;
+  padding-block: 20px 16px;
+}
+.explore-search-pagination > .button.secondary {
+  background: var(--ow-surface);
+  border-color: var(--ow-controlOutline);
+}
+.explore-search-pagination > .button.secondary:is(:hover,:focus-visible) {
+  border-color: var(--ow-accentEnd);
+}
 
 @media (min-width: 801px) {
   .mobile-app > .explore-search-layer {

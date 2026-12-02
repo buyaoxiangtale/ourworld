@@ -19,6 +19,8 @@
 | 地球构建输出 | 网页 `public/globe`、Android `assets/globe`、iOS `Resources/globe` | 忽略，准备资源时复制 |
 | OpenFreeMap 矢量瓦片 | Web 地球近景图层 | 浏览时按需请求 |
 | `apps/web/public/city-boundaries` | 以地点 ID 映射的城市高亮数据 | 保留 GeoJSON 及来源信息 |
+| 城市肖像 `apps/web/public/city-locals/v1` | 城市演示当地人的头像与卡片图片 | 保留，每座已配置城市 5 张 WebP |
+| 地点原图与 `scripts/assets/generate-place-thumbnails.mjs` | `apps/web/src/assets/place-thumbnails` | 保留缩略图及国家索引供前端打包 |
 | 应用源码 | `apps/*/dist`、原生 `build` | 忽略 |
 | 验收脚本 | `artifacts`、测试报告 | 忽略 |
 | uv / npm / 浏览器工具 | `.venv`、`node_modules`、`.playwright-browsers` | 忽略 |
@@ -29,6 +31,6 @@
 
 `uv run yotrip clean --dry-run` 显示清理列表，`uv run yotrip clean` 仅删除允许列表中的可再生成内容。工具不会跟随路径跳出仓库删除外部目录。报告、依赖缓存和持久化数据不在默认清理范围内。
 
-同步地球构建产物时会清理目标目录里已被替换的地球入口、地图细节模块和瓦片解析脚本。部署环境的发布目录由部署脚本管理。新安装使用 `yotrip_postgres-data` 持久化。改名前部署的环境继续使用 `ourworld_postgres-data`。仓库通过迁移与种子脚本初始化数据库，构建和发布均复用持久卷。迁移从 `001` 开始依次执行。城市介绍迁移 `005` 由程序执行，其余迁移使用 `apps/api/migrations` 中的 SQL。现行迁移链包括社区权限、群聊、分页、重试去重、行程修订、举报与认证一致性。
+同步地球构建产物时会清理目标目录里已被替换的地球入口、地图细节模块和瓦片解析脚本。部署环境的发布目录由部署脚本管理。新安装使用 `yotrip_postgres-data` 持久化。改名前部署的环境继续使用 `ourworld_postgres-data`。仓库通过迁移与种子脚本初始化数据库，构建和发布均复用持久卷。迁移从 `001` 开始依次执行。城市介绍迁移 `005` 由程序执行，其余迁移使用 `apps/api/migrations` 中的 SQL。现行迁移链包括社区权限、群聊、分页、重试去重、行程修订、举报与认证一致性，以及城市演示角色的显示文案。
 
 历史设计和验收记录位于 `docs/archive`。其中的旧版命令、截图和安装包信息保留原记录的含义，当前操作方式以根 README 为准。

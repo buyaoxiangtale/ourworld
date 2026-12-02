@@ -67,7 +67,11 @@ export async function api<T=unknown>(path:string,options:RequestInit&{responseTy
   return (typeof value==='string'?(value?JSON.parse(value):undefined):value) as T;
 }
 export const send=<T=unknown>(path:string,body?:unknown,method='POST')=>api<T>(path,{method,body:body===undefined?undefined:JSON.stringify(body)});
-export async function upload(file:File,purpose='public'){const form=new FormData();form.append('file',file);form.append('purpose',purpose);return api<{id:string;url:string}>('/uploads',{method:'POST',body:form});}
+export async function upload(file:File,purpose='public',signal?:AbortSignal){
+ const form=new FormData();form.append('file',file);form.append('purpose',purpose);
+ return api<{id:string;url:string}>('/uploads',{method:'POST',body:form,
+  signal:signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,AbortSignal.timeout(60_000)]):undefined});
+}
 export async function signOut(){const token=getSession()?.refreshToken;setSession(null);if(token)await revoke(token);}
 export function connectRealtime(){
   let socket:WebSocket|undefined;let stopped=false;let timer:number|undefined;let attempts=0;

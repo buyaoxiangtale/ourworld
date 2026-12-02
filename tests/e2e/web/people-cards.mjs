@@ -11,7 +11,7 @@ const vite=process.env.YOTRIP_WEB_URL?null:await preview({configFile:false,root:
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5179';
 const output=resolve(root,'artifacts/photo-focus');await mkdir(output,{recursive:true});
 const user={id:'demo-traveler',name:'林予',avatar:'/api/v1/seed/avatar/demo-traveler.jpg',bio:'用步行认识一座城市。',verified:true,providerStatus:'none',role:'user',tags:['城市漫步','摄影'],cityIds:['city-paris']};
-const people=[{...user,id:'demo-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',tags:['建筑摄影','艺术','咖啡'],quote:'USD 95 / day'}, {...user,id:'demo-guide-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg',bio:'一起寻找这座城市安静的一面。',quote:'USD 110 / day'}, {...user,id:'load-0002',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/load-0002.jpg',quote:'USD 90 / day'}];
+const people=[{...user,id:'fixture-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',tags:['建筑摄影','艺术','咖啡'],quote:'USD 95 / day'}, {...user,id:'fixture-guide-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg',bio:'一起寻找这座城市安静的一面。',quote:'USD 110 / day'}, {...user,id:'fixture-guide-longname',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/load-0002.jpg',quote:'USD 90 / day'}];
 const city={id:'city-paris',kind:'city',parentId:'country-france',name:{zh:'巴黎',en:'Paris'},country:'France',lat:48.86,lng:2.35,image:'/api/v1/seed/city/paris.jpg',description:{zh:'走进巴黎的街角、书店与河岸，认识一位分享城市日常的当地人。',en:'Meet the everyday city through someone who calls it home.'}};
 const country={...city,id:'country-france',kind:'country',name:{zh:'法国',en:'France'}};
 const conversation={id:'visual-conversation',peer:people[0],unread:0,lastMessage:'你好，欢迎来到巴黎。',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
@@ -21,7 +21,7 @@ const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--
 const checks=[],errors=[];
 try{
  for(const viewport of [{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
-  const context=await browser.newContext({viewport,locale:'zh-CN'});let failConnect=false,connects=0,missingPhoto=false,favorite=false;
+  const context=await browser.newContext({viewport,locale:'zh-CN'});let failConnect=false,connects=0,missingPhoto=false,favorite=false,pendingConnect;
   if(context.routeWebSocket)await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
   await context.route('**/globe/index.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><script>window.YoTripGlobe={ready:true,receive(){}};</script>'}));
   await context.route('**/assets/mount-miniature-*.js',route=>route.abort());
@@ -35,8 +35,22 @@ try{
    else if(path===`/places/${city.id}`)data=city;
    else if(path==='/favorites')data={items:favorite?[city]:[]};
    else if(path===`/favorites/${city.id}`){favorite=route.request().method()==='PUT';data={saved:favorite};}
-   else if(path.includes('/people-feed'))data={feedId:'visual-fixture',items:people,nextCursor:null,exhausted:true};
-   else if(path==='/conversations/direct'){connects++;if(failConnect)return route.fulfill({status:503,json:{code:'SERVICE_UNAVAILABLE',message:'暂时无法加入对话，请重试'}});data=conversation;}
+   else if(path.includes('/people-feed')){
+    assert.equal(path,`/cities/${city.id}/people-feed`);
+    assert.ok(!u.searchParams.has('cityIds')&&!u.searchParams.has('coverage'));
+    data=u.searchParams.has('cursor')
+     ?{feedId:'visual-fixture',items:people,nextCursor:null,exhausted:true}
+     :{feedId:'visual-fixture',items:[
+      {...people[0],id:'demo-guide-cairo',name:'Amira · 演示当地人'},
+      {...people[1],id:'load-0003',name:'压测演示账号'},
+     ],nextCursor:'2',exhausted:false};
+   }
+   else if(path==='/conversations/direct'){
+    connects++;
+    if(pendingConnect)await pendingConnect.promise;
+    if(failConnect)return route.fulfill({status:503,json:{code:'SERVICE_UNAVAILABLE',message:'暂时无法加入对话，请重试'}});
+    data=conversation;
+   }
    else if(path==='/conversations')data={items:[conversation]};
    else if(path.endsWith('/messages'))data={items:[{id:'fixture-message',conversationId:conversation.id,senderId:people[0].id,sequence:1,type:'text',body:'你好，欢迎来到巴黎。你想先逛美术馆，还是去河边散步？',createdAt:new Date().toISOString()}],nextCursor:null};
    else if(path.startsWith('/users/'))data=resource(people.find(p=>p.id===path.split('/').pop())||user);
@@ -54,7 +68,7 @@ try{
   await page.getByRole('button',{name:'取消收藏',exact:true}).click();
   await page.getByRole('button',{name:'收藏城市',exact:true}).waitFor();
   assert.equal(favorite,false,'the saved city can be removed again');
-  await page.getByRole('button',{name:'找当地人',exact:true}).click();await page.locator('.person-photo-name h2').waitFor();
+  await page.getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.locator('.person-photo-name h2').waitFor();
   await page.locator('.person-photo>.cover').evaluate(img=>img.decode());
   assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   await page.locator('.bottom-nav').waitFor({state:'visible'});
@@ -62,7 +76,8 @@ try{
   assert(photoBox.height/overlayBox.height>=.70,'photo dominates the discovery viewport, including on the smallest screen');
   assert(Math.abs(photoBox.height-cardBox.height)<2,'photo fills the complete card');
   assert.equal(await page.locator('.person-content,.people-intro,.swipe-guide,.person-location').count(),0,'no repeated location, white details panel or tutorial copy');
-  for(const button of await page.locator('.person-details,.random-label').all()){const box=await button.boundingBox();assert(box.width>=44&&box.height>=44,'all discovery controls retain accessible touch targets');}
+  for(const button of await page.locator('.person-details,.people-overlay .page-header button').all()){const box=await button.boundingBox();assert(box.width>=44&&box.height>=44,'all discovery controls retain accessible touch targets');}
+  assert.equal(await page.getByRole('button',{name:'相遇范围',exact:true}).count(),0);
 
   const nav=await page.locator('.bottom-nav').boundingBox();assert(cardBox.y+cardBox.height<=nav.y+1,'people card must remain above navigation');assert(nav.y-cardBox.y-cardBox.height<20,'no empty action-button band remains');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no page overflow');
@@ -71,11 +86,56 @@ try{
   await page.locator('.person-details').click();await page.getByRole('dialog').locator('.profile-portrait .cover').waitFor();await page.getByRole('dialog').locator('.profile-portrait .cover').evaluate(img=>img.decode());await page.screenshot({path:resolve(output,`profile-${viewport.width}.png`),animations:'disabled'});
   await page.getByRole('dialog').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.public-profile-shell').waitFor({state:'hidden'});assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   const drag=async ratio=>{const box=await page.locator('.person-card.deck-front').boundingBox();const x=box.x+box.width*.45,y=box.y+Math.min(120,box.height*.3);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+box.width*ratio,y,{steps:10});await page.mouse.up();};
+  if(viewport.width===360){
+   const card=page.locator('.person-card.deck-front');
+   const box=await card.boundingBox();
+   await card.evaluate(el=>el.addEventListener('gotpointercapture',event=>{el.dataset.testPointer=event.pointerId;},{once:true}));
+   await page.mouse.move(box.x+box.width*.3,box.y+100);
+   await page.mouse.down();
+   await page.mouse.move(box.x+box.width*.7,box.y+100,{steps:10});
+   await card.evaluate(el=>el.releasePointerCapture(Number(el.dataset.testPointer)));
+   await page.mouse.move(viewport.width-2,viewport.height-2);
+   await page.mouse.up();
+   await page.waitForFunction(()=>document.querySelector('.people-deck').dataset.phase==='idle',undefined,{timeout:1800});
+   assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire','losing the pointer restores the same card');
+   assert.equal(connects,0,'an interrupted gesture does not create a chat');
+  }
   await drag(.24);assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');assert.equal(connects,0);await page.waitForFunction(()=>Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.person-card.deck-front')).transform).m41)<.5);
-  failConnect=true;await drag(.26);await page.locator('.people-overlay .error-box').waitFor();assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');await page.waitForFunction(()=>Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.person-card.deck-front')).transform).m41)<.5);
-  failConnect=false;await drag(.26);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent==='Haruka');
+  failConnect=true;pendingConnect=Promise.withResolvers();
+  try{
+   await drag(.26);
+   await page.getByRole('status').filter({hasText:'正在加入聊天'}).waitFor();
+   await page.waitForFunction(()=>Math.abs(new DOMMatrix(getComputedStyle(document.querySelector('.person-card.deck-front')).transform).m41)<.5);
+   assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire','the current card stays visible on a slow network');
+   assert.equal(connects,1,'one swipe creates one request');
+   if(viewport.width===390){
+    await page.getByText('请求超时，请重试。',{exact:true}).waitFor({timeout:10000});
+    assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire','a timeout keeps the same card');
+   }
+  }finally{pendingConnect.resolve();pendingConnect=undefined;}
+  await page.locator('.people-overlay .error-box').waitFor();
+  failConnect=false;
+  if(viewport.width===430)await page.evaluate(()=>{
+   const raf=window.requestAnimationFrame;
+   window.resumeSwipeFrames=()=>{window.requestAnimationFrame=raf;};
+   window.requestAnimationFrame=callback=>raf(time=>{
+    if(document.querySelector('.people-deck')?.dataset.phase!=='committing')callback(time);
+   });
+  });
+  await page.getByRole('button',{name:'重试',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent==='Haruka');
+  if(viewport.width===430)await page.evaluate(()=>window.resumeSwipeFrames());
+  assert.equal(connects,2,'retry joins the same contact only once');
   await drag(-.26);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent?.startsWith('Alexandria'));
   await page.screenshot({path:resolve(output,`long-name-${viewport.width}.png`),animations:'disabled'});
+  await drag(-.26);
+  const finished=page.getByRole('heading',{name:'已查看所有当地人',exact:true});
+  await finished.waitFor();
+  const panel=await page.locator('.people-feed-panel').boundingBox();
+  assert(panel.y>=overlayBox.y&&panel.y+panel.height<=nav.y,'the end-of-round panel stays above navigation');
+  assert.equal(await page.getByRole('button',{name:'调整范围',exact:true}).count(),0);
+  await page.getByRole('button',{name:'重新开始',exact:true}).click();
+  await page.locator('.person-photo-name h2').filter({hasText:/^Claire$/}).waitFor();
   await page.locator('.bottom-nav').getByRole('button',{name:'聊天',exact:true}).click();await page.locator('.conversation-row').first().click();await page.locator('.message-bubble').waitFor();await page.locator('.toast').waitFor({state:'hidden',timeout:6000});await page.screenshot({path:resolve(output,`chat-${viewport.width}.png`),animations:'disabled'});
   assert((await page.locator('.message-bubble').evaluate(el=>getComputedStyle(el).fontSize))==='16px');
   if(viewport.width===390){
@@ -93,7 +153,7 @@ try{
    await page.evaluate(()=>{sessionStorage.clear();localStorage.removeItem('ourworld.session');sessionStorage.setItem('yotrip.noTestSession','1');localStorage.setItem('ourworld.locale','zh');});await page.reload({waitUntil:'domcontentloaded'});await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'开始我的主页',exact:true}).click();await page.getByLabel('邮箱',{exact:true}).waitFor();await page.screenshot({path:resolve(output,'auth-390.png'),animations:'disabled'});
    checks.push({scenario:'English, photo failure/recovery, 125% text, settings, editor and authentication',passed:true});
   }
-  checks.push({viewport,passed:true,checks:['photo card and swipe-only navigation','card above safe area','profile return preserves current card','below threshold rebounds','failed connect keeps current card','right connect advances','left pass advances','long name','chat typography']});
+  checks.push({viewport,passed:true,checks:['photo card and swipe-only navigation','card above safe area','profile return preserves current card','below threshold rebounds','failed connect keeps current card','right connect advances','left pass advances','current-city feed, end-of-round panel and restart','long name','chat typography']});
   await context.close();
  }
  assert.equal(errors.length,0,errors.join('\n'));

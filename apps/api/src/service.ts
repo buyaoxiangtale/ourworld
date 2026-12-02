@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, type Post, type PostComment, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
+import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, type Post, type PostComment, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import { randomUUID, randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -476,7 +476,12 @@ export class AppService {
   const result=await transaction(async c=>{assert(!await this.blocked(actor.id,b.userId,c),403,'BLOCKED','This conversation is blocked');const inserted=(await c.query('INSERT INTO conversations(user_a,user_b,city_id) VALUES($1,$2,$3) ON CONFLICT(user_a,user_b) DO NOTHING RETURNING *',[a,other,b.cityId||null])).rows[0];const row=inserted||(await c.query('SELECT * FROM conversations WHERE user_a=$1 AND user_b=$2',[a,other])).rows[0];if(inserted)await emit(c,[a,other],'conversation.created',{conversationId:row.id});return row;});return this.conversationShape(actor,result);
  }
  private baseConversationShape(r:Row,unread:number){
-  return {id:r.id,lastMessage:r.last_message||undefined,unread,createdAt:r.created_at.toISOString(),updatedAt:r.updated_at.toISOString()};
+  let preview=r.last_message;
+  if(preview&&r.kind==='direct'&&r.last_sequence===2){
+   const local=localPersonaIndex(r.user_a)!==null?r.user_a:r.user_b;
+   preview=cityLocalReplyText(local,preview);
+  }
+  return {id:r.id,lastMessage:preview||undefined,unread,createdAt:r.created_at.toISOString(),updatedAt:r.updated_at.toISOString()};
  }
  private groupShape(r:Row,unread:number):GroupConversation{
   return {...this.baseConversationShape(r,unread),kind:'group',title:r.title};
@@ -492,7 +497,7 @@ export class AppService {
   const [updatedAt,id]=readTimeCursor(cursor,'conversation');
   const limit=includeGroups?50:200;
   const rows=await query(`SELECT v.*,to_char(v.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,
-    row_to_json(peer) AS peer,
+    row_to_json(peer) AS peer, (v.last_sequence=0 AND r.user_id IS NULL) AS is_new,
     (SELECT count(*)::int FROM messages m WHERE m.conversation_id=v.id AND m.sender_id<>$1
      AND m.sequence>COALESCE(r.sequence,0)) AS unread
    FROM conversations v
@@ -505,15 +510,17 @@ export class AppService {
    AND ($3::timestamptz IS NULL OR (v.updated_at,v.id)<($3::timestamptz,$4::text))
    ORDER BY v.updated_at DESC,v.id DESC LIMIT $5`,[actor.id,includeGroups,updatedAt,id,limit+(includeGroups?1:0)]);
   const page=rows.slice(0,limit);
-  const items=page.map(r=>r.kind==='group'?this.groupShape(r,r.unread):{
-   ...this.baseConversationShape(r,r.unread),peer:shapes.user(r.peer),cityId:r.city_id||undefined,
-  });
+  const items=page.map(r=>({
+   ...(r.kind==='group'?this.groupShape(r,r.unread):{...this.baseConversationShape(r,r.unread),peer:shapes.user(r.peer),cityId:r.city_id||undefined}),
+   isNew:r.is_new,
+  }));
   if(!includeGroups)return {items};
   const last=page.at(-1);
   const nextCursor=last&&rows.length>limit?Buffer.from(JSON.stringify([last.cursor_time,last.id])).toString('base64url'):null;
   return {items,groupsEnabled:true,nextCursor};
  }
  messageShape(r:Row):Message {let body=r.body,data={...r.data};if(r.type==='image'){const id=data.fileId||(body.match(/\/media\/([^?\/]+)/)?.[1]);if(id){body=mediaUrl(id,'chat');data={...data,fileId:id,url:body};}}
+  if(r.type==='text'&&r.client_message_id?.startsWith('local-reply-'))body=cityLocalReplyText(r.sender_id,body);
   return {id:r.id,conversationId:r.conversation_id,senderId:r.sender_id,...(r.sender_name?{senderName:r.sender_name}:{}),clientMessageId:r.client_message_id,sequence:r.sequence,type:r.type,body,data,createdAt:r.created_at.toISOString()};
  }
  async messages(actor:Row,id:string,q:Record<string,any>):Promise<any>{
@@ -570,7 +577,7 @@ export class AppService {
     if(b.type==='text'&&persona!==null){
      const {rows:[city]}=await c.query("SELECT p.name FROM users u JOIN places p ON p.id=u.city_ids[1] WHERE u.id=$1 AND p.kind='city'",[peer]);
      if(city){
-      const body=localReply(persona,city.name,b.body,sequence===1);
+      const body=localReply(persona,city.name,b.body);
       const {rows:[reply]}=await c.query(`INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body)
        VALUES($1,$2,$3,$4,'text',$5) RETURNING *`,[id,peer,'local-reply-'+r.id,sequence+1,body]);
       await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3 WHERE id=$1',[id,reply.sequence,body.slice(0,200)]);
@@ -670,6 +677,9 @@ export class AppService {
  private async assertContactable(c:PoolClient,userId:string,peer:string){
   assert(!await this.blocked(userId,peer,c),403,'BLOCKED','This conversation is blocked');
   assert((await c.query('SELECT 1 FROM users WHERE id=$1 AND active',[peer])).rowCount,403,'PEER_UNAVAILABLE','This account is unavailable');
+ }
+ async blockStatus(actor:Row,id:string){
+  return {blockedByMe:!!await one('SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2',[actor.id,id])};
  }
  async block(actor:Row,id:string,add:boolean):Promise<any>{assert(id!==actor.id,400,'INVALID_PEER','Cannot block yourself');assert(await one('SELECT id FROM users WHERE id=$1',[id]),404,'NOT_FOUND','User not found');if(add)await query('INSERT INTO blocks(user_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]);else await query('DELETE FROM blocks WHERE user_id=$1 AND blocked_id=$2',[actor.id,id]);return {ok:true};}
  async report(actor:Row,input:unknown):Promise<any>{

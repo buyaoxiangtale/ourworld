@@ -219,7 +219,7 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
     }
 }
 
-@MainActor struct CityView: View { @EnvironmentObject var s: WorldStore; @Environment(\.dismiss) var dismiss; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 20) { if let city = s.city { HStack { Text(city.localized("name", s.locale)).font(ourFont(32, display: true)); Spacer(); Button(s.locale == "zh" ? "EN" : "中", action: s.language) }; Photo(url: city.str("image"), height: 220); Text(city.localized("description", s.locale)); Action(s.t("找当地人", "Meet a local")) { dismiss(); s.startPeople() }; Action(s.favorites.contains(city.str("id")) ? s.t("取消收藏", "Remove saved city") : s.t("收藏城市", "Save city"), action: s.favorite); Button(s.t("城市故事", "City stories")) { dismiss(); s.loadPosts() } } }.padding(24) }.starlight() } }
+@MainActor struct CityView: View { @EnvironmentObject var s: WorldStore; @Environment(\.dismiss) var dismiss; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 20) { if let city = s.city { HStack { Text(city.localized("name", s.locale)).font(ourFont(32, display: true)); Spacer(); Button(s.locale == "zh" ? "EN" : "中", action: s.language) }; Photo(url: city.str("image"), height: 220); Text(city.localized("description", s.locale)); Action(s.t("寻觅当地人", "Meet a local")) { dismiss(); s.startPeople() }; Action(s.favorites.contains(city.str("id")) ? s.t("取消收藏", "Remove saved city") : s.t("收藏城市", "Save city"), action: s.favorite); Button(s.t("城市手记", "City stories")) { dismiss(); s.loadPosts() } } }.padding(24) }.starlight() } }
 
 @MainActor struct PeopleView: View { var body: some View { TravelPeopleView() } }
 @MainActor struct MultiCityView: View {
@@ -316,12 +316,8 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
 @MainActor struct AuthView: View { @EnvironmentObject var s: WorldStore; @State private var email = ""; @State private var password = ""; @State private var name = ""; @State private var token = ""; @State private var mode = "login"; var body: some View { Page(s.t("欢迎来到 YoTrip", "Welcome to YoTrip")) {
     if s.tab == 2 && s.user == nil {
         Text(s.t("示例主页", "Example profiles")).font(ourFont(24, display: true))
-        Text(s.t("当地向导", "Local guides")).font(ourFont(18, display: true))
-        Button(s.t("Claire · 巴黎向导示例", "Claire · Paris guide demo")) { s.openProfile("demo-guide-paris") }
-        Button(s.t("Haruka · 东京向导示例", "Haruka · Tokyo guide demo")) { s.openProfile("demo-guide-tokyo") }
-        Text(s.t("旅行者", "Travelers")).font(ourFont(18, display: true))
-        Button(s.t("林予 · 旅人示例", "Lin · Traveler demo")) { s.openProfile("demo-traveler-lin") }
-        Button(s.t("Anna · 旅人示例", "Anna · Traveler demo")) { s.openProfile("demo-traveler-anna") }
+        Button(s.t("巴黎 · 演示当地人", "Paris · Demo local")) { s.openProfile("city-local-5898aa39e52faaa6a240dca8a91f336e-1") }
+        Button(s.t("东京 · 演示当地人", "Tokyo · Demo local")) { s.openProfile("city-local-cd934bdcf89a16b472f18f6bdd65af79-1") }
         Divider()
     }
     if s.user != nil && s.user?.flag("verified") != true { Text(s.t("打开注册邮箱中的验证链接，完成后继续刚才的操作。", "Open the verification email, then continue your previous action.")); Action(s.t("我已完成验证", "I have verified my email")) { s.run { try await s.refreshVerification() } } }
@@ -486,7 +482,7 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var comments: [JSON] = []
     @State private var comment = ""
     var body: some View {
-        Page(cityScoped ? s.t("城市故事", "City stories") : s.t("社区", "Community"), showBack: cityScoped) {
+        Page(cityScoped ? s.t((s.city?.localized("name", "zh") ?? "") + "城市手记", "City stories") : s.t("社区", "Community"), showBack: cityScoped) {
             if !cityScoped {
                 Picker(s.t("城市", "City"), selection: $cityId) {
                     Text(s.t("选择城市", "Choose a city")).tag("")

@@ -50,7 +50,7 @@ try{
    if(term==='Paris')return page([paris]);
    if(term==='Desktop')return page(Array.from({length:12},(_,index)=>({
     ...paris,id:`city-desktop-${index}`,name:{zh:`桌面城市 ${index+1}`,en:`Desktop city ${index+1}`},
-   })));
+   })),kind==='city'?12:null);
    if(term==='France')return page([france]);
    if(term==='')return kind==='country'?page([france]):offset?page([tokyo]):page([paris],2);
    return page(destinations);
@@ -114,6 +114,13 @@ try{
  assert(movedField.y>=135&&movedField.y<200,'the field follows viewport panning');
  const results=search.locator('.explore-search-results');
  const loadMore=search.getByRole('button',{name:'加载更多地点'});
+ const assertPaginationLayout=async()=>{
+  const last=await search.locator('.place-result').last().boundingBox();
+  const button=await loadMore.boundingBox();
+  assert(button.y-(last.y+last.height)>=19,'pagination has space below the last result');
+  assert(Math.abs(button.x+button.width/2-last.x-last.width/2)<=2,'pagination is centered below the list');
+ };
+ await assertPaginationLayout();
  const listBottom=await results.evaluate(el=>el.getBoundingClientRect().bottom);
  const nextPageBeforeScroll=await loadMore.boundingBox();
  assert(nextPageBeforeScroll.y+nextPageBeforeScroll.height>355&&listBottom>nextPageBeforeScroll.y,'the search list is rendered behind the simulated toolbar');
@@ -141,7 +148,10 @@ try{
  failTokyo=false;
  await search.getByRole('button',{name:'重试'}).click();
  await search.getByText('东京',{exact:true}).waitFor();
+ const fieldActions=search.locator('.search-sheet-input').getByRole('button');
+ assert.equal(await fieldActions.count(),1);
  await close();
+ await search.waitFor({state:'detached'});
  await open();
  assert.equal(await input.inputValue(),'');
  assert.equal(await rows.count(),0,'reopening does not show the previous query');
@@ -222,7 +232,9 @@ try{
   const scrollingArea=await results.boundingBox();
   assert(last.y>=scrollingArea.y&&last.y+last.height<=scrollingArea.y+scrollingArea.height,
    'desktop search can scroll to its last result');
+  await assertPaginationLayout();
   await close();
+  await search.waitFor({state:'detached'});
  }
  await page.setViewportSize({width:390,height:844});
  await open();

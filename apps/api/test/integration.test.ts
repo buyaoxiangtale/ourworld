@@ -71,6 +71,15 @@ test('concurrent right swipes produce a single conversation',async()=>{
  const opposite=await request('POST','/conversations/direct',tokenB,{userId:a,cityId:'city-tokyo'});assert.equal(opposite.json().id,conversationId);
  assert.equal((await query('SELECT id FROM conversations WHERE user_a=LEAST($1::text,$2::text) AND user_b=GREATEST($1::text,$2::text)',[a,b])).length,1);
 });
+test('opening an empty conversation clears only the viewer’s new indicator',async()=>{
+ const item=async(token:string)=>(await request('GET','/conversations?includeGroups=true',token)).json().items.find((row:any)=>row.id===conversationId);
+ assert.equal((await item(tokenA)).isNew,true);
+ assert.equal((await item(tokenA)).unread,0);
+ assert.equal((await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence:0})).statusCode,200);
+ assert.equal((await item(tokenA)).isNew,false);
+ assert.equal((await item(tokenB)).isNew,true);
+});
+
 test('message retries are idempotent, ordered, and private even from administrators',async()=>{
  const payload={clientMessageId:randomUUID(),type:'text',body:'A real persisted message'};
  const results=await Promise.all(Array.from({length:8},()=>request('POST',`/conversations/${conversationId}/messages`,tokenA,payload)));
@@ -127,16 +136,19 @@ test('city demo text replies survive retries and respect blocks',async()=>{
  assert.equal(sent[0].json().id,sent[1].json().id);
  const history=(await request('GET',path,tokenA)).json().items;
  assert.deepEqual(history.map((m:any)=>[m.senderId,m.sequence]),[[a,1],[peer,2]]);
- assert.match(history[1].body,/自动回复/);assert.match(history[1].body,/巴黎/);
+ assert.match(history[1].body,/^在巴黎，/);
  assert.equal((await request('PUT','/blocks/'+peer,tokenA)).statusCode,200);
  assert.equal((await request('POST',path,tokenA,{...payload,clientMessageId:randomUUID()})).statusCode,403);
 });
 
 test('blocking prevents new conversations and messages in both directions',async()=>{
  assert.equal((await request('PUT',`/blocks/${a}`,tokenB)).statusCode,200);
+ assert.deepEqual((await request('GET',`/blocks/${a}`,tokenB)).json(),{blockedByMe:true});
+ assert.deepEqual((await request('GET',`/blocks/${b}`,tokenA)).json(),{blockedByMe:false});
  assert.equal((await request('POST','/conversations/direct',tokenA,{userId:b})).statusCode,403);
  assert.equal((await request('POST',`/conversations/${conversationId}/messages`,tokenB,{clientMessageId:randomUUID(),type:'text',body:'Blocked'})).statusCode,403);
  assert.equal((await request('DELETE',`/blocks/${a}`,tokenB)).statusCode,200);
+ assert.deepEqual((await request('GET',`/blocks/${a}`,tokenB)).json(),{blockedByMe:false});
 });
 test('private drafts never leak and stale candidates cannot overwrite edits',async()=>{
  const first=(await request('GET','/profile/draft',tokenA)).json();const forest={...DEFAULT_LAYOUT,theme:'forest'};

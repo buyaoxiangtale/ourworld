@@ -99,6 +99,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  for(const action of ['accept','confirm-end','cancel'] as const)add('POST',`/trips/:id/${action}`,'verified',r=>s.tripAction(actor(r),params(r).id,action,body(r)));
  add('POST','/trips/:id/reviews','verified',r=>s.review(actor(r),params(r).id,body(r)),[30,3600]);
  add('POST','/reports','verified',r=>s.report(actor(r),body(r)),[20,3600]);
+ add('GET','/blocks/:userId','user',r=>s.blockStatus(actor(r),params(r).userId));
  add('PUT','/blocks/:userId','user',r=>s.block(actor(r),params(r).userId,true));
  add('DELETE','/blocks/:userId','user',r=>s.block(actor(r),params(r).userId,false));
  for(const kind of ['overview','users','verifications','reports','trips','posts','places','audit'])add('GET',`/admin/${kind}`,'admin',r=>s.adminList(kind,qs(r)));

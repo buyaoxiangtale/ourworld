@@ -1,14 +1,15 @@
 import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
-import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, MapPin, Search, SlidersHorizontal, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, List, MapPin, RotateCcw, Search, Trophy, Users } from 'lucide-react';
 import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation } from '@yotrip/contracts';
 import { api, send } from './api';
 import { countryName, unitLabels } from './i18n';
 import { useApp } from './context';
 import { errorMessage, useLoad } from './hooks';
-import { Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader, Sheet } from './ui';
+import { Avatar, Button, Cover, EarthSpinner, ErrorBox, IconButton, Loading, Modal, PageHeader, Sheet } from './ui';
 import { useSwipeDeck } from './useSwipeDeck';
+import {hobbyLabel} from './features/profile/profile-hobbies';
 import {CountryDialog} from './features/explore/CountryDialog';
 import {ExploreSearch} from './features/explore/ExploreSearch';
 import {CountryCities,type CountryTarget} from './features/explore/CountryCities';
@@ -213,8 +214,31 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   void locateCityArea(city,version);
  };
  const openSearch=()=>{selectionVersion.current++;setSearchDestination(null);setShowSearch(true);};
+ const leavePeople=()=>{
+  selectionVersion.current++;
+  pendingDestination.current=null;
+  setSearchDestination(null);
+  setPeopleCity(null);
+  setBrowserCity(null);
+ };
+ const returnToMap=()=>{
+  leavePeople();
+  setBrowsingCountry(null);
+  setSelected(null);
+  setUnknownCountry(null);
+ };
+ const returnToCityList=(city:Place)=>{
+  leavePeople();
+  if(browsingCountry)return;
+  setSelected(null);
+  const country=catalog.data?.find(place=>place.kind==='country'&&place.id===city.parentId)
+   ??catalog.data?.find(place=>place.kind==='country'&&place.country===city.country);
+  if(!country&&!city.parentId){openSearch();return;}
+  const target=country??{id:city.parentId,name:{zh:city.country,en:city.country}};
+  setBrowsingCountry({country:target,index:0});
+ };
  const cityForDetails=browserCity||(selected?.kind!=='country'?selected:null);
- const favorite=async()=>{const city=cityForDetails;if(!city||city.kind!=='city'||saving)return;if(!requireAuth(()=>void favorite()))return;setSaving(true);const exists=favoriteIds.includes(city.id);try{await send(`/favorites/${city.id}`,undefined,exists?'DELETE':'PUT');setFavoriteIds(ids=>exists?ids.filter(id=>id!==city.id):[...ids,city.id]);toast(exists?t('已取消收藏','Removed from your places'):t('已收藏这座城市','City saved to your favorites'));}catch(e){toast(errorMessage(e));}finally{setSaving(false);}};
+ const favorite=async()=>{const city=cityForDetails;if(!city||city.kind!=='city'||saving)return;if(!requireAuth(()=>void favorite()))return;setSaving(true);const exists=favoriteIds.includes(city.id);try{await send(`/favorites/${city.id}`,undefined,exists?'DELETE':'PUT');setFavoriteIds(ids=>exists?ids.filter(id=>id!==city.id):[...ids,city.id]);toast(exists?t('已取消收藏','Removed from your places'):t('已收藏这座城市','City saved to your favorites'));}catch(e){toast(errorMessage(e),'error');}finally{setSaving(false);}};
  return <section className={`explore-page pure-earth ${peopleCity?'is-discovering':''}`} aria-label={t('探索地球','Explore the world')}>
   <button className="search-pill home-search" aria-label={t('搜索国家或城市','Search countries or cities')} onClick={()=>{clearCountryFocus();openSearch();}}><span className="home-search-field"><Search size={18} aria-hidden="true"/><span>{t('搜索国家或城市','Search countries or cities')}</span></span></button>
   <div className="earth-stage">
@@ -241,9 +265,9 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   <SlidePresence>{active&&showSearch&&appViewport.current&&<ExploreSearch appViewport={appViewport.current} countries={catalog.data} onClose={()=>setShowSearch(false)} onChoose={locateSearchResult}/>}</SlidePresence>
   {selected?.kind==='country'&&!browsingCountry&&!showSearch&&!peopleCity&&!storyCity&&<CountryDialog key={selected.id} country={selected} onClose={()=>{setSelected(null);clearCountryFocus();}} onBrowse={country=>setBrowsingCountry({country,index:0})}/>}
   {unknownCountry&&!browsingCountry&&!showSearch&&<Modal title={unknownCountry.name[locale]} className="country-info-modal" onClose={()=>{setUnknownCountry(null);clearCountryFocus();}} footer={<Button onClick={()=>setBrowsingCountry({country:unknownCountry,index:0})}>{t('浏览城市','Browse cities')}<ArrowRight size={18}/></Button>}><div className="unknown-country"><MapPin size={27}/><p>{t('这个国家的详细图片与介绍尚未收录。','Detailed images and information for this country are not available yet.')}</p><ErrorBox message={placeError||catalog.error}/><Button kind="secondary" onClick={()=>openSearch()}><Search size={16}/>{t('探索已收录地点','Explore available places')}</Button></div></Modal>}
-  <SlidePresence>{browsingCountry&&!showSearch&&!peopleCity&&!storyCity&&<CountryCities key={browsingCountry.country.id||browsingCountry.country.name.en} country={browsingCountry.country} initialIndex={browsingCountry.index} inert={!!browserCity} onIndexChange={index=>setBrowsingCountry(value=>value?{...value,index}:value)} onClose={()=>setBrowsingCountry(null)} onChoose={city=>{setBrowserCity(city);focusDestination(city);}} onSearch={()=>openSearch()}/>}</SlidePresence>
+  <SlidePresence>{browsingCountry&&!showSearch&&!peopleCity&&!storyCity&&<CountryCities key={browsingCountry.country.id||browsingCountry.country.name.en} country={browsingCountry.country} initialIndex={browsingCountry.index} inert={!!browserCity} backLabel={selected?.kind!=='country'&&!unknownCountry?t('返回地图','Back to map'):undefined} onIndexChange={index=>setBrowsingCountry(value=>value?{...value,index}:value)} onClose={()=>setBrowsingCountry(null)} onChoose={city=>{setBrowserCity(city);focusDestination(city);}} onSearch={()=>openSearch()}/>}</SlidePresence>
   {active&&appViewport.current&&createPortal(<SlidePresence>{cityForDetails&&!showSearch&&!peopleCity&&!storyCity&&<div className="city-detail-layer"><CitySheet place={cityForDetails} countries={catalog.data} favorite={favoriteIds.includes(cityForDetails.id)} busy={saving} onFavorite={favorite} onClose={()=>{pendingDestination.current=null;browserCity?setBrowserCity(null):setSelected(null);}} backLabel={browserCity?t('返回城市列表','Back to city list'):undefined} onSearch={openSearch} onPeople={setPeopleCity} onStories={setStoryCity} onGlobe={showCityOnGlobe}/></div>}</SlidePresence>,appViewport.current)}
-  {peopleCity&&<PeopleCards city={peopleCity} onClose={()=>setPeopleCity(null)}/>}
+  {peopleCity&&<PeopleCards city={peopleCity} onClose={()=>setPeopleCity(null)} onMap={returnToMap} onCityList={()=>returnToCityList(peopleCity)}/>}
   {storyCity&&<div className="full-overlay"><Suspense fallback={<Loading/>}><Stories city={storyCity} onClose={()=>setStoryCity(null)}/></Suspense></div>}
  </section>;
 }
@@ -260,47 +284,118 @@ function CitySheet({place,countries,favorite,busy,onFavorite,onClose,backLabel,o
     <div className="city-title-row"><div><span className="eyebrow">{countryName(current,countries,locale)}</span><h2>{current.name[locale]}</h2></div><IconButton label={favorite?t('取消收藏','Unsave'):t('收藏城市','Save city')} onClick={onFavorite} disabled={busy} className={favorite?'is-saved':''}><Bookmark size={24} fill={favorite?'currentColor':'none'}/></IconButton></div>
     <div className="place-detail-description" tabIndex={0}>{current.description[locale]?current.description[locale].split(/\n\s*\n/).map((paragraph,i)=><p key={i}>{paragraph}</p>):<p className="muted">{t('详细介绍正在整理中。','More information is being prepared.')}</p>}</div>
     <ErrorBox message={details.error} retry={details.reload}/>
-    <div className="city-actions"><Button onClick={()=>onPeople(current)}><Users size={18}/>{t('找当地人','Meet the locals')}<ArrowRight size={17}/></Button><Button kind="secondary" onClick={()=>onStories(current)}>{t('城市故事','City stories')}</Button></div>
    </div>
+   <div className="city-actions"><Button onClick={()=>onPeople(current)}><Users size={18}/>{t('寻觅当地人','Meet the locals')}<ArrowRight size={17}/></Button><Button kind="secondary" onClick={()=>onStories(current)}>{t('城市手记','City stories')}</Button></div>
   </div>
  </Sheet>;
 }
 
-function PeopleCards({city,onClose}:{city:Place;onClose:()=>void}){
- const {t,locale,requireAuth,toast,openProfile,conversationAdded}=useApp();const [feed,setFeed]=useState<PeopleFeed|null>(null);const [index,setIndex]=useState(0);const [error,setError]=useState('');const [feedError,setFeedError]=useState('');const [loading,setLoading]=useState(true);const loadedCursor=useRef<string|null>(null);const generation=useRef(0);const [rangeOpen,setRangeOpen]=useState(false);const [cityIds,setCityIds]=useState<string[]>([city.id]);const [coverage,setCoverage]=useState<'any'|'all'>('any');
- const load=async(reset=false)=>{const requestGeneration=reset?++generation.current:generation.current;setLoading(true);setFeedError('');if(reset){setFeed(null);setIndex(0);loadedCursor.current=null;}try{const query=!reset&&feed?`?feedId=${encodeURIComponent(feed.feedId)}&cursor=${encodeURIComponent(feed.nextCursor||'')}`:`?cityIds=${encodeURIComponent(cityIds.join(','))}&coverage=${coverage}`;const result=await api<PeopleFeed>(`/cities/${city.id}/people-feed${query}`);if(requestGeneration!==generation.current)return;setFeed(prev=>!reset&&prev?{...result,items:[...prev.items,...result.items.filter(p=>!prev.items.some(q=>q.id===p.id))]}:result);if(reset)setIndex(0);}catch(e){if(requestGeneration===generation.current)setFeedError(errorMessage(e));}finally{if(requestGeneration===generation.current)setLoading(false);}};
- useEffect(()=>{void load(true);},[city.id,cityIds.join(','),coverage]);
+function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>void;onMap:()=>void;onCityList:()=>void}){
+ const {t,locale,requireAuth,toast,openProfile,conversationAdded}=useApp();const [feed,setFeed]=useState<PeopleFeed|null>(null);const [index,setIndex]=useState(0);const [error,setError]=useState('');const [feedError,setFeedError]=useState('');const [loading,setLoading]=useState(true);const loadedCursor=useRef<string|null>(null);const generation=useRef(0);
+ const load=async(reset=false)=>{
+  const requestGeneration=reset?++generation.current:generation.current;
+  setLoading(true);setFeedError('');
+  if(reset){setFeed(null);setIndex(0);loadedCursor.current=null;}
+  try{
+   const query=!reset&&feed
+    ?`?feedId=${encodeURIComponent(feed.feedId)}&cursor=${encodeURIComponent(feed.nextCursor||'')}`
+    :'';
+   const result=await api<PeopleFeed>(`/cities/${city.id}/people-feed${query}`);
+   if(requestGeneration!==generation.current)return;
+   const people=result.items.filter(person=>!/^(demo-|load-)/.test(person.id));
+   setFeed(previous=>({
+    ...result,
+    items:!reset&&previous
+     ?[...previous.items,...people.filter(person=>!previous.items.some(item=>item.id===person.id))]
+     :people,
+   }));
+  }catch(e){
+   if(requestGeneration===generation.current)setFeedError(errorMessage(e));
+  }finally{
+   if(requestGeneration===generation.current)setLoading(false);
+  }
+ };
+ useEffect(()=>{void load(true);},[city.id]);
  useEffect(()=>{if(feed&&feed.items.length-index<=3&&feed.nextCursor&&loadedCursor.current!==feed.nextCursor&&!loading){loadedCursor.current=feed.nextCursor;void load();}},[index,feed,loading]);
  // Warm the next portraits while the current card is on screen so a swipe never
  // waits on a fresh image request (demo photos used to take seconds to appear).
  useEffect(()=>{for(const next of (feed?.items??[]).slice(index+1,index+3))if(next?.avatar){const image=new Image();image.decoding='async';image.src=next.avatar;}},[feed,index]);
  useEffect(()=>()=>{generation.current++;},[]);
  const person=feed?.items[index];
- const advance=()=>setIndex(n=>n+1);
- const join=async()=>{if(!person)return false;const requestGeneration=generation.current;setError('');try{await send<Conversation>('/conversations/direct',{userId:person.id,cityId:cityIds.find(id=>person.cityIds.includes(id))||city.id});conversationAdded();toast(t('已加入对话，继续认识下一位','Added to chats. Keep exploring.'));return requestGeneration===generation.current;}catch(e){if(requestGeneration===generation.current)setError(errorMessage(e));return false;}};
+ const people=feed?.items??[];
+ const roundComplete=people.length>0;
+ const waitingForPeople=loading||(!feedError&&!!feed?.nextCursor&&loadedCursor.current!==feed.nextCursor);
+ const advance=()=>{setError('');setIndex(n=>n+1);};
+ const restart=()=>{setError('');void load(true);};
+ const join=async()=>{
+  if(!person)return false;
+  const requestGeneration=generation.current;
+  const controller=new AbortController();
+  let timer:number|undefined;
+  setError('');
+  try{
+   const deadline=new Promise<never>((_,reject)=>{
+    timer=window.setTimeout(()=>{
+     const reason=new DOMException('Joining chat timed out','TimeoutError');
+     controller.abort(reason);
+     reject(reason);
+    },8000);
+   });
+   const body=JSON.stringify({userId:person.id,cityId:city.id});
+   await Promise.race([api<Conversation>('/conversations/direct',{method:'POST',body,signal:controller.signal}),deadline]);
+   conversationAdded();
+   toast(t('已加入对话，继续认识下一位','Added to chats. Keep exploring.'));
+   return requestGeneration===generation.current;
+  }catch(e){
+   if(requestGeneration===generation.current)setError(errorMessage(e));
+   return false;
+  }finally{window.clearTimeout(timer);}
+ };
  const resumeSwipe=useRef<()=>void>(()=>{});
  const swipe=useSwipeDeck(person?.id,()=>requireAuth(()=>resumeSwipe.current()),join,advance);resumeSwipe.current=()=>void swipe.choose(1);
  return <div className="people-overlay">
-  <PageHeader title={cityIds.length>1?t(`${cityIds.length} 个城市`,`${cityIds.length} cities`):city.name[locale]} back={onClose} actions={<button className="random-label" disabled={swipe.busy} aria-label={t('相遇范围','Places')} onClick={()=>setRangeOpen(true)}><SlidersHorizontal size={20}/></button>}/>
-  {loading&&!person?<Loading/>:person?<>
+  <PageHeader title={city.name[locale]} back={onClose}/>
+  {person?<>
    <div className="people-deck" ref={swipe.root} data-phase={swipe.phase}>
     {feed?.items.slice(index+1,index+3).map((next,depth)=><article className={`person-card deck-back depth-${depth+1}`} key={next.id} aria-hidden="true"><Cover src={next.avatar} alt=""/></article>)}
-    <article ref={swipe.card} className="person-card deck-front" onPointerDown={swipe.onPointerDown} onPointerMove={swipe.onPointerMove} onPointerUp={swipe.onPointerUp} onPointerCancel={swipe.onPointerCancel}>
+    <article ref={swipe.card} className="person-card deck-front"
+     onPointerDown={swipe.onPointerDown} onPointerMove={swipe.onPointerMove} onPointerUp={swipe.onPointerUp}
+     onPointerCancel={swipe.onPointerCancel} onLostPointerCapture={swipe.onLostPointerCapture}
+     onDragStart={event=>event.preventDefault()}>
      <div className="person-photo">
       <Cover src={person.avatar} alt={person.name}/><div className="person-photo-shade"/>
-      <div className="person-photo-name"><h2>{person.name}</h2><span>{person.id.startsWith('city-local-')?t('演示账号 · 非真实用户','Demo account · Fictional person'):person.accountType==='agency'?person.providerStatus==='approved'?<><Trophy size={13}/>{t('认证旅行社','Certified agency')}</>:<>{person.providerStatus==='pending'?t('旅行社认证审核中','Agency certification pending'):t('旅行社认证未通过','Agency certification not passed')}</>:person.providerStatus==='approved'&&<><Check size={13}/>{t('资料已审核','Profile reviewed')}</>}</span>{(person.rating!==undefined||person.priceRange)&&<p className="person-meta">{[person.rating!==undefined?`★ ${person.rating}`:'',person.priceRange?`${person.priceRange.currency} ${person.priceRange.min}–${person.priceRange.max} / ${t(...unitLabels[person.priceRange.unit])}`:''].filter(Boolean).join(' · ')}</p>}{person.tags.length>0&&<p className="person-interests">{person.tags.slice(0,2).join(' · ')}</p>}</div>
+      <div className="person-photo-name"><h2>{person.name}</h2><span>{person.id.startsWith('city-local-')?t('演示账号','Demo account'):person.accountType==='agency'?person.providerStatus==='approved'?<><Trophy size={13}/>{t('认证旅行社','Certified agency')}</>:<>{person.providerStatus==='pending'?t('旅行社认证审核中','Agency certification pending'):t('旅行社认证未通过','Agency certification not passed')}</>:person.providerStatus==='approved'&&<><Check size={13}/>{t('资料已审核','Profile reviewed')}</>}</span>{(person.rating!==undefined||person.priceRange)&&<p className="person-meta">{[person.rating!==undefined?`★ ${person.rating}`:'',person.priceRange?`${person.priceRange.currency} ${person.priceRange.min}–${person.priceRange.max} / ${t(...unitLabels[person.priceRange.unit])}`:''].filter(Boolean).join(' · ')}</p>}{person.tags.length>0&&<p className="person-interests">{person.tags.slice(0,2).map(tag=>hobbyLabel(tag,locale,person.id)).join(' · ')}</p>}</div>
       <button className="person-details" aria-label={t('查看主页','View profile')} disabled={swipe.busy} onClick={()=>openProfile(person.id)}><Info size={24}/></button>
       <span className="swipe-stamp yes">{t('聊一聊','LET’S TALK')}</span><span className="swipe-stamp no">{t('略过','PASS')}</span>
      </div>
     </article>
+    {swipe.phase==='connecting'&&<div className="people-connect-status" role="status">
+     <EarthSpinner small/>{t('正在加入聊天','Joining chat')}
+    </div>}
    </div>
-   <ErrorBox message={error}/><ErrorBox message={feedError} retry={()=>void load()}/>
-  </>:<><ErrorBox message={feedError} retry={()=>void load(!feed)}/>{!loading&&<Empty title={t(feed?.items.length?'这一轮，先到这里':'这座城市正在等待相遇',feed?.items.length?'A lovely place to pause':'Someone new is on the way')} description={t('可以重新开始，或去另一个城市看看。','Start a new round, or explore another city.')} action={<Button onClick={()=>{loadedCursor.current=null;void load(true);}}>{t('重新开始','A fresh round')}<ArrowRight size={16}/></Button>}/>}</>}
-  {rangeOpen&&<PeopleRange city={city} selected={cityIds} coverage={coverage} onClose={()=>setRangeOpen(false)} onApply={(ids,mode)=>{setCityIds(ids);setCoverage(mode);setRangeOpen(false);}}/>}
+   <ErrorBox message={error} retry={()=>void swipe.choose(1)}/><ErrorBox message={feedError} retry={()=>void load()}/>
+  </>:<div className="people-feed-state">
+   <div className="people-feed-panel">
+    {waitingForPeople?<div className="people-feed-loading" role="status">
+     <EarthSpinner small/>{t('正在寻找当地人','Finding locals')}
+    </div>:feedError?<ErrorBox message={feedError} retry={()=>void load(!feed)}/>:<section className={`people-feed-result ${roundComplete?'people-round-complete':'people-feed-empty'}`}>
+     <div className="round-summary">
+      <div role="status">
+       <h3>{roundComplete?t('已查看所有当地人','Round complete'):t('当前城市暂无当地人','No locals in this city yet')}</h3>
+       <p>{roundComplete
+        ?t(`已浏览${city.name.zh}的 ${people.length} 位当地人`,`You’ve seen ${people.length} ${people.length===1?'local':'locals'} in ${city.name.en}.`)
+        :t('去其他城市看看吧。','Try exploring another city.')}</p>
+      </div>
+      {roundComplete?<div className="round-portraits" aria-hidden="true">{people.slice(-3).map(local=><Avatar key={local.id} src={local.avatar} name={local.name} size="small"/>)}</div>
+       :<span className="people-feed-empty-icon" aria-hidden="true"><MapPin size={18}/></span>}
+     </div>
+     <div className="round-actions">
+      {roundComplete?<Button onClick={restart}><RotateCcw size={16} aria-hidden="true"/>{t('重新开始','Start a new round')}</Button>
+       :<Button onClick={onCityList}><List size={16} aria-hidden="true"/>{t('返回城市列表','Back to city list')}</Button>}
+      <Button kind="ghost" onClick={roundComplete?onCityList:onMap}>{roundComplete?t('换座城市','Change city'):t('返回地图','Back to map')}<ArrowRight size={15} aria-hidden="true"/></Button>
+     </div>
+    </section>}
+   </div>
+  </div>}
  </div>;
-}
-
-function PeopleRange({city,selected,coverage,onClose,onApply}:{city:Place;selected:string[];coverage:'any'|'all';onClose:()=>void;onApply:(ids:string[],mode:'any'|'all')=>void}){
- const {t,locale}=useApp();const places=useLoad(()=>api<{items:Place[]}>('/places?kind=city'),[]);const [ids,setIds]=useState(selected);const [mode,setMode]=useState(coverage);
- return <Modal title={t('这次想去哪里','Where will this journey take you?')} onClose={onClose}><div className="form-stack"><p className="muted">{t('选定地点后，在符合服务范围的人中随机相遇。','Meet people at random within the places they can cover.')}</p><label>{t('城市','Places')}<div className="city-checkboxes">{places.data?.items.map(place=><label key={place.id}><input type="checkbox" checked={ids.includes(place.id)} disabled={place.id===city.id} onChange={e=>setIds(a=>e.target.checked?[...a,place.id]:a.filter(id=>id!==place.id))}/>{place.name[locale]}</label>)}</div></label><label>{t('寻找方式','Find people')}<select value={mode} onChange={e=>setMode(e.target.value as 'any'|'all')}><option value="any">{t('分别找人：任一城市提供服务','Separate locals: covers any selected city')}</option><option value="all">{t('一人全程：覆盖全部城市','One person: covers every selected city')}</option></select></label><ErrorBox message={places.error}/><Button onClick={()=>onApply(Array.from(new Set([city.id,...ids])),mode)}>{t('开始新一轮相遇','Start a fresh round')}<ArrowRight size={16}/></Button></div></Modal>;
 }

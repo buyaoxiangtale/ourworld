@@ -45,7 +45,7 @@ export function createMapOutlines(topology:Parameters<typeof atlasOutlines>[0],r
     new LineBasicMaterial({color:theme.mapRiver,opacity:.34,transparent:true,depthWrite:false}));
   // Keep the same screen-space stroke when switching between atlas resolutions.
   const boundary=new LineSegments2(new LineSegmentsGeometry().setPositions(borders),
-    new LineMaterial({color:theme.mapCountryBorder,linewidth:1,opacity:.97,transparent:true,depthWrite:false,alphaToCoverage:true}));
+    new LineMaterial({color:theme.mapCountryBorder,linewidth:.8,opacity:.97,transparent:true,depthWrite:false,alphaToCoverage:true}));
   coastline.renderOrder=1;
   boundary.renderOrder=5;
   boundary.visible=false;

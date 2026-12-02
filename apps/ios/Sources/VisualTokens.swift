@@ -41,7 +41,7 @@ enum OWVisual {
     static let mapLake = Color(hex: "294C7C")
     static let mapCityDot = Color(hex: "F5BE86")
     static let mapUrban = Color(hex: "465B73")
-    static let mapCountryBorder = Color(hex: "EF9895")
+    static let mapCountryBorder = Color(hex: "FFFFFF")
     static let radii_card: CGFloat = 24
     static let radii_control: CGFloat = 24
     static let radii_field: CGFloat = 12

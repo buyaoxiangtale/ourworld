@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import type { Localized, ProfileLayout } from '@yotrip/contracts';
 import { pool, transaction } from './db.js';
 import { localPersonas } from './city-local-personas.js';
+import { localSetting } from './city-local-settings.js';
 
 // Fictional pen names. Within each country the five first names are paired with
 // a different family name in each city. These are never taken from user data.
@@ -30,7 +31,7 @@ const regionalNames:Record<string,string>={
 
 export async function seedCityLocals(c:PoolClient) {
  const {rows:cities}=await c.query<{id:string;country:string;name:Localized}>("SELECT id,country,name FROM places WHERE kind='city' ORDER BY country,id");
- let added=0;
+ let added=0,updated=0;
  const countryCounts=new Map<string,number>();
  for(const city of cities){
   const ordinal=countryCounts.get(city.country)??0;
@@ -41,15 +42,21 @@ export async function seedCityLocals(c:PoolClient) {
   for(const [index,persona] of localPersonas.entries()){
    const id=`city-local-${key}-${index+1}`;
    const first=given.split(' ')[index],last=surnames[(ordinal+index)%surnames.length];
-   const name=(city.country==='China'?last+first:first+' '+last)+' · 演示 / Demo';
-   const portrait=(parseInt(key.slice(0,2),16)+index)%8;
-   const avatar=`/api/v1/seed/avatar/load-${String(portrait).padStart(4,'0')}.jpg`;
-   const bio=`演示账号，非真实用户。我的城市是${city.name.zh}。${persona.bio}\nFictional demo local in ${city.name.en}. ${persona.english}`;
+   const name=city.country==='China'?last+first:first+' '+last;
+   const setting=localSetting(city.id,index);
+   const avatar=setting?`/city-locals/v1/${city.id}/${index+1}.webp`:`/api/v1/seed/avatar/${id}.svg`;
+   const bio=`演示账号。我的城市是${city.name.zh}。${setting?.zh??persona.bio}\nDemo account in ${city.name.en}. ${setting?.en??persona.english}`;
    // A non-email identifier and a non-password marker prevent login and recovery.
    const inserted=await c.query(`INSERT INTO users(id,email,password_hash,name,avatar,bio,tags,city_ids,quote)
     VALUES($1,$1,'disabled',$2,$3,$4,$5::jsonb,ARRAY[$6]::text[],$7)
     ON CONFLICT(id) DO NOTHING`,[id,name,avatar,bio,JSON.stringify(persona.tags),city.id,persona.tip]);
    added+=inserted.rowCount??0;
+   if(!inserted.rowCount){
+    const changed=await c.query(`UPDATE users SET avatar=$2,bio=$3
+     WHERE id=$1 AND email=id AND active AND city_ids=ARRAY[$4]::text[]
+       AND (avatar,bio) IS DISTINCT FROM ($2,$3)`,[id,avatar,bio,city.id]);
+    updated+=changed.rowCount??0;
+   }
    const layout:ProfileLayout={schemaVersion:1,theme:'nocturne',accent:'#d9a670',blocks:[
     {id:'intro',type:'intro',span:2,size:'expanded'},
     {id:'prompt',type:'prompts',span:2,size:'compact',prompts:[{question:'如果只留半天？ / A half-day idea?',answer:persona.tip+' '+persona.enTip}]},
@@ -61,7 +68,7 @@ export async function seedCityLocals(c:PoolClient) {
    }
   }
  }
- return {cities:cities.length,added,total:cities.length*localPersonas.length};
+ return {cities:cities.length,added,updated,total:cities.length*localPersonas.length};
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  transaction(seedCityLocals).then(console.log).catch(()=>{console.error('City local provisioning failed');process.exitCode=1;}).finally(()=>pool.end());

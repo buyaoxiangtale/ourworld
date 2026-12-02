@@ -20,8 +20,8 @@ const layout={schemaVersion:1,theme:'nocturne',accent:'#d92d4f',blocks:[{id:'int
 const resource=person=>({user:person,layout,packages:[],posts:[],reviews:[],places:[city]});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu','--enable-unsafe-swiftshader']});
 const checks=[],errors=[],taste=[];
-const skill=process.env.TASTE_SKILL_HOME||'C:/Users/Huawei/.agents/skills/taste-skill';
-const probes=existsSync(resolve(skill,'scripts/lib/probe.mjs'))?await import(pathToFileURL(resolve(skill,'scripts/lib/probe.mjs')).href):null;
+const skill=process.env.TASTE_SKILL_HOME;
+const probes=skill&&existsSync(resolve(skill,'scripts/lib/probe.mjs'))?await import(pathToFileURL(resolve(skill,'scripts/lib/probe.mjs')).href):null;
 const rules=probes?await import(pathToFileURL(resolve(skill,'scripts/lib/rules.mjs')).href):null;
 const inspect=async(page,screen,width)=>{
  if(!probes)return;
@@ -68,7 +68,7 @@ try{
   await page.screenshot({animations:'disabled',path:resolve(output,`earth-${viewport.width}.png`)});
   await inspect(page,'earth',viewport.width);
   if(viewport.width===390){for(const [name,lat,lng]of [['africa',8,18],['americas',18,-90],['pacific',5,-170],['europe',47,10]]){await page.locator('.globe-frame').evaluate((el,pov)=>el.contentWindow.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:pov}),{lat,lng,altitude:2.8});await page.screenshot({animations:'disabled',path:resolve(output,`earth-${name}.png`)});}}
-  await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家或城市').fill('巴黎');await page.locator('.place-result').filter({hasText:'巴黎'}).first().click();await page.frameLocator('.globe-frame').getByRole('button',{name:'巴黎',exact:true}).click();await page.getByRole('button',{name:'找当地人',exact:true}).click();
+  await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家或城市').fill('巴黎');await page.locator('.place-result').filter({hasText:'巴黎'}).first().click();await page.frameLocator('.globe-frame').getByRole('button',{name:'巴黎',exact:true}).click();await page.getByRole('button',{name:'寻觅当地人',exact:true}).click();
   await page.locator('.deck-front .person-photo-name h2').waitFor();await page.locator('.deck-front .cover').evaluate(el=>el.decode());
   assert.equal(await page.locator('.person-card').count(),3);assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   assert.equal(await page.locator('.people-overlay').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0.14)');
@@ -85,7 +85,11 @@ try{
   await drag(-.26);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent==='Anna');
   await page.getByRole('button',{name:'查看主页',exact:true}).click();await page.locator('.public-profile-shell .profile-portrait .cover').waitFor();assert.equal(await page.locator('.public-profile-shell .block-gallery').count(),0);assert.equal(await page.locator('.public-profile-shell .block-intro').count(),1);
   await page.screenshot({animations:'disabled',path:resolve(output,`profile-${viewport.width}.png`)});await inspect(page,'profile',viewport.width);
-  await page.locator('.public-profile-header').getByRole('button',{name:'更多',exact:true}).click();assert(await page.getByRole('dialog').last().getByRole('button',{name:'举报用户',exact:true}).isVisible());await page.getByRole('dialog').last().getByRole('button',{name:'关闭',exact:true}).click();await page.locator('.public-profile-header').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.public-profile-shell').waitFor({state:'hidden'});assert.equal(await page.locator('.person-photo-name h2').innerText(),'Anna');
+  const more=page.locator('.public-profile-header').getByRole('button',{name:'更多',exact:true});
+  await more.click();await page.keyboard.press('Escape');assert.equal(await more.getAttribute('aria-expanded'),'false');
+  await more.click();await page.locator('.public-profile-header').getByRole('button',{name:'举报用户',exact:true}).click();
+  await page.getByRole('dialog',{name:'告诉我们发生了什么',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
+  await page.locator('.public-profile-header').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.public-profile-shell').waitFor({state:'hidden'});assert.equal(await page.locator('.person-photo-name h2').innerText(),'Anna');
   await drag(-.35);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent?.startsWith('Alexandria'));await page.locator('.deck-front .no-image').waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({animations:'disabled',path:resolve(output,`long-name-photo-failure-${viewport.width}.png`)});
   if(viewport.width===390){await page.evaluate(()=>{for(const el of document.querySelectorAll('.people-overlay h1,.person-photo-name h2,.person-interests'))el.style.fontSize=`${parseFloat(getComputedStyle(el).fontSize)*1.25}px`;});const largeCard=await page.locator('.deck-front').boundingBox();assert(largeCard.y+largeCard.height<=nav.y+1);await page.screenshot({animations:'disabled',path:resolve(output,'large-text-390.png')});await page.emulateMedia({reducedMotion:'reduce'});}

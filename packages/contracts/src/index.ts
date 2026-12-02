@@ -19,10 +19,15 @@ export interface ProfileDraft { revision: number; layout: ProfileLayout; publish
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
 export interface Post { id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; author?:User; createdAt:string; editedAt?:string|null }
-export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; unread:number; createdAt:string; updatedAt:string }
+export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
 export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
 export interface ConversationMember { id:string; name:string; avatar:string }
 export interface Message { id:string; conversationId:string; senderId:string; senderName?:string; clientMessageId:string; sequence:number; type:'text'|'image'|'contact'|'place'|'package'|'trip'; body:string; data?:Record<string,unknown>; createdAt:string }
+// Older city-local replies and conversation previews contain this fixed introduction.
+export function cityLocalReplyText(accountId:string,body:string):string {
+ if(!/^city-local-[a-f0-9]{32}-[1-5]$/.test(accountId))return body;
+ return body.replace(/^(?:你好！我是演示账号，下面是自动回复。(?=我只能陪你|时间有限的话|不客气，|在)|Hi! I’m a fictional demo local\. This is an automated reply\. (?=I can chat about|For |You’re welcome\.))/u,'');
+}
 export interface Trip { id:string; proposalVersion?:number; conversationId:string; creatorId:string; peerId:string; cityId:string; endAt:string; status:'proposed'|'active'|'reviewable'|'cancelled'; frozen:boolean; confirmations:string[]; openedBy?:'scheduled'|'mutual'|'admin'; title:string }
 export interface LayoutJob { id:string; status:'queued'|'running'|'validating'|'ready'|'failed'|'cancelled'; baseRevision:number; layout?:ProfileLayout; error?:string }
 export interface RealtimeEvent { event:string; data:Record<string,unknown> }

@@ -109,7 +109,7 @@ try{
  await openLocatedResult(page,page.locator('.place-result').filter({hasText:'法国'}).first(),france);
  assert(await page.getByRole('dialog',{name:'巴黎',exact:true}).count()===0,'search for France opens its country information');
  await browseLocatedCity(page,'巴黎');
- await page.getByRole('button',{name:'找当地人',exact:true}).waitFor();checks.push('Paris details open from the corresponding country');
+ await page.getByRole('button',{name:'寻觅当地人',exact:true}).waitFor();checks.push('Paris details open from the corresponding country');
  await page.getByRole('button',{name:'返回城市列表',exact:true}).click();
  await page.getByRole('button',{name:'返回国家信息',exact:true}).click();
  await page.getByRole('dialog',{name:'法国',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
@@ -139,7 +139,7 @@ try{
  await pause();await page.screenshot({path:resolve(out,'ui-night-earth-country.png'),animations:'disabled'});
  await page.getByRole('button',{name:'浏览城市',exact:true}).click();
  await page.locator('.country-city-card.is-active').getByRole('button',{name:'查看城市',exact:true}).click();
- await page.getByRole('button',{name:'找当地人',exact:true}).click();await page.locator('.person-card.deck-front').waitFor();
+ await page.getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.locator('.person-card.deck-front').waitFor();
  const navBand=await page.locator('.bottom-nav').evaluate(el=>getComputedStyle(el).backgroundColor);
  assert(navBand==='rgba(0, 0, 0, 0)','navigation band stays transparent so the floating discs carry the surface');
  assert(await page.locator('.bottom-nav iframe').count()===0,'nav planets share the transparent app surface');

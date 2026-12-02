@@ -1,8 +1,8 @@
 /* User-facing screens. Administration shares the same night token palette. */
-body:has(.app-shell){background:var(--ow-bg);color:var(--ow-ink)}
+body:has(.app-shell){--app-frame-width:430px;background:var(--ow-bg);color:var(--ow-ink)}
 body:has(.app-shell) :is(.app-shell,.modal-backdrop,.toast){color:var(--ow-ink);font-family:Manrope,"Noto Sans SC",sans-serif}
 .app-shell{background:var(--ow-bg);background-image:none;padding:24px;min-height:100dvh}
-.mobile-app{background:var(--ow-bg);box-shadow:none;border:1px solid var(--ow-line);border-radius:28px;width:430px;height:min(940px,calc(100dvh - 48px))}
+.mobile-app{background:var(--ow-bg);box-shadow:none;border:1px solid var(--ow-line);border-radius:28px;width:var(--app-frame-width);height:min(940px,calc(100dvh - 48px))}
 .mobile-app .paper-page,.mobile-app .full-overlay,.mobile-app .people-overlay{background:var(--ow-bg);color:var(--ow-ink)}
 body:has(.app-shell) :is(h1,h2,h3){font-family:Manrope,"Noto Sans SC",sans-serif;font-style:normal;letter-spacing:-.035em;color:inherit;overflow-wrap:anywhere}
 body:has(.app-shell) :is(p){font-size:16px;line-height:1.65}
@@ -24,6 +24,9 @@ body:has(.app-shell) :is(.page-header){padding:20px 20px 12px}
 body:has(.app-shell) :is(.page-header h1){font:600 26px/1.25 Manrope,"Noto Sans SC",sans-serif;margin:0;letter-spacing:-.035em}
 body:has(.app-shell) :is(.tags>span){font-size:12px;background:var(--ow-raised);color:var(--ow-inkMuted);border-radius:20px;padding:6px 10px}
 body:has(.app-shell) :is(.modal){background:var(--ow-raised);border:1px solid var(--ow-line);border-radius:24px;color:var(--ow-ink)}
+@media (min-width:801px){
+ body:has(.app-shell) .modal-backdrop>.modal{width:min(100%,var(--app-frame-width))}
+}
 body:has(.app-shell) :is(.modal-header h2){font-size:22px}
 body:has(.app-shell) :is(.bottom-sheet){background:var(--ow-raised);color:var(--ow-ink);border-radius:24px 24px 0 0;box-shadow:none}
 body:has(.app-shell) :is(.sheet-handle){background:var(--ow-line)}
@@ -37,8 +40,7 @@ body:has(.app-shell) :is(.sheet-handle){background:var(--ow-line)}
 .mobile-app .people-overlay{padding:0 0 12px;display:flex;flex-direction:column;gap:0;overflow-y:auto;overflow-x:hidden}
 .mobile-app .people-overlay>.page-header{flex-shrink:0;padding:16px 16px 10px}
 .mobile-app .people-overlay .page-header h1{font-size:24px}
-.mobile-app .random-label{font-size:12px;color:var(--ow-inkMuted);gap:5px;min-height:44px}
-.mobile-app .people-intro{margin:0 20px 12px;font-size:14px;color:var(--ow-inkMuted);flex-shrink:0}
+
 .mobile-app .person-card{position:relative;display:flex;flex-direction:column;flex:1 0 400px;min-height:400px;margin:0 16px;border-radius:24px;background:var(--ow-surface);box-shadow:none;overflow:hidden;touch-action:pan-y;transition:transform .25s ease}
 .mobile-app .person-card.dragging{transition:none}
 .mobile-app .person-photo{position:relative;min-height:270px;height:auto;flex:1;overflow:hidden;background:var(--ow-raised)}
@@ -106,7 +108,7 @@ body:has(.app-shell) :is(.empty h3){font:500 22px/1.4 Manrope,"Noto Sans SC",san
 body:has(.app-shell) :is(.empty p){font-size:14px;color:var(--ow-inkMuted)}
 body:has(.app-shell) :is(.photo-credits){display:block;color:var(--ow-inkMuted);font-size:13px;margin:16px 0}
 @media(max-width:800px){.app-shell{padding:0}.mobile-app{width:100%;height:100dvh;min-height:0;border-radius:0;border:0}.mobile-app .person-card{flex-basis:360px;min-height:360px}body:has(.app-shell) .profile-portrait{height:300px}}
-@media(max-height:740px){.mobile-app .people-intro{display:none}.mobile-app .person-card{flex-basis:300px;min-height:300px}.mobile-app .person-photo{min-height:210px}.mobile-app .person-content{padding:10px 16px}.mobile-app .person-content>p{margin:6px 0;-webkit-line-clamp:1}.mobile-app .swipe-guide{display:none}}
+@media(max-height:740px){.mobile-app .person-card{flex-basis:300px;min-height:300px}.mobile-app .person-photo{min-height:210px}.mobile-app .person-content{padding:10px 16px}.mobile-app .person-content>p{margin:6px 0;-webkit-line-clamp:1}.mobile-app .swipe-guide{display:none}}
 @media(prefers-reduced-motion:reduce){body:has(.app-shell) *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
 .mobile-app.earth-mode:has(.people-overlay,.stories-page) .bottom-nav{background:var(--ow-bg);color:var(--ow-inkMuted);border:0}
@@ -150,6 +152,7 @@ body:has(.app-shell) .composer-attach{color:var(--ow-inkMuted)}
 body:has(.app-shell) .thread-footer-links button{font-size:12px;color:var(--ow-inkMuted);min-height:36px}
 body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);border:1px solid var(--ow-line);font-size:14px;box-shadow:none;backdrop-filter:none/* taste-skill-ignore: disables existing blur */;bottom:calc(150px + env(safe-area-inset-bottom))}
 body:has(.app-shell) .toast svg{color:var(--ow-ink)}
+.toast[role="alert"] svg,body:has(.app-shell) .toast[role="alert"] svg{color:var(--ow-danger)}
 
 body:has(.app-shell) small{font-size:12px;line-height:1.5}
 body:has(.app-shell) :is(.thread-intro,.thread-intro span){font-size:12px;color:var(--ow-inkMuted)}
@@ -178,7 +181,6 @@ body:has(.app-shell) .auth-links button{font-size:14px;color:var(--ow-accent);mi
 .mobile-app .people-overlay{padding:0;overflow:hidden;min-height:0}
 .mobile-app .people-overlay>.page-header{padding:2px 8px 4px;min-height:50px;gap:8px}
 .mobile-app .people-overlay .page-header h1{font-size:22px;line-height:1.2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mobile-app .people-overlay .random-label{display:grid;place-items:center;width:44px;height:44px;padding:0;flex-shrink:0;color:var(--ow-inkMuted);background:transparent;border:0}
 .mobile-app .person-card{flex:1 1 0;min-height:0;max-height:none;margin:0 10px;border:0;border-radius:16px;padding:0;background:var(--ow-surface)}
 .mobile-app .person-photo{position:relative;flex:1 1 0;min-height:0;height:100%;max-height:none}
 .mobile-app .person-photo>.cover{object-position:50% 50%}

@@ -172,9 +172,9 @@ class MainActivity:ComponentActivity(){
             Row(verticalAlignment=Alignment.CenterVertically){Text(vm.city!!.localized("name",vm.locale),style=MaterialTheme.typography.headlineLarge,modifier=Modifier.weight(1f));TextButton(onClick=vm::language){Text(if(vm.locale=="zh")"EN" else "中")}}
             Picture(vm.city!!.s("image"),220)
             Text(vm.city!!.localized("description",vm.locale))
-            Action(t("找当地人","Meet a local")){vm.startPeople()}
+            Action(t("寻觅当地人","Meet a local")){vm.startPeople()}
             OutlinedButton(onClick=vm::favorite,modifier=Modifier.fillMaxWidth()){Text(if(vm.city!!.s("id") in vm.favorites)t("取消收藏","Remove saved city") else t("收藏城市","Save city"))}
-            OutlinedButton(onClick=vm::loadPosts,modifier=Modifier.fillMaxWidth()){Text(t("城市故事","City stories"))}
+            OutlinedButton(onClick=vm::loadPosts,modifier=Modifier.fillMaxWidth()){Text(t("城市手记","City stories"))}
         }
     }
 }
@@ -399,12 +399,8 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
 @Composable fun Auth(vm:WorldModel){var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var name by remember{mutableStateOf("")};var token by remember{mutableStateOf("")};var mode by remember{mutableStateOf("login")};Form(vm,vm.t("欢迎来到 YoTrip","Welcome to YoTrip")){
     if(vm.tab==2 && vm.user==null){
         Text(vm.t("示例主页","Example profiles"),style=MaterialTheme.typography.titleLarge)
-        Text(vm.t("当地向导","Local guides"),style=MaterialTheme.typography.titleMedium)
-        TextButton(onClick={vm.openProfile("demo-guide-paris")}){Text(vm.t("Claire · 巴黎向导示例","Claire · Paris guide demo"))}
-        TextButton(onClick={vm.openProfile("demo-guide-tokyo")}){Text(vm.t("Haruka · 东京向导示例","Haruka · Tokyo guide demo"))}
-        Text(vm.t("旅行者","Travelers"),style=MaterialTheme.typography.titleMedium)
-        TextButton(onClick={vm.openProfile("demo-traveler-lin")}){Text(vm.t("林予 · 旅人示例","Lin · Traveler demo"))}
-        TextButton(onClick={vm.openProfile("demo-traveler-anna")}){Text(vm.t("Anna · 旅人示例","Anna · Traveler demo"))}
+        TextButton(onClick={vm.openProfile("city-local-5898aa39e52faaa6a240dca8a91f336e-1")}){Text(vm.t("巴黎 · 演示当地人","Paris · Demo local"))}
+        TextButton(onClick={vm.openProfile("city-local-cd934bdcf89a16b472f18f6bdd65af79-1")}){Text(vm.t("东京 · 演示当地人","Tokyo · Demo local"))}
         HorizontalDivider()
     }
     if(vm.user!=null && vm.user?.optBoolean("verified")!=true){Text(vm.t("打开注册邮箱中的验证链接，完成后继续刚才的操作。","Open the verification email, then continue your previous action."));Action(vm.t("我已完成验证","I have verified my email"),!vm.busy,vm::refreshVerification)}
@@ -523,7 +519,7 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     var comment by remember{mutableStateOf("")}
     val photo=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->uri?.let{if(vm.requireLogin())vm.upload(it,"public"){file->images=images+file.s("url")}}}
     val cityId=if(global)storyCity else vm.city?.s("id").orEmpty()
-    Form(vm,if(global)vm.t("社区","Community") else vm.t("城市故事","City stories"),showBack=!global){
+    Form(vm,if(global)vm.t("社区","Community") else vm.t(vm.city?.localized("name","zh").orEmpty()+"城市手记","City stories"),showBack=!global){
         if(global)Box {
             OutlinedButton(onClick={pickingCity=true}){
                 Text(vm.places.firstOrNull{it.s("id")==storyCity}?.localized("name",vm.locale) ?: vm.t("选择城市","Choose a city"))

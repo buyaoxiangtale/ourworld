@@ -64,7 +64,7 @@ try{
   await page.locator('.country-city-card.is-active').evaluate(card=>Promise.all(card.getAnimations().map(animation=>animation.finished)));
   const beforeDetails=await browserLayout();
   await cards().locator('.country-city-card.is-active').getByRole('button',{name:'查看城市',exact:true}).click();
-  const city=page.getByRole('dialog',{name:'里昂',exact:true});await city.waitFor();check(await city.getByRole('button',{name:'找当地人',exact:true}).isVisible(),`${width}: viewing a card opens the existing city details`);
+  const city=page.getByRole('dialog',{name:'里昂',exact:true});await city.waitFor();check(await city.getByRole('button',{name:'寻觅当地人',exact:true}).isVisible(),`${width}: viewing a card opens the existing city details`);
   assert.deepEqual(await browserLayout(),beforeDetails,`${width}: the carousel keeps its layout behind city details`);
   check(await city.getByRole('button',{name:'切换语言'}).count()===0,`${width}: city information uses the interface language`);
   await page.screenshot({path:resolve(out,`city-details-${width}.png`),animations:'disabled'});
@@ -105,7 +105,18 @@ try{
   await closeCards();check(await page.getByRole('dialog').count()===0,`${width}: back returns to country information and close returns to the globe`);
   for(const variant of ['single','empty','error']){
    mode=variant==='error'?'many':variant;fail=variant==='error';await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().waitFor();
-   if(variant==='single'){await cards().locator('.country-city-card').waitFor();check(await cards().getByRole('button',{name:'下一座城市',exact:true}).isDisabled()&&await cards().getByRole('button',{name:'上一座城市',exact:true}).isDisabled(),`${width}: a single city disables both navigation controls`);}
+   if(variant==='single'){
+    await cards().locator('.country-city-card').waitFor();check(await cards().getByRole('button',{name:'下一座城市',exact:true}).isDisabled()&&await cards().getByRole('button',{name:'上一座城市',exact:true}).isDisabled(),`${width}: a single city disables both navigation controls`);
+    await cards().getByRole('button',{name:'查看城市',exact:true}).click();
+    const detail=page.getByRole('dialog',{name:'巴黎',exact:true});
+    const footerAtBottom=await detail.locator('.city-actions').evaluate(actions=>{
+     const body=actions.closest('.sheet-body');
+     const availableBottom=body.getBoundingClientRect().bottom-parseFloat(getComputedStyle(body).paddingBottom);
+     return Math.abs(availableBottom-actions.getBoundingClientRect().bottom)<2;
+    });
+    check(footerAtBottom,`${width}: short city descriptions leave the action row at the bottom`);
+    await detail.getByRole('button',{name:'返回城市列表',exact:true}).click();await detail.waitFor({state:'hidden'});
+   }
    if(variant==='empty'){await cards().getByText('这里的城市尚未收录',{exact:true}).waitFor();check(await cards().locator('.country-city-card').count()===0,`${width}: an empty country shows a useful empty state`);}
    if(variant==='error'){await cards().getByRole('alert').waitFor();await cards().getByRole('button',{name:'重试',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();check(await cards().locator('.country-city-card').count()===3,`${width}: failed city loading can be retried`);}
    await closeCards();

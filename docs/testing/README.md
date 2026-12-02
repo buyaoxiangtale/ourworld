@@ -33,6 +33,8 @@ uv run yotrip test web globe-boundaries
 uv run yotrip test web globe-search
 uv run yotrip test web globe-map-loading
 uv run yotrip test web globe-shanghai-focus
+uv run yotrip test web chat-keyboard
+uv run yotrip test web story-albums
 uv run yotrip test web locale
 ```
 
@@ -40,7 +42,7 @@ uv run yotrip test web locale
 
 `uv run yotrip test web all` 顺序运行全部网页脚本，其中含真实服务脚本，应使用开发或测试环境。
 
-`globe-search` 验证分页、请求过期、国家和城市各自定位、景点结果排除、城市真实边界高亮，以及边界缺失时的定位。布局回归覆盖两种桌面尺寸、手机底部四个选项卡与键盘弹出时的滚动。
+`globe-search` 验证分页、请求过期、国家和城市各自定位、景点结果排除、城市真实边界高亮，以及边界缺失时的定位。布局回归覆盖两种桌面尺寸和手机底部四个选项卡。`chat-keyboard` 使用模拟的可视视口事件检查键盘弹出、平移及收起，验证多行消息发送后输入框恢复单行。`story-albums` 使用接口夹具检验图集浏览、封面和手记发布。
 
 `globe-map-loading` 使用真实 WebGL 和受控的瓦片响应，验证首屏先加载轻量影像预览、首帧显示后再加载高清影像和地形、总览默认隐藏地名、中心瓦片先显示、返回区域复用已解码瓦片，以及刷新后在瓦片源响应前从 IndexedDB 复用缓存的解析结果。手机测试还检查固定双指手势的放大幅度、拖动期间保留细节、首都和其他城市按倍率分层显示、后台瓦片解析、近景第 10 级瓦片、切换时保留地名和画布像素预算。缩小时检查远离中心的可见瓦片先就绪，再切换到更广的视野。
 

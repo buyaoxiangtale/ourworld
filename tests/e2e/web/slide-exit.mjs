@@ -58,7 +58,14 @@ try{
   await page.locator('.owner-interest-card').first().click();target=dialog('我的爱好');await exit(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'hobbies cancel');
   await page.locator('.owner-interest-card').first().click();target=dialog('我的爱好');await exit(target,()=>target.getByRole('button',{name:'保存爱好',exact:true}).click(),'hobbies save');
   for(const [trigger,title,save] of [['编辑 服务城市','服务城市','保存所选城市（1）'],['编辑 语言','服务语言','保存所选语言（1）']]){
-   await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);await exit(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),`${title} back`);
+   await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);
+   if(title==='服务城市'){
+    await target.evaluate(panel=>Promise.all(panel.getAnimations().map(animation=>animation.finished)));
+    const frame=await page.locator('.mobile-app').boundingBox(),panel=await target.boundingBox();
+    check(panel.x>=frame.x&&panel.y>=frame.y&&panel.x+panel.width<=frame.x+frame.width&&panel.y+panel.height<=frame.y+frame.height,
+     `${width}: the city picker stays within the app frame`);
+   }
+   await exit(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),`${title} back`);
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);await target.getByRole('button',{name:save,exact:true}).waitFor();await exit(target,()=>target.getByRole('button',{name:save,exact:true}).click(),`${title} save`);
   }
   await page.getByRole('button',{name:'我的服务套餐',exact:true}).click();await dialog('可以一起体验的事').getByRole('button',{name:'编辑',exact:true}).click();await dialog('服务详情').getByRole('button',{name:'选择服务城市',exact:true}).click();target=dialog('服务城市');await exit(target,()=>target.getByRole('button',{name:'确定所选城市（1）',exact:true}).click(),'package cities confirm');
@@ -70,7 +77,7 @@ try{
   await page.emulateMedia({reducedMotion:'reduce'});target=await openBio();await target.getByRole('button',{name:'取消',exact:true}).click();await target.waitFor({state:'hidden'});check(await page.locator('[data-slide-exiting]').count()===0,`${width}: reduced motion closes immediately without leaving an overlay`);await page.emulateMedia({reducedMotion:'no-preference'});
   await page.getByRole('button',{name:'地球',exact:true}).click();await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();target=dialog('探索地点');await exit(target,()=>target.getByRole('button',{name:'关闭',exact:true}).click(),'map search close');
   await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();await openLocatedFixture(page,dialog('探索地点').locator('.place-result').first(),country);await browseLocatedCity(page,'巴黎');target=dialog('巴黎');await exit(target,()=>target.getByRole('button',{name:'返回城市列表',exact:true}).click(),'city sheet close');
-  await dialog('浏览城市').getByRole('button',{name:'查看城市',exact:true}).click();await dialog('巴黎').getByRole('button',{name:'找当地人',exact:true}).click();await page.getByRole('button',{name:'查看主页',exact:true}).click();target=dialog('个人主页');await exit(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),'public profile back');
+  await dialog('浏览城市').getByRole('button',{name:'查看城市',exact:true}).click();await dialog('巴黎').getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.getByRole('button',{name:'查看主页',exact:true}).click();target=dialog('个人主页');await exit(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),'public profile back');
   check(writes.length>=4,`${width}: successful edits submit their data`);await context.close();
  }
  check(errors.length===0,`no browser errors: ${errors.join('; ')}`);await writeFile(resolve(out,'report.json'),JSON.stringify({passed:true,checks,samples},null,2));console.log(`slide-exit: ${checks.length} checks passed`);

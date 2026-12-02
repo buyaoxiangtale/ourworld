@@ -34,7 +34,14 @@ export const HOBBY_GROUPS:HobbyGroup[]=[
 export const normalizeHobby=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().replace(/\s+/g,' ').trim();
 const byAlias=new Map(HOBBY_GROUPS.flatMap(group=>group.items).flatMap(item=>[item.zh,item.en,`${item.zh} ${item.en}`,...item.aliases].map(alias=>[normalizeHobby(alias),item] as const)));
 export const findHobby=(value:string)=>byAlias.get(normalizeHobby(value));
-export const hobbyLabel=(value:string,locale:'zh'|'en')=>findHobby(value)?.[locale]||value;
+export function hobbyLabel(value:string,locale:'zh'|'en',userId?:string){
+ // Seeded city locals store each interest as a Chinese and English pair.
+ if(userId?.startsWith('city-local-')){
+  const [zh,en,extra]=value.split(' · ');
+  if(zh&&en&&extra===undefined)return locale==='zh'?zh:en;
+ }
+ return findHobby(value)?.[locale]||value;
+}
 export const hobbyKey=(value:string)=>findHobby(value)?.id||normalizeHobby(value);
 
 // Keep hobby metadata in the existing skills block and accept legacy single-photo refs.

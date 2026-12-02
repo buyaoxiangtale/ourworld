@@ -58,6 +58,10 @@ export async function migrate():Promise<void> {
    const sql=await readFile(new URL('../migrations/012_verification_and_report_consistency.sql',import.meta.url),'utf8');
    await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('012')"); await c.query('COMMIT');
   }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='013'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/013_city_local_display_copy.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('013')"); await c.query('COMMIT');
+  }
  } catch(error) { await c.query('ROLLBACK').catch(()=>{}); throw error; }
  finally { await c.query('SELECT pg_advisory_unlock(74821091)').catch(()=>{}); c.release(); }
 }

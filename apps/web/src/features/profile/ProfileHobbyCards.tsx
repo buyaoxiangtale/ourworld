@@ -3,7 +3,7 @@ import {Heart,Pencil,Plus} from 'lucide-react';
 import type {ProfileLayout} from '@yotrip/contracts';
 import {API_BASE} from '../../api';
 import {useApp} from '../../context';
-import {groupSelectedHobbies,hobbyKey,readHobbyDetails} from './profile-hobbies';
+import {groupSelectedHobbies,hobbyKey,hobbyLabel,readHobbyDetails} from './profile-hobbies';
 
 type HobbyPhoto={id:string;label:string};
 
@@ -41,7 +41,7 @@ function HobbyGallery({photos,label}:{photos:HobbyPhoto[];label:string}){
  </div>;
 }
 
-export function ProfileHobbyCards({tags,layout,onEdit,headingId}:{tags:string[];layout?:ProfileLayout|null;onEdit?:()=>void;headingId?:string}){
+export function ProfileHobbyCards({userId,tags,layout,onEdit,headingId}:{userId:string;tags:string[];layout?:ProfileLayout|null;onEdit?:()=>void;headingId?:string}){
  const {t,locale}=useApp();
  const groups=groupSelectedHobbies(tags);
  const {photos:savedPhotos,intros}=readHobbyDetails(layout);
@@ -52,15 +52,15 @@ export function ProfileHobbyCards({tags,layout,onEdit,headingId}:{tags:string[];
   {groups.length>0&&<div className="profile-hobby-cards" role="group" tabIndex={groups.length>1?0:undefined}
    aria-label={t('爱好分类卡片','Hobby category cards')} onKeyDown={event=>scrollBySlide(event,'x')}>
    {groups.map(group=>{
-    const photos=[...new Map(group.items.flatMap(({value,hobby})=>
-     (savedPhotos.get(hobbyKey(value))??[]).map(id=>[id,{id,label:hobby?.[locale]||value}] as const)
+    const photos=[...new Map(group.items.flatMap(({value})=>
+     (savedPhotos.get(hobbyKey(value))??[]).map(id=>[id,{id,label:hobbyLabel(value,locale,userId)}] as const)
     )).values()];
     const intro=intros.get(group.id);
     return <article className="profile-hobby-card" key={group.id} data-hobby-category={group.id} aria-label={group[locale]}>
      {photos.length>0?<HobbyGallery key={photos.map(photo=>photo.id).join(',')} photos={photos} label={t(`${group[locale]}图片，上下滑动切换`,`${group[locale]} photos, swipe vertically to browse`)}/>
       :<div className="profile-hobby-media profile-hobby-card-emojis" aria-hidden="true">{group.items.slice(0,3).map(({value,hobby})=><span key={value}>{hobby?.emoji||'✨'}</span>)}</div>}
      <div className="profile-hobby-card-copy">
-      <ul className="profile-hobby-card-tags">{group.items.map(({value,hobby})=><li key={value}>{hobby?.[locale]||value}</li>)}</ul>
+      <ul className="profile-hobby-card-tags">{group.items.map(({value})=><li key={value}>{hobbyLabel(value,locale,userId)}</li>)}</ul>
       {intro&&<p className="profile-hobby-card-intro">{intro}</p>}
      </div>
     </article>;

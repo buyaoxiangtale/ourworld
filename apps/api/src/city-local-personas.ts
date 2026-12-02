@@ -14,7 +14,7 @@ export function localPersonaIndex(id:string):number|null {
  return match ? Number(match[1])-1 : null;
 }
 
-export function localReply(index:number,city:Localized,body:string,first:boolean):string {
+export function localReply(index:number,city:Localized,body:string):string {
  const zh=/\p{Script=Han}/u.test(body);
  let topic=index;
  if(/美食|市集|吃|餐|food|market|eat|lunch/i.test(body))topic=1;
@@ -22,9 +22,8 @@ export function localReply(index:number,city:Localized,body:string,first:boolean
  else if(/书店|读书|book|read/i.test(body))topic=3;
  else if(/公园|树|写生|park|sketch|garden/i.test(body))topic=4;
  else if(/漫步|散步|街区|建筑|walk|architecture|neighbou?rhood/i.test(body))topic=0;
- const prefix=first?(zh?'你好！我是演示账号，下面是自动回复。':'Hi! I’m a fictional demo local. This is an automated reply. '):'';
- if(/预订|预约|见面|付款|book a|reservation|meet up|payment/i.test(body))return prefix+(zh?'我只能陪你模拟聊旅行，不能见面或接受预订。你想聊哪种路线？':'I can chat about sample itineraries, but can’t meet up or take bookings. What kind of route interests you?');
- if(/半天|小时|half a day|hour/i.test(body))return prefix+(zh?`时间有限的话，在${city.zh}可以只选一站。${localPersonas[topic].tip}`:`For a short visit to ${city.en}, plan just one stop. ${localPersonas[topic].enTip}`);
- if(/谢谢|thank/i.test(body))return prefix+(zh?'不客气，祝你一路都有新的发现！':'You’re welcome. Enjoy exploring!');
- return prefix+(zh?`在${city.zh}，我会这样安排：${localPersonas[topic].tip} 你想花一两个小时，还是留出半天？`:`For ${city.en}, here’s a sample idea: ${localPersonas[topic].enTip} Do you have an hour or two, or half a day?`);
+ if(/预订|预约|见面|付款|book a|reservation|meet up|payment/i.test(body))return zh?'我只能陪你模拟聊旅行，不能见面或接受预订。你想聊哪种路线？':'I can chat about sample itineraries, but can’t meet up or take bookings. What kind of route interests you?';
+ if(/半天|小时|half a day|hour/i.test(body))return zh?`时间有限的话，在${city.zh}可以只选一站。${localPersonas[topic].tip}`:`For a short visit to ${city.en}, plan just one stop. ${localPersonas[topic].enTip}`;
+ if(/谢谢|thank/i.test(body))return zh?'不客气，祝你一路都有新的发现！':'You’re welcome. Enjoy exploring!';
+ return zh?`在${city.zh}，我会这样安排：${localPersonas[topic].tip} 你想花一两个小时，还是留出半天？`:`For ${city.en}, here’s a sample idea: ${localPersonas[topic].enTip} Do you have an hour or two, or half a day?`;
 }

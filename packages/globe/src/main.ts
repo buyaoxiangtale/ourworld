@@ -1,6 +1,6 @@
 import Globe from 'globe.gl';
 import { geoArea, geoCentroid, geoContains } from 'd3-geo';
-import { DoubleSide, MeshBasicMaterial, NoToneMapping, SRGBColorSpace, TextureLoader, type MeshPhongMaterial, type PerspectiveCamera, type Texture } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, NoToneMapping, SRGBColorSpace, TextureLoader, type MeshPhongMaterial, type PerspectiveCamera, type Texture } from 'three';
 import { createEarthAppearance } from './earth-material';
 import { theme } from './theme';
 import { atlas,countries } from './atlas';
@@ -199,7 +199,9 @@ async function mount(){
   const globe=new Globe(host,{animateIn:false,waitForGlobeReady:!progressiveTextures})
     .backgroundColor('rgba(0,0,0,0)')
     .enablePointerInteraction(false)
-    .showAtmosphere(true).atmosphereColor(theme.atmosphere).atmosphereAltitude(.22)
+    .showAtmosphere(true)
+    .atmosphereAltitude(.36)
+    .atmosphereColor(new Color(theme.atmosphere).multiplyScalar(.55).getStyle())
     .globeCurvatureResolution(1.8)
     .pointsMerge(false).pointAltitude(countryMarkerAltitude).pointRadius(.85).pointColor(theme.accent)
     .pointLat((d:object)=>(d as Place).lat).pointLng((d:object)=>(d as Place).lng)
@@ -403,8 +405,8 @@ async function mount(){
     // Apparent diameter changes with both zoom and viewport size. Use a small
     // gap between the two thresholds so a slow pinch doesn't flicker.
     const magnification=Math.sqrt(overview*(2+overview)/(altitude*(2+altitude)));
-    // Fade between 120% and 140% of the full-globe diameter, regardless of viewport.
-    const fade=Math.max(0,Math.min(1,(magnification-1.2)/.2));
+    // Fade between 120% and 155% of the full-globe diameter, regardless of viewport.
+    const fade=Math.max(0,Math.min(1,(magnification-1.2)/.35));
     const borderOpacity=fade*fade*(3-2*fade);
     const near=magnification>=(showingMapDetail?1.17:1.27);
     if(near&&!mapDetail&&buildMapDetail&&gestureAltitude===undefined&&!pendingFocus){

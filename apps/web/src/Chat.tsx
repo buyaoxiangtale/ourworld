@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CalendarDays, Check, CheckCheck, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Send, Shield, Star, UserRound, Users } from 'lucide-react';
+import {cityLocalReplyText} from '@yotrip/contracts';
 import type { Conversation, ConversationMember, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
 import { ApiError, api, getSession, send, upload } from './api';
 import type {Translate} from './i18n';
@@ -8,6 +9,7 @@ import { errorMessage, newClientRequestId, useCreationRequests, useLoad, useReal
 import { Avatar, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from './ui';
 import { formatDate } from './i18n';
 import { ReportDialog } from './Stories';
+import {useCityLocalProfileText} from './features/profile/useCityLocalProfileText';
 
 type ChatConversation=Conversation|GroupConversation;
 const isGroup=(conversation:ChatConversation):conversation is GroupConversation=>'kind' in conversation&&conversation.kind==='group';
@@ -16,6 +18,21 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  const {t,user,openAuth,requireAuth}=useApp();
  const [selected,setSelected]=useState<ChatConversation|null>(null),[creating,setCreating]=useState(false);
  const [requestedPages,setRequestedPages]=useState(1);
+ const openedHere=useRef(new Set<string>());
+ const openedKey=(id:string)=>`yotrip.chat.opened.${user?.id}.${id}`;
+ const isNew=(item:ChatConversation)=>{
+  if(!(item.isNew??!item.lastMessage)||openedHere.current.has(item.id))return false;
+  try{return localStorage.getItem(openedKey(item.id))===null;}catch{return true;}
+ };
+ const openThread=(item:ChatConversation)=>{
+  if(item.isNew??!item.lastMessage){
+   openedHere.current.add(item.id);
+   try{localStorage.setItem(openedKey(item.id),'1');}catch{/* In-memory fallback for this session. */}
+   // An empty conversation can be opened before there is a message to acknowledge.
+   void send(`/conversations/${encodeURIComponent(item.id)}/read`,{sequence:0},'PUT').catch(()=>{});
+  }
+  setSelected(item);
+ };
  const list=useLoad(async()=>{
   if(!user)return {items:[],groupsEnabled:false,nextCursor:null};
   const items=new Map<string,ChatConversation>();
@@ -48,17 +65,17 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
    <Button kind="secondary" onClick={()=>{if(requireAuth(()=>setCreating(true)))setCreating(true);}}><Users size={18}/>{t('新建群聊','New group chat')}</Button>}/>
   <ErrorBox message={list.error} retry={list.reload}/>
   {list.loading&&!list.data?<Loading/>:items.length?<div className="conversation-list">{items.map(item=>{
-   const group=isGroup(item),name=group?item.title:item.peer.name;
-   return <button className="conversation-row" key={item.id} onClick={()=>setSelected(item)}>
-    <div className="conversation-avatar">{group?<GroupAvatar/>:<Avatar src={item.peer.avatar} name={name} size="large"/>}{item.unread>0&&<span className="unread-dot"/>}</div>
+   const group=isGroup(item),name=group?item.title:item.peer.name,fresh=isNew(item);
+   return <button className="conversation-row" key={item.id} onClick={()=>openThread(item)}>
+    <div className="conversation-avatar">{group?<GroupAvatar/>:<Avatar src={item.peer.avatar} name={name} size="large"/>}{(fresh||item.unread>0)&&<span className="unread-dot" role="img" aria-label={fresh?t('新对话','New conversation'):t('未读消息','Unread messages')}/>}</div>
     <div className="conversation-summary"><h3><strong>{name}</strong><time>{formatDate(item.updatedAt,t('zh','en') as 'zh'|'en')}</time></h3>
-     <p>{item.lastMessage?group?item.lastMessage:messageSummary(item.lastMessage,t):group?t('群聊已创建','Group created'):t('说一句你好','Say hello')}</p>
+     <p>{item.lastMessage?group?item.lastMessage:messageSummary(cityLocalReplyText(item.peer.id,item.lastMessage),t):group?t('群聊已创建','Group created'):t('说一句你好','Say hello')}</p>
     </div>
     {item.unread>0&&<span className="unread-count">{item.unread}</span>}
    </button>;
-  })}</div>:<Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')}/>}
+  })}</div>:!list.loading&&!list.error&&list.data&&<Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')}/>}
   {list.data?.nextCursor&&<Button className="chat-history-more" kind="secondary" busy={list.loading} disabled={!!list.error||list.loading} onClick={()=>setRequestedPages(pages=>pages+1)}>{t('加载更多会话','Load more conversations')}</Button>}
-  {creating&&<CreateGroup onClose={()=>setCreating(false)} onCreated={group=>{setCreating(false);setSelected(group);list.reload();}}/>}
+  {creating&&<CreateGroup onClose={()=>setCreating(false)} onCreated={group=>{setCreating(false);openThread(group);list.reload();}}/>}
  </section>;
 }
 function GroupAvatar(){return <span className="avatar large group-avatar" aria-hidden="true"><Users size={23}/></span>;}
@@ -127,8 +144,46 @@ function GroupMembers({id,onClose,onLeft}:{id:string;onClose:()=>void;onLeft:()=
 type LocalMessage=Message&{delivery?:'sending'|'failed'};
 const outbox=new Map<string,LocalMessage>();
 function messageSummary(value:string,t:(zh:string,en:string)=>string){return value.replace(/^\[image\].*/,t('图片','Photo')).replace(/^\[contact\]\s*/,t('联系方式 · ','Contact · ')).replace(/^\[place\].*/,t('分享了地点','Shared a place')).replace(/^\[package\]\s*/,t('服务 · ','Experience · ')).replace(/^\[trip\]\s*/,t('行程 · ','Trip · '));}
+function ChatPeerBio({peer}:{peer:Conversation['peer']}){
+ const {bio,textLanguage,translation}=useCityLocalProfileText(peer);
+ return <><p lang={textLanguage}>{bio}</p>{translation}</>;
+}
+
+function BlockPersonAction({peerId}:{peerId:string}){
+ const {user,t,toast}=useApp();
+ const path=`/blocks/${encodeURIComponent(peerId)}`;
+ const cacheKey=`yotrip.blocked.${user?.id}.${peerId}`;
+ const [saving,setSaving]=useState(false);
+ const state=useLoad(async()=>{
+  try{return await api<{blockedByMe:boolean}>(path);}
+  catch(e){
+   // During a rolling upgrade the old API supports writes but has no status route.
+   if(!(e instanceof ApiError&&e.status===404))throw e;
+   let blockedByMe=false;
+   try{blockedByMe=localStorage.getItem(cacheKey)==='1';}catch{/* Storage may be disabled. */}
+   return {blockedByMe};
+  }
+ },[cacheKey]);
+ const toggle=async()=>{
+  if(saving||!state.data)return;
+  const next=!state.data.blockedByMe;
+  setSaving(true);
+  try{
+   await send(path,undefined,next?'PUT':'DELETE');
+   state.setData({blockedByMe:next});
+   try{if(next)localStorage.setItem(cacheKey,'1');else localStorage.removeItem(cacheKey);}catch{/* The current menu still reflects the confirmed change. */}
+   toast(next?t('已拉黑用户','Person blocked'):t('已取消拉黑','Person unblocked'));
+  }catch(e){toast(errorMessage(e),'error');state.reload();}
+  finally{setSaving(false);}
+ };
+ if(state.error)return <button onClick={state.reload}><Shield size={16}/>{t('重试加载拉黑状态','Retry loading block status')}</button>;
+ return <button disabled={saving||state.loading||!state.data} aria-busy={saving||state.loading} onClick={()=>void toggle()} className={state.data&&!state.data.blockedByMe?'danger-text':undefined}>
+  <Shield size={16}/>{state.loading?t('读取中…','Loading…'):state.data?.blockedByMe?t('取消拉黑','Unblock person'):t('拉黑用户','Block person')}
+ </button>;
+}
+
 function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;active:boolean;onBack:()=>void}){
- const {t,locale,user,toast,openProfile}=useApp();
+ const {t,locale,user,openProfile}=useApp();
  const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
  const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[menu,setMenu]=useState(false),[attachment,setAttachment]=useState(false),[contact,setContact]=useState(false),[trips,setTrips]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[peerRead,setPeerRead]=useState(0),[newMessages,setNewMessages]=useState(false);
  const group=isGroup(conversation), direct=isGroup(conversation)?null:conversation;
@@ -136,6 +191,13 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
  const [showMembers,setShowMembers]=useState(false);
  const scroll=useRef<HTMLDivElement>(null),nearBottom=useRef(true),messagesRef=useRef<LocalMessage[]>([]),imageInput=useRef<HTMLInputElement>(null),longPress=useRef<{timer:number;x:number;y:number}|null>(null);
  const activeRef=useRef(active),mounted=useRef(true),latestCursor=useRef<number|null>(null),readCursor=useRef(0),visibleCursor=useRef(0),readInFlight=useRef(false),readFrame=useRef(0),syncing=useRef(false),syncRequested=useRef(false),historyBusy=useRef(false);
+ const composerInput=useRef<HTMLTextAreaElement>(null);
+ useLayoutEffect(()=>{
+  const input=composerInput.current;
+  if(!active||!input)return;
+  input.style.height='auto';
+  if(text)input.style.height=`${input.scrollHeight+input.offsetHeight-input.clientHeight}px`;
+ },[text,active]);
  messagesRef.current=messages;activeRef.current=active;
  const place=useLoad(()=>direct?.cityId?api<Place>(`/places/${encodeURIComponent(direct.cityId)}`):Promise.resolve(null),[direct?.cityId]);
  const merge=(incoming:Message[])=>{
@@ -236,6 +298,16 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
   return()=>{mounted.current=false;cancelAnimationFrame(readFrame.current);readFrame.current=0;if(longPress.current)clearTimeout(longPress.current.timer);};
  },[conversation.id]);
  useEffect(()=>{if(active)void syncMessages();},[active,conversation.id]);
+ useEffect(()=>{
+  const list=scroll.current;
+  if(!active||!list)return;
+  const observer=new ResizeObserver(()=>{
+   if(nearBottom.current&&messagesRef.current.length)list.scrollTop=list.scrollHeight;
+   scheduleRead();
+  });
+  observer.observe(list);
+  return()=>observer.disconnect();
+ },[active,conversation.id]);
  useEffect(()=>{const last=messages.at(-1);if(!last)return;if(nearBottom.current||last.senderId===user?.id){scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});setNewMessages(false);}else setNewMessages(true);},[messages.at(-1)?.id]);
  useEffect(()=>{
   if(active)scheduleRead();
@@ -272,24 +344,23 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
    if(group&&e instanceof ApiError&&e.status===404){outbox.delete(id);onBack();}
   }
  };
- const block=async()=>{if(!direct)return;try{await send(`/blocks/${direct.peer.id}`,undefined,'PUT');toast(t('已拉黑，对方将不能继续给你发消息','Blocked. This person can no longer message you.'));onBack();}catch(e){setError(errorMessage(e));}};
  const cancelLongPress=()=>{if(longPress.current)clearTimeout(longPress.current.timer);longPress.current=null;};
  return <section className="chat-thread paper-page">
   <header className="thread-header"><IconButton label={t('返回','Back')} onClick={onBack}><ArrowLeft size={21}/></IconButton>
    {isGroup(conversation)?<><div className="thread-person"><GroupAvatar/><h1 className="thread-name">{conversation.title}</h1></div>
     <IconButton label={t('群聊成员','Group members')} onClick={()=>setShowMembers(true)}><Users size={22}/></IconButton></>:
-    <><button className="thread-person" onClick={()=>openProfile(conversation.peer.id)}><Avatar src={conversation.peer.avatar} name={conversation.peer.name}/><span><h1 className="thread-name">{conversation.peer.name}</h1>{conversation.peer.id.startsWith('city-local-')?<small>{t('演示账号 · 非真实用户','Demo account · Fictional person')}</small>:place.data&&<small>{t(`在${place.data.name[locale]}认识`,`Connected in ${place.data.name[locale]}`)}</small>}</span></button>
+    <><button className="thread-person" onClick={()=>openProfile(conversation.peer.id)}><Avatar src={conversation.peer.avatar} name={conversation.peer.name}/><span><h1 className="thread-name">{conversation.peer.name}</h1>{conversation.peer.id.startsWith('city-local-')?<small>{t('演示账号','Demo account')}</small>:place.data&&<small>{t(`在${place.data.name[locale]}认识`,`Connected in ${place.data.name[locale]}`)}</small>}</span></button>
     <IconButton label={t('更多','More')} onClick={()=>setMenu(!menu)}><MoreHorizontal size={22}/></IconButton></>}
   </header>
-  {menu&&direct&&<div className="thread-menu"><button onClick={()=>{openProfile(direct.peer.id);setMenu(false);}}>{t('查看主页','View profile')}</button><button onClick={()=>{setReport({type:'user',id:direct.peer.id});setMenu(false);}}><Flag size={16}/>{t('举报用户','Report person')}</button><button onClick={()=>void block()} className="danger-text"><Shield size={16}/>{t('拉黑用户','Block person')}</button></div>}
+  {menu&&direct&&<div className="thread-menu"><button onClick={()=>{setReport({type:'user',id:direct.peer.id});setMenu(false);}}><Flag size={16}/>{t('举报用户','Report person')}</button><BlockPersonAction peerId={direct.peer.id}/></div>}
   <div className="message-scroll" ref={scroll} onScroll={e=>{const el=e.currentTarget;nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(nearBottom.current)setNewMessages(false);scheduleRead();}}>
    {hasOlder&&messages.length>0&&<button className="history-button" onClick={()=>void loadOlder()}>{t('更早的消息','Earlier messages')}</button>}
-   {loading&&!messages.length?<Loading/>:messages.length===0?direct?<div className="chat-introduction"><Avatar src={direct.peer.avatar} name={direct.peer.name} size="large"/><h2>{t(`和 ${direct.peer.name} 聊聊这座城市`,`Discover the city with ${direct.peer.name}`)}</h2>{direct.peer.bio&&<p>{direct.peer.bio}</p>}<div className="chat-prompts">{[t('有什么值得散步的街区？','Which neighbourhood is great for a walk?'),t('第一次来，你推荐从哪里开始？','Where would you recommend starting on a first visit?')].map(prompt=><button key={prompt} onClick={()=>setText(prompt)}>{prompt}</button>)}</div></div>:<div className="chat-introduction"><p>{t('发条消息，开始聊天。','Send a message to start the conversation.')}</p></div>:messages.map(message=><div className={`message-row ${message.senderId===user?.id?'mine':''}`} key={message.id} data-message-sequence={message.delivery?undefined:message.sequence}><div className="message-bubble"
+   {loading&&!messages.length?<Loading/>:messages.length===0?direct?<div className="chat-introduction"><Avatar src={direct.peer.avatar} name={direct.peer.name} size="large"/><h2>{t(`和 ${direct.peer.name} 聊聊这座城市`,`Discover the city with ${direct.peer.name}`)}</h2>{direct.peer.bio&&<ChatPeerBio peer={direct.peer}/>}<div className="chat-prompts">{[t('有什么值得散步的街区？','Which neighbourhood is great for a walk?'),t('第一次来，你推荐从哪里开始？','Where would you recommend starting on a first visit?')].map(prompt=><button key={prompt} onClick={()=>setText(prompt)}>{prompt}</button>)}</div></div>:<div className="chat-introduction"><p>{t('发条消息，开始聊天。','Send a message to start the conversation.')}</p></div>:messages.map(message=><div className={`message-row ${message.senderId===user?.id?'mine':''}`} key={message.id} data-message-sequence={message.delivery?undefined:message.sequence}><div className="message-bubble"
     onContextMenu={e=>{e.preventDefault();if(!message.delivery)setReport({type:'message',id:message.id});}}
     onPointerDown={e=>{if(message.delivery||(e.target as HTMLElement).closest('button,a'))return;cancelLongPress();longPress.current={x:e.clientX,y:e.clientY,timer:window.setTimeout(()=>setReport({type:'message',id:message.id}),550)};}}
     onPointerMove={e=>{if(longPress.current&&Math.hypot(e.clientX-longPress.current.x,e.clientY-longPress.current.y)>8)cancelLongPress();}} onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress}>
     {group&&<strong className="group-message-sender">{message.senderName||t('群成员','Group member')}</strong>}
-    {message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{contactLabel(String(message.data?.label||'Contact'),t)}</strong><p>{String(message.data?.value||message.body)}</p></div>:message.type==='trip'?<button className="message-linked-card" onClick={()=>setTrips(true)}><CalendarDays size={20}/><span>{message.body}</span></button>:message.type==='place'||message.type==='package'?<div><div className="message-share-title">{message.type==='place'?t('分享地点','Shared place'):t('服务体验','Experience')}</div><p>{message.type==='place'&&typeof message.data?.placeId==='string'?<SharedPlaceName id={message.data.placeId}/>:message.body}</p></div>:<p>{message.body}</p>}
+    {message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{contactLabel(String(message.data?.label||'Contact'),t)}</strong><p>{String(message.data?.value||message.body)}</p></div>:message.type==='trip'?<button className="message-linked-card" onClick={()=>setTrips(true)}><CalendarDays size={20}/><span>{message.body}</span></button>:message.type==='place'||message.type==='package'?<div><div className="message-share-title">{message.type==='place'?t('分享地点','Shared place'):t('服务体验','Experience')}</div><p>{message.type==='place'&&typeof message.data?.placeId==='string'?<SharedPlaceName id={message.data.placeId}/>:message.body}</p></div>:<p>{message.type==='text'&&message.clientMessageId.startsWith('local-reply-')?cityLocalReplyText(message.senderId,message.body):message.body}</p>}
     <div className="message-info"><time>{new Date(message.createdAt).toLocaleTimeString(locale==='zh'?'zh-CN':'en-GB',{hour:'2-digit',minute:'2-digit'})}</time>{message.delivery==='sending'?<span>{t('发送中','Sending')}</span>:message.delivery==='failed'?<button onClick={()=>void deliver(message.type,message.body,message.data,message.clientMessageId)}>{t('重试','Retry')}</button>:message.senderId===user?.id&&(group?<span>{t('已发送','Sent')}</span>:message.sequence<=peerRead?<CheckCheck size={14} aria-label={t('已读','Read')}/>:<Check size={14} aria-label={t('已发送','Sent')}/>)}</div>
    </div></div>)}
   </div>
@@ -297,7 +368,7 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
   <ErrorBox message={error} retry={()=>void syncMessages()}/>
   <form className="message-composer" onSubmit={e=>{e.preventDefault();if(text.trim()){void deliver('text',text.trim());setText('');}}}>
    {direct&&<IconButton label={t('添加附件','Add attachment')} type="button" onClick={()=>setAttachment(true)}><Plus size={24}/></IconButton>}
-   <textarea value={text} onChange={e=>{setText(e.target.value);e.currentTarget.style.height='auto';e.currentTarget.style.height=`${Math.min(140,e.currentTarget.scrollHeight)}px`;}} rows={1} aria-label={t('消息','Message')} placeholder={uploading?t('正在上传图片…','Uploading photo…'):t('写一条消息…','Write a message…')}/>
+   <textarea ref={composerInput} value={text} onChange={e=>setText(e.target.value)} rows={1} aria-label={t('消息','Message')} placeholder={uploading?t('正在上传图片…','Uploading photo…'):t('写一条消息…','Write a message…')}/>
    <IconButton className="send-button" label={t('发送','Send')} type="submit" disabled={!text.trim()}><Send size={21}/></IconButton>
    <input ref={imageInput} hidden type="file" accept="image/*" disabled={uploading} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setUploading(true);try{const result=await upload(file,'chat');await deliver('image',result.url,{url:result.url,fileId:result.id});}catch(e){setError(errorMessage(e));}finally{setUploading(false);if(imageInput.current)imageInput.current.value='';}}}/>
   </form>
@@ -316,7 +387,7 @@ function SharedPlaceName({id}:{id:string}){
 function ShareDialog({type,onClose,onSend}:{type:'place'|'package';onClose:()=>void;onSend:(body:string,data:Record<string,unknown>)=>void}){
  const {t,locale,user}=useApp();
  const data=useLoad(async()=>type==='place'?(await api<{items:Place[]}>('/places?kind=city')).items:(await api<{items:ServicePackage[]}>(`/packages?userId=${encodeURIComponent(user!.id)}`)).items.filter(p=>p.status==='published'),[type]);
- return <Modal title={type==='place'?t('分享地点','Share a place'):t('分享服务','Share an experience')} onClose={onClose}><ErrorBox message={data.error} retry={data.reload}/>{data.loading?<Loading/>:data.data?.length?<div className="chat-attachments">{data.data.map(item=><Button kind="secondary" key={item.id} onClick={()=>onSend('name' in item?item.name[locale]:item.title,type==='place'?{placeId:item.id}:{packageId:item.id})}>{'name' in item?item.name[locale]:item.title}</Button>)}</div>:<p>{t('暂无可分享的内容','Nothing to share yet')}</p>}</Modal>;
+ return <Modal title={type==='place'?t('分享地点','Share a place'):t('分享服务','Share an experience')} onClose={onClose}><ErrorBox message={data.error} retry={data.reload}/>{data.loading?<Loading/>:data.data?.length?<div className="chat-attachments">{data.data.map(item=><Button kind="secondary" key={item.id} onClick={()=>onSend('name' in item?item.name[locale]:item.title,type==='place'?{placeId:item.id}:{packageId:item.id})}>{'name' in item?item.name[locale]:item.title}</Button>)}</div>:!data.error&&data.data&&<p>{t('暂无可分享的内容','Nothing to share yet')}</p>}</Modal>;
 }
 function AuthedImage({src,alt}:{src:string;alt:string}){const [url,setUrl]=useState('');useEffect(()=>{let alive=true;let objectUrl='';const source=new URL(src,location.href);if(source.origin!==location.origin){setUrl(src);return;}const controller=new AbortController();fetch(source,{headers:getSession()?{Authorization:`Bearer ${getSession()!.accessToken}`}:{},signal:controller.signal}).then(r=>{if(!r.ok)throw new Error('Image unavailable');return r.blob();}).then(blob=>{objectUrl=URL.createObjectURL(blob);if(alive)setUrl(objectUrl);}).catch(()=>{if(alive)setUrl('');});return()=>{alive=false;controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};},[src]);return url?<a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt={alt}/></a>:<span className="muted">{alt} · …</span>;}
 function contactLabel(label:string,t:Translate){
@@ -335,7 +406,7 @@ function TripsDialog({conversation,onClose}:{conversation:Conversation;onClose:(
  const {t,locale,user,toast}=useApp();const requests=useCreationRequests();const list=useLoad(()=>api<{items:Trip[]}>(`/conversations/${conversation.id}/trips`),[conversation.id]);const cities=useLoad(()=>api<{items:Place[]}>('/places?kind=city'),[]);const [create,setCreate]=useState(false);const [title,setTitle]=useState('');const [cityId,setCityId]=useState(conversation.cityId||'');const [endAt,setEndAt]=useState('');const [busy,setBusy]=useState('');const [error,setError]=useState('');const [review,setReview]=useState<Trip|null>(null);const [editing,setEditing]=useState<Trip|null>(null);
  useRealtime(e=>{if(e.event==='trip.updated')list.reload();});
  const action=async(trip:Trip,operation:string)=>{setBusy(trip.id);setError('');try{await send(`/trips/${trip.id}/${operation}`,operation==='accept'?{expectedEndAt:trip.endAt,expectedVersion:trip.proposalVersion}:undefined);list.reload();}catch(e){setError(errorMessage(e));list.reload();}finally{setBusy('');}};
- return <Modal title={t('一起去过的地方','Places shared together')} onClose={onClose}><div className="trip-intro"><CalendarDays size={24}/><p>{t('记录共同约定的行程。到期、双方确认结束或管理员确认后，可以互相评价。','Keep an agreed trip here. Reviews open at its end date, after both confirmations, or after admin review.')}</p></div><ErrorBox message={error||list.error}/>{list.loading?<Loading/>:list.data?.items.map(trip=><article className="trip-card" key={trip.id}><div className="trip-card-top"><span className="eyebrow">{trip.frozen?t('争议处理中','UNDER REVIEW'):trip.status==='proposed'?t('等待确认','AWAITING ACCEPTANCE'):trip.status==='active'?t('行程进行中','A SHARED JOURNEY'):trip.status==='reviewable'?t('可以评价','READY TO REVIEW'):t('已取消','CANCELLED')}</span><CalendarDays size={18}/></div><h3>{trip.title}</h3><p>{t('约定结束时间','Agreed end')} · {formatDate(trip.endAt,locale)}</p>{trip.frozen&&<p className="warning-note">{t('管理员已暂停此行程的操作。','An administrator has paused actions on this trip.')}</p>}<div className="trip-actions">{!trip.frozen&&['proposed','active'].includes(trip.status)&&<Button kind="ghost" onClick={()=>setEditing(trip)}>{t('修改时间','Change end time')}</Button>}{!trip.frozen&&trip.status==='proposed'&&trip.creatorId!==user?.id&&<Button busy={busy===trip.id} onClick={()=>void action(trip,'accept')}>{t('接受行程','Accept trip')}</Button>}{trip.status==='active'&&!trip.frozen&&<Button kind="secondary" busy={busy===trip.id} disabled={trip.confirmations.includes(user!.id)} onClick={()=>void action(trip,'confirm-end')}>{trip.confirmations.includes(user!.id)?t('你已确认结束','You confirmed completion'):t('确认行程结束','Confirm completion')}</Button>}{trip.status==='reviewable'&&!trip.frozen&&<Button onClick={()=>setReview(trip)}>{t('写下评价','Leave a review')}</Button>}{!trip.frozen&&trip.status==='proposed'&&<Button kind="ghost" busy={busy===trip.id} onClick={()=>void action(trip,'cancel')}>{t('取消','Cancel')}</Button>}</div></article>)}{!list.loading&&!list.data?.items.length&&<Empty title={t('记录第一段共同的旅程','A shared journey starts here')}/>}<Button kind="secondary" onClick={()=>setCreate(!create)}><Plus size={17}/>{t('创建行程记录','Add a trip')}</Button>{create&&<form className="form-stack inset-form" onSubmit={async e=>{e.preventDefault();setBusy('create');setError('');try{const payload={cityId,title:title.trim(),endAt:new Date(endAt).toISOString()};await send(`/conversations/${conversation.id}/trips`,{...payload,requestId:requests.idFor(payload)});requests.complete(payload);setCreate(false);setTitle('');setEndAt('');list.reload();toast(t('已发送行程，等待对方确认','Trip sent for the other person to accept'));}catch(e){setError(errorMessage(e));}finally{setBusy('');}}}><label>{t('行程名称','Trip title')}<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>{t('城市','City')}<select value={cityId} onChange={e=>setCityId(e.target.value)} required><option value="">{t('选择城市','Choose city')}</option>{cities.data?.items.map(p=><option key={p.id} value={p.id}>{p.name[locale]}</option>)}</select></label><label>{t('约定结束时间（本地时区）','Agreed end (your local time)')}<input type="datetime-local" value={endAt} onChange={e=>setEndAt(e.target.value)} required/></label><Button type="submit" busy={busy==='create'}>{t('发送行程邀请','Send trip invitation')}</Button></form>}{editing&&<TripTimeDialog trip={editing} onClose={()=>setEditing(null)} onDone={()=>{setEditing(null);list.reload();toast(t('已更新，等待对方重新确认','Updated. The other person must accept again.'));}}/>}{review&&<ReviewDialog trip={review} onClose={()=>setReview(null)} onDone={()=>{setReview(null);toast(t('评价已提交','Review submitted'));list.reload();}}/>}</Modal>;
+ return <Modal title={t('一起去过的地方','Places shared together')} onClose={onClose}><div className="trip-intro"><CalendarDays size={24}/><p>{t('记录共同约定的行程。到期、双方确认结束或管理员确认后，可以互相评价。','Keep an agreed trip here. Reviews open at its end date, after both confirmations, or after admin review.')}</p></div><ErrorBox message={error||list.error} retry={list.error&&!error?list.reload:undefined}/>{list.loading?<Loading/>:list.data?.items.map(trip=><article className="trip-card" key={trip.id}><div className="trip-card-top"><span className="eyebrow">{trip.frozen?t('争议处理中','UNDER REVIEW'):trip.status==='proposed'?t('等待确认','AWAITING ACCEPTANCE'):trip.status==='active'?t('行程进行中','A SHARED JOURNEY'):trip.status==='reviewable'?t('可以评价','READY TO REVIEW'):t('已取消','CANCELLED')}</span><CalendarDays size={18}/></div><h3>{trip.title}</h3><p>{t('约定结束时间','Agreed end')} · {formatDate(trip.endAt,locale)}</p>{trip.frozen&&<p className="warning-note">{t('管理员已暂停此行程的操作。','An administrator has paused actions on this trip.')}</p>}<div className="trip-actions">{!trip.frozen&&['proposed','active'].includes(trip.status)&&<Button kind="ghost" onClick={()=>setEditing(trip)}>{t('修改时间','Change end time')}</Button>}{!trip.frozen&&trip.status==='proposed'&&trip.creatorId!==user?.id&&<Button busy={busy===trip.id} onClick={()=>void action(trip,'accept')}>{t('接受行程','Accept trip')}</Button>}{trip.status==='active'&&!trip.frozen&&<Button kind="secondary" busy={busy===trip.id} disabled={trip.confirmations.includes(user!.id)} onClick={()=>void action(trip,'confirm-end')}>{trip.confirmations.includes(user!.id)?t('你已确认结束','You confirmed completion'):t('确认行程结束','Confirm completion')}</Button>}{trip.status==='reviewable'&&!trip.frozen&&<Button onClick={()=>setReview(trip)}>{t('写下评价','Leave a review')}</Button>}{!trip.frozen&&trip.status==='proposed'&&<Button kind="ghost" busy={busy===trip.id} onClick={()=>void action(trip,'cancel')}>{t('取消','Cancel')}</Button>}</div></article>)}{!list.loading&&!list.error&&list.data?.items.length===0&&<Empty title={t('记录第一段共同的旅程','A shared journey starts here')}/>}<Button kind="secondary" onClick={()=>setCreate(!create)}><Plus size={17}/>{t('创建行程记录','Add a trip')}</Button>{create&&<form className="form-stack inset-form" onSubmit={async e=>{e.preventDefault();setBusy('create');setError('');try{const payload={cityId,title:title.trim(),endAt:new Date(endAt).toISOString()};await send(`/conversations/${conversation.id}/trips`,{...payload,requestId:requests.idFor(payload)});requests.complete(payload);setCreate(false);setTitle('');setEndAt('');list.reload();toast(t('已发送行程，等待对方确认','Trip sent for the other person to accept'));}catch(e){setError(errorMessage(e));}finally{setBusy('');}}}><label>{t('行程名称','Trip title')}<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>{t('城市','City')}<select value={cityId} onChange={e=>setCityId(e.target.value)} required><option value="">{t('选择城市','Choose city')}</option>{cities.data?.items.map(p=><option key={p.id} value={p.id}>{p.name[locale]}</option>)}</select></label><label>{t('约定结束时间（本地时区）','Agreed end (your local time)')}<input type="datetime-local" value={endAt} onChange={e=>setEndAt(e.target.value)} required/></label><Button type="submit" busy={busy==='create'}>{t('发送行程邀请','Send trip invitation')}</Button></form>}{editing&&<TripTimeDialog trip={editing} onClose={()=>setEditing(null)} onDone={()=>{setEditing(null);list.reload();toast(t('已更新，等待对方重新确认','Updated. The other person must accept again.'));}}/>}{review&&<ReviewDialog trip={review} onClose={()=>setReview(null)} onDone={()=>{setReview(null);toast(t('评价已提交','Review submitted'));list.reload();}}/>}</Modal>;
 }
 function ReviewDialog({trip,onClose,onDone}:{trip:Trip;onClose:()=>void;onDone:()=>void}){const {t}=useApp();const [rating,setRating]=useState(5);const [body,setBody]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');return <Modal title={t('留下一份真实的评价','A thoughtful, honest review')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send(`/trips/${trip.id}/reviews`,{rating,body});onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><p>{trip.title}</p><div className="rating-picker">{[1,2,3,4,5].map(n=><button key={n} type="button" aria-label={`${n} stars`} onClick={()=>setRating(n)} className={n<=rating?'selected':''}><Star size={24} fill={n<=rating?'currentColor':'none'}/></button>)}</div><textarea value={body} onChange={e=>setBody(e.target.value)} placeholder={t('分享你的体验…','Share your experience…')} rows={5} required/><ErrorBox message={error}/><Button busy={busy} type="submit">{t('提交评价','Submit review')}</Button></form></Modal>;}
 

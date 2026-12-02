@@ -18,10 +18,10 @@
 .mobile-app .people-overlay{background:rgba(0,0,0,.14);padding:0;overflow:hidden;gap:0}
 .mobile-app .people-overlay>.page-header{padding:4px 8px;min-height:56px;color:var(--ow-ink);align-items:center}
 .mobile-app .people-overlay .page-header h1{font-size:22px;color:var(--ow-ink)}
-.mobile-app .people-overlay .random-label,.people-overlay .page-header .icon-button{color:var(--ow-ink);min-width:48px;min-height:48px}
+.mobile-app .people-overlay .page-header .icon-button{color:var(--ow-ink);min-width:48px;min-height:48px}
 .mobile-app .people-deck{position:relative;flex:1;min-height:180px;margin:8px 16px;--swipe-x:0px;--swipe-y:0px;--swipe-angle:0deg;--swipe-progress:0;--right-progress:0;--left-progress:0}
 .mobile-app .people-deck .person-card{position:absolute;inset:0;margin:0;min-height:0;height:100%;width:100%;max-height:none;border-radius:24px;transition:none;flex:none;overflow:hidden;touch-action:pan-y;background:var(--ow-surface)}
-.mobile-app .people-deck .deck-front{z-index:3;transform:translate3d(var(--swipe-x),var(--swipe-y),0) rotate(var(--swipe-angle));transform-origin:50% 80%;will-change:transform}
+.mobile-app .people-deck .deck-front{z-index:3;transform:translate3d(var(--swipe-x),var(--swipe-y),0) rotate(var(--swipe-angle));transform-origin:50% 80%;will-change:transform;user-select:none}
 .mobile-app .deck-back{pointer-events:none}
 .mobile-app .deck-back .cover{height:100%;width:100%;object-fit:cover;object-position:50% 35%}
 .mobile-app .depth-1{z-index:2;transform:translateY(calc((1 - var(--swipe-progress))*10px)) scale(calc(.96 + var(--swipe-progress)*.04))}
@@ -38,13 +38,104 @@
 .mobile-app .people-deck .swipe-stamp{position:absolute;top:24px;bottom:auto;font-size:22px;padding:10px 12px;border:2px solid currentColor;border-radius:12px;background:var(--ow-surface);pointer-events:none}
 .mobile-app .people-deck .swipe-stamp.yes{left:20px;right:auto;opacity:var(--right-progress);color:var(--ow-like);transform:rotate(-8deg)}
 .mobile-app .people-deck .swipe-stamp.no{right:20px;left:auto;opacity:var(--left-progress);color:var(--ow-nope);transform:rotate(8deg)}
+.people-connect-status {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 20px;
+  background: var(--ow-raised);
+  color: var(--ow-ink);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .mobile-app .people-overlay>.error-box{margin:0 16px 4px;font-size:14px;flex-shrink:0}
-.mobile-app .people-overlay>.empty-state{background:var(--ow-surface);color:var(--ow-ink);border-radius:24px;margin:24px 16px}
-.mobile-app .people-overlay .empty-state p{color:var(--ow-inkMuted)}
+.people-feed-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+.people-feed-panel {
+  flex: none;
+  width: min(100%, 360px);
+  margin: auto;
+  background: var(--ow-raised);
+  color: var(--ow-ink);
+  border: 1px solid var(--ow-controlOutline);
+  border-radius: 24px;
+}
+.people-feed-empty-icon {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ow-accent) 12%, transparent);
+  color: var(--ow-accent);
+}
+.people-feed-panel:has(> .people-feed-result) {
+  width: min(100%, 384px);
+  margin-block: auto 0;
+  border: 1px solid color-mix(in srgb, var(--ow-ink) 15%, transparent);
+  border-radius: 22px;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--ow-raised) 94%, var(--ow-accent)), var(--ow-surface) 80%);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 26%);
+}
+.people-feed-result { padding: 20px; }
+.round-summary,.round-actions { display: flex; align-items: center; gap: 12px; }
+.round-summary { justify-content: space-between; }
+.round-summary h3 { margin: 0; color: var(--ow-ink); font-size: 20px; line-height: 1.35; }
+.round-summary p { margin: 5px 0 0; color: var(--ow-inkMuted); font-size: 13px; line-height: 1.5; }
+.round-portraits { display: flex; flex: none; padding-inline-start: 9px; }
+.round-portraits .avatar.small {
+  width: 36px; height: 36px; margin-inline-start: -9px;
+  border: 2px solid var(--ow-raised); border-radius: 50%; object-fit: cover;
+}
+.round-actions { flex-wrap: wrap; margin-top: 18px; }
+.round-actions .button { min-height: 44px; padding: 8px 14px; font-size: 14px; }
+.round-actions .primary { flex: 1 1 auto; }
+.round-actions .button.ghost { color: var(--ow-inkMuted); }
+.people-feed-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.people-feed-loading { padding: 20px; font-size: 14px; color: var(--ow-inkMuted); }
+.people-feed-panel > .error-box { margin: 12px; }
 body:has(.app-shell) .button.primary{background:var(--ow-accent);color:var(--ow-accentInk)}
 .public-profile-shell{position:fixed;z-index:110;inset:0;max-width:540px;margin:auto;display:flex;flex-direction:column;background:var(--ow-bg);color:var(--ow-ink);font-family:Manrope,"Noto Sans SC",sans-serif}
 .public-profile-header{display:flex;align-items:center;gap:8px;padding:calc(4px + env(safe-area-inset-top)) 8px 4px;flex-shrink:0;min-height:56px}
 .public-profile-header h1{flex:1;font:600 20px Manrope,"Noto Sans SC",sans-serif;margin:0}
+.profile-more { position: relative; flex: none; }
+.profile-more > button[aria-expanded="true"] { background: var(--ow-raised); color: var(--ow-accent); border-radius: 50%; }
+.profile-more-card {
+  position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + 4px);
+  width: max-content; min-width: 164px; padding: 4px;
+  border: 1px solid var(--ow-line); border-radius: 16px;
+  background: var(--ow-raised); box-shadow: 0 8px 24px rgb(0 0 0 / 32%);
+}
+.profile-report-action {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px;
+  padding: 6px 10px 6px 7px; border: 0; border-radius: 11px;
+  background: transparent; color: var(--ow-ink); font: inherit; font-size: 14px; text-align: start;
+}
+.profile-report-action:is(:hover,:focus-visible) { background: var(--ow-surface); }
+.profile-report-icon {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px;
+  color: var(--ow-danger); background: color-mix(in srgb, var(--ow-danger) 10%, transparent);
+}
+.profile-report-action > svg { margin-inline-start: auto; color: var(--ow-inkFaint); }
 .public-profile-scroll{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain;padding-bottom:90px}
 body:has(.app-shell) .public-profile-shell .profile-identity{padding:0 16px 24px}
 body:has(.app-shell) .public-profile-shell .profile-portrait{height:340px;border-radius:24px}
@@ -77,6 +168,7 @@ body:has(.app-shell) .mobile-app .conversation-row{padding:16px 0}
 .mobile-app .message-info button{color:inherit;min-height:36px;font-size:12px}
 .mobile-app .message-composer{display:flex;align-items:flex-end;gap:6px;padding:10px 8px calc(10px + env(safe-area-inset-bottom));background:var(--ow-bg);flex-shrink:0}
 .mobile-app .message-composer textarea{flex:1;min-width:0;resize:none;min-height:48px;max-height:140px;padding:13px 16px;font:400 16px/22px Manrope,"Noto Sans SC",sans-serif;border-radius:24px;border:1px solid var(--ow-controlOutline);background:var(--ow-raised);color:var(--ow-ink)}
+body:has(.app-shell) .message-composer textarea:focus-visible{outline-offset:-2px}
 .mobile-app .message-composer>.icon-button{height:48px;width:48px;flex-shrink:0}
 .mobile-app .message-composer>.icon-button:first-child{background:transparent;color:var(--ow-ink)}
 body:has(.app-shell) .mobile-app .message-composer .send-button{background:var(--ow-accent);color:var(--ow-accentInk);border-radius:50%}
@@ -93,6 +185,16 @@ body:has(.app-shell) .mobile-app .message-composer .send-button:disabled{backgro
 .message-share-title{font-size:12px;margin-bottom:8px;opacity:.8}
 body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);border:1px solid var(--ow-line);backdrop-filter:none;box-shadow:none;border-radius:16px;font-size:14px}
 @media(max-width:800px){.mobile-app{height:var(--app-height,100dvh);max-width:540px;width:100%;border-radius:0}.public-profile-shell{height:var(--app-height,100dvh)}}
+@media (max-width:800px), (pointer:coarse) and (max-height:540px){
+ .app-shell:has(>.mobile-app>.tab-panel:not([style*="none"]) .chat-thread){
+  position:fixed;
+  inset:var(--app-viewport-top,0px) 0 auto;
+  height:var(--app-height,100dvh);
+  min-height:0;
+ }
+ .app-shell>.mobile-app:has(>.tab-panel:not([style*="none"]) .chat-thread){height:100%;min-height:0}
+ .mobile-app>.tab-panel:has(.chat-thread){overflow:clip}
+}
 @media(prefers-reduced-motion:reduce){.mobile-app .people-deck .deck-front{transform:translate3d(var(--swipe-x),0,0)}.mobile-app .depth-1,.mobile-app .depth-2{transform:none}}
 
 .mobile-app .thread-person .thread-name{font:600 16px/1.4 Manrope,"Noto Sans SC",sans-serif;color:var(--ow-ink);margin:0;letter-spacing:0}

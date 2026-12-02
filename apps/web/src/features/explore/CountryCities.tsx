@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,MapPin} from 'lucide-react';
+import {ArrowLeft,ArrowRight,MapPin,Search} from 'lucide-react';
 import type {Place} from '@yotrip/contracts';
 import {api} from '../../api';
 import {useApp} from '../../context';
@@ -9,7 +9,7 @@ import {Button,Cover,Empty,ErrorBox,IconButton,Loading} from '../../ui';
 
 export type CountryTarget=Pick<Place,'name'>&{id?:string};
 
-export function CountryCities({country,initialIndex=0,inert=false,onIndexChange,onClose,onChoose,onSearch}:{country:CountryTarget;initialIndex?:number;inert?:boolean;onIndexChange:(index:number)=>void;onClose:()=>void;onChoose:(city:Place)=>void;onSearch:()=>void}){
+export function CountryCities({country,initialIndex=0,inert=false,backLabel,onIndexChange,onClose,onChoose,onSearch}:{country:CountryTarget;initialIndex?:number;inert?:boolean;backLabel?:string;onIndexChange:(index:number)=>void;onClose:()=>void;onChoose:(city:Place)=>void;onSearch:()=>void}){
  const {locale,t}=useApp(),focus=useDialogFocus(onClose);
  const cities=useLoad(async()=>country.id?(await api<{items:Place[]}>(`/places?kind=city&parentId=${encodeURIComponent(country.id)}`)).items:[],[country.id]);
  const items=cities.data||[],track=useRef<HTMLDivElement>(null),current=useRef(initialIndex);
@@ -36,7 +36,11 @@ export function CountryCities({country,initialIndex=0,inert=false,onIndexChange,
   if((event.target as HTMLElement).closest('[role="dialog"]')!==event.currentTarget)return;
   if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();go(index+(event.key==='ArrowLeft'?-1:1));}
  }}>
-  <header className="country-cities-header"><IconButton label={t('返回国家信息','Back to country information')} onClick={onClose}><ArrowLeft size={23}/></IconButton><div><span>{country.name[locale]}</span><h1>{t('浏览城市','Browse cities')}</h1></div></header>
+  <header className="country-cities-header">
+   <IconButton label={backLabel??t('返回国家信息','Back to country information')} onClick={onClose}><ArrowLeft size={23}/></IconButton>
+   <div><span>{country.name[locale]}</span><h1>{t('浏览城市','Browse cities')}</h1></div>
+   <IconButton label={t('搜索国家或城市','Search countries or cities')} onClick={onSearch}><Search size={21}/></IconButton>
+  </header>
   {cities.loading?<Loading/>:cities.error?<ErrorBox message={cities.error} retry={cities.reload}/>:items.length?<>
    <div ref={track} className={`country-city-track ${dragging?'is-dragging':''}`} tabIndex={0} aria-label={t('左右滑动浏览城市','Swipe left or right to browse cities')} onScroll={()=>{const next=nearest();if(next!==current.current){current.current=next;setIndex(next);onIndexChange(next);}}}
     onPointerDown={event=>{if(event.pointerType==='touch'||event.button!==0||(event.target as HTMLElement).closest('button,a'))return;gesture.current={id:event.pointerId,x:event.clientX,y:event.clientY,left:event.currentTarget.scrollLeft,dragging:false};}}

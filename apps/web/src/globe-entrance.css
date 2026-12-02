@@ -36,11 +36,12 @@
   width: 75cqmin;
   aspect-ratio: 1;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--ow-atmosphere) 79%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ow-atmosphere) 49%, transparent);
   border-radius: 50%;
   background: radial-gradient(ellipse at 48% 12%, var(--ow-seaShelf), var(--ow-space) 72%);
-  box-shadow: 0 0 32px color-mix(in srgb, var(--ow-atmosphere) 38%, transparent),
-    inset 0 0 18px color-mix(in srgb, var(--ow-atmosphere) 26%, transparent);
+  box-shadow: 0 0 3cqmin color-mix(in srgb, var(--ow-atmosphere) 16%, transparent),
+    0 0 12cqmin 1.5cqmin color-mix(in srgb, var(--ow-atmosphere) 18%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--ow-atmosphere) 18%, transparent);
 }
 
 .globe-entrance-grid {

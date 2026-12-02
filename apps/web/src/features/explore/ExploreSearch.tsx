@@ -1,6 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {ArrowRight,Search,X} from 'lucide-react';
+import {ArrowRight,ChevronDown,Search,X} from 'lucide-react';
 import type {Place} from '@yotrip/contracts';
 import {api} from '../../api';
 import {countryName} from '../../i18n';
@@ -8,6 +8,7 @@ import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
 import {useSlideExiting} from '../../SlidePresence';
 import {Button,Cover,Empty,ErrorBox,IconButton,Loading,Sheet} from '../../ui';
+import {placeThumbnail} from './place-thumbnails';
 
 type DestinationPage={items:Place[];nextOffset?:number|null};
 const searchKinds=['country','city'] as const;
@@ -66,7 +67,9 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
  const pending=result?.offsets!==offsets||result.attempt!==attempt;
  const error=pending?'':result.error;
  const searchLabel=t('搜索国家或城市','Search a country or city');
- const reset=()=>{setItems([]);setNextOffsets(null);setOffsets(firstPage);setResult(null);};
+ const updateQuery=(next:string)=>{
+  setItems([]);setNextOffsets(null);setOffsets(firstPage);setResult(null);setQuery(next);
+ };
  const retry=()=>setAttempt(value=>value+1);
  useEffect(()=>{
   if(exiting)return;
@@ -107,24 +110,27 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
   }}>
    <Search size={20} aria-hidden="true"/>
    <input autoFocus type="search" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
-    onChange={event=>{reset();setQuery(event.target.value);}}/>
+    onChange={event=>updateQuery(event.target.value)}/>
    <IconButton type="button" className="explore-search-close" label={t('关闭','Close')} onClick={onClose}><X size={18}/></IconButton>
   </form>
   <div className="explore-search-results">
   <div className="section-heading">
    <span className="eyebrow">{query.trim()?t('搜索结果','SEARCH RESULTS'):t('探索地点','EXPLORE PLACES')}</span>
-   {!pending&&!error&&<span role="status">{items.length}</span>}
   </div>
   {error&&<div><ErrorBox message={error}/><Button kind="secondary" onClick={retry}>{t('重试','Retry')}</Button></div>}
   {items.length>0&&<div className="place-results">{items.map(place=>{const country=place.kind==='city'?countryName(place,countries,locale):undefined;return <button type="button" className="place-result" key={place.id}
    onClick={()=>onChoose(place)}>
-   <Cover src={place.image} alt=""/>
+   <Cover src={place.image} thumbnail={placeThumbnail(place.image)} alt=""/>
    <span><strong>{place.name[locale]}</strong><small>{country&&`${country} · `}{place.kind==='country'?t('国家','Country'):t('城市','City')}</small></span>
    <ArrowRight size={17} aria-hidden="true"/>
   </button>;})}</div>}
   {pending&&<Loading/>}
   {!pending&&!error&&(nextOffsets!==null
-   ?<Button kind="secondary" onClick={()=>setOffsets(nextOffsets)}>{t('加载更多地点','Load more places')}</Button>
+   ?<div className="explore-search-pagination">
+     <Button kind="secondary" onClick={()=>setOffsets(nextOffsets)}>
+      {t('加载更多地点','Load more places')}<ChevronDown size={16} aria-hidden="true"/>
+     </Button>
+    </div>
    :items.length===0&&<Empty title={t('还没有找到这个地方','No places found')} description={t('换一个名称，或试试中英文别名。','Try another name or an alias in Chinese or English.')}/>)}
   </div>
  </Sheet></div>,desktop?appViewport:document.body);
