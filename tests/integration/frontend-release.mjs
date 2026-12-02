@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8'}).trim();
+const composeSelection=fileURLToPath(new URL('../../scripts/deploy/compose-project.sh',import.meta.url));
+const project=execFileSync('bash',['-c','source "$1" && printf "%s" "$YOTRIP_COMPOSE_PROJECT"','bash',composeSelection],{encoding:'utf8'});
+const projectLabel=`label=com.docker.compose.project=${project}`;
 async function get(path){
  const response=await fetch(new URL(path,base),{cache:'no-store',signal:AbortSignal.timeout(5000)});
  assert.equal(response.status,200,path);
@@ -15,10 +19,10 @@ if(hot){
 }else{
  assert.match(published.revision,/^[0-9a-f]{40}$/,'expected a committed release');
 }
-assert.equal(docker('ps','-q','--filter','label=com.docker.compose.project=yotrip','--filter','label=com.docker.compose.service=frontend-watch'),'','legacy frontend watcher is stopped');
+assert.equal(docker('ps','-q','--filter',projectLabel,'--filter','label=com.docker.compose.service=frontend-watch'),'','legacy frontend watcher is stopped');
 const expectedRevisions=new Set();
 for(const [service,expected] of [['api',2],['worker',1]]){
- const ids=docker('ps','-q','--filter','label=com.docker.compose.project=yotrip','--filter',`label=com.docker.compose.service=${service}`).split(/\s+/).filter(Boolean);
+ const ids=docker('ps','-q','--filter',projectLabel,'--filter',`label=com.docker.compose.service=${service}`).split(/\s+/).filter(Boolean);
  assert.equal(ids.length,expected,`expected ${expected} running ${service} containers`);
  const images=docker('inspect','--format','{{.Image}}',...ids).split(/\s+/);
  for(const id of new Set(images)){
