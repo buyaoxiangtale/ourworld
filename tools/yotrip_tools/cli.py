@@ -182,7 +182,15 @@ def main(argv: list[str] | None = None) -> None:
                 test_tools()
             elif args.suite == "web":
                 name = args.name or "profile-hobbies"
-                if name in {"all", "frontend-updates", "globe-boundaries"}:
+                uses_local_preview = name in {
+                    "people-cards",
+                    "experience-ui",
+                    "profile-items",
+                    "profile-owner",
+                }
+                if name in {"all", "frontend-updates", "globe-boundaries"} or (
+                    uses_local_preview and not os.environ.get("YOTRIP_WEB_URL")
+                ):
                     run("npm", "run", "build")
                 if name == "all":
                     for script in sorted(WEB_TESTS.glob("*.mjs")):

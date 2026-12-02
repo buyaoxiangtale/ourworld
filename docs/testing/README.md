@@ -13,7 +13,7 @@ uv run yotrip check
 
 ## 浏览器回归
 
-先启动网页，再安装 Chromium。默认目标为 `http://127.0.0.1:8188`，可用 `YOTRIP_WEB_URL` 覆盖。
+先启动网页，再安装 Chromium。多数脚本默认访问 `http://127.0.0.1:8188`。`people-cards`、`experience-ui`、`profile-items` 和 `profile-owner` 通过命令入口运行时，先构建当前源码再启动本地预览。设置 `YOTRIP_WEB_URL` 可让这四组回归直接验证指定站点。
 
 ```sh
 uv run yotrip browsers
