@@ -46,6 +46,7 @@ export function App(){
   const viewport=window.visualViewport,root=document.documentElement,style=root.style;
   let restingHeight=viewport?.height??window.innerHeight;
   let layoutWidth=window.innerWidth;
+  let focusFrame=0;
   const update=()=>{
    if(viewport&&viewport.scale!==1)return;
    const height=viewport?.height??window.innerHeight;
@@ -60,15 +61,33 @@ export function App(){
    // iOS can pan the visual viewport again after the keyboard has resized it.
    style.setProperty('--app-viewport-top',`${viewport?.offsetTop??0}px`);
   };
+  const followChatViewport=(event:FocusEvent)=>{
+   if(!viewport||!navigator.maxTouchPoints||!(event.target instanceof HTMLElement)||
+      !event.target.matches('.message-composer textarea,.conversation-search input'))return;
+   cancelAnimationFrame(focusFrame);
+   const until=performance.now()+900;
+   const follow=(now:number)=>{
+    // WebKit can pan the focused field before it dispatches a viewport event.
+    if(style.getPropertyValue('--app-height')!==`${viewport.height}px`||
+       style.getPropertyValue('--app-viewport-top')!==`${viewport.offsetTop}px`)update();
+    if(now<until)focusFrame=requestAnimationFrame(follow);
+   };
+   focusFrame=requestAnimationFrame(follow);
+  };
   update();
   viewport?.addEventListener('resize',update);
   viewport?.addEventListener('scroll',update);
   window.addEventListener('resize',update);
+  document.addEventListener('focusin',followChatViewport);
+  document.addEventListener('focusout',followChatViewport);
   return()=>{
    root.removeAttribute('data-soft-keyboard');
    viewport?.removeEventListener('resize',update);
    viewport?.removeEventListener('scroll',update);
    window.removeEventListener('resize',update);
+   document.removeEventListener('focusin',followChatViewport);
+   document.removeEventListener('focusout',followChatViewport);
+   cancelAnimationFrame(focusFrame);
   };
  },[]);
  const admin=location.pathname.startsWith('/admin');

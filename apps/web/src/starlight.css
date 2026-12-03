@@ -104,7 +104,7 @@ body:has(.app-shell) .send-button:disabled {
   color: var(--ow-inkFaint);
   opacity: 1;
 }
-body:has(.app-shell) :is(.thread-composer, .message-composer) button[type=submit]:hover:not(:disabled) {
+body:has(.app-shell) .message-composer button[type=submit]:hover:not(:disabled) {
   background: var(--ow-accentHover);
   color: var(--ow-accentInk);
 }

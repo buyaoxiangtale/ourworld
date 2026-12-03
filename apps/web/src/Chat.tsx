@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, CalendarDays, Check, CheckCheck, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, Star, UserRound, Users } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { ArrowLeft, CalendarDays, Check, CheckCheck, ChevronRight, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, UserRound, Users, X } from 'lucide-react';
 import {cityLocalReplyText} from '@yotrip/contracts';
 import type { Conversation, ConversationMember, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
 import { ApiError, api, getSession, send, upload } from './api';
@@ -16,11 +17,18 @@ import {useCityLocalProfileText} from './features/profile/useCityLocalProfileTex
 
 type ChatConversation=Conversation|GroupConversation;
 const isGroup=(conversation:ChatConversation):conversation is GroupConversation=>'kind' in conversation&&conversation.kind==='group';
+const conversationName=(conversation:ChatConversation)=>isGroup(conversation)?conversation.title:conversation.peer.name;
+type ConversationPage=Page<ChatConversation>&{groupsEnabled?:boolean};
+const loadConversationPage=(cursor:string|null,signal?:AbortSignal)=>
+ api<ConversationPage>('/conversations?includeGroups=true'+(cursor?'&cursor='+encodeURIComponent(cursor):''),{signal});
 
 export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  const {t,user,openAuth,requireAuth}=useApp();
  const [selected,setSelected]=useState<ChatConversation|null>(null),[creating,setCreating]=useState(false);
  const [requestedPages,setRequestedPages]=useState(1);
+ const [input,setInput]=useState(''),[query,setQuery]=useState('');
+ const searchInput=useRef<HTMLInputElement>(null),results=useRef<HTMLDivElement>(null),composing=useRef(false);
+ const searching=!!query;
  const openedHere=useRef(new Set<string>());
  const openedKey=(id:string)=>`yotrip.chat.opened.${user?.id}.${id}`;
  const isNew=(item:ChatConversation)=>{
@@ -41,8 +49,7 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   const items=new Map<string,ChatConversation>();
   let cursor:string|null=null,groupsEnabled=false;
   for(let page=0;page<requestedPages;page++){
-   const result:{items:ChatConversation[];groupsEnabled?:boolean;nextCursor?:string|null}=await api(
-    '/conversations?includeGroups=true'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
+   const result:ConversationPage=await loadConversationPage(cursor);
    for(const item of result.items)if(!items.has(item.id))items.set(item.id,item);
    groupsEnabled=result.groupsEnabled===true;
    cursor=result.nextCursor??null;
@@ -50,6 +57,36 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   }
   return {items:[...items.values()],groupsEnabled,nextCursor:cursor};
  },[user?.id,requestedPages]);
+ const searchBase=list.data;
+ const [remaining,setRemaining]=useState<{base:typeof searchBase;items:ChatConversation[];error?:string}>();
+ const [searchRetry,setSearchRetry]=useState(0);
+ useEffect(()=>{
+  if(!user||!active||!searching||selected||list.loading||!searchBase?.nextCursor)return;
+  const request=new AbortController();
+  const signal=typeof AbortSignal.any==='function'
+   ?AbortSignal.any([request.signal,AbortSignal.timeout(20000)]):request.signal;
+  setRemaining(undefined);
+  const load=async()=>{
+   const items=new Map(searchBase.items.map(item=>[item.id,item]));
+   let cursor=searchBase.nextCursor;
+   try{
+    while(cursor&&!signal.aborted){
+     const page=await loadConversationPage(cursor,signal);
+     for(const item of page.items)if(!items.has(item.id))items.set(item.id,item);
+     cursor=page.nextCursor;
+    }
+    if(signal.aborted)throw signal.reason;
+    setRemaining({base:searchBase,items:[...items.values()]});
+   }catch(e){
+    if(!request.signal.aborted)setRemaining({base:searchBase,items:[...items.values()],error:errorMessage(e)});
+   }
+  };
+  void load();
+  return()=>request.abort();
+ },[user?.id,active,searching,selected,list.loading,searchBase,searchRetry]);
+ useLayoutEffect(()=>{
+  if(results.current)results.current.scrollTop=0;
+ },[query]);
  const closeThread=()=>{setSelected(null);list.reload();};
  useEffect(()=>{if(active){onListSeen();list.reload();}},[active]);
  useRealtime(e=>{
@@ -62,13 +99,35 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  });
  if(!user)return <section className="paper-page"><PageHeader title={t('聊天','Conversations')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
  if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} onBack={closeThread}/>;
- const items=[...(list.data?.items??[])].sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+ const searchResult=searching&&remaining?.base===searchBase?remaining:undefined;
+ const searchLoading=searching&&!!searchBase?.nextCursor&&(list.loading||!searchResult);
+ const items=(searchResult?.items??searchBase?.items??[])
+  .filter(item=>!searching||conversationName(item).normalize('NFKC').toLowerCase().includes(query))
+  .sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+ const updateQuery=(value:string)=>setQuery(value.normalize('NFKC').trim().toLowerCase());
+ const searchLabel=t('搜索联系人或群聊','Search contacts or groups');
  return <section className="chat-page paper-page">
   <PageHeader title={t('对话','Conversations')} actions={list.data?.groupsEnabled&&
    <Button kind="secondary" onClick={()=>{if(requireAuth(()=>setCreating(true)))setCreating(true);}}><Users size={18}/>{t('新建群聊','New group chat')}</Button>}/>
+  <form className="conversation-search" role="search" onSubmit={e=>{
+   e.preventDefault();
+   if(!composing.current){updateQuery(input);searchInput.current?.blur();}
+  }}>
+   <Search size={18} aria-hidden="true"/>
+   <input ref={searchInput} type="search" placeholder={searchLabel} aria-label={searchLabel}
+    autoComplete="off" enterKeyHint="search" maxLength={160} value={input}
+    onCompositionStart={()=>{composing.current=true;}}
+    onCompositionEnd={e=>{composing.current=false;updateQuery(e.currentTarget.value);}}
+    onKeyDown={e=>{if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229))e.preventDefault();}}
+    onChange={e=>{setInput(e.target.value);if(!composing.current)updateQuery(e.target.value);}}/>
+   {input&&<IconButton type="button" label={t('清除搜索','Clear search')}
+    onClick={()=>{setInput('');updateQuery('');}}><X size={16}/></IconButton>}
+  </form>
+  <div className="conversation-results" ref={results}>
   <ErrorBox message={list.error} retry={list.reload}/>
+  <ErrorBox message={searchResult?.error??''} retry={()=>setSearchRetry(n=>n+1)}/>
   {list.loading&&!list.data?<Loading/>:items.length?<div className="conversation-list">{items.map(item=>{
-   const group=isGroup(item),name=group?item.title:item.peer.name,fresh=isNew(item);
+   const group=isGroup(item),name=conversationName(item),fresh=isNew(item);
    return <button className="conversation-row" key={item.id} onClick={()=>openThread(item)}>
     <div className="conversation-avatar">{group?<GroupAvatar/>:<Avatar src={item.peer.avatar} name={name} size="large"/>}{(fresh||item.unread>0)&&<span className="unread-dot" role="img" aria-label={fresh?t('新对话','New conversation'):t('未读消息','Unread messages')}/>}</div>
     <div className="conversation-summary"><h3><strong>{name}</strong><time>{formatDate(item.updatedAt,t('zh','en') as 'zh'|'en')}</time></h3>
@@ -76,8 +135,12 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
     </div>
     {item.unread>0&&<span className="unread-count">{item.unread}</span>}
    </button>;
-  })}</div>:!list.loading&&!list.error&&list.data&&<Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')}/>}
-  {list.data?.nextCursor&&<Button className="chat-history-more" kind="secondary" busy={list.loading} disabled={!!list.error||list.loading} onClick={()=>setRequestedPages(pages=>pages+1)}>{t('加载更多会话','Load more conversations')}</Button>}
+  })}</div>:!list.loading&&!list.error&&list.data&&!searchLoading&&!searchResult?.error&&
+   (searching?<Empty title={t('没有找到匹配的联系人或群聊','No matching contacts or groups')}/>:
+    <Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')}/>)}
+  {searchLoading&&<Loading/>}
+  {!searching&&list.data?.nextCursor&&<Button className="chat-history-more" kind="secondary" busy={list.loading} disabled={!!list.error||list.loading} onClick={()=>setRequestedPages(pages=>pages+1)}>{t('加载更多会话','Load more conversations')}</Button>}
+  </div>
   {creating&&<CreateGroup onClose={()=>setCreating(false)} onCreated={group=>{setCreating(false);openThread(group);list.reload();}}/>}
  </section>;
 }
@@ -223,10 +286,51 @@ function BlockPersonAction({peerId}:{peerId:string}){
   }catch(e){toast(errorMessage(e),'error');state.reload();}
   finally{setSaving(false);}
  };
- if(state.error)return <button onClick={state.reload}><Shield size={16}/>{t('重试加载拉黑状态','Retry loading block status')}</button>;
- return <button disabled={saving||state.loading||!state.data} aria-busy={saving||state.loading} onClick={()=>void toggle()} className={state.data&&!state.data.blockedByMe?'danger-text':undefined}>
-  <Shield size={16}/>{state.loading?t('读取中…','Loading…'):state.data?.blockedByMe?t('取消拉黑','Unblock person'):t('拉黑用户','Block person')}
+ const busy=saving||state.loading;
+ const blocked=state.data?.blockedByMe;
+ const Icon=busy||state.error?Shield:blocked?ShieldCheck:ShieldBan;
+ const label=state.error?t('重试加载拉黑状态','Retry loading block status'):busy?t('处理中…','Working…'):
+  blocked?t('取消拉黑','Unblock person'):t('拉黑用户','Block person');
+ return <button type="button" className="thread-menu-action" disabled={busy||(!state.error&&!state.data)}
+  aria-busy={busy} onClick={state.error?state.reload:()=>void toggle()}>
+  <span className="thread-menu-icon" data-danger={!busy&&!state.error&&!blocked||undefined}><Icon size={17} aria-hidden="true"/></span>
+  <span>{label}</span>
  </button>;
+}
+
+function ChatThreadActions({peerId,onReport}:{peerId:string;onReport:()=>void}){
+ const {t}=useApp();
+ const [open,setOpen]=useState(false);
+ const container=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
+ const id=useId();
+ const close=()=>{
+  setOpen(false);
+  trigger.current?.focus({preventScroll:true});
+ };
+ useEffect(()=>{
+  if(!open)return;
+  const outside=(event:PointerEvent)=>{
+   if(event.target instanceof Node&&!container.current?.contains(event.target))setOpen(false);
+  };
+  document.addEventListener('pointerdown',outside,true);
+  return()=>document.removeEventListener('pointerdown',outside,true);
+ },[open]);
+ return <div className="thread-more" ref={container}
+  onBlur={event=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget))setOpen(false);}}
+  onKeyDown={event=>{if(open&&event.key==='Escape'){event.preventDefault();close();}}}>
+  <button ref={trigger} type="button" className="icon-button" aria-label={t('更多','More')}
+   aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(value=>!value)}>
+   <MoreHorizontal size={22} aria-hidden="true"/>
+  </button>
+  {open&&<div id={id} className="thread-menu" role="group" aria-label={t('私聊操作','Chat actions')}>
+   <button type="button" className="thread-menu-action" onClick={()=>{close();onReport();}}>
+    <span className="thread-menu-icon" data-danger><Flag size={17} aria-hidden="true"/></span>
+    <span>{t('举报用户','Report person')}</span>
+    <ChevronRight size={15} aria-hidden="true"/>
+   </button>
+   <BlockPersonAction peerId={peerId}/>
+  </div>}
+ </div>;
 }
 
 function MessageTime({at,previous}:{at:string;previous?:string}){
@@ -245,10 +349,18 @@ function MessageTime({at,previous}:{at:string;previous?:string}){
  return <time className="chat-time-divider" dateTime={at}>{date.toLocaleString(locale==='zh'?'zh-CN':'en-GB',options)}</time>;
 }
 
+function ChatProfileAvatar({userId,src,name,size}:{userId:string;src?:string;name:string;size?:'large'}){
+ const {t,openProfile}=useApp();
+ return <button type="button" className="chat-profile-avatar"
+  aria-label={t(`查看 ${name} 的主页`,`View ${name}’s profile`)} onClick={()=>openProfile(userId)}>
+  <Avatar src={src} name={name} size={size}/>
+ </button>;
+}
+
 function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;active:boolean;onBack:()=>void}){
  const {t,locale,user,openProfile}=useApp();
  const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
- const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[menu,setMenu]=useState(false),[attachment,setAttachment]=useState(false),[contact,setContact]=useState(false),[trips,setTrips]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[peerRead,setPeerRead]=useState(0),[newMessages,setNewMessages]=useState(false);
+ const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[contact,setContact]=useState(false),[trips,setTrips]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[peerRead,setPeerRead]=useState(0),[newMessages,setNewMessages]=useState(false);
  const group=isGroup(conversation), direct=isGroup(conversation)?null:conversation;
  const path=`/conversations/${conversation.id}`;
  const members=useGroupMembers(group?conversation.id:undefined);
@@ -257,6 +369,38 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
  const scroll=useRef<HTMLDivElement>(null),nearBottom=useRef(true),messagesRef=useRef<LocalMessage[]>([]),imageInput=useRef<HTMLInputElement>(null),longPress=useRef<{timer:number;x:number;y:number}|null>(null);
  const activeRef=useRef(active),mounted=useRef(true),latestCursor=useRef<number|null>(null),readCursor=useRef(0),visibleCursor=useRef(0),readInFlight=useRef(false),readFrame=useRef(0),syncing=useRef(false),syncRequested=useRef(false),historyBusy=useRef(false);
  const composerInput=useRef<HTMLTextAreaElement>(null);
+ const [composerPhase,setComposerPhase]=useState<'idle'|'opening'|'editing'>('idle');
+ const keyboardWasOpen=useRef(false);
+ const touchWebKit=!!window.visualViewport&&navigator.maxTouchPoints>0&&CSS.supports('-webkit-touch-callout','none');
+ const messageLabel=t('消息','Message');
+ const messagePlaceholder=uploading?t('正在上传图片…','Uploading photo…'):t('写一条消息…','Write a message…');
+ useEffect(()=>{
+  const viewport=window.visualViewport;
+  if(!active||!touchWebKit||!viewport||composerPhase==='idle')return;
+  let timer:number|undefined;
+  const settle=()=>{
+   const open=document.documentElement.hasAttribute('data-soft-keyboard');
+   if(keyboardWasOpen.current&&!open){
+    composerInput.current?.blur();
+    return;
+   }
+   keyboardWasOpen.current=open;
+   if(composerPhase==='opening'){
+    window.clearTimeout(timer);
+    timer=window.setTimeout(()=>setComposerPhase('editing'),open?120:800);
+   }
+  };
+  settle();
+  viewport.addEventListener('resize',settle);
+  viewport.addEventListener('scroll',settle);
+  window.addEventListener('resize',settle);
+  return ()=>{
+   window.clearTimeout(timer);
+   viewport.removeEventListener('resize',settle);
+   viewport.removeEventListener('scroll',settle);
+   window.removeEventListener('resize',settle);
+  };
+ },[active,composerPhase,touchWebKit]);
  useLayoutEffect(()=>{
   const input=composerInput.current;
   if(!active||!input)return;
@@ -366,8 +510,14 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
  useEffect(()=>{
   const list=scroll.current;
   if(!active||!list)return;
+  let visibleHeight=list.clientHeight;
   const observer=new ResizeObserver(()=>{
-   if(nearBottom.current&&messagesRef.current.length)list.scrollTop=list.scrollHeight;
+   const nextHeight=list.clientHeight;
+   // Follow the composer as the keyboard resizes the list when reading the latest messages.
+   if(nextHeight&&nextHeight!==visibleHeight&&nearBottom.current&&messagesRef.current.length){
+    list.scrollTop=list.scrollHeight;
+   }
+   visibleHeight=nextHeight;
    scheduleRead();
   });
   observer.observe(list);
@@ -415,19 +565,18 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
    {isGroup(conversation)?<><div className="thread-person"><GroupAvatar/><h1 className="thread-name">{conversation.title}</h1></div>
     <IconButton label={t('群聊成员','Group members')} onClick={()=>{members.reload();setShowMembers(true);}}><Users size={22}/></IconButton></>:
     <><button className="thread-person" onClick={()=>openProfile(conversation.peer.id)}><Avatar src={conversation.peer.avatar} name={conversation.peer.name}/><span><h1 className="thread-name">{conversation.peer.name}</h1>{conversation.peer.id.startsWith('city-local-')?<small>{t('演示账号','Demo account')}</small>:place.data&&<small>{t(`在${place.data.name[locale]}认识`,`Connected in ${place.data.name[locale]}`)}</small>}</span></button>
-    <IconButton label={t('更多','More')} onClick={()=>setMenu(!menu)}><MoreHorizontal size={22}/></IconButton></>}
+    <ChatThreadActions peerId={conversation.peer.id} onReport={()=>setReport({type:'user',id:conversation.peer.id})}/></>}
   </header>
-  {menu&&direct&&<div className="thread-menu"><button onClick={()=>{setReport({type:'user',id:direct.peer.id});setMenu(false);}}><Flag size={16}/>{t('举报用户','Report person')}</button><BlockPersonAction peerId={direct.peer.id}/></div>}
   <div className="message-scroll" ref={scroll} onScroll={e=>{const el=e.currentTarget;nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(nearBottom.current)setNewMessages(false);scheduleRead();}}>
    {hasOlder&&messages.length>0&&<button className="history-button" onClick={()=>void loadOlder()}>{t('更早的消息','Earlier messages')}</button>}
-   {loading&&!messages.length?<Loading/>:messages.length===0?direct?<div className="chat-introduction"><Avatar src={direct.peer.avatar} name={direct.peer.name} size="large"/><h2>{t(`和 ${direct.peer.name} 聊聊这座城市`,`Discover the city with ${direct.peer.name}`)}</h2>{direct.peer.bio&&<ChatPeerBio peer={direct.peer}/>}<div className="chat-prompts">{[t('有什么值得散步的街区？','Which neighbourhood is great for a walk?'),t('第一次来，你推荐从哪里开始？','Where would you recommend starting on a first visit?')].map(prompt=><button key={prompt} onClick={()=>setText(prompt)}>{prompt}</button>)}</div></div>:<div className="chat-introduction"><p>{t('发条消息，开始聊天。','Send a message to start the conversation.')}</p></div>:messages.map((message,index)=>{
+   {loading&&!messages.length?<Loading/>:messages.length===0?direct?<div className="chat-introduction"><ChatProfileAvatar userId={direct.peer.id} src={direct.peer.avatar} name={direct.peer.name} size="large"/><h2>{t(`和 ${direct.peer.name} 聊聊这座城市`,`Discover the city with ${direct.peer.name}`)}</h2>{direct.peer.bio&&<ChatPeerBio peer={direct.peer}/>}<div className="chat-prompts">{[t('有什么值得散步的街区？','Which neighbourhood is great for a walk?'),t('第一次来，你推荐从哪里开始？','Where would you recommend starting on a first visit?')].map(prompt=><button key={prompt} onClick={()=>setText(prompt)}>{prompt}</button>)}</div></div>:<div className="chat-introduction"><p>{t('发条消息，开始聊天。','Send a message to start the conversation.')}</p></div>:messages.map((message,index)=>{
     const mine=message.senderId===user?.id;
     const sender=mine?user:direct?.peer??members.data?.items.find(member=>member.id===message.senderId);
     const name=sender?.name||message.senderName||t('群成员','Group member');
     return <Fragment key={message.id}>
      <MessageTime at={message.createdAt} previous={messages[index-1]?.createdAt}/>
      <div className={`message-row${mine?' mine':''}`} data-message-sequence={message.delivery?undefined:message.sequence}>
-      <Avatar src={sender?.avatar} name={name}/>
+      <ChatProfileAvatar userId={message.senderId} src={sender?.avatar} name={name}/>
       <div className="message-content">
        {group&&!mine&&<span className="group-message-sender">{name}</span>}
        <div className="message-bubble"
@@ -448,7 +597,20 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
   <ErrorBox message={error} retry={()=>void syncMessages()}/>
   <form className="message-composer" onSubmit={e=>{e.preventDefault();if(text.trim()){void deliver('text',text.trim());setText('');}}}>
    {direct&&<IconButton label={t('添加附件','Add attachment')} type="button" onClick={()=>setAttachment(true)}><Plus size={24}/></IconButton>}
-   <textarea ref={composerInput} value={text} onChange={e=>setText(e.target.value)} rows={1} aria-label={t('消息','Message')} placeholder={uploading?t('正在上传图片…','Uploading photo…'):t('写一条消息…','Write a message…')}/>
+   <div className="chat-composer-field" data-phase={touchWebKit?composerPhase:undefined}>
+    {touchWebKit&&composerPhase!=='editing'&&<button type="button" className="chat-composer-trigger"
+     aria-label={messageLabel} aria-hidden={composerPhase==='opening'||undefined} tabIndex={composerPhase==='idle'?0:-1}
+     data-placeholder={!text||undefined} onClick={()=>{
+      if(composerPhase!=='idle')return;
+      flushSync(()=>setComposerPhase('opening'));
+      composerInput.current?.focus({preventScroll:true});
+     }}>{text||messagePlaceholder}</button>}
+    <textarea ref={composerInput} value={text} onChange={e=>setText(e.target.value)} rows={1}
+     aria-label={messageLabel} placeholder={messagePlaceholder} onBlur={()=>{
+      keyboardWasOpen.current=false;
+      setComposerPhase('idle');
+     }}/>
+   </div>
    <IconButton className="send-button" label={t('发送','Send')} type="submit" disabled={!text.trim()}><Send size={21}/></IconButton>
    <input ref={imageInput} hidden type="file" accept="image/*" disabled={uploading} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setUploading(true);try{const result=await upload(file,'chat');await deliver('image',result.url,{url:result.url,fileId:result.id});}catch(e){setError(errorMessage(e));}finally{setUploading(false);if(imageInput.current)imageInput.current.value='';}}}/>
   </form>

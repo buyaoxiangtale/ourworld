@@ -166,6 +166,16 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
 .story-discussion h3 { font-size: 16px; display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .story-comments-empty { color: var(--ow-inkMuted); font-size: 14px; margin: 15px 0 8px; }
 .story-reading .comment { margin: 0; padding: 12px 0; border: 0; }
+.story-comment-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: flex-start;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
 .story-reading .story-comment-content { min-width: 0; overflow-wrap: anywhere; }
 .story-comment-delete.icon-button {
   align-self: flex-start;

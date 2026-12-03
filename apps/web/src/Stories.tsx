@@ -533,7 +533,10 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
   const panel=heading?.closest('.modal-body');
   if(!heading||!panel)return;
   heading.focus({preventScroll:true});
-  panel.scrollTop+=heading.getBoundingClientRect().top-panel.getBoundingClientRect().top-12;
+  panel.scrollTo({
+   top:panel.scrollTop+heading.getBoundingClientRect().top-panel.getBoundingClientRect().top-12,
+   behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',
+  });
  };
  useLayoutEffect(()=>{
   if(!revealSavedComment.current||!comments.data)return;
@@ -679,17 +682,24 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    <ErrorBox message={comments.error} retry={refreshComments}/>
    {olderCursor&&!comments.error&&<Button kind="ghost" busy={olderBusy} disabled={busy} onClick={()=>void loadOlder()}>{t('加载较早的评论','Load earlier comments')}</Button>}
    <ErrorBox message={olderError}/>
-   {visibleComments.map(item=><div className="comment" key={item.id}>
-    <Avatar src={item.author?.avatar} name={authorName(item.author)} size="small"/>
-    <div className="story-comment-content">
-     <strong>{authorName(item.author)}</strong>
-     <CommentText id={item.id} body={item.body}/>
-     <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
-    </div>
-    {item.editedAt!==undefined&&user&&item.author?.id===user.id&&
-     <IconButton className="story-comment-delete" label={t('删除评论','Delete comment')} disabled={busy||olderBusy}
-      onClick={()=>{setError('');setDeleting(item);}}><Trash2 size={17} aria-hidden="true"/></IconButton>}
-   </div>)}
+   {visibleComments.map(item=>{
+    const authorId=item.author?.id;
+    const name=authorName(item.author);
+    const avatar=<Avatar src={item.author?.avatar} name={name} size="small"/>;
+    return <div className="comment" key={item.id}>
+     {authorId?<button type="button" className="story-comment-avatar"
+      aria-label={t(`查看 ${name} 的主页`,`View ${name}’s profile`)} onClick={()=>openProfile(authorId)}>{avatar}</button>:
+      <span className="story-comment-avatar">{avatar}</span>}
+     <div className="story-comment-content">
+      <strong>{name}</strong>
+      <CommentText id={item.id} body={item.body}/>
+      <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
+     </div>
+     {item.editedAt!==undefined&&user&&authorId===user.id&&
+      <IconButton className="story-comment-delete" label={t('删除评论','Delete comment')} disabled={busy||olderBusy}
+       onClick={()=>{setError('');setDeleting(item);}}><Trash2 size={17} aria-hidden="true"/></IconButton>}
+    </div>;
+   })}
    </section>
    </div>
    {report&&<ReportDialog targetType="post" targetId={post.id} onClose={()=>setReport(false)}/>}

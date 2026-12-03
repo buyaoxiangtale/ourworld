@@ -28,7 +28,7 @@
 
 [NASA Earth FAQ](https://science.nasa.gov/earth/faq/)说明其原创资料通常可再发布、再使用（包括商业用途），另行标注版权的第三方资料除外，并要求致谢 NASA。[NASA Images and Media Usage Guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)进一步说明署名、第三方权利以及不得暗示 NASA 背书等条件。本次所选官方原图页面未发现额外的第三方图片版权标记。
 
-原作者及机构名称保留在 manifest 和离线署名页。产品可从 Profile / Settings 的“地球影像来源”打开本地 `credits.html`；该页保留完整信用行、年代、官方链接和条款入口，无远程 JS、字体或运行时网络依赖。简短信用行可使用：**Earth imagery: NASA Earth Observatory.** 不使用 NASA 标志，也不暗示 NASA 支持本应用。
+原作者及机构名称保留在 manifest 和离线署名页。网页从「我的」页底部展开「素材与署名」，点击「地球影像来源」打开 `credits.html`，Android 和 iOS 从设置打开同一署名页；该页保留完整信用行、年代、官方链接和条款入口，无远程 JS、字体或运行时网络依赖。简短信用行可使用：**Earth imagery: NASA Earth Observatory.** 不使用 NASA 标志，也不暗示 NASA 支持本应用。
 
 **处理和渲染约定**
 

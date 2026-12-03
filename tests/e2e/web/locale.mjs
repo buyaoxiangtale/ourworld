@@ -19,8 +19,8 @@ try{
  await page.route('**/api/v1/auth/verify',route=>route.fulfill({json:{}}));
  await page.goto(base);
  for(const copy of [
-  {locale:'zh',lang:'zh-CN',title:'YoTrip · 与世界相遇',credits:'地球影像来源',profile:'我的',settings:'设置',close:'关闭',explore:'地球',search:'搜索国家或城市',city:'巴黎',countryLine:'法国 · 城市',details:'法国',error:'操作未能完成，请稍后重试。',reset:'重置密码',password:'新密码',verify:'邮箱验证',verified:'验证完成'},
-  {locale:'en',lang:'en',title:'YoTrip · Meet the world',credits:'Earth imagery credits',profile:'Profile',settings:'Settings',close:'Close',explore:'Explore',search:'Search countries or cities',city:'Paris',countryLine:'France · City',details:'France',error:'Something went wrong. Please try again later.',reset:'Reset password',password:'New password',verify:'Verify email',verified:'Email verified'},
+  {locale:'zh',lang:'zh-CN',title:'YoTrip · 与世界相遇',mediaCredits:'素材与署名',credits:'地球影像来源',photoCredits:'摄影素材与来源',profile:'我的',settings:'设置',close:'关闭',explore:'地球',search:'搜索国家或城市',city:'巴黎',countryLine:'法国 · 城市',details:'法国',error:'操作未能完成，请稍后重试。',reset:'重置密码',password:'新密码',verify:'邮箱验证',verified:'验证完成'},
+  {locale:'en',lang:'en',title:'YoTrip · Meet the world',mediaCredits:'Media credits',credits:'Earth imagery credits',photoCredits:'Photography credits',profile:'Profile',settings:'Settings',close:'Close',explore:'Explore',search:'Search countries or cities',city:'Paris',countryLine:'France · City',details:'France',error:'Something went wrong. Please try again later.',reset:'Reset password',password:'New password',verify:'Verify email',verified:'Email verified'},
  ]){
   const nav=page.getByRole('navigation');
   if(copy.locale==='en'){
@@ -34,7 +34,22 @@ try{
   await page.getByRole('heading',{name:copy.profile,exact:true}).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'),copy.lang);
   assert.equal(await page.title(),copy.title);
+  const creditsDisclosure=page.locator('summary').getByText(copy.mediaCredits,{exact:true});
+  await creditsDisclosure.click();
+  for(const name of [copy.credits,copy.photoCredits]){
+   const [credits]=await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('link',{name,exact:true}).click(),
+   ]);
+   await credits.getByRole('heading',{level:1,name,exact:true}).waitFor();
+   assert.equal(await credits.locator('html').getAttribute('lang'),copy.lang);
+   await credits.close();
+  }
+  await creditsDisclosure.click();
   await nav.getByRole('button',{name:copy.explore,exact:true}).click();
+  for(const name of [copy.credits,copy.photoCredits]){
+   assert.equal(await page.locator('.explore-page').getByRole('link',{name,exact:true}).count(),0);
+  }
   await page.getByRole('button',{name:copy.search,exact:true}).click();
   const search=page.getByRole('searchbox');
   await search.fill('failure');
@@ -56,11 +71,6 @@ try{
   const verify=page.getByRole('dialog',{name:copy.verify,exact:true});
   await verify.getByRole('heading',{name:copy.verified,exact:true}).waitFor();
   await verify.getByRole('button',{name:copy.close,exact:true}).click();
-  const credits=await context.newPage();
-  await credits.goto(`${base}/globe/credits.html?lang=${copy.locale}`);
-  await credits.getByRole('heading',{level:1,name:copy.credits,exact:true}).waitFor();
-  assert.equal(await credits.locator('html').getAttribute('lang'),copy.lang);
-  await credits.close();
  }
  console.log('Chinese and English profile, search, city details, API errors, email screens and imagery credits passed.');
 }finally{await browser.close();}

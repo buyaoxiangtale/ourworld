@@ -5,7 +5,8 @@ try {
  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  const user={id:'walking-author',name:'Robin',avatar:'',role:'user',verified:true,bio:'I draw bridges.',bioTranslations:{zh:'我喜欢画桥。',en:'I draw bridges.'},cityIds:[],tags:[]};
  const post={id:'fixture-note',userId:user.id,author:user,cityId:'city-beijing',title:'Riverside',body:'A walk by the river.',translations:{zh:{title:'河畔',body:'在河边散步。'}},images:[],likes:0,createdAt:new Date().toISOString(),editedAt:null};
- const comment={id:'first-comment',author:user,body:'I liked the view.',createdAt:post.createdAt};
+ const commenter={...user,id:'comment-author',name:'Morgan',bio:'I photograph shorebirds.',bioTranslations:{}};
+ const comment={id:'first-comment',author:commenter,body:'I liked the view.',createdAt:post.createdAt};
  const extraComments=['你好👋','好看！','風景很美！','Nice! 👋✌️','景色がきれいです。','日本語','Très beau !','1️⃣ 👩‍👩‍👧‍👦 🇨🇳'].map((body,index)=>
    ({...comment,id:'comment-'+index,body}));
  let external=0;
@@ -20,7 +21,7 @@ try {
  await ctx.route('**/api/v1/**',r=>{
    const path=new URL(r.request().url()).pathname;
    const json=path.endsWith('/posts')?{items:[post]}:path.endsWith('/comments')?{items:[comment,...extraComments]}:path.endsWith('/posts/fixture-note')?post:path.includes('/users/')?
-     {user,layout:{schemaVersion:1,theme:'nocturne',blocks:[{id:'about',type:'intro',span:2,size:'expanded'}]},posts:[],places:[],reviews:[],packages:[]}
+     {user:path.endsWith('/'+commenter.id)?commenter:user,layout:{schemaVersion:1,theme:'nocturne',blocks:[{id:'about',type:'intro',span:2,size:'expanded'}]},posts:[],places:[],reviews:[],packages:[]}
      :{items:[]};
    return r.fulfill({json});
  });
@@ -40,8 +41,18 @@ try {
  assert.equal(external,0);
  await commentTranslate(0).click();await expect(reader.locator('.comment .preserve-lines').first()).toHaveText('我很喜欢这里的风景。');assert.equal(external,1);
  await commentTranslate(0).click();await expect(commentRow(comment.body)).toBeVisible();
- await reader.locator('.modal-header .story-author').click();
  const profile=pg.locator('.public-profile-shell');
+ const commenterAvatar=commentRow(comment.body).getByRole('button',{name:'查看 Morgan 的主页'});
+ await commenterAvatar.scrollIntoViewIfNeeded();
+ const readingPosition=()=>reader.locator(':scope > .modal-body').evaluate(el=>el.scrollTop);
+ const scroll=await readingPosition();
+ await commenterAvatar.tap();
+ await expect(profile.locator('.block-intro p')).toHaveText(commenter.bio);
+ await profile.getByRole('button',{name:'返回'}).tap();
+ await expect(profile).toBeHidden();
+ await expect(commenterAvatar).toBeVisible();
+ assert.equal(await readingPosition(),scroll);
+ await reader.locator('.modal-header .story-author').click();
  await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
  await profile.getByRole('button',{name:'翻译成中文'}).click();await expect(profile.locator('.block-intro p')).toHaveText('我喜欢画桥。');
  await expect(profile.locator('.identity-badges')).not.toContainText('演示账号');

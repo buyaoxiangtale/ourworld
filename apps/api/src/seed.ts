@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { query,pool,transaction } from './db.js';
+import { pool,transaction } from './db.js';
 import { hashPassword } from './security.js';
 import { DEFAULT_LAYOUT } from '@yotrip/contracts';
 import { migrate } from './migrate.js';
