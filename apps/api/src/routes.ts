@@ -82,7 +82,6 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('DELETE','/posts/:id/like','verified',r=>s.like(actor(r),params(r).id,false));
  add('GET','/posts/:id/comments','optional',r=>s.comments(r.actor,params(r).id,qs(r).before));
  add('POST','/posts/:id/comments','verified',r=>s.comment(actor(r),params(r).id,body(r)),[60,3600]);
- add('PATCH','/posts/:id/comments/:commentId','verified',r=>s.editComment(actor(r),params(r).id,params(r).commentId,body(r)));
  add('DELETE','/posts/:id/comments/:commentId','verified',r=>s.deleteComment(actor(r),params(r).id,params(r).commentId));
  add('POST','/conversations/direct','verified',r=>s.direct(actor(r),body(r)),[60,60]);
  add('GET','/conversations','user',r=>s.conversations(actor(r),qs(r).includeGroups==='true',qs(r).cursor));

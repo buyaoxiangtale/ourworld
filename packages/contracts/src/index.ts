@@ -19,6 +19,7 @@ export interface ProfileDraft { revision: number; layout: ProfileLayout; publish
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
 export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; author?:User; createdAt:string; editedAt?:string|null }
+export interface PostCommentsPage extends Page<PostComment> { total?:number }
 export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
 export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
 export interface ConversationMember { id:string; name:string; avatar:string }

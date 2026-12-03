@@ -13,6 +13,7 @@ async function exercise(width,height,mobile){
  const context=await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,locale:'zh-CN',reducedMotion:'reduce'});
  try{
   const errors=[],writes=[],comments=[];
+  let failCommentDelete=false;
   let holdUpload;
   const note={id:'existing',userId:user.id,author:user,cityId:city.id,title:'沿江散步',body:'从渡口出发。\n傍晚再坐船返回。',images:[],likes:0,liked:false,createdAt:'2026-11-25T04:00:00Z',editedAt:null};
   const posts=[note];
@@ -48,13 +49,17 @@ async function exercise(width,height,mobile){
     if(method==='POST'){
      json={id:'comment-'+comments.length,body:payload().body,createdAt:note.createdAt,editedAt:null,author:user};
      comments.push(json);
-    }else json={items:comments,nextCursor:null};
+    }else json={items:comments,nextCursor:null,total:comments.length};
    }
    else if(post&&path.startsWith('/posts/'+post.id+'/comments/')){
     const index=comments.findIndex(comment=>comment.id===path.split('/').at(-1));
     assert.ok(index>=0);
-    if(method==='DELETE'){comments.splice(index,1);return route.fulfill({status:204});}
-    json=comments[index]={...comments[index],body:payload().body,editedAt:note.createdAt};
+    if(method!=='DELETE')return route.fulfill({status:404});
+    if(failCommentDelete){
+     failCommentDelete=false;
+     return route.fulfill({status:503,json:{message:'Temporary failure'}});
+    }
+    comments.splice(index,1);return route.fulfill({status:204});
    }
    else if(post&&path.endsWith('/like')){
     post.liked=method==='PUT';post.likes=Number(post.liked);json={liked:post.liked,likes:post.likes};
@@ -303,6 +308,10 @@ async function exercise(width,height,mobile){
   await detail.getByRole('button',{name:'喜欢'}).click();await expect(detail.getByRole('button',{name:'喜欢'})).toHaveAttribute('aria-pressed','true');
   await detail.getByRole('button',{name:'返回'}).click();await expect(tile.getByRole('button',{name:'喜欢'})).toHaveText('1');
   await tile.locator('.story-open').click();await detail.getByRole('button',{name:'评论',exact:true}).click();await expect(detail.getByRole('heading',{name:'评论'})).toBeFocused();
+  const commentCount=detail.getByRole('button',{name:'评论',exact:true});
+  await expect(commentCount).toHaveText('0');
+  assert.equal(await commentCount.locator('svg').evaluate(el=>getComputedStyle(el).color),
+   await detail.locator('.story-body').evaluate(el=>getComputedStyle(el).color));
   const field=detail.getByRole('textbox',{name:'写评论'});
   await detail.locator('.modal-body').evaluate(el=>{el.scrollTop=130;});
   const readingPosition=()=>detail.evaluate(el=>{
@@ -401,26 +410,42 @@ async function exercise(width,height,mobile){
   if(mobile)await expect(trigger).toHaveText('说说你的想法…');
   else await expect(field).toHaveValue('');
   assert.deepEqual(comments.map(item=>item.body),['沿江走走','傍晚见']);
+  await expect(commentCount).toHaveText('2');
   if(!mobile)await field.blur();
   await viewport(height,0,'resize');
   await expect.poll(frame).toEqual(restingFrame);
   const ownComment=detail.locator('.comment').filter({hasText:'傍晚见'});
-  const editComment=ownComment.getByRole('button',{name:'编辑评论'});
   const deleteComment=ownComment.getByRole('button',{name:'删除评论'});
-  await expect(editComment).toBeVisible();
-  const [contentBox,editBox,deleteBox]=await Promise.all([
-   ownComment.locator('.story-comment-content').boundingBox(),editComment.boundingBox(),deleteComment.boundingBox()
+  await expect(deleteComment).toBeVisible();
+  await expect(ownComment.getByRole('button',{name:'编辑评论'})).toHaveCount(0);
+  const [contentBox,deleteBox]=await Promise.all([
+   ownComment.locator('.story-comment-content').boundingBox(),deleteComment.boundingBox()
   ]);
-  assert.ok(contentBox.x+contentBox.width<=editBox.x && editBox.x+editBox.width<=deleteBox.x);
-  await editComment.click();
-  await ownComment.getByRole('textbox',{name:'编辑评论'}).fill('明天见');
-  await detail.getByRole('button',{name:'保存评论'}).click();
-  const updated=detail.locator('.comment').filter({hasText:'明天见'});
-  await updated.getByRole('button',{name:'删除评论'}).click();
+  assert.ok(contentBox.x+contentBox.width<=deleteBox.x);
+  await deleteComment.scrollIntoViewIfNeeded();
+  const readerBody=await detail.locator(':scope > .modal-body').elementHandle();
+  const scroll=await readerBody.evaluate(el=>el.scrollTop);
+  await deleteComment.click();
   const deleteDialog=page.getByRole('dialog',{name:'删除评论？'});
+  await expect(deleteDialog).toBeVisible();
+  await expect(detail).toBeVisible();
+  await expect(ownComment).toBeVisible();
+  await expect(detail.locator('..')).toHaveAttribute('inert','');
+  assert.equal(await readerBody.evaluate(el=>el.scrollTop),scroll);
+  await deleteDialog.getByRole('button',{name:'取消'}).click();
+  await expect(deleteDialog).toBeHidden();
+  assert.equal(await readerBody.evaluate(el=>el.scrollTop),scroll);
+  await deleteComment.click();
+  failCommentDelete=true;
+  await deleteDialog.getByRole('button',{name:'确认删除'}).click();
+  await expect(deleteDialog.getByRole('alert')).toBeVisible();
+  await expect(ownComment).toBeVisible();
   await deleteDialog.getByRole('button',{name:'确认删除'}).click();
   await expect(deleteDialog).toBeHidden();
-  await expect(updated).toHaveCount(0);
+  await expect(ownComment).toHaveCount(0);
+  await expect(detail).toBeVisible();
+  assert.equal(await readerBody.evaluate(el=>el.isConnected),true);
+  await expect(commentCount).toHaveText('1');
   assert.deepEqual(comments.map(item=>item.body),['沿江走走']);
   await detail.getByRole('button',{name:'编辑手记'}).click();
   await composer.getByRole('button',{name:'移除照片 2'}).click();await composer.getByRole('button',{name:'保存修改'}).click();

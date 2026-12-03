@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Forward, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Search, Send, Trash2, X } from 'lucide-react';
-import type { Page, Place, Post, PostComment, User } from '@yotrip/contracts';
+import type { Page, Place, Post, PostComment, PostCommentsPage, User } from '@yotrip/contracts';
 import { ApiError, api, send, upload } from './api';
 import { CityPicker } from './CityPicker';
 import { useApp } from './context';
@@ -194,7 +194,7 @@ function useStoryKeyboard(active=true){
   const sync=(settled=false)=>{
    // Normalize pinch zoom. Some keyboards resize both viewports, others only the visual one.
    const height=viewport.height*viewport.scale;
-   const writing=document.activeElement?.matches('.story-writing input,.story-writing textarea,.story-comment-composer input,.story-discussion textarea');
+   const writing=document.activeElement?.matches('.story-writing input,.story-writing textarea,.story-comment-composer input');
    // A comment is written over the current page. Keep its layout through focus
    // and the keyboard's dismissal animation, even on layout-resizing browsers.
    const commenting=document.activeElement?.matches('.story-comment-composer input')===true;
@@ -514,17 +514,18 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const details=useLoad(()=>initialPost&&initialPost.editedAt===undefined?Promise.resolve(initialPost):api<Post>(path),[postId,user?.id]);
  useLayoutEffect(()=>{if(details.data)onPostLoaded(details.data);},[details.data,onPostLoaded]);
  const commentsPath=path+'/comments';
- const comments=useLoad(()=>api<Page<PostComment>>(commentsPath),[postId,user?.id]);
+ const comments=useLoad(()=>api<PostCommentsPage>(commentsPath),[postId,user?.id]);
+ const commentCountId=useId();
  const [olderComments,setOlderComments]=useState<Page<PostComment>|null>(null);
  const [olderError,setOlderError]=useState(''),[olderBusy,setOlderBusy]=useState(false);
  const olderLoading=useRef(false),savingComment=useRef(false),requests=useCreationRequests();
  const post=details.data??initialPost;
- const [body,setBody]=useState(''),[commentDraft,setCommentDraft]=useState<{id:string;body:string}|null>(null);
+ const [body,setBody]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[report,setReport]=useState(false);
  const [editing,setEditing]=useState(false),[deleting,setDeleting]=useState<'post'|PostComment|null>(null);
  const [sharing,setSharing]=useState(false);
  const [unavailable,setUnavailable]=useState(false);
- const keyboardOpen=useStoryKeyboard(!editing&&!deleting&&!unavailable&&!details.error);
+ const keyboardOpen=useStoryKeyboard(!editing&&!unavailable&&!details.error);
  const commentsHeading=useRef<HTMLHeadingElement>(null);
  const revealSavedComment=useRef(false);
  const showComments=()=>{
@@ -546,13 +547,15 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const reaction=initialPost??post;
  const canEdit=post.editedAt!==undefined&&post.userId===user?.id;
  const authorName=(author?:User)=>author?.name||t('旅行者','Traveller');
- const commentPath=(item:{id:string})=>path+'/comments/'+encodeURIComponent(item.id);
  const olderCursor=olderComments?olderComments.nextCursor:comments.data?.nextCursor;
  const currentIds=new Set(comments.data?.items.map(item=>item.id));
  const visibleComments=comments.error?[]:[
   ...(olderComments?.items.filter(item=>!currentIds.has(item.id))??[]),
   ...(comments.data?.items??[]),
  ];
+ const commentTotal=comments.data?.total;
+ const commentCount=commentTotal??visibleComments.length;
+ const commentLabel=commentCount>99?'99+':`${commentCount}${commentTotal===undefined&&olderCursor?'+':''}`;
  const loadOlder=async()=>{
   if(!olderCursor||olderLoading.current||savingComment.current)return;
   olderLoading.current=true;setOlderBusy(true);setOlderError('');
@@ -564,42 +567,43 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    if(isMissing(e))details.reload();
   }finally{olderLoading.current=false;setOlderBusy(false);}
  };
- const updateComment=(id:string,saved?:PostComment)=>{
-  const apply=(page:Page<PostComment>)=>({...page,items:saved?
-   page.items.map(item=>item.id===id?saved:item):page.items.filter(item=>item.id!==id)});
+ const removeComment=(id:string)=>{
+  const apply=<T extends Page<PostComment>,>(page:T)=>({...page,items:page.items.filter(item=>item.id!==id)});
   setOlderComments(page=>page&&apply(page));
-  comments.setData(page=>page&&apply(page));
+  const removed=visibleComments.some(item=>item.id===id);
+  comments.setData(page=>page&&{
+   ...apply(page),
+   total:removed&&page.total!==undefined?Math.max(0,page.total-1):page.total
+  });
  };
  const refreshComments=()=>{setOlderComments(null);setOlderError('');comments.reload();};
  const saveComment=async()=>{
-  if(!(commentDraft?.body??body).trim()||busy||savingComment.current||olderLoading.current||!requireAuth())return;
+  if(!body.trim()||busy||savingComment.current||olderLoading.current||!requireAuth())return;
   savingComment.current=true;setBusy(true);setError('');
   try{
-   if(commentDraft){
-    const saved=await send<PostComment>(commentPath(commentDraft),{body:commentDraft.body},'PATCH');
-    updateComment(saved.id,saved);
-    setCommentDraft(null);
-   }else{
-    const data={body:body.trim()};
-    const saved=await send<PostComment>(commentsPath,{...data,requestId:requests.idFor(data)});
-    requests.complete(data);
-    revealSavedComment.current=true;
-    comments.setData(current=>current&&{...current,items:[...current.items.filter(item=>item.id!==saved.id),saved]});
-    setBody('');
-   }
+   const data={body:body.trim()};
+   const saved=await send<PostComment>(commentsPath,{...data,requestId:requests.idFor(data)});
+   requests.complete(data);
+   revealSavedComment.current=true;
+   comments.setData(current=>{
+    if(!current)return current;
+    const exists=current.items.some(item=>item.id===saved.id)||olderComments?.items.some(item=>item.id===saved.id);
+    return {...current,items:[...current.items.filter(item=>item.id!==saved.id),saved],
+     total:current.total===undefined||exists?current.total:current.total+1};
+   });
+   setBody('');
   }catch(e){
    setError(errorMessage(e));
-   if(isMissing(e)){setCommentDraft(null);details.reload();refreshComments();}
+   if(isMissing(e)){details.reload();refreshComments();}
   }finally{savingComment.current=false;setBusy(false);}
  };
  const remove=async()=>{
   if(busy||olderLoading.current||!deleting)return;
   setBusy(true);setError('');
   try{
-   await send(deleting==='post'?path:commentPath(deleting),undefined,'DELETE');
+   await send(deleting==='post'?path:`${commentsPath}/${encodeURIComponent(deleting.id)}`,undefined,'DELETE');
    if(deleting==='post'){onPostRemoved();return;}
-   updateComment(deleting.id);
-   if(commentDraft?.id===deleting.id)setCommentDraft(null);
+   removeComment(deleting.id);
    setDeleting(null);
   }catch(e){
    if(isMissing(e)&&deleting==='post'){setUnavailable(true);setDeleting(null);onReload();}
@@ -610,11 +614,16 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  if(editing)return <StoryComposer post={post} onClose={()=>setEditing(false)} onDone={saved=>{
   details.setData(saved);setEditing(false);
  }}/>;
- if(deleting)return <Modal title={deleting==='post'?t('删除手记？','Delete this story?'):t('删除评论？','Delete this comment?')} onClose={()=>{if(!busy){setDeleting(null);setError('');}}}>
+ const cancelDelete=()=>{
+  if(busy)return;
+  setDeleting(null);
+  setError('');
+ };
+ const deleteDialog=deleting&&<Modal title={deleting==='post'?t('删除手记？','Delete this story?'):t('删除评论？','Delete this comment?')} onClose={cancelDelete}>
   <div className="form-stack">
    <p>{deleting==='post'?t('删除后，其他人将无法看到这篇手记和它的评论。','This story and its comments will disappear from the community.'):t('删除后，其他人将无法看到这条评论。','This comment will disappear from the community.')}</p>
    <ErrorBox message={error}/>
-   <div className="story-actions"><Button kind="secondary" disabled={busy} onClick={()=>{setDeleting(null);setError('');}}>{t('取消','Cancel')}</Button><Button kind="danger" busy={busy} onClick={()=>void remove()}>{t('确认删除','Confirm deletion')}</Button></div>
+   <div className="story-actions story-delete-actions"><Button kind="secondary" disabled={busy} onClick={cancelDelete}>{t('取消','Cancel')}</Button><Button kind="danger" busy={busy} onClick={()=>void remove()}>{t('确认删除','Confirm deletion')}</Button></div>
   </div>
  </Modal>;
  if(unavailable||details.error)return <Modal title={t('旅行手记','Travel story')} onClose={()=>{onReload();onClose();}}>
@@ -622,8 +631,8 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    ?<p>{t('这篇手记已不可见。','This story is no longer available.')}</p>
    :<ErrorBox message={details.error} retry={details.reload}/>}
  </Modal>;
- const commentComposer=!commentDraft&&<div className="story-comment-composer">
-  <ErrorBox message={error}/>
+ const commentComposer=<div className="story-comment-composer">
+  <ErrorBox message={deleting?'':error}/>
   <div className="story-interactions">
    {comments.data&&!comments.error&&<div className="comment-form">
    <StoryCommentInput value={body} onChange={setBody} onSend={()=>void saveComment()} keyboardOpen={keyboardOpen}/>
@@ -632,7 +641,11 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    <button className="story-detail-like" aria-label={t('喜欢','Like')} aria-pressed={!!reaction.liked} disabled={liking} onClick={()=>onLike(reaction)}>
     <Heart size={20} fill={reaction.liked?'currentColor':'none'}/>{reaction.likes}
    </button>
-   <IconButton label={t('评论','Comments')} onClick={showComments}><MessageCircle size={20}/></IconButton>
+   <button type="button" className="story-detail-comments" aria-label={t('评论','Comments')}
+    aria-describedby={comments.data&&!comments.error?commentCountId:undefined} onClick={showComments}>
+    <MessageCircle size={20} aria-hidden="true"/>
+    {comments.data&&!comments.error&&<span id={commentCountId}>{commentLabel}</span>}
+   </button>
   </div>
  </div>;
  const url=new URL('/',location.origin);
@@ -646,7 +659,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  };
  const authorHeading=<><button className="story-author" onClick={()=>openProfile(post.userId)}><Avatar src={post.author?.avatar} name={authorName(post.author)}/><span>{authorName(post.author)}</span></button>
   <IconButton label={t('转发手记','Share story')} onClick={()=>void share()}><Forward size={21}/></IconButton></>;
- return createPortal(<div className="story-window story-reader-layer" data-keyboard-open={keyboardOpen||undefined}><Modal title={post.title} back inert={sharing} heading={authorHeading} onClose={onClose} className="story-detail-modal"
+ return createPortal(<div className="story-window story-reader-layer" data-keyboard-open={keyboardOpen||undefined}><Modal title={post.title} back inert={sharing||!!deleting} heading={authorHeading} onClose={onClose} className="story-detail-modal"
   footer={details.loading&&initialPost?.editedAt!==undefined?undefined:commentComposer}>
   {details.loading&&initialPost?.editedAt!==undefined?<Loading/>:<>
    <div className="story-reading">
@@ -670,23 +683,18 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
     <Avatar src={item.author?.avatar} name={authorName(item.author)} size="small"/>
     <div className="story-comment-content">
      <strong>{authorName(item.author)}</strong>
-     {commentDraft?.id===item.id?<form className="form-stack" onSubmit={e=>{e.preventDefault();void saveComment();}}>
-      <label>{t('编辑评论','Edit comment')}<textarea value={commentDraft.body} onChange={e=>setCommentDraft({...commentDraft,body:e.target.value})} maxLength={4000} rows={2} required/></label>
-      <div className="story-actions"><Button type="button" kind="secondary" disabled={busy} onClick={()=>{setCommentDraft(null);setError('');}}>{t('取消','Cancel')}</Button><Button type="submit" busy={busy} disabled={olderBusy}>{t('保存评论','Save comment')}</Button></div>
-      <ErrorBox message={error}/>
-     </form>:<CommentText id={item.id} body={item.body}/>}
+     <CommentText id={item.id} body={item.body}/>
      <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
     </div>
-    {item.editedAt!==undefined&&user&&item.author?.id===user.id&&commentDraft?.id!==item.id&&<div className="story-comment-actions">
-     <IconButton label={t('编辑评论','Edit comment')} disabled={busy||olderBusy} onClick={()=>{setError('');setCommentDraft({id:item.id,body:item.body});}}><PenLine size={17} aria-hidden="true"/></IconButton>
-     <IconButton label={t('删除评论','Delete comment')} disabled={busy||olderBusy} onClick={()=>{setError('');setDeleting(item);}}><Trash2 size={17} aria-hidden="true"/></IconButton>
-    </div>}
+    {item.editedAt!==undefined&&user&&item.author?.id===user.id&&
+     <IconButton className="story-comment-delete" label={t('删除评论','Delete comment')} disabled={busy||olderBusy}
+      onClick={()=>{setError('');setDeleting(item);}}><Trash2 size={17} aria-hidden="true"/></IconButton>}
    </div>)}
    </section>
    </div>
    {report&&<ReportDialog targetType="post" targetId={post.id} onClose={()=>setReport(false)}/>}
   </>}
- </Modal>{sharing&&<StoryLinkDialog url={url.href} onClose={()=>setSharing(false)}/>}</div>,appViewport.current??document.body);
+ </Modal>{deleteDialog}{sharing&&<StoryLinkDialog url={url.href} onClose={()=>setSharing(false)}/>}</div>,appViewport.current??document.body);
 }
 
 function StoryLinkDialog({url,onClose}:{url:string;onClose:()=>void}){

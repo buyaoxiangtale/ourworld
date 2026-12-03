@@ -101,6 +101,7 @@
 .story-meta { flex: none; }
 .story-meta button { min-width: 44px; min-height: 44px; justify-content: center; gap: 3px; padding: 0 3px; font-size: 12px; color: var(--ow-inkMuted); }
 .story-discard-actions { display: grid; gap: 10px; }
+.story-delete-actions { justify-content: space-between; }
 .story-feed-more { display: flex; justify-content: center; margin-top: 18px; }
 .story-feed-end { min-height: 1px; text-align: center; font-size: 13px; color: var(--ow-inkMuted); }
 .mobile-app:has(.community-feed) .bottom-nav { z-index: 15; }
@@ -166,8 +167,8 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
 .story-comments-empty { color: var(--ow-inkMuted); font-size: 14px; margin: 15px 0 8px; }
 .story-reading .comment { margin: 0; padding: 12px 0; border: 0; }
 .story-reading .story-comment-content { min-width: 0; overflow-wrap: anywhere; }
-.story-reading .story-comment-actions { display: flex; flex: none; gap: 4px; align-self: flex-start; }
-.story-comment-actions .icon-button {
+.story-comment-delete.icon-button {
+  align-self: flex-start;
   width: 44px;
   height: 44px;
   border-radius: 12px;
@@ -183,7 +184,9 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
 }
 .story-interactions { display: flex; align-items: center; gap: 8px; }
 .story-comment-composer .comment-form { flex: 1; min-width: 0; margin: 0; }
-.story-detail-like { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0; font-size: 13px; }
+.story-detail-like, .story-detail-comments { display: flex; flex: none; align-items: center; justify-content: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0; font-size: 13px; }
+.story-detail-comments { color: var(--ow-ink); }
+.story-detail-comments svg { flex: none; }
 .story-detail-like[aria-pressed=true] { color: var(--ow-accent); }
 .story-comment-field { flex: 1; min-width: 0; display: grid; }
 .story-comment-field > * { grid-area: 1 / 1; }

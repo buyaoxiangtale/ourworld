@@ -382,15 +382,15 @@ test('community author controls and block visibility agree across accounts',asyn
  assert.equal((await request('DELETE',comment,tokenC)).statusCode,404);
  assert.equal((await request('PUT',path+'/like',tokenB)).statusCode,200);
  assert.equal((await request('PATCH',path,tokenA,{body:'Edited story'})).statusCode,200);
- const reply=await request('PATCH',comment,tokenB,{body:'Edited comment'});
- assert.equal(reply.statusCode,200);
- assert.equal(reply.json().createdAt,posted.json().createdAt);
+ assert.equal((await request('PATCH',comment,tokenB,{body:'Edited comment'})).statusCode,404);
  for(const viewer of [tokenA,tokenB,tokenC,undefined]){
   const story=(await request('GET',path,viewer)).json();
   assert.equal(story.createdAt,published.json().createdAt);
   assert.equal(story.body,'Edited story');
   assert.equal(story.likes,1);
-  assert.equal((await request('GET',comments,viewer)).json().items[0].body,'Edited comment');
+  const page=(await request('GET',comments,viewer)).json();
+  assert.equal(page.items[0].body,'Original comment');
+  assert.equal(page.total,1);
  }
  await request('PUT','/blocks/'+a,tokenB);
  try{
@@ -402,7 +402,19 @@ test('community author controls and block visibility agree across accounts',asyn
  }finally{await request('DELETE','/blocks/'+a,tokenB);}
  assert.equal((await request('DELETE',comment,tokenB)).statusCode,200);
  assert.equal((await request('DELETE',comment,tokenB)).statusCode,200);
- assert.deepEqual((await request('GET',comments,tokenC)).json().items,[]);
+ assert.deepEqual((await request('GET',comments,tokenC)).json(),{items:[],nextCursor:null,total:0});
+ await query(`INSERT INTO comments(id,post_id,user_id,body)
+  SELECT $1||'-reply-'||n,$1,CASE WHEN n=202 THEN $3 ELSE $2 END,'Count fixture'
+  FROM generate_series(1,202) n`,[published.json().id,a,b]);
+ await request('PUT','/blocks/'+b,tokenC);
+ try{
+  const newest=(await request('GET',comments,tokenC)).json();
+  assert.equal(newest.items.length,200);
+  assert.equal(newest.total,201);
+  const older=(await request('GET',comments+'?'+new URLSearchParams({before:newest.nextCursor}),tokenC)).json();
+  assert.equal(older.items.length,1);
+  assert.equal(older.total,undefined);
+ }finally{await request('DELETE','/blocks/'+b,tokenC);}
  assert.equal((await request('DELETE',path,tokenA)).statusCode,200);
  assert.equal((await request('DELETE',path,tokenA)).statusCode,200);
  assert.equal((await request('GET',path)).statusCode,404);

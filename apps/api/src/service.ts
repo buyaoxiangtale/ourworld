@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, type Post, type PostComment, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
+import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import { randomUUID, randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -360,14 +360,16 @@ export class AppService {
    return {ok:true,liked:add,likes:count.likes};
   });
  }
- async comments(actor:Row|undefined,id:string,before:unknown):Promise<{items:PostComment[];nextCursor:string|null}> {
+ async comments(actor:Row|undefined,id:string,before:unknown):Promise<PostCommentsPage> {
   assert(before===undefined||typeof before==='string'&&before.length>0&&before.length<=100,400,'INVALID_CURSOR','Invalid comments cursor');
-  const rows=await query(`SELECT replies.*, ($3::text IS NULL OR anchor.id IS NOT NULL) AS cursor_valid
+  const visibleReplies=`FROM comments c JOIN users a ON a.id=c.user_id
+    WHERE c.post_id=$1 AND c.deleted_at IS NULL AND a.active AND ${noBlock('$2','c.user_id')}`;
+  const rows=await query(`SELECT replies.*, ($3::text IS NULL OR anchor.id IS NOT NULL) AS cursor_valid,
+    CASE WHEN $3::text IS NULL THEN (SELECT count(*)::int ${visibleReplies}) END AS total
    FROM posts p JOIN users u ON u.id=p.user_id
    LEFT JOIN comments anchor ON anchor.id=$3 AND anchor.post_id=p.id
    LEFT JOIN LATERAL (
-    SELECT c.*,row_to_json(a) AS author FROM comments c JOIN users a ON a.id=c.user_id
-    WHERE c.post_id=p.id AND c.deleted_at IS NULL AND a.active AND ${noBlock('$2','c.user_id')}
+    SELECT c.*,row_to_json(a) AS author ${visibleReplies}
       AND ($3::text IS NULL OR (c.created_at,c.id)<(anchor.created_at,anchor.id))
     ORDER BY c.created_at DESC,c.id DESC LIMIT 201
    ) replies ON true
@@ -377,7 +379,7 @@ export class AppService {
   const newest=rows.filter(row=>row.id!==null);
   const page=newest.slice(0,200);
   const nextCursor=newest.length>200?page.at(-1)!.id:null;
-  return {items:page.reverse().map(row=>storyComment(row,row.author)),nextCursor};
+  return {items:page.reverse().map(row=>storyComment(row,row.author)),nextCursor,...(before===undefined?{total:rows[0].total}:{})};
  }
  async comment(actor:Row,id:string,input:unknown):Promise<PostComment> {
   const b=parse(commentFields.extend({requestId:creationRequestId}),input);
@@ -388,16 +390,6 @@ export class AppService {
     await c.query('INSERT INTO comments(id,post_id,user_id,body) VALUES($1,$2,$3,$4) RETURNING *',[claim.id,id,actor.id,b.body]):
     await c.query('SELECT * FROM comments WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NULL',[claim.id,id,actor.id]);
    const row=result.rows[0];
-   assert(row,404,'NOT_FOUND','Comment not found');
-   return storyComment(row,actor);
-  });
- }
- async editComment(actor:Row,id:string,commentId:string,input:unknown):Promise<PostComment> {
-  const b=parse(commentFields.strict(),input);
-  return transaction(async c=>{
-   await this.lockVisiblePost(c,actor,id);
-   const {rows:[row]}=await c.query(`UPDATE comments SET body=$4,edited_at=now()
-    WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NULL RETURNING *`,[commentId,id,actor.id,b.body]);
    assert(row,404,'NOT_FOUND','Comment not found');
    return storyComment(row,actor);
   });

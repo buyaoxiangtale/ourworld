@@ -56,7 +56,6 @@ const bodies={
  'POST /posts':object({cityId:id,title:string,body:string,images:array(string),requestId},['cityId','title','body']),
  'PATCH /posts/:id':{...object({cityId:id,title:{type:'string',maxLength:160},body:{type:'string',maxLength:15000},images:{...array(string),maxItems:9}}),minProperties:1,additionalProperties:false},
  'POST /posts/:id/comments':object({body:string,requestId},['body']),
- 'PATCH /posts/:id/comments/:commentId':object({body:{type:'string',maxLength:4000}},['body']),
  'POST /verification':object({kind:{enum:['professional','experience','agency']},name:string,description:string,fileIds:array(id)},['kind','name','description','fileIds']),
  'POST /admin/places':ref('Place'),
  'PATCH /admin/places/:id':object(schemas.Place.properties)
@@ -79,7 +78,7 @@ for(const [method,path]of routes){
  if(['/conversations/group/contacts','/conversations/:id/members'].includes(path)&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('ConversationMember'))},['items']);
  if(path==='/posts'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('Post')),nextCursor:{type:['string','null']}},['items','nextCursor']);
  if(path==='/posts/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema=ref('Post');
- if(path==='/posts/:id/comments'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(object({id,body:string,author:ref('User'),createdAt:date,editedAt:{type:['string','null'],format:'date-time'}},['id','body','createdAt'])),nextCursor:{type:['string','null']}},['items','nextCursor']);
+ if(path==='/posts/:id/comments'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(object({id,body:string,author:ref('User'),createdAt:date,editedAt:{type:['string','null'],format:'date-time'}},['id','body','createdAt'])),nextCursor:{type:['string','null']},total:{type:'integer',minimum:0,description:'Total comments visible to the viewer. Returned on the first page.'}},['items','nextCursor']);
  if(path==='/posts/:id/like')operation.responses['200'].content['application/json'].schema=object({ok:{const:true},liked:{type:'boolean'},likes:{type:'integer',minimum:0}},['ok','liked','likes']);
  if(path==='/conversations/:id/messages'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('Message')),nextCursor:{type:['string','null']},peerReadSequence:{type:'integer',minimum:0}},['items','nextCursor']);
  if(bodies[method+' '+path])operation.requestBody={required:true,content:{'application/json':{schema:bodies[method+' '+path]}}};
