@@ -367,6 +367,13 @@ test('community author controls and block visibility agree across accounts',asyn
  const published=await request('POST','/posts',tokenA,draft);
  assert.equal(published.statusCode,200);
  const path='/posts/'+published.json().id;
+ const search=(q:string,viewer?:string)=>request('GET','/posts?'+new URLSearchParams({q,userId:a}),viewer);
+ for(const term of ['AUTHOR CONTROLS',published.json().author.name,'巴黎','Paris','France']){
+  const result=await search(term);
+  assert.equal(result.statusCode,200);
+  assert.ok(result.json().items.some((p:any)=>p.id===published.json().id),term);
+ }
+ assert.ok(!(await search('Original story')).json().items.some((p:any)=>p.id===published.json().id));
  const comments=path+'/comments';
  const posted=await request('POST',comments,tokenB,{body:'Original comment'});
  assert.equal(posted.statusCode,200);
@@ -387,6 +394,7 @@ test('community author controls and block visibility agree across accounts',asyn
  }
  await request('PUT','/blocks/'+a,tokenB);
  try{
+  assert.equal((await search('Community author controls',tokenB)).json().items.length,0);
   assert.equal((await request('GET',comments,tokenB)).statusCode,404);
   assert.equal((await request('POST',comments,tokenB,{body:'Blocked'})).statusCode,404);
   assert.equal((await request('PUT',path+'/like',tokenB)).statusCode,404);

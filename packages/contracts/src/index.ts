@@ -7,7 +7,7 @@ export const EDUCATION_LEVELS = ['high-school','vocational','associate','bachelo
 export type EducationLevel = typeof EDUCATION_LEVELS[number];
 export const DEFAULT_BIO_BACKGROUND_OPACITY = 40;
 export interface BioBackground {fileId: string; image: string; opacity: number}
-export interface User { id: string; email?: string; name: string; avatar: string; bio: string; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: 'individual'|'agency'; priceRange?: PriceRange; experienceYears?: number; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
+export interface User { id: string; email?: string; name: string; avatar: string; bio: string; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: 'individual'|'agency'; priceRange?: PriceRange; experienceYears?: number; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
 export interface Place { id: string; kind: 'country'|'city'|'attraction'; parentId?: string; country: string; name: Localized; lat: number; lng: number; description: Localized; image: string; aliases?: string[] }
 export interface Person extends User { quote: string; rating?: number }
 export interface Page<T> { items: T[]; nextCursor: string|null }
@@ -17,7 +17,7 @@ export interface ProfileBlock { id: string; type: BlockType; span: 1|2; size: 'c
 export interface ProfileLayout { schemaVersion: 1; theme: 'ocean'|'forest'|'nocturne'; accent: string; blocks: ProfileBlock[] }
 export interface ProfileDraft { revision: number; layout: ProfileLayout; publishedRevision: number|null }
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
-export interface Post { id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; createdAt:string; editedAt?:string|null }
+export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; author?:User; createdAt:string; editedAt?:string|null }
 export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
 export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
@@ -41,3 +41,5 @@ export const PRICE_UNITS: PriceUnit[] = ['hour','half-day','day','experience'];
 export const DEFAULT_LAYOUT: ProfileLayout = { schemaVersion:1, theme:'nocturne', accent:'#d9a670', blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'prompts',type:'prompts',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded'},{id:'skills',type:'skills',span:1,size:'compact'},{id:'cities',type:'cities',span:1,size:'compact'},{id:'packages',type:'packages',span:2,size:'expanded'},{id:'reviews',type:'reviews',span:2,size:'compact'}] };
 export const DESIGN_TOKENS = { colors:{night:'#071b26',paper:'#f7f5ed',ink:'#193936',coral:'#d9846a',mint:'#cbe8d4',rose:'#efc6c2'},radius:{card:26,button:18},motion:{card:260,focus:850} } as const;
 export interface PaymentProvider { createPayment(input:unknown):Promise<unknown>; getStatus(id:string):Promise<unknown>; refund(input:unknown):Promise<unknown>; settle(input:unknown):Promise<unknown>; verifyWebhook(input:unknown):Promise<boolean> }
+
+export * from './translation.js';

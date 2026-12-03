@@ -1,0 +1,3104 @@
+{
+  "adelaide": [
+    {
+      "title": "North Terrace at walking speed",
+      "body": "On North Terrace I followed the line where the museum façades meet the pavement. A recessed doorway makes a fine pause in a sketch; a row of columns gets you moving again.",
+      "translation": {
+        "title": "慢走北台地大道",
+        "body": "在\"北地平道\"一号上，沿着博物馆外观与人行道相接的线路走。 一个停靠的门道可以让草图保持良好的停顿；一行一行的柱子可以让你再次移动。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A picnic from Central Market",
+      "body": "At Adelaide Central Market I start with a piece of South Australian cheese and ask what fruit would go with it. Lunch fits in a paper bag and leaves plenty of room for a walk.",
+      "translation": {
+        "title": "在中央市场备一顿野餐",
+        "body": "在阿德莱德中央市场，我从一块南澳大利亚奶酪开始，问它会有什么水果。午餐装在纸袋里，留下了散步的空间。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Two edges of North Terrace",
+      "body": "I framed North Terrace twice, once with the buildings filling the frame and once with a strip of sky over the roofs. That narrow strip was what gave the stone its weight.",
+      "translation": {
+        "title": "北台地大道的两种取景",
+        "body": "我给北台地大道拍了两张照片：一张让建筑占满整个画面，另一张在屋顶上方留出一线天空。正是那一点天空，衬出了石头的厚重。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A map between museum pages",
+      "body": "I tucked a map of North Terrace into my book at the chapter on Adelaide. The gallery and museum sit close enough together that reading one caption carefully felt better than rushing through both.",
+      "translation": {
+        "title": "夹在博物馆书页间的地图",
+        "body": "我在阿德莱德的篇章上把北地平线的地图，塞进了我的书里美术馆和博物馆坐得很近，仔细阅读一个字幕，感觉好过匆忙翻阅两个字幕。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Leaf shapes at the Botanic Garden",
+      "body": "At Adelaide Botanic Garden I gave each leaf just one unbroken pencil line. The round ones were easy. The narrow, curling ones made me slow down and actually look.",
+      "translation": {
+        "title": "植物园里的叶形",
+        "body": "在阿德莱德植物园，我给每片叶子都只有一行未断的铅笔线。圆相之相易。狭长而卷曲的，使我慢下来，实际上看。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "auckland": [
+    {
+      "title": "Reading Devonport from the ferry",
+      "body": "On the crossing to Devonport I picked out the slopes before I could see individual houses. Walking up from the wharf later, I tried to spot the point where the view had first opened.",
+      "translation": {
+        "title": "从渡轮上读德文波特",
+        "body": "在通往德文波特的路口上，我挑出坡地，然后才看到个别房屋。 后来从码头上走来，我试图发现观点最初打开的地点。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Britomart lunch to carry",
+      "body": "Around Britomart I pick up lunch before walking to the harbour. Anything you can eat with one hand wins: the other hand usually ends up pointing out a ferry.",
+      "translation": {
+        "title": "在布里托马特买份午餐带走",
+        "body": "在布里托马特附近，我走去港口前拿起午餐任何能用一手来吃的东西都会取胜:另一只手通常最后会指出渡口。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Waitematā in the gaps",
+      "body": "On Auckland’s waterfront I waited for a ferry to pass between two masts. The masts gave the picture a frame; the small diagonal wake was enough to show which way the boat was going.",
+      "translation": {
+        "title": "从桅杆间看怀特玛塔港",
+        "body": "在奥克兰的滨水区，桅杆给照片一个相框；小对角钟声足以显示船的行走方向。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Two names on one map",
+      "body": "I wrote Maungawhau and Mount Eden side by side in the margin of my Auckland map. Finding both names in print changed the way I listened to the city on the way there.",
+      "translation": {
+        "title": "一张地图上的两个地名",
+        "body": "我在我的奥克兰地图边上，并肩写了\"毛高豪\"和\"伊登山\"找到两个字的名字，改变了我在路上听城市的声音。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Sketching a volcanic bowl",
+      "body": "At Maungawhau I stayed on the marked path and traced the crater rim with one long line. The skyline needed only a few strokes beyond it; the curve did most of the work.",
+      "translation": {
+        "title": "速写火山口",
+        "body": "在Maungawhau，我留在有标记的路径上，用一行长线来追踪陨坑的边缘。 天际线仅需外出几下；曲线完成了大部分工作。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "bangkok": [
+    {
+      "title": "Following the river rather than the road",
+      "body": "On the Chao Phraya I used the piers as punctuation marks. One pier for a wide view of the water, the next for a close look at the narrow streets that lead away from it.",
+      "translation": {
+        "title": "沿着湄南河走",
+        "body": "在\"Chao Phraya\"上，我把码头当作了\"出击\"标记。 一个码头用于广视取水，另一个码头用于近距离取道取道的狭窄街道。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Yaowarat in small portions",
+      "body": "On Yaowarat Road I like to share one plate of noodles before choosing anything else. A squeeze of lime changes the last mouthful enough to make it feel like a second dish.",
+      "translation": {
+        "title": "在耀华力路，少点几样慢慢尝",
+        "body": "在Yaowarat路上，我喜欢在选择其他东西之前，先分享一盘面条。石灰的挤压会改变最后的口味，使其感觉像第二道菜。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Watching the wake on the Chao Phraya",
+      "body": "Instead of following the long-tail boat with my camera, I held the frame still after it left. The wake bent the riverfront reflections into shapes I would never have caught by chasing the boat.",
+      "translation": {
+        "title": "湄南河上的船尾波纹",
+        "body": "而不是用相机跟随长尾船，在船架离开后，我仍握有相架。唤醒了河边的倒影，变成了我追上船时不会发现的形状。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A bookmark for Yaowarat",
+      "body": "In Bangkok’s Chinatown I copied the outline of a hanging sign into my notebook. Back at my bookshelf, that little rectangle brought back the scale of Yaowarat Road better than a list of stops.",
+      "translation": {
+        "title": "用耀华力路的招牌做书签",
+        "body": "在曼谷的唐人街上，我把挂牌的提纲抄入我的笔记本。回到我的书架里，那个小矩形带回了亚奥瓦拉特道的尺度，比一个停站清单要好。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lumphini in two pencils",
+      "body": "A soft pencil for the trees and a harder one for the high-rises: that was my whole kit at Lumphini Park. Leaving the lake almost blank kept the two textures apart.",
+      "translation": {
+        "title": "用两支铅笔画伦披尼公园",
+        "body": "柔软地用铅笔指着树，而更硬地用铅笔指着高楼:那是我在Lumphini公园的整套工具。离开湖里几乎是空白，使两个纹理分开。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "barcelona": [
+    {
+      "title": "A corner inside the Gothic Quarter",
+      "body": "In Barcelona’s Gothic Quarter I walked a small square twice, first close to the walls and then through the middle. The second lap finally showed how all those narrow entrances fit together.",
+      "translation": {
+        "title": "哥特区广场的一角",
+        "body": "在巴塞罗那的哥特区，我走过两次小广场，先是靠近墙壁，再穿过中间。 第二圈终于展示了所有这些狭窄的出入口如何相通。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Something for later at Sant Antoni",
+      "body": "At Sant Antoni Market I choose fruit for the walk home before buying lunch. Carrying a few good pieces keeps me from trying to fit the whole market into one meal.",
+      "translation": {
+        "title": "在圣安东尼市场为归途买点水果",
+        "body": "在圣安东尼市场，我在买午餐前，选择水果回家。带了几块好东西，让我无法把整个市场，整顿成一顿饭。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lines on the Barceloneta waterfront",
+      "body": "For a Barceloneta photograph I lined up the beach and the promenade, then waited. A runner crossing the two bands gave a sense of distance that the empty beach didn’t.",
+      "translation": {
+        "title": "巴塞罗内塔海滨的线条",
+        "body": "为了一张Barceloneta的照片，我排出海滩和门卫，然后等着穿越两段的跑者感到空地海滩没有。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Following a Gothic Quarter street name",
+      "body": "I wrote one Catalan street name exactly as it appeared on the wall, accents and all. It made finding the same lane in my little Barcelona guide much easier later.",
+      "translation": {
+        "title": "循着哥特区的街名走",
+        "body": "我写了一个加泰罗尼亚街名，正好出现在墙上，口音等等，它使找到同一条道，在我的小巴塞罗那指南，以后要容易得多。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Where sand meets the city",
+      "body": "On the Barceloneta waterfront I drew shoes on the pavement and bare feet on the sand. Those two details were all my notebook needed to mark the boundary.",
+      "translation": {
+        "title": "沙滩与城市交界的地方",
+        "body": "在Barceloneta水边，我在人行道上画了鞋，在沙地上赤脚。 这两个细节都是我用来标出边界的笔记本。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "bath": [
+    {
+      "title": "The Royal Crescent from the side",
+      "body": "I walked the Royal Crescent slowly enough to watch the columns overlap. Straight on it reads like a single façade. From one end, the curve becomes the whole point.",
+      "translation": {
+        "title": "从侧面看皇家新月楼",
+        "body": "我慢慢地走遍了皇家新月，看着柱子重叠直上它读起来像一个外观。 从一端起，曲线成为了整个点。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch under the Guildhall Market roof",
+      "body": "I browsed Bath Guildhall Market with an empty lunch bag and room for one savoury thing and one sweet thing. A short list leaves more time to look up at the market building.",
+      "translation": {
+        "title": "在市政厅市场的屋檐下吃午饭",
+        "body": "我用一个空的午餐袋，浏览了Bath Guildharl市场，还有一个甜点一张短名单留下了更多时间去查看市场大厦。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Bath stone in the shade",
+      "body": "I photographed the Royal Crescent from the shaded side first. The stone still had a warm tone, while the window recesses stayed cool. A small exposure change would have erased the difference.",
+      "translation": {
+        "title": "背阴处的巴斯石",
+        "body": "我先从阴暗的一面拍下皇家新月石头的音色依然温和，而窗后休息则保持凉爽。微小的接触变化可以消除差异。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A crescent on a folded page",
+      "body": "A plan of Bath makes the Royal Crescent look almost like a mark drawn with a compass. I took the book outside to find the place where that perfect curve disappears from view.",
+      "translation": {
+        "title": "折页上的一弯新月",
+        "body": "巴斯计划让皇家新月看起来几乎像用指南针所画的标志。 我带着书到外面去，找到那个完美曲线从视线上消失的地方。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Royal Victoria Park in long strokes",
+      "body": "I sat in Royal Victoria Park facing the open lawn. Long horizontal pencil strokes did more to describe the space than drawing each tree individually.",
+      "translation": {
+        "title": "用长线条画皇家维多利亚公园",
+        "body": "我坐在维多利亚皇家公园，面对开放的草坪。长相水平的铅笔笔划比逐一画出每棵树更能描述空间。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "beijing": [
+    {
+      "title": "什刹海，把回程留给胡同",
+      "body": "沿着水边走出去，回来时我挑了条绕开湖岸的小巷。图上两条路离得很近，册子里却像两座城：一页是开阔的水面，一页全是挨得很近的门框。",
+      "translation": {
+        "title": "Shichahai by the water, back through the hutongs",
+        "body": "I went out along the water and came back through a lane away from the lakeshore. The routes almost touch on a map. In my notebook they look like two cities: open water on one page, doorways close together on the next.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "护国寺街的一甜一咸",
+      "body": "我喜欢两个人来吃北京小吃。先分一块豌豆黄，再掰开一个带芝麻香的烧饼。两样都尝到了，胃里还给下一家留着空位。",
+      "translation": {
+        "title": "Sweet and savoury on Huguosi Street",
+        "body": "I like trying Beijing snacks with a friend. We share a square of sweet pea cake, then break open a sesame shaobing. We get to taste both and still have room for the next stop.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "等一等，胡同的影子会拐弯",
+      "body": "在什刹海附近拍街景，我给自己定了个小规矩：先收起相机走一遍。回程才发现，原先不起眼的灰墙上，屋檐的影子刚好折过墙角。",
+      "translation": {
+        "title": "Wait for the shadows to turn a corner",
+        "body": "I have a rule for taking street photos around Shichahai: walk the route once with the camera put away. On the way back, I noticed an eave casting a shadow just around the corner of an otherwise unremarkable grey wall.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "把北京中轴线折进书里",
+      "body": "翻北京旧城图时，我先找景山，再找鼓楼。把纸沿南北方向轻轻一折，书上抽象的“轴线”就有了方向。下次散步，想沿这条折痕认一认路。",
+      "translation": {
+        "title": "Folding Beijing’s central axis into a book",
+        "body": "On an old map of Beijing I find Jingshan first, then the Drum Tower. Fold the paper gently from north to south and the abstract axis in the book takes on a direction. Next time I walk, I want to follow that crease.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "景山上，只画三层屋顶",
+      "body": "从景山往南看，屋顶多得让人无从下笔。我先画最近的一道檐，再添中间的金色屋脊，最后才把远处的天际线轻轻带过。",
+      "translation": {
+        "title": "Three layers of rooftops from Jingshan",
+        "body": "Looking south from Jingshan, there were too many roofs to know where to start. I drew the nearest eave, added the golden ridge in the middle, then barely touched in the distant skyline.",
+        "locale": "en"
+      }
+    }
+  ],
+  "berlin": [
+    {
+      "title": "A loop around Museum Island",
+      "body": "I followed the water around Museum Island before choosing a museum. Seeing the bridges from both banks gave me a much clearer plan of Berlin than the map on my phone.",
+      "translation": {
+        "title": "绕博物馆岛走一圈",
+        "body": "在选择博物馆之前，我跟踪了博物馆岛周围的水，看到两岸的桥梁，我得到了一个比手机地图更清晰的柏林计划。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Kreuzberg lunch for the canal",
+      "body": "In Kreuzberg I pick a filled flatbread I can carry to the canal. I save the last bite for the walk back; somehow the return trip always reveals another bakery window.",
+      "translation": {
+        "title": "从克罗伊茨贝格带午餐到运河边",
+        "body": "在克罗伊斯堡，我选了个装满了平面包的，我可以带去运河。 我保留了最后的咬来回走走，不知何故，回程总是揭示出另一个面包店的窗户。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Berlin through a bridge arch",
+      "body": "From beside the Spree I used the underside of a bridge as the top edge of my Museum Island frame. The dark arch makes the pale stone across the river stand out.",
+      "translation": {
+        "title": "透过桥拱看柏林",
+        "body": "我站在施普雷河边拍博物馆岛，让桥底成为画面的上边缘。深色的桥拱一衬，对岸浅色的石材就格外醒目。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The blank space on a Berlin map",
+      "body": "I like comparing maps that label the Spree with maps that leave it blank. On a walk near Museum Island the blank version was oddly easier to read: every bridge stood out.",
+      "translation": {
+        "title": "柏林地图上的留白",
+        "body": "我喜欢把标注Spree的地图，和留下空白的地图相比较，在Museum Island附近的散步中，空白版本比较容易读出:每座桥都突出出。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Tiergarten page in charcoal",
+      "body": "Under the trees in the Tiergarten I filled in the dark spaces first. A few pale strips of untouched paper turned into paths, and the park suddenly had depth.",
+      "translation": {
+        "title": "用炭笔画蒂尔加滕公园",
+        "body": "在蒂尔加滕的树下，我先填满了黑暗的空间几条苍白的无动于衷的纸条被变成路径，公园突然有深度。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "bordeaux": [
+    {
+      "title": "A block behind the Chartrons quays",
+      "body": "In Chartrons I walked away from the Garonne for one block, then turned parallel to it. The broad river view gave way to shutters, doorbells and individual shopfronts.",
+      "translation": {
+        "title": "沙特龙河岸后的一条街",
+        "body": "在Chartrons，我从加龙河走了一个街区，然后与它平行。宽阔的河景让位于百叶窗，门铃和个别店面。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A canelé in two bites",
+      "body": "Near the Marché des Capucins I picked up a canelé. The crackle of the dark outside and the soft centre deserved separate bites; this is one Bordeaux sweet I never hurry.",
+      "translation": {
+        "title": "分两口尝一个可露丽",
+        "body": "在马列德卡普金斯附近，我捡起一罐罐子。黑暗的外表和软中心的裂缝应该被分开咬；这是我从来不急的波尔多甜品。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Turning round on the Garonne",
+      "body": "I photographed the Bordeaux quays facing downstream, then turned back. In the second frame the façades caught the light and the river became a narrow silver edge.",
+      "translation": {
+        "title": "在加龙河畔回头看",
+        "body": "我拍了波多克的花岗岩，面对下游，然后转回。 在第二个框架中，外观抓住了光线，而河道成了狭长的银边。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A book of Bordeaux doorways",
+      "body": "I made a paper bookmark the width of a Chartrons doorway in my sketch. Every time I move it to a new chapter, the proportions of those tall façades come back.",
+      "translation": {
+        "title": "把波尔多的门廊夹进书里",
+        "body": "我画了张纸书签，上面写着一张图龙门道的宽度，每次我把它移到一个新的篇章， 那些高高的外观的比例会回来。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The river leaves a line",
+      "body": "On the Garonne riverfront I drew the near railing in ink and the far bank in pencil. Two different marks were enough to put a whole river between them.",
+      "translation": {
+        "title": "用一条线画出河的距离",
+        "body": "在加龙内河口，我画了墨水和铅笔的铁栏杆，两个不同的标记足以在它们之间划出一整条河。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "brisbane": [
+    {
+      "title": "Story Bridge from below",
+      "body": "I followed the Brisbane River until the underside of Story Bridge came into view. From below, the little triangles in the steelwork are more interesting than the familiar outline.",
+      "translation": {
+        "title": "从桥底看故事桥",
+        "body": "我跟着布里斯班河，直到故事桥的下方被看到。 从下而来，钢作中的小三角形比所熟悉的轮廓更有趣。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Breakfast before the West End walk",
+      "body": "I start a West End morning by choosing something small to eat on foot. A second stop for coffee then becomes an excuse to sit and watch which way the neighbourhood is going.",
+      "translation": {
+        "title": "逛西区前先吃早餐",
+        "body": "我开始一个西区早上，选择一些小东西，步行吃。咖啡的第二站就成了坐视街坊走向的借口。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Waiting for the bend in Brisbane",
+      "body": "From South Bank I waited until a ferry rounded the bend before taking the picture. Its wake described the curve of the Brisbane River better than a wide-angle lens did.",
+      "translation": {
+        "title": "在布里斯班等渡轮转弯",
+        "body": "从南岸，我等待，轮渡环绕弯道，然后拍照。 它的\"钟声\"对布里斯班河曲面的描述比广角镜头的描述要好。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A river that keeps changing sides",
+      "body": "My Brisbane map is folded along the river. I kept thinking I had crossed to the far side until the next bend put the same bank in front of me again.",
+      "translation": {
+        "title": "一条总在换边的河",
+        "body": "我的布里斯班地图沿河被折叠。 我一直以为我已经越过了很远的一面，直到下一个弯道又把同一个银行放在我面前。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "South Bank in patches of shade",
+      "body": "In South Bank Parklands I drew the patches of shade before adding people. The drawing nearly seated everyone by itself: every cool patch had a natural place for a figure.",
+      "translation": {
+        "title": "南岸公园的片片树荫",
+        "body": "在南岸公园，我先画出遮荫的地段，然后才增加人，这幅画几乎让每个人自己坐着:每个凉爽的地段都有一个像样的自然位置。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "bristol": [
+    {
+      "title": "Following the Floating Harbour",
+      "body": "Around Bristol’s Floating Harbour I watched the edges change from brick to stone to metal. My notebook route is a strip of textures with just one bridge marked for the way back.",
+      "translation": {
+        "title": "沿着布里斯托浮港走",
+        "body": "在布里斯托尔的浮港附近，我目睹了从砖头到石头的边缘变化。 我的笔记本路线是条纹理，只有一个桥，标记回来的路。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A shared lunch at St Nicholas",
+      "body": "At St Nicholas Market we picked different lunches and met back under cover. The best bit was swapping a forkful before either of us had decided whose choice was better.",
+      "translation": {
+        "title": "在圣尼古拉斯市场换一口午餐",
+        "body": "在圣尼古拉斯市场，我们选择了不同的午餐，并在掩护下相遇了最好的是交换叉子，在我们决定谁的选择更好之前。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A still mast on the Floating Harbour",
+      "body": "I kept a moored boat’s mast near the edge of my Bristol photograph. Its reflection wobbled while the mast stayed straight; that small mismatch made the water visible.",
+      "translation": {
+        "title": "浮港上静止的桅杆",
+        "body": "我将一艘停泊船的桅杆放在我布里斯托尔相片的边缘。 它的倒影摇晃而桅杆保持了直线；这种小的不匹配使水变得明显。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading Bristol through its dock names",
+      "body": "I copied three names from the harbour signs and looked for them on an older map. The names lasted longer than the uses of the buildings beside them.",
+      "translation": {
+        "title": "从码头的名字读布里斯托",
+        "body": "我复制了港口标志上的3个名字，并在更古老的地图上寻找它们名字比旁边的建筑物使用时间长。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Room to draw on the Downs",
+      "body": "On the Clifton Downs I left half a page for open ground. One distant walker and the line of trees conveyed the scale better than filling it with detail.",
+      "translation": {
+        "title": "在克利夫顿草地上留白",
+        "body": "克里夫顿下地道上，我留下了半页的空地。 一个遥远的行走者和树木线比用细节填充更能传达天平。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "busan": [
+    {
+      "title": "Where a Gamcheon staircase turns",
+      "body": "In Gamcheon I followed the public lanes and stopped where a staircase changed direction. Looking back from the landing gave me a stack of roofs without pointing a camera into anyone’s home.",
+      "translation": {
+        "title": "在甘川的楼梯拐角回望",
+        "body": "在Gamcheon，我跟随公道，停在楼梯改变方向的地方。 从着陆回想起，我得到了一叠屋顶，而没有把相机对准任何人的家。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Jagalchi, a vocabulary for fish",
+      "body": "At Jagalchi I picked one fish to recognise instead of trying to name them all. Seeing the same shape at the next stall made the market feel less like a blur.",
+      "translation": {
+        "title": "在札嘎其市场认一种鱼",
+        "body": "在Jagalchi，我选了一条鱼来识别，而不是试图命名它们全部。 在下个摊位看到同样的形状，使得市场感觉不那么模糊。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Haeundae with the horizon high",
+      "body": "At Haeundae I put the horizon near the top of the frame. Footprints and the thin edge of a retreating wave took over the foreground; the tall buildings only needed a corner.",
+      "translation": {
+        "title": "把海云台的地平线放高",
+        "body": "在Haeundae，我把地平线，靠近框架的顶端。足迹和一波后退的薄薄的边缘占据了前地；高高的建筑只需要一角。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Busan map with stairs in it",
+      "body": "A flat map made Gamcheon’s lanes look deceptively short. I marked little steps beside the steeper turns and tucked the map into my book for next time.",
+      "translation": {
+        "title": "给釜山地图补上台阶",
+        "body": "Gamcheon的车道看起来很短， 我在更陡峭的转弯旁标记了一小步， 并将地图塞入我的书中，下次。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Drawing the last inch of a wave",
+      "body": "At Haeundae I tried drawing just the edge of the surf. It kept moving, so I drew five small lines instead of one perfect wave. That felt much closer to Busan.",
+      "translation": {
+        "title": "画一笔退下去的浪",
+        "body": "在Haeundae，我试着画，只是冲浪的边缘。 它不停地移动， 所以我画了五道小线，而不是一道完美的波。 这感觉离釜山更近了。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "cairo": [
+    {
+      "title": "A doorway on Al-Muizz Street",
+      "body": "On Al-Muizz Street I picked one carved doorway and looked at the stone above it before the ornament. The shifting depth of the recess made the pattern legible.",
+      "translation": {
+        "title": "穆伊兹街的一扇门",
+        "body": "在Al-Muizz街上，我选取了一块雕刻的门道，在装饰品前查看了上面的石头。休会期间的深度变化使得这种模式明显可见。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Tea after Khan el-Khalili",
+      "body": "Around Khan el-Khalili I leave time for a glass of tea after browsing. Sitting down for a few minutes lets the brass, textiles and painted signs settle into separate memories.",
+      "translation": {
+        "title": "逛完汗哈利利市场喝杯茶",
+        "body": "在Khan el-Khalili周围，我浏览后留下时间喝杯茶，坐了几分钟，让青铜器，纺织品和所绘的标志安然地分出来，形成不同的记忆。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Cairo across a ribbon of water",
+      "body": "From the Nile embankment I framed the opposite bank between two boats. When one moved, the gap widened and a completely different strip of Cairo appeared.",
+      "translation": {
+        "title": "隔着一道尼罗河看开罗",
+        "body": "我从尼罗河堤岸，划出两条船之间的对岸，当一个人移动时，差距扩大了，开罗出现了完全不同的一带。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Tracing Cairo’s street lettering",
+      "body": "I copied the outline of one sign near Al-Muizz into my reading notebook. Following the curves slowly made me look longer at lettering I might otherwise have passed in a second.",
+      "translation": {
+        "title": "描一描开罗街头的字",
+        "body": "我将Al-Muizz附近一个标志的大纲，复制到我的读取笔记本上沿着曲线慢慢地让我更长时间地看字母，否则我可能马上就会过去。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A felucca in three strokes",
+      "body": "From the Nile bank I gave myself three lines for a sail and one for the hull. I left the river unshaded except for the small crease of water behind the boat.",
+      "translation": {
+        "title": "几笔勾出尼罗河帆船",
+        "body": "从尼罗河岸，我给自己三行船帆和船体，除了船后水的微小折痕，我让河没有遮蔽。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "cape-town": [
+    {
+      "title": "The slopes of Bo-Kaap",
+      "body": "In Bo-Kaap I traced the slope of the pavement before sketching any façades. The stepped rooflines made sense after that. I kept to the street and left people’s doorsteps clear.",
+      "translation": {
+        "title": "波卡普街区的坡道",
+        "body": "在Bo-Kaap，我追踪了人行道的斜坡，然后画出任何外表。之后的被踩起的屋顶线就有意义了。 我一直待在街上，。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A slow lap of Greenmarket Square",
+      "body": "At Greenmarket Square I did a first lap with my hands free, then came back to ask about a pattern that caught my eye. A conversation was a better souvenir than a hurried purchase.",
+      "translation": {
+        "title": "慢逛绿市广场",
+        "body": "在绿市广场，我用手自由了第一圈，然后回来问一个吸引我注意的图案。谈话是比匆忙购买更好的纪念品。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Cape Town beyond the sea wall",
+      "body": "On the Sea Point Promenade I rested the frame against the long line of the wall. A burst of spray broke the straight edge just once; that was the picture I kept.",
+      "translation": {
+        "title": "越过海堤看开普敦",
+        "body": "在\"出海口\"上，我把船架停在了墙的长线上喷出一阵喷雾就打破了一次直线；这就是我保存的照片。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Cape Town in the margins",
+      "body": "I marked Bo-Kaap on a folded city map and put arrows on the uphill streets. It is a small addition the printed page needed: direction matters differently when you feel it in your legs.",
+      "translation": {
+        "title": "在地图边角记下开普敦",
+        "body": "我在折叠的城市地图上标记了Bo-Kaap，并在上山的街道上放出箭来。 这是对打印页的少量补充:在你的腿上感觉方向不同。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Sea Point in white pencil",
+      "body": "At Sea Point I used white pencil on dark paper for the breaking waves. The best part was leaving the space between them untouched; the Atlantic did not need an outline.",
+      "translation": {
+        "title": "用白铅笔画海角区的浪",
+        "body": "在\"出海口\"，我用白铅笔，在黑纸上为破浪。最好的部分是它们之间的空间没有变化；大西洋不需要提纲。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "chengdu": [
+    {
+      "title": "玉林街头，抬头看阳台",
+      "body": "逛玉林，我把手机留在口袋里，专门抬头找阳台。一个窗框里是绿植，另一个搭着衣架。同样宽的楼面，被不同的人过成了不同的样子。",
+      "translation": {
+        "title": "Look up at the balconies in Yulin",
+        "body": "In Yulin I kept my phone in my pocket and looked up at balconies. One window held plants, another a drying rack. People had made quite different lives in the same width of building.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "建设路的小吃要留着胃吃",
+      "body": "我在建设路最爱做的事，是和朋友分工点单。一人挑咸辣，一人挑清甜，碰头时交换半份。比起记下一长串店名，这样更容易记住自己喜欢的味道。",
+      "translation": {
+        "title": "Save room for snacks on Jianshe Road",
+        "body": "On Jianshe Road my friend and I divide up the ordering. One picks something spicy and savoury, the other something light and sweet. We meet up and swap half. It is easier to remember the flavours I like than a long list of shops.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "人民公园，一碗茶拍三张",
+      "body": "在成都人民公园拍茶桌，我先拍整张桌，再拍盖碗的边，最后只留一点水面的反光。三张连起来，才有坐下来喝茶的节奏。",
+      "translation": {
+        "title": "One cup of tea, three photographs",
+        "body": "At a tea table in People’s Park I photographed the whole table, then the rim of the lidded bowl, then just a glint on the water. Together the three pictures finally caught the pace of sitting down to tea.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "从一个“坝”字读成都",
+      "body": "读成都地名，总会碰见“坝”。我把玉林附近碰见的地名抄在书签上，回去再对着地图找。一张小纸条，慢慢变成了我自己的城市词典。",
+      "translation": {
+        "title": "Reading Chengdu through the word ba",
+        "body": "The character ba keeps turning up in Chengdu place names. I copy the ones I find near Yulin onto a bookmark and look them up on a map at home. A slip of paper is slowly becoming my own dictionary of the city.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "在人民公园画竹椅",
+      "body": "写生本上最有成都味道的一页，只画了一把竹椅。先画椅脚和地面的空隙，再添斜着放的靠背，旁边的人即使没有画进去，也像刚起身。",
+      "translation": {
+        "title": "A bamboo chair in People’s Park",
+        "body": "The most Chengdu-like page in my sketchbook shows just a bamboo chair. I drew the gaps beneath the legs, then added the tilted backrest. Even without a person in the picture, it looks as though someone just got up.",
+        "locale": "en"
+      }
+    }
+  ],
+  "chiang-mai": [
+    {
+      "title": "Following the moat to a corner",
+      "body": "I followed Chiang Mai’s old moat until it turned a right angle. From there the shape of the old city stopped being a diagram and became something I could walk.",
+      "translation": {
+        "title": "沿着清迈护城河走到拐角",
+        "body": "我追随了清迈的旧护城河， 从那里，老城的形状不再是一个图， 成为我可以走的东西。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A northern Thai lunch from Warorot",
+      "body": "At Warorot Market I looked for a small portion of sai ua to share with sticky rice. A little piece carries plenty of herbs, so we saved some for the walk back.",
+      "translation": {
+        "title": "瓦洛洛市场的一份泰北午餐",
+        "body": "在瓦罗罗特市场，我找了一小部分Sai ua与粘稠的大米分享。一小块带了很多草药，所以我们留了些回去散步。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Chiang Mai mirrored in the moat",
+      "body": "I pointed the camera down at the old moat and waited for the reflections to settle. A ripple split a tree into dozens of green strokes; the imperfect version won.",
+      "translation": {
+        "title": "护城河里倒映的清迈",
+        "body": "我把相机对准了旧护城河，等待着反射的平息，一棵被一棵树分割成几十个绿色中风；不完美的版本获胜。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A square inside my Chiang Mai book",
+      "body": "My Chiang Mai bookmark is a hand-drawn square with the gates marked around its edge. It helps me remember where a story takes place without pulling out a street map every paragraph.",
+      "translation": {
+        "title": "清迈书页里的小方城",
+        "body": "我的\"清迈\"书签是一个手画正方形，其边缘有标记的大门。 它能帮助我记起故事发生的地方，而不把每一段的地图都画出。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The foothills in soft pencil",
+      "body": "At the foot of Doi Suthep I used the side of the pencil for the hill and the point for the trees in front. Two pressures separated the foreground from the mountain.",
+      "translation": {
+        "title": "用软铅笔画素贴山麓",
+        "body": "在多伊·苏瑟普的脚下，我用铅笔边去取山地和前面的树木的分数。两次压力将前地与山相隔。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "chicago": [
+    {
+      "title": "Walking below the bridge decks",
+      "body": "Along the Chicago Riverwalk I paused under a bridge and looked back out. The steel ceiling briefly turned the skyline into a framed picture; a few steps later the whole sky opened.",
+      "translation": {
+        "title": "沿着芝加哥的桥底走",
+        "body": "沿着芝加哥河行道，我停在了一座桥下，往后看。钢天花板将天际线短暂地变成了一幅被设定的画面；几步后整个天空就打开了。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A West Loop meal in chapters",
+      "body": "In the West Loop I leave a gap between lunch and dessert. A walk past the old warehouse façades gives us time to decide whether we actually want something sweet.",
+      "translation": {
+        "title": "分几段吃完西环区的午餐",
+        "body": "在\"西圈\"里，我留下了午餐和甜点之间的空隙。穿过旧仓库的外观，让我们有时间来决定我们是否真的想要甜食。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Chicago in the river glass",
+      "body": "I picked one building reflection in the Chicago River and kept it in frame as a boat passed. The grid of windows went from neat rectangles to ribbons in seconds.",
+      "translation": {
+        "title": "芝加哥河里的城市倒影",
+        "body": "我在芝加哥河里挑了个建筑倒影，并把它保存在船经过时的相框里窗户的网格在几秒钟内从整齐的矩形变为了丝带。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "One bridge per bookmark",
+      "body": "Reading about Chicago’s river bridges, I drew just one on each of three slips of paper. Out on the Riverwalk I could compare their structures without carrying the whole book.",
+      "translation": {
+        "title": "每张书签上一座桥",
+        "body": "在读到芝加哥的河桥时，我每三张纸上只画了一张。 在河道上，我可以比较他们的结构，而不带整本书。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lake Michigan with no far shore",
+      "body": "At the lakefront I let a single horizontal line run almost the width of my page. Without the opposite bank to draw, a gull and a little chop were enough to explain the scale.",
+      "translation": {
+        "title": "看不见对岸的密歇根湖",
+        "body": "在湖口，我让一条横向线，几乎运行我的页面宽度。 没有对岸的抽取，一只海鸥和一小块被划出海平面足以解释海平面。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "edinburgh": [
+    {
+      "title": "A close off the Royal Mile",
+      "body": "I ducked into a public close off the Royal Mile and turned back toward the entrance. The bright strip of street framed by dark stone made the little passage feel almost theatrical.",
+      "translation": {
+        "title": "皇家英里旁的一条小巷",
+        "body": "我躲入一个公众，关闭了皇家里程，并回到入口。暗石所围的明亮的街道，使小通道感觉几乎是戏剧性的。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Grassmarket lunch with a view up",
+      "body": "At the Grassmarket I looked up at the castle rock before deciding where to sit. Lunch lasted longer than planned because the outline kept changing as clouds went over.",
+      "translation": {
+        "title": "在草市场仰望城堡吃午餐",
+        "body": "在草地市场，我看着城堡的岩石，然后决定坐在哪里。午餐时间比计划长，因为纲要随着云层的消逝而不断改变。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Calton Hill, two distances",
+      "body": "On Calton Hill I kept one nearby stone edge in the picture and let the rooftops run away behind it. Without that bit of foreground, Edinburgh looked strangely flat.",
+      "translation": {
+        "title": "卡尔顿山上的远景与近景",
+        "body": "在Calton山上，我在照片上留了一块相邻的石头边缘，让屋顶从后方跑出。 没有那一点前缘，爱丁堡看起来很奇怪地平地。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading Edinburgh in sections",
+      "body": "I drew a cross-section through the Royal Mile in my notebook. A close dropping away from the ridge explained more about the Old Town than a page of street names.",
+      "translation": {
+        "title": "从剖面读爱丁堡",
+        "body": "我在笔记本里画出一个横截面离山脊一去不复返，更能解释老城，而不是街道名的一页。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The roofline from Calton Hill",
+      "body": "I tried drawing Edinburgh’s roofline without lifting my pencil. The chimneys made the line stumble in a useful way; those little interruptions are what made the view recognisable.",
+      "translation": {
+        "title": "在卡尔顿山画屋顶轮廓",
+        "body": "我试着画出爱丁堡的屋顶线，烟囱让线在有用的方式上绊倒了；这些小中断使得风景可以辨认出来。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "florence": [
+    {
+      "title": "Workshop windows in Oltrarno",
+      "body": "After crossing the Arno I put the famous bridge behind me and walked into Oltrarno. I sketched a workshop window from the street, letting the tools inside appear as silhouettes.",
+      "translation": {
+        "title": "阿尔诺河南岸的工坊橱窗",
+        "body": "穿过了阿诺后，我把著名的桥梁放在我身后并走入了奥尔特拉诺。 我从街上画出一个工作室的窗户，让里面的工具变成一团糟。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch near Sant’Ambrogio",
+      "body": "At Sant’Ambrogio Market I build lunch around one ripe ingredient rather than a recipe. A good tomato, bread and a little cheese leave very little work to do back home.",
+      "translation": {
+        "title": "圣安布罗焦市场的午餐",
+        "body": "在圣安布罗吉奥市场，一份好番茄，面包和一点起司，留了很少的工作回家。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reflections below the Ponte Vecchio",
+      "body": "I photographed the river below the Ponte Vecchio first, then raised the camera until a narrow strip of bridge entered the frame. Suddenly the floating colours had a source.",
+      "translation": {
+        "title": "老桥下的倒影",
+        "body": "我先拍老桥下的水面，再慢慢抬起镜头，让一小段桥身进入画面。水上浮动的那些色彩，一下子就有了来处。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Florence on the other side of the page",
+      "body": "A Florence guide kept sending me back across the Ponte Vecchio. I made a second bookmark just for Oltrarno so that the workshops south of the river got a whole afternoon.",
+      "translation": {
+        "title": "翻到佛罗伦萨的另一页",
+        "body": "佛罗伦萨的导游一直送我回波特韦奇奥，我为Oltrarno做了第二个书签，这样河以南的作坊就得到了整个下午。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "One arch on the Arno",
+      "body": "From the riverbank I drew a bridge arch and its reflection as two separate shapes. The top stayed dependable. The lower one changed every time I looked down.",
+      "translation": {
+        "title": "阿尔诺河上的一道桥拱",
+        "body": "我从河岸画出一道桥拱，并把它反射成两个相隔的形状。顶部是可靠的。 每次我往下看，下层就变了。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "fukuoka": [
+    {
+      "title": "Before the yatai lights come on",
+      "body": "I walked the older streets of Hakata before heading toward Nakasu. Low roofs and quiet corners made a gentle opening chapter for an evening by the river.",
+      "translation": {
+        "title": "屋台亮灯之前",
+        "body": "我在朝中秀走去之前，走过河田的老街低地的屋顶和安静的角落，做了一个温和的开场白，晚上在河边。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "One bowl by the river",
+      "body": "Around Nakasu I like to keep a yatai meal small: one bowl, a little conversation, then a walk. Looking back from the bridge, the line of lights becomes a second course.",
+      "translation": {
+        "title": "河边的一碗晚餐",
+        "body": "在中秀身边，我喜欢保持一个Yatai的小餐:一个碗，一个小谈话，然后散步。 从桥回想起，灯线就成了第二道道。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading Nakasu in reflections",
+      "body": "I photographed the river below the lights in Nakasu, leaving the stalls themselves out. The colours still suggested a whole row of places to eat.",
+      "translation": {
+        "title": "从倒影里认出中洲",
+        "body": "我在中秀的灯下照了那条河，把摊子自己留了出来颜色仍建议一整行地吃。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Fukuoka page with water in it",
+      "body": "I drew the outline of Ōhori Park’s lake in the margin of my Fukuoka guide. Now the pages about the castle ruins and the pages about the park sit beside the same patch of water.",
+      "translation": {
+        "title": "福冈书页里的一片湖水",
+        "body": "在福州指南的边缘绘制了园林湖的轮廓。 现在，关于城堡废墟的页面和关于公园的页面坐落在同一块水的旁边。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A lap around Ōhori in four sketches",
+      "body": "I stopped at four places around Ōhori Park and drew the same island from each. In the last sketch it almost vanished behind a tree, which made that one my favourite.",
+      "translation": {
+        "title": "绕大濠公园一圈，画四幅速写",
+        "body": "我停了四个地方，周围的QQHORI公园，并画出相同的岛屿，从每个。 在最后的草图中，它几乎消失，在一棵树后面， 这让我最喜欢。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "granada": [
+    {
+      "title": "Walking one Albaicín zigzag",
+      "body": "On an Albaicín slope I followed the public lane through two bends before looking back. White walls hid the view on the way up and suddenly framed Granada on the return.",
+      "translation": {
+        "title": "在阿尔拜辛走过一道折弯",
+        "body": "在阿尔巴辛山坡上，我沿着公道穿过两个弯道，然后回头看。白色的墙壁在上行道上隐藏了风景并突然将格拉纳达陷入回行道。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Something small near Plaza Nueva",
+      "body": "Near Plaza Nueva I split a plate with a friend before climbing into the Albaicín. We took the walk slowly; a meal in Granada need not finish when you leave the table.",
+      "translation": {
+        "title": "新广场旁分一份小吃",
+        "body": "在新广场附近，我和朋友分了盘子，然后爬入阿尔贝金河，我们慢慢走走，在格拉纳达的一顿饭，离开餐桌时不需要吃完。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Across the valley from San Nicolás",
+      "body": "At San Nicolás I framed the Alhambra with a sliver of the valley below. The palace looks quite different once the photograph shows the space separating the two hills.",
+      "translation": {
+        "title": "从圣尼古拉斯隔谷看宫殿",
+        "body": "在圣尼科拉斯，我用下面山谷的活口来陷害了阿尔罕布拉人。 一旦照片显示两座山的分隔空间，宫殿看起来就大相径庭了。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading the contour lines in Granada",
+      "body": "In a Granada guide the Alhambra and Albaicín sit close together on the page. Following the contour lines with a finger is a useful reminder of the valley that lies between.",
+      "translation": {
+        "title": "顺着等高线读格拉纳达",
+        "body": "在格拉纳达的旅行指南上，阿尔罕布拉宫和阿尔拜辛挨得很近。用手指顺着等高线走一遍，才会想起两者之间还隔着一道山谷。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A white wall needs a shadow",
+      "body": "At the San Nicolás viewpoint I sketched the nearer white walls before the palace. I left the walls as bare paper and described them only by their shaded edges.",
+      "translation": {
+        "title": "画白墙，要从阴影开始",
+        "body": "在圣尼科拉斯的视角上，我描绘了宫殿前更近的白色墙壁。 我把墙当空纸出，只用被遮蔽的边缘来形容。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "hangzhou": [
+    {
+      "title": "龙井村，顺着茶垄认坡度",
+      "body": "在龙井村走路，不必一直盯着地图。茶树一行行绕着坡走，线条弯得越急，山势的转折就越明显。我停在路边，顺着叶尖的方向画了半页。",
+      "translation": {
+        "title": "Reading the hills along Longjing’s tea rows",
+        "body": "In Longjing Village you can look up from the map. Rows of tea bushes curve around the slopes; the tighter the bend, the sharper the turn in the hillside. I stopped beside the path and followed the tips of the leaves across half a page.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "河坊街，先闻香再决定吃什么",
+      "body": "逛杭州河坊街，糕点的香味总让我走慢一点。我会挑一小块，掰开看看里面的层次，再配一口清茶。吃完一块再做决定，不急着装满一袋。",
+      "translation": {
+        "title": "Follow your nose on Hefang Street",
+        "body": "On Hefang Street the smell of pastries always slows me down. I choose a small piece, break it open to see the layers and have a sip of plain tea. One piece first; there is no rush to fill a bag.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "在苏堤拍一条看不见的线",
+      "body": "站在苏堤上看西湖，最难拍的反而是远山。我把柳枝留一点在镜头边，山的轮廓便从水汽里显出来。阴天也值得带相机。",
+      "translation": {
+        "title": "An invisible line from Su Causeway",
+        "body": "From Su Causeway, the hardest part of West Lake to photograph is the distant hills. I leave a little willow at the edge of the frame and the hills emerge from the mist. It is worth bringing a camera even on a cloudy day.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "用一张老地图重读西湖",
+      "body": "我把书里的西湖小地图转了半圈，直到苏堤和眼前的方向对上。纸上看似很短的一条线，走起来却要经过好几次水面开合，读和走终于接上了。",
+      "translation": {
+        "title": "Rereading West Lake with an old map",
+        "body": "I turned the little West Lake map in my book until Su Causeway lined up with the real thing. The short line on paper became a walk where the water kept opening up and closing in. At last the page and the walk made sense together.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "苏堤上的一页灰绿色",
+      "body": "今天的西湖速写只用了三种颜色。岸边用深绿，远山调灰，水面干脆留出纸色。最后点上桥边的人影，才看出湖有多宽。",
+      "translation": {
+        "title": "A page of grey and green on Su Causeway",
+        "body": "Today’s West Lake sketch used only three colours: dark green for the bank, grey for the distant hills and the bare paper for water. Only when I dotted in the figures by the bridge could I see how wide the lake was.",
+        "locale": "en"
+      }
+    }
+  ],
+  "hong-kong": [
+    {
+      "title": "Two ways up Sheung Wan",
+      "body": "I traced a slope in Sheung Wan on the way up and took the steps on the way down. On paper the routes almost overlap. My legs would give you a different map.",
+      "translation": {
+        "title": "在上环走两条坡路",
+        "body": "在上环，上山我沿坡道走，下山则走台阶。地图上两条路线几乎重叠，要问我的双腿，画出来的可就是另一张地图了。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Kowloon City, one table for two",
+      "body": "In Kowloon City I like sharing a hot dish and ordering our drinks separately. A strong milk tea and a cold lemon tea make the same mouthful taste surprisingly different.",
+      "translation": {
+        "title": "九龙城里的双人餐桌",
+        "body": "在九龙城，我喜欢两个人分一道热菜，饮料各点各的。一口浓奶茶，一口冻柠茶，同一道菜竟能吃出两种滋味。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A harbour crossing in three frames",
+      "body": "My Star Ferry sequence has three pictures: the pier falling away, open water, then windows beginning to separate on the opposite shore. The middle frame looks empty until you see it between the other two.",
+      "translation": {
+        "title": "三张照片记录一次渡海",
+        "body": "我给天星小轮拍了三张照片：码头渐远，水面开阔，再到对岸一扇扇窗户逐渐清晰。中间那张单看很空，夹在另外两张之间就刚刚好。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading the streets in two scripts",
+      "body": "In Sheung Wan I copy a street name in both scripts onto a bookmark. Back home I can find the corner on an English map and still recognise the Chinese sign when I return.",
+      "translation": {
+        "title": "用两种文字读香港街名",
+        "body": "在上环，我会把同一条街的中英文名都抄在书签上。回家翻英文地图能找到那个街角，下次再来，也认得墙上的中文路牌。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Drawing the gaps in the skyline",
+      "body": "From the Tsim Sha Tsui waterfront I drew the wedges of sky between Hong Kong Island’s towers first. The skyline came out more recognisable than when I tried to draw every window.",
+      "translation": {
+        "title": "画楼与楼之间的天空",
+        "body": "在尖沙咀海旁，我先画港岛高楼之间楔形的天空。比起逐扇去画窗户，这样画出来的天际线反倒更容易认。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "hua-hin": [
+    {
+      "title": "A walk out from the old station",
+      "body": "I began near Hua Hin’s old railway station and followed the streets toward the sea. Railway lines and the shoreline gave my small map two very different edges.",
+      "translation": {
+        "title": "从华欣老车站出发",
+        "body": "我开始在华欣的老火车站附近，铁路线和海岸线给我的地图，提供了两个截然不同的边缘。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Two people at Hua Hin Night Market",
+      "body": "At Hua Hin Night Market we take turns choosing one small thing to share. The second person gets the better job: picking a flavour that goes with what we just ate.",
+      "translation": {
+        "title": "两个人逛华欣夜市",
+        "body": "在华欣夜市，我们轮流，选择一个小东西分享。 第二个人得到更好的工作: 选择一种与我们刚刚吃的东西相配的口味。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A strip of coast below Khao Takiab",
+      "body": "Below Khao Takiab I left a sliver of headland at the side of my beach photograph. That little rise was enough to tell this part of the Hua Hin coast from another.",
+      "translation": {
+        "title": "筷子山下的一段海岸",
+        "body": "在Khao Takiab下，我在海滩照片上留下了一块草地。 这小小的上升足以告诉，华欣海岸的这一部分，从另一个。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Two beginnings for Hua Hin",
+      "body": "My Hua Hin notebook opens from either end: railway sketches at the front, beach notes at the back. Eventually the two walks met in the middle of the town.",
+      "translation": {
+        "title": "认识华欣的两个起点",
+        "body": "我的\"华欣\"笔记本从两端都打开:铁路草图在前面，海滩笔记在后面。最终，两条行走相遇于镇中心。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Sand lines at Khao Takiab",
+      "body": "On the beach below Khao Takiab I drew the line of the wet sand before anything else. It made a better guide to the water than trying to follow every moving wave.",
+      "translation": {
+        "title": "筷子山下沙滩的纹路",
+        "body": "在Khao Takiab下方的海滩上，我先画出湿沙线，它给水提供了更好的指引，比试图跟随每一个移动的波。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "johannesburg": [
+    {
+      "title": "Looking for old outlines in Newtown",
+      "body": "In Johannesburg’s Newtown I looked above the shopfronts at the shapes of the buildings. The street-level uses can change quickly; a roofline holds a much longer memory.",
+      "translation": {
+        "title": "在纽敦寻找旧轮廓",
+        "body": "在约翰内斯堡的纽城，我看着店面上方的建筑物形状。街道层面的用途可以快速地改变；一个屋顶线能保持更长的内存。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch on a Maboneng walk",
+      "body": "In Maboneng I make lunch the middle of a short walk rather than the final stop. Sitting down halfway gives me time to note a mural or doorway I want to revisit.",
+      "translation": {
+        "title": "漫步马博内区时的午饭",
+        "body": "在马博宁，我做午餐，中间一个短道速滑，而不是最后的一站。 坐了半个月，让我有时间记下我想重温的壁画或门道。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Newtown frame made of brick",
+      "body": "In Newtown I put a plain run of brick beside a painted surface in the same frame. With the camera close, the different textures spoke more clearly than a whole-street photograph.",
+      "translation": {
+        "title": "在纽敦用砖墙取景",
+        "body": "在新城，我把一整道平地的砖块放在同一个框子上，旁边是被漆的地表。 随着相机的关闭，不同的纹理比一张照片更清晰地说话。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Johannesburg in a pocket notebook",
+      "body": "I wrote Newtown and Maboneng on facing pages and kept a separate list of street details for each. It helped me stop folding distinct Johannesburg neighbourhoods into one memory.",
+      "translation": {
+        "title": "装进口袋笔记本的约翰内斯堡",
+        "body": "我给Newtown和Maboneng写了面页， 它帮助我不再将独特的约翰内斯堡街区折叠成一个记忆。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Pencil circles at Zoo Lake",
+      "body": "At Zoo Lake I drew only the expanding circles on the water for a minute. Adding the bird afterwards felt like solving a little Johannesburg riddle backwards.",
+      "translation": {
+        "title": "动物园湖畔的铅笔圆圈",
+        "body": "在动物湖，我只画了，水上扩展的圆圈一分钟。之后再加鸟，感觉就像把约翰内斯堡的谜题往后解决一样。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "krabi": [
+    {
+      "title": "A river walk in Krabi Town",
+      "body": "On the Krabi Town river walk I watched the mangrove edge rather than the street. The river changed width with every bend in the path; my notebook map soon needed a second page.",
+      "translation": {
+        "title": "在甲米镇沿河散步",
+        "body": "沿着甲米镇的河滨步道，我一路看着红树林的边缘。小径每转一个弯，眼前的河面就换个宽度。我在本子上画的地图，很快就占到了第二页。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Choosing dinner in Krabi Town",
+      "body": "At the night market in town I look for one dish with plenty of herbs and something plain alongside. Sharing both leaves room to notice the flavours instead of hurrying on to the next stall.",
+      "translation": {
+        "title": "在甲米夜市挑晚餐",
+        "body": "逛镇上的夜市，我喜欢点一道香草味浓的菜，再配一样清淡的。两个人分着吃，才有余裕细品滋味，不用急着赶往下一个摊位。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Limestone above the Krabi River",
+      "body": "I gave the limestone hills beyond the Krabi River a small part of the frame. A passing boat in front made their height much easier to read.",
+      "translation": {
+        "title": "甲米河畔的石灰岩山峰",
+        "body": "我只让甲米河对岸的石灰岩山峰占了画面的一小角。恰好有艘船从山前驶过，有了它作对照，山峰有多高一下就看出来了。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Drawing a map around the estuary",
+      "body": "In my Krabi notes the river is the main road. I marked the town on one side and mangroves on the other; the blank water in between stopped looking empty.",
+      "translation": {
+        "title": "画一张河口地图",
+        "body": "在我的甲米笔记里，河流就是主干道。我在一岸标出小镇，在另一岸画上红树林。中间那片留白的水面，忽然就不显空了。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Mud and water at the estuary",
+      "body": "At the Krabi estuary I drew the wet edge as a broken line. Firm pencil for the exposed bank, soft pencil for the water: no two sections needed quite the same mark.",
+      "translation": {
+        "title": "河口的泥岸与流水",
+        "body": "在甲米河口，我用断断续续的线描出水边。露出来的河岸用硬铅笔，水面换软铅笔；每一小段的笔触都不太一样。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "kyoto": [
+    {
+      "title": "On the steps of Sannenzaka",
+      "body": "I walked Ninenzaka and Sannenzaka with the camera put away. Looking down at the worn steps and then up at the eaves taught me more about the slope than a string of photographs.",
+      "translation": {
+        "title": "走在三年坂的石阶上",
+        "body": "我用相机把尼尼扎克和，尼尼扎克都收起来俯瞰已磨损的台阶，然后上到树枝上， 教会了我更多关于坡地的事物， 而不是一串相片。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A little of Nishiki Market",
+      "body": "At Nishiki Market I choose one pickle to taste and eat where the shop asks visitors to stop. I jot down its colour as well as its name so I can find it again.",
+      "translation": {
+        "title": "在锦市场少尝几样",
+        "body": "在Nishiki市场，我选择了一种腌菜来品尝和吃，店里要求游客停止。 我记下了它的颜色和名称，这样我才能再次找到它。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Kyoto at the waterline",
+      "body": "Beside the Kamo River I set the bridge high in the frame and left room for its shadow. A cyclist on the bank gave the photograph a quiet sense of scale.",
+      "translation": {
+        "title": "水面高度的京都",
+        "body": "除了卡莫河，我把桥放高架上，留有空间遮住它的阴影。银行的骑手给照片一种安静的尺度感。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Kyoto by the names of slopes",
+      "body": "I copied the names Ninenzaka and Sannenzaka into the front of a Kyoto paperback. The next time a character climbed a slope, I had a set of steps to picture.",
+      "translation": {
+        "title": "从坡道的名字读京都",
+        "body": "我将尼能扎克和桑能扎克的名字抄入了京都的报纸前。下一次一个角色爬上斜坡时，我还有一套台阶来描绘。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The Kamo River in pairs",
+      "body": "On the Kamo bank I drew pairs: two stepping stones, two bicycles, two birds facing upstream. A whole afternoon in Kyoto fitted into half a page of small observations.",
+      "translation": {
+        "title": "鸭川两岸，成双入画",
+        "body": "在卡莫河岸上，我画了对:两块脚踏石，两只自行车，两只鸟面对上游。整个下午在京都都装入了半页小观察。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "lisbon": [
+    {
+      "title": "Alfama, counted in landings",
+      "body": "I stopped counting Alfama’s steps and started counting the landings. Each one turned me toward a different patch of tiled wall or a slice of the Tagus.",
+      "translation": {
+        "title": "数着楼梯平台走阿尔法玛",
+        "body": "我不再数阿尔法玛的台阶， 每个都把我推向了，另一块地砖墙或一片塔古斯。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch before the Lisbon hills",
+      "body": "Around Mercado da Ribeira I look for lunch before tackling another hill. A small plate shared at the table and a bica afterwards are my preferred walking provisions.",
+      "translation": {
+        "title": "上里斯本的坡之前先吃午饭",
+        "body": "在Mercado da Ribeira附近，一张小盘子在桌子上分享，一张小盘子在后面是我的首选行走用品。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Belém with a bright horizon",
+      "body": "On the Belém waterfront I exposed for the bright Tagus and let a figure on the bank fall into silhouette. Lisbon’s light was easier to show that way than by brightening everything.",
+      "translation": {
+        "title": "贝伦明亮的地平线",
+        "body": "在贝伦河口，我暴露了，明亮的塔古斯，并让一个在岸上的人，掉入阴道。Lisbon的光线比照亮一切更容易显示这一点。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A page of azulejo patterns",
+      "body": "In Alfama I copied the repeat of one tile instead of drawing a whole wall. Back home I repeated it across a bookmark; the pattern finally made sense under my hand.",
+      "translation": {
+        "title": "一页葡式花砖纹样",
+        "body": "在阿尔法马，我复制了一个瓦片的重复，而不是画出一整道墙。回到家后，我在书签上重复了一遍，这个图案终于在我的手上有了意义。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A pencil line along the Tagus",
+      "body": "At Belém I drew the far bank very lightly. The line nearly disappeared behind the boats, exactly as it did when I looked up from the page.",
+      "translation": {
+        "title": "沿特茹河画一道铅笔线",
+        "body": "在贝伦，我画的很远的银行非常轻快。这条线几乎消失在了船后， 就像我从页面上看时那样。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "london": [
+    {
+      "title": "One bridge as a turning point",
+      "body": "On the South Bank I choose a bridge for the outward walk and cross it to come home. The same buildings across the Thames become a different set of neighbours on the return.",
+      "translation": {
+        "title": "在桥上折返",
+        "body": "在南岸，我选择了一座桥，用于外出行走，然后穿过它回家泰晤士河两岸的同一批建筑在返回时成为了不同的邻居。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Borough Market sandwich plan",
+      "body": "At Borough Market I buy the bread last. Once I know which cheese or filling has caught my eye, I can choose something sturdy enough to carry it to the river.",
+      "translation": {
+        "title": "博罗市场的三明治午餐",
+        "body": "在Borough市场，我最后买面包。 一旦我知道哪个奶酪或填料吸引了我的注意力，我就可以选择足够坚固的东西来把它带到河上去。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The Thames after a boat passes",
+      "body": "I waited on the South Bank until a boat had left my frame. Its wake turned reflections of the buildings into long crooked bars. London was still plainly there.",
+      "translation": {
+        "title": "船过之后的泰晤士河",
+        "body": "我在南岸等船离开我的船架，它的钟声把建筑物的倒影变成了长长的弯曲的栏杆。伦敦还是很明显的。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A footnote for the South Bank",
+      "body": "I tucked a scrap of paper into a London novel and wrote down the bridges it mentioned. The next South Bank walk came with chapter numbers instead of a checklist.",
+      "translation": {
+        "title": "给伦敦南岸加个脚注",
+        "body": "我在一本写伦敦的小说里夹了张纸，记下书中提到的桥。下次去南岸散步时，我带的是章节编号，而不是打卡清单。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Regent’s Park in negative space",
+      "body": "In Regent’s Park I drew the sky between bare branches instead of the branches themselves. After a few minutes a tree emerged from the blank parts of the page.",
+      "translation": {
+        "title": "用留白画摄政公园",
+        "body": "在摄政公园里，几分钟后，一棵树从页面的空白部分中涌出。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "los-angeles": [
+    {
+      "title": "Little Tokyo at window height",
+      "body": "I walked a few blocks of Little Tokyo looking only at window height. Menus, ceramics and handwritten notices turned a short stretch of Los Angeles into a very long notebook page.",
+      "translation": {
+        "title": "从橱窗的高度看小东京",
+        "body": "我在东京的几个街区只看窗高。Menus，陶瓷和手写通知，将洛杉矶的短片变成了一个很长的笔记本页。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Meeting in Grand Central Market",
+      "body": "At Grand Central Market we agree on a meeting spot before picking lunch. Los Angeles offers plenty of choices; finding the person holding the other half of your meal is the tricky part.",
+      "translation": {
+        "title": "在中央市场碰头",
+        "body": "在大中央市场，我们商定一个会议地点，然后去吃午饭。洛杉矶有很多选择， 找到持有你另一半食物的人是难处。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Los Angeles in layers",
+      "body": "From Griffith Park I focused on a nearby ridge and let the city soften behind it. The layers of hills said more about the reach of Los Angeles than sharpening every tower would.",
+      "translation": {
+        "title": "分层看洛杉矶",
+        "body": "从格里菲斯公园，我专注于附近的一山脊，让城市软化后方。山丘的地层，更多地讲到洛杉矶的地平线，而不是每座塔都磨磨。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Little Tokyo in two alphabets",
+      "body": "I copied one Little Tokyo shop sign in English, then sketched the shape of its Japanese lettering beside it. My Los Angeles notebook is part reading list, part street atlas.",
+      "translation": {
+        "title": "两种文字里的小东京",
+        "body": "我复制了一个小东京店牌，用英语， 然后勾画了旁边的日本字母的形状。 我的洛杉矶笔记本是部分读取列表， 部分街道地图集。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Three values in Griffith Park",
+      "body": "In Griffith Park I gave the foreground, the next ridge and the city one pencil value each. Three bands of grey made a remarkably deep page.",
+      "translation": {
+        "title": "用三档明暗画格里菲斯公园",
+        "body": "在格里菲斯公园，我给了前景， 下个山脊和城市，每一个铅笔价值。3个灰色的带，做了非常深的一页。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "luxor": [
+    {
+      "title": "From temple stone to street scale",
+      "body": "Near Luxor Temple I turned from a great stone wall into an ordinary street. I drew the two doorways on facing pages at the same scale. That difference was my whole walk.",
+      "translation": {
+        "title": "从神庙巨石走回寻常街巷",
+        "body": "卢克索庙附近一一从一堵大石墙变成了一条平凡的街道。 我画了两道门，在对面页上，在同一比例。区别在于我整个行走。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A small purchase in the Luxor souk",
+      "body": "In the Luxor souk I like choosing a little hibiscus to take home. Its deep red is easy to remember, and one cup later can bring back an entire walk.",
+      "translation": {
+        "title": "在卢克索集市买件小东西",
+        "body": "在卢克索苏克，我喜欢选一个小冬眠药回家，它的深红色容易被记住，一杯后可以带回整个行走。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The west bank from Luxor",
+      "body": "On Luxor’s east bank I lined up the distant hills behind a felucca sail. The sail only crossed the hills for a moment; the frame looked calm despite all that movement.",
+      "translation": {
+        "title": "从卢克索望向西岸",
+        "body": "在卢克索的东岸，帆只过山一瞬间；尽管有这么多动作，但船架看起来很平静。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A river between two chapters",
+      "body": "I marked the Nile in blue across my Luxor reading notes. It helps keep a passage about the west-bank hills distinct from an afternoon spent around the temple on the east bank.",
+      "translation": {
+        "title": "两章之间的一条河",
+        "body": "我用蓝色标记了尼罗河，对着我的卢克索阅读笔记。 它有助于保持一条关于西-岸山丘的通道，与在东岸的寺庙周围度过的下午相区别。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Drawing Luxor’s opposite shore",
+      "body": "From the east bank I used the broad side of a pencil for the hills across the river. One sail left as white paper did more than another layer of shading.",
+      "translation": {
+        "title": "画卢克索的对岸",
+        "body": "从东岸，我用铅笔的一面，指向河对岸的山丘。一张帆作为白纸而留下的，比另一层阴影还多。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "lyon": [
+    {
+      "title": "Looking up in Vieux Lyon",
+      "body": "In Vieux Lyon I followed a row of upper windows through a narrow street. From below the façades looked almost joined; the changing roof heights told me where one house ended.",
+      "translation": {
+        "title": "抬头看里昂老城",
+        "body": "在里昂的维尤一世沿着一排上层窗户穿过一条狭窄的街道。 从下方的外观看，几乎是连在一起的；不断改变的屋顶高地告诉我一栋房子的终点。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch by the Saône",
+      "body": "At the Saint-Antoine market my favourite shopping list is bread, something ripe and one thing I have to ask about. Then I take the bag down to the Saône to decide what to open first.",
+      "translation": {
+        "title": "索恩河边吃午饭",
+        "body": "在圣安多因市集，我最喜欢的购物列表是面包， 一些成熟的东西，还有一件事我要问。 然后把包拿去索恩，来决定先打开什么。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lyon in two river colours",
+      "body": "I compared photographs of the Saône and Rhône taken on the same walk. What distinguished them for me was the shape of the banks and bridges, more than the colour of the water.",
+      "translation": {
+        "title": "用两种河色画里昂",
+        "body": "我比较了索恩河和罗恩河同一行走的照片。对我而言，他们与众不同之处在于，河岸和桥梁的形状， 而不是水的颜色。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Lyon map folded at the rivers",
+      "body": "I folded a Lyon street map so that both rivers stayed visible on one page. Suddenly all my reading notes about the Presqu’île had a very clear place to live.",
+      "translation": {
+        "title": "沿两条河折起里昂地图",
+        "body": "我折叠了里昂街道地图，使得两条河流都清晰可见突然间，我所有关于Presqu ⁇ le的读取笔记，都有一个非常清楚的住的地方。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A lake page at Tête d’Or",
+      "body": "In the Parc de la Tête d’Or I sketched the lake from behind a tree. A dark trunk at the side of the page kept the distant shore from floating away.",
+      "translation": {
+        "title": "金头公园的一页湖景",
+        "body": "我在公园里从一棵树后画出湖面。页面侧面的一出暗色后箱让远岸远离了漂浮。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "madrid": [
+    {
+      "title": "Words underfoot in Las Letras",
+      "body": "In Madrid’s Barrio de las Letras I spent more time looking down than up. I copied a few shapes of the lettering set into the street, then turned the notebook to sketch the façades above it.",
+      "translation": {
+        "title": "文学区脚下的文字",
+        "body": "在马德里的Barrio de las Letras， 我花了更多的时间向下看， 我复制了几道写字机的形状， 到了街上，然后把笔记本翻了， 画出上面的外观。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Sharing lunch in Lavapiés",
+      "body": "In Lavapiés I let each friend choose one dish for the table. You end up talking about how things are cooked instead of trying to settle on the one right place for lunch.",
+      "translation": {
+        "title": "在拉瓦皮耶斯分一份午餐",
+        "body": "在拉瓦皮斯，我让每个朋友为桌子选择一盘菜。 你最后谈论了事情的烹饪方式，而不是试图在午餐的正确地点安顿下来。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Madrid shadow with sharp corners",
+      "body": "In the Barrio de las Letras I framed a shutter and waited until the sun reached its edge. The shadow on the plaster looked like a second shutter folded the other way.",
+      "translation": {
+        "title": "马德里棱角分明的影子",
+        "body": "在Letras大街上，我架起一扇窗子，等太阳升起石膏上的影子看起来像是第二个快门折叠了相反的一面。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A literary walk one line long",
+      "body": "I took a single line from my Madrid reading into Las Letras and looked for a street corner that suited it. It was a better game than hurrying between writers’ names.",
+      "translation": {
+        "title": "一行字的文学散步",
+        "body": "我从马德里读到Las Letras的单行本，找一个适合它的街角，这比作家之间匆忙的游戏要好。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A boat without its oars",
+      "body": "In El Retiro I drew a boat’s reflection before the boat itself. By the time I looked up the oars had moved, but the quick marks on the water still explained the motion.",
+      "translation": {
+        "title": "一艘没画船桨的小船",
+        "body": "在El Retiro， 我在船本身前画出一艘船的倒影。 当我抬头看桨已经动了， 但水上的快分，仍然解释了运动。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "marseille": [
+    {
+      "title": "Corners of Le Panier",
+      "body": "In Le Panier I chose a short loop with stairs in one direction and a gentler lane on the way back. The return gave me time to look at the shutters I had missed on the climb.",
+      "translation": {
+        "title": "帕尼耶老区的街角",
+        "body": "在\"勒帕尼尔\"中，我选择了一条有楼梯的短环，一个方向的楼梯和一条更温和的回程道。回来后，我抽出时间看望登山时我错过的百叶窗。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The Old Port on a dinner list",
+      "body": "Near Marseille’s Old Port I start by looking at the fish before thinking of a recipe. Asking what someone would cook with a small catch is a fine way to begin a conversation.",
+      "translation": {
+        "title": "晚餐清单里的马赛老港",
+        "body": "在马赛老港附近，问一个人用小渔获来烹饪什么是开始谈话的好方法。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The harbour mouth from the Pharo",
+      "body": "From the Pharo gardens I framed the narrow entrance to the Old Port and waited. A single boat entering that gap made the whole shape of Marseille’s harbour readable.",
+      "translation": {
+        "title": "从法罗宫看港口入口",
+        "body": "从Pharo花园，我将老港的狭窄入口，设为框框等待一艘进入这一缺口的船使马赛港的整个形状可以读取。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Le Panier in a book margin",
+      "body": "I drew a tiny staircase beside every steep turn on my map of Le Panier. Later, rereading a description of an uphill street, those marks brought the walk back immediately.",
+      "translation": {
+        "title": "把帕尼耶画进书页空白处",
+        "body": "我画了个小楼梯，旁边的每一个陡峭的转弯，我的地图\"勒帕尼尔\"。 后来，在重读一条上山街道的描述时，这些痕迹立即把行走带回了原地。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Harbour shapes from the gardens",
+      "body": "At the Pharo I drew the solid shapes first: quay, fort and headland. The remaining white paper became the water, with room for just one small boat.",
+      "translation": {
+        "title": "从花园画港湾的轮廓",
+        "body": "在法罗河上，我先画出坚固的形状: ⁇ 地，要塞地和头地地。剩下的白纸变成了水，只有一艘船的空间。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "melbourne": [
+    {
+      "title": "A laneway in both directions",
+      "body": "I walked one of Melbourne’s painted laneways twice. The first pass was all colour. On the way back I noticed the fire escapes, drainpipes and door handles interrupting the paint.",
+      "translation": {
+        "title": "沿同一条巷子走个来回",
+        "body": "墨尔本的一条涂鸦小巷，我来回走了两遍。第一次满眼都是色彩，回头才看到消防梯、落水管和门把手如何把色块分隔开来。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Queen Victoria Market with a short list",
+      "body": "I went to Queen Victoria Market with one plan: find something to put on good bread. It made chatting at the counters easier, and left the rest of lunch open to suggestion.",
+      "translation": {
+        "title": "带一张短清单逛维多利亚女王市场",
+        "body": "我去维多利亚女王市场有一个计划: 找点东西来放好面包。这使得在柜台上聊天更容易，剩下的午餐留待建议。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The Yarra under a bridge",
+      "body": "On the south bank of the Yarra I waited in the shade of a bridge and framed the bright buildings beyond. The dark upper edge gave an ordinary Melbourne skyline a different rhythm.",
+      "translation": {
+        "title": "桥下的雅拉河",
+        "body": "在Yarra河的南岸，我在一座桥的荫下等，然后在外边架起明亮的建筑物。深色上缘赋予了普通的墨尔本天际线不同的节奏。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lane names in the back of a book",
+      "body": "I keep a list of Melbourne laneways on the endpaper of a paperback. Beside each name goes one detail, like a blue door or a narrow staircase, instead of a star rating.",
+      "translation": {
+        "title": "记在书末的巷名",
+        "body": "我保留了墨尔本车道的列表，在一张纸背面的纸上。 除了每个名字都有一个细节，比如蓝门或狭长的楼梯，而不是恒星评级。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Riverbank shorthand",
+      "body": "On Melbourne’s Southbank I used long lines for the Yarra and little vertical strokes for the people on the far bank. My sketch took a minute; recognising the place took even less.",
+      "translation": {
+        "title": "河岸速记",
+        "body": "在墨尔本的南岸，我为Yarra使用长线，为远岸的人们使用小竖线。 我草图花了一分钟，认得的地方就更少了。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "milan": [
+    {
+      "title": "Brera in window frames",
+      "body": "In Brera I compared the proportions of three windows along a single Milan street. Once I stopped trying to draw entire buildings, the differences became much easier to see.",
+      "translation": {
+        "title": "从窗框看布雷拉",
+        "body": "在布雷拉，我比较了米兰大街上三个窗户的比例。 一旦我不再试图绘制整个建筑，这些差异就变得更容易看到。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Navigli table for sharing",
+      "body": "Around the Navigli I like to order something small to share before deciding on dinner. From a canal-side table the conversation tends to last longer than the first plate.",
+      "translation": {
+        "title": "在纳维利运河区一起吃饭",
+        "body": "在纳维格利附近，我喜欢在决定晚餐之前，点些小东西来分享，从一个运河边的桌子上，对话往往比第一个板块持续更长。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Milano reflected upside down",
+      "body": "I turned a Navigli reflection upside down on my phone. The façades nearly looked solid again, except for one bicycle in the water that the ripples had stretched into a loop.",
+      "translation": {
+        "title": "倒影里的米兰",
+        "body": "我把纳维格利的反射倒在我的手机上外观几乎再次凝固，除了水中有单车被波纹拉入环外。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Brera bookshop detour",
+      "body": "When I browse art books in Brera, I pick a window or frame in a picture and try to find a similar shape on my walk home. Milan becomes a surprisingly good companion volume.",
+      "translation": {
+        "title": "绕道去布雷拉的书店",
+        "body": "当我在布雷拉浏览艺术书籍时，我从一张照片中取出一扇窗子或相框，并试图在我的回家的行走中找到一个相类似的形状。米兰成为惊人的好伙伴。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Trees against the castle",
+      "body": "In Parco Sempione I drew a loose screen of branches with the castle behind it. Leaving gaps in the foliage was more important than adding leaves.",
+      "translation": {
+        "title": "城堡映衬下的树",
+        "body": "在Parco Sempione，我画了一张松散的树枝屏幕，后面是城堡。 在叶片中留下空隙比添加叶子更重要。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "montreal": [
+    {
+      "title": "Old Montréal before the long view",
+      "body": "In Old Montréal I followed the line of the stone façades toward the port. The change from close-set doors to open water was my favourite part of the route.",
+      "translation": {
+        "title": "看远景前先走走蒙特利尔老城",
+        "body": "在老蒙特雷阿尔，我沿着石头外观走向港口。 从封闭式门到开水的改变，是我最喜欢的路线的一部分。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Two bagels in Mile End",
+      "body": "A friend and I split two different bagels in Mile End. We compared the crust first, then the chewy middle. A short Montréal lunch made a remarkably good tasting exercise.",
+      "translation": {
+        "title": "在迈尔恩德分两个贝果",
+        "body": "一个朋友和我分了两个不同的百吉饼，在万里端。 我们先比较了地壳，然后是咀嚼的中间。一次简短的蒙特雷尔午餐，做了一个非常好的品尝练习。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Mount Royal through the trees",
+      "body": "On Mount Royal I kept a few dark branches at the edge of my skyline photograph. Clipping them out made the view look wider, but also took the mountain out of the story.",
+      "translation": {
+        "title": "从树间看皇家山",
+        "body": "在皇家山上，我在天际线照片的边缘保留了几根深色的树枝。把他们挤出，让景色看起来更宽广，但也把山从故事中取出。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "An accent on my Montréal map",
+      "body": "I copied the French street names in Old Montréal exactly as I saw them. Putting the accents back when I wrote up the walk made the page sound closer to the city.",
+      "translation": {
+        "title": "蒙特利尔地图上的重音符号",
+        "body": "我在老蒙特雷亚尔抄了法国街名，就像我看到的一样，当我写起这段话时，把口音放回去，使这页声音更接近城市。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A skyline in pencil grades",
+      "body": "On Mount Royal I used a soft pencil for the nearest trunk and a hard one for downtown Montréal. The skyline only needed a few faint rectangles to feel far away.",
+      "translation": {
+        "title": "用深浅不同的铅笔画天际线",
+        "body": "在皇家山上，我用一把软铅笔，指向最近的后车厢，和一把硬铅笔，指向蒙特雷亚尔市中心，天际线只需要几个微弱的矩形就可以感到遥远。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "munich": [
+    {
+      "title": "A slow circle of Marienplatz",
+      "body": "I made a slow lap of Marienplatz looking at the square’s edges before looking up at the town hall. The simpler buildings around it helped me see how elaborate the centrepiece really is.",
+      "translation": {
+        "title": "慢慢绕一圈玛利亚广场",
+        "body": "我用Marienplatz慢跑一圈看着广场的边缘， 它周围的更简单的建筑，帮助我了解了中心是怎样精心设计的。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A picnic from Viktualienmarkt",
+      "body": "At Munich’s Viktualienmarkt I bought a little cheese, a pretzel and fruit to share. Shopping for a single picnic turned the market from a maze into three enjoyable decisions.",
+      "translation": {
+        "title": "在谷物市场备一份野餐",
+        "body": "在慕尼黑的Viktualienmarkt，我买了一罐起司、一瓶脆饼和水果来分享。买单野餐，将市场从迷宫变成了三个令人愉快的决定。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reflections near Marienplatz",
+      "body": "After a shower I looked for the town hall in the paving near Marienplatz. A small puddle held one tower; I liked that fragment better than a photograph of the entire front.",
+      "translation": {
+        "title": "玛利亚广场旁的倒影",
+        "body": "洗完澡后，我在Marienplatz附近的平地上寻找市政厅。 一个小水坑支撑了一座塔；我更喜欢那块碎片，而不是整个前方的照片。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Two versions of Munich",
+      "body": "I wrote München on one side of my bookmark and Munich on the other. It helped me follow the German signs around Marienplatz and then find the same names in my English book.",
+      "translation": {
+        "title": "慕尼黑的两个名字",
+        "body": "我给慕尼黑写了书签，给慕尼黑写了，它帮助我沿着Marienplatz周围的德国标志，然后在我的英语书中找到同名名。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "English Garden, drawn from the bank",
+      "body": "In Munich’s English Garden I followed one bend in the stream with my pencil. The water stayed white and the darker roots along the bank supplied the shape.",
+      "translation": {
+        "title": "在河岸画英国花园",
+        "body": "在慕尼黑的英国花园里，我用我的铅笔在溪中走过弯道。水保持了白色，沿岸更深的根为外形提供补给。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "naples": [
+    {
+      "title": "One straight line through Naples",
+      "body": "Walking Spaccanapoli, I paid attention to the side streets rather than the road ahead. Each opening gave the same straight walk an entirely different little stage.",
+      "translation": {
+        "title": "一条直线穿过那不勒斯",
+        "body": "步行斯帕克卡纳波利， 我关注的边上街道，而不是前面的道路。 每次开场都给了同样的直走，一个完全不同的小舞台。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Pignasecca shopping question",
+      "body": "At Pignasecca I choose one vegetable I recognise and ask how a vendor likes to cook it. In Naples the answer can be a better guide to dinner than a long recipe.",
+      "translation": {
+        "title": "在皮尼亚塞卡市场问个问题",
+        "body": "在Pignasecca，我选了一个我认识的蔬菜， 问一个小贩如何喜欢烹饪它。在那不勒斯，答案比长的食谱更能指导晚餐。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The water beside Castel dell’Ovo",
+      "body": "On Naples’ seafront I framed the water just beside Castel dell’Ovo. A fishing boat gave the foreground a scale; Vesuvius needed only a faint outline in the distance.",
+      "translation": {
+        "title": "蛋堡旁的海水",
+        "body": "在那不勒斯的海口上，一艘渔船给前方一个分级；而维苏威斯只需要一个微弱的相距轮廓。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Spaccanapoli on a slip of paper",
+      "body": "I drew Spaccanapoli as one long line on a bookmark, with ticks for the turns I took. My walk through Naples became something I could slip back into the book.",
+      "translation": {
+        "title": "纸条上的斯帕卡纳波利街",
+        "body": "我在书签上画出斯帕克卡纳波利一行长线，有我转弯的滴答声，我穿越那不勒斯，变成了我可以溜回书里的东西。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Sketching the bay in an arc",
+      "body": "Near Castel dell’Ovo I began with the arc of the Naples shoreline. The houses only needed a scatter of marks along it; drawing the curve well was enough.",
+      "translation": {
+        "title": "用一道弧线画海湾",
+        "body": "在Castel dell-Ovo一世附近， 这些房屋只需要沿它一团乱花；绘制出曲线的井就足够了。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "new-york": [
+    {
+      "title": "The bridge has a rhythm",
+      "body": "On the Brooklyn Bridge walkway I counted the spaces between cables rather than the steps. Their spacing changes as you approach the tower and turns the crossing into a little lesson in perspective.",
+      "translation": {
+        "title": "布鲁克林桥的节奏",
+        "body": "走在布鲁克林桥的人行道上，我数的是缆索之间的空隙。越靠近桥塔，眼前的间距就越不一样，过一趟桥像是上了一堂小小的透视课。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Lower East Side lunch to split",
+      "body": "On the Lower East Side I share a bagel so there is room to try a pickle afterwards. The two tastes make a more memorable lunch together than either does on its own.",
+      "translation": {
+        "title": "在下东区分一份午餐",
+        "body": "我在下东区跟朋友分了一个贝果，给接下来的酸黄瓜留点肚子。两种滋味一起吃，比单吃哪样都更让人记得这顿午饭。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A window onto the High Line",
+      "body": "On the High Line I aimed along a street instead of at the skyline. Cars below and brickwork close to the path put three different heights into one New York frame.",
+      "translation": {
+        "title": "从高线公园看街道",
+        "body": "在高线公园，我把镜头对准街道而非天际线。下方的车流、步道旁的砖墙和远景，让纽约三种不同的高度出现在一张照片里。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A neighbourhood inside a book",
+      "body": "I wrote Lower East Side street names on the back of a used-book receipt. The receipt became my bookmark, so the route and the story have stayed together.",
+      "translation": {
+        "title": "夹在书里的街区",
+        "body": "我写了下东区街名，在旧书收据的背面。收据成了我的书签，所以路线和故事一直在一起。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The rails beneath the garden",
+      "body": "On the High Line I drew a short stretch of old rail disappearing into the planting. Two straight lines were all it took to show what this New York garden used to be.",
+      "translation": {
+        "title": "花园底下的铁轨",
+        "body": "在高架线上，我画出一段短长的老铁路，消失在种植中。这两道直线是用来展示纽约花园的。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "nice": [
+    {
+      "title": "Between two ochre walls",
+      "body": "In Vieux Nice I walked a lane just wide enough to catch a stripe of sky. In my drawing that blue strip mattered as much as either ochre wall.",
+      "translation": {
+        "title": "两面赭色墙之间",
+        "body": "在Vieux Nice，我走了一条宽到可以捕捉出一丝条纹的道。 在我画的蓝色条纹，和奥克瑞墙一样重要。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A socca break near Cours Saleya",
+      "body": "Near Cours Saleya I like sharing socca while it is still warm. The crisp edges go first; the softer middle is the part that makes me slow down.",
+      "translation": {
+        "title": "在萨莱亚广场旁吃鹰嘴豆薄饼",
+        "body": "在沙雷雅城堡附近，我喜欢在暖和的时候分享香肠脆的边缘先走；更柔软的中间是让我慢下来的部分。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Pebbles before the Baie des Anges",
+      "body": "On the Nice seafront I put the camera low enough to catch the pebbles. A strip of rough foreground changed the blue bay from a flat colour into a real distance.",
+      "translation": {
+        "title": "天使湾前的鹅卵石",
+        "body": "在尼斯海口，我把相机，低到足以接取卵石。一条粗糙的前地将蓝色海湾从平地颜色改为了真正的相去。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Nice in the colours of a cover",
+      "body": "I carried a book with an ochre cover through the old town and looked for the same shade on a wall. In the changing light of Vieux Nice I found several near matches.",
+      "translation": {
+        "title": "用封面的颜色记住尼斯",
+        "body": "我带了一本书，上面有一块青色的被子，穿过了老城，并在一面墙上寻找同样的遮荫物，在Vieux Nice的光线变化中，我发现了几起相近的火柴。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The shape of the Baie des Anges",
+      "body": "I drew the curve of the bay without looking down at the paper. The line came out uneven, but that single mark caught Nice better than my careful row of windows.",
+      "translation": {
+        "title": "天使湾的形状",
+        "body": "我画了海湾的曲线，却不看报纸线出得不均匀，但那个单行图，比我小心的一行窗户好得多。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "osaka": [
+    {
+      "title": "An island walk in Nakanoshima",
+      "body": "I followed one side of Nakanoshima and returned along the other. In Osaka an island makes an excellent walking boundary: two riverside views and very little chance of losing the route.",
+      "translation": {
+        "title": "漫步中之岛",
+        "body": "我跟着中野岛的一面，沿着另一边回来，在大阪，一个岛屿是一个极好的行走边界:两道河边观点和失去航道的几率很小。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Takoyaki needs a moment",
+      "body": "Around Dōtonbori I always give the first takoyaki a moment to cool. Sharing the tray helps: while one person points out a sign above the canal, the other gets the next bite ready.",
+      "translation": {
+        "title": "章鱼烧要等一等再吃",
+        "body": "我总是给第一个塔克雅基一个冷静的时间分享托盘有帮助:虽然一人在运河上方指出一个标志，而另一人则得到下一口准备。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Neon broken by a boat",
+      "body": "I pointed my camera into the Dōtonbori canal just after a boat had passed. The signs broke into coloured strokes; I left the real lettering outside the frame.",
+      "translation": {
+        "title": "被船划碎的霓虹",
+        "body": "我用相机对准了Dōtonbori运河，就在一艘船过后标志被打入了彩色的中风； 我把真实的字母写入了框外。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading Osaka from its bridges",
+      "body": "A pocket map of Nakanoshima makes bridges look like small connecting strokes. I wrote a line beside each one about what I could see from the middle.",
+      "translation": {
+        "title": "从桥梁读大阪",
+        "body": "中野岛的口袋地圖使桥梁看起来像小接通中风。 我写了一条线，旁边的每一个我可以看到，从中间。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Drawing the moat before the castle",
+      "body": "In Osaka Castle Park I started with the moat, then added the stone slope above it. By the time I reached the castle, the page already explained its height.",
+      "translation": {
+        "title": "先画护城河，再画城堡",
+        "body": "在大阪城堡公园一号从护城河起步，再将上方的石坡加入。 当我到达城堡时，页面已经解释了它的高度。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "oxford": [
+    {
+      "title": "One lap of Radcliffe Square",
+      "body": "I circled Radcliffe Square before choosing a drawing spot. From one corner the dome fills the view; a few steps sideways let the surrounding towers answer it.",
+      "translation": {
+        "title": "绕拉德克利夫广场走一圈",
+        "body": "我先在拉德克利夫广场盘旋，然后再选画点，从一角起，穹顶就填满了风景；几步边让周围的塔来回答。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch under the Covered Market roof",
+      "body": "In Oxford’s Covered Market I choose lunch by doing one complete lap first. It helps me notice the small counters between the more obvious windows, and usually changes my order.",
+      "translation": {
+        "title": "在牛津室内市场吃午餐",
+        "body": "在牛津的封面市场，我选择午餐，先做一圈。 它能帮助我注意到更明显的窗口之间的小柜台，通常会改变我的顺序。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Oxford through a narrow lane",
+      "body": "I used the opening of a lane near Radcliffe Square as a frame for the round library. The contrast between cramped foreground and generous curve made the photograph.",
+      "translation": {
+        "title": "从窄巷里看牛津",
+        "body": "我用拉德克利夫广场附近的一条道作为圆形图书馆的框架。紧凑的前缘和宽敞的曲线的对比，使照片。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A book walk without a reading list",
+      "body": "I carried one Oxford paperback to Radcliffe Square and read until a place name appeared. Finding it on foot was a better break between chapters than reaching for my phone.",
+      "translation": {
+        "title": "一场没有书单的书香散步",
+        "body": "我背着一张牛津纸回拉德克利夫广场，读到地名出现为止徒步找到它，是在章节之间更好的突破，而不是为我的手机。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Christ Church Meadow in a few marks",
+      "body": "At Christ Church Meadow I put the tree line low and left the sky mostly untouched. One moving figure on the path gave the whole broad space a scale.",
+      "translation": {
+        "title": "几笔画出基督堂草甸",
+        "body": "在基督会Meadow，我把树线，低，留下天空大部分未被触及。 一个在路上移动的人物给了整个广阔的空间一个尺度。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "paris": [
+    {
+      "title": "A second glance into the Marais",
+      "body": "In the Marais I stayed on the public street and looked through open carriage entrances. A flash of courtyard behind the façade made the block feel much deeper than it appeared on the map.",
+      "translation": {
+        "title": "再看一眼玛黑区",
+        "body": "在Marais一世留在了公共街上，通过露天马车出入口查看。外观后方一闪一闪的庭院使街区感觉比地图上出现的要深得多。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Marché d’Aligre supper",
+      "body": "At Marché d’Aligre I bought fruit first and let its ripeness decide dessert. Bread and a small piece of cheese took care of the rest of a Paris supper for two.",
+      "translation": {
+        "title": "阿利格尔市场的晚餐",
+        "body": "在Marché d'Aligre， 我先买了水果，面包和一小块起司，照顾了巴黎晚餐的其余部分，为两人。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The canal underneath a footbridge",
+      "body": "At the Canal Saint-Martin I stood where a footbridge cut across its reflection. For a moment the bridge made two arcs, one in iron and one that a duck could erase.",
+      "translation": {
+        "title": "人行桥下的运河",
+        "body": "在圣马丁运河，我站在一座人行道桥上，穿过它的倒影。有一瞬间，桥梁制造出两道弧形，一道用铁制成，一道用鸭子可以抹去。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The Marais in a paperback margin",
+      "body": "I pencilled a little carriage arch beside a chapter set in the Marais. On the street I could compare the book’s imagined courtyard with the glimpse beyond an actual doorway.",
+      "translation": {
+        "title": "平装书页边的玛黑区",
+        "body": "我用铅笔把马车拱门，放在马来海峡的一章旁边，在街上，我可以把书所想象的庭院与实际门外的一瞥相提并论。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Sketching the lock gates",
+      "body": "At the Canal Saint-Martin I drew the heavy lock gates first and the people on the bridge last. Making the figures tiny was what finally gave the machinery its weight.",
+      "translation": {
+        "title": "速写船闸",
+        "body": "在圣马丁运河，我先画出重锁门，再画出桥上的人。使数字变得微小，是机械最终的重量。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "perth": [
+    {
+      "title": "Turning away from the Perth skyline",
+      "body": "At Elizabeth Quay I turned inland after tracing the waterfront. One block changed the view from broad sky and river to the narrow rhythm of central Perth’s doorways.",
+      "translation": {
+        "title": "背对珀斯的天际线",
+        "body": "在伊莉莎白奎，我追踪了海口后，转向了内陆，一个街区将视野从宽阔的天空和河流改变为珀斯市中心门道的狭长节奏。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Dinner one block at a time",
+      "body": "In Northbridge I like choosing a dish first and a dessert place on the walk afterwards. The short gap between them lets a Perth evening become a route of its own.",
+      "translation": {
+        "title": "一条街走一段晚餐",
+        "body": "在北桥，我喜欢先选择一盘菜，然后在散步时选择一个甜点地。 他们之间的短暂差距让珀斯之夜成为自己的一条路线。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The Swan River as a ribbon",
+      "body": "From Kings Park I left the Swan River as a bright diagonal through the frame. I kept the buildings small; the shape of the river is what fixed the picture in Perth.",
+      "translation": {
+        "title": "像丝带一样的天鹅河",
+        "body": "从金斯公园我离开天鹅河，作为明亮的对角穿过框架。 我保留了小建筑；河的形状就是珀斯的图案。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Naming the bend in the river",
+      "body": "I paused my Perth reading to trace the Swan River around Elizabeth Quay on a map. The river bend made a far better bookmark than a page number.",
+      "translation": {
+        "title": "给河湾写上名字",
+        "body": "我暂停了珀斯的阅读，以追踪伊莉莎白·奎伊周围的斯旺河，在地图上河道弯道造出比页码更好的书签。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Two distances from Kings Park",
+      "body": "In Kings Park I drew a nearby spray of leaves sharply and the city below with the side of a pencil. Soft towers and crisp leaves put Perth in the right order.",
+      "translation": {
+        "title": "国王公园里的两重远近",
+        "body": "在金斯公园，我画出一幅相邻的喷出叶子的相片， 城市下面还有铅笔的一面。柔软的塔和脆薄的叶子，把珀斯放在正确的顺序。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "phuket": [
+    {
+      "title": "A walk under old-town arcades",
+      "body": "In Phuket Old Town I followed the rhythm of the covered walkways. A narrow shopfront is easy to miss alone; three or four side by side make a pattern worth stopping for.",
+      "translation": {
+        "title": "走在普吉老城的骑楼下",
+        "body": "在普吉老城，我跟着，被覆盖的走道的节奏。 一个狭窄的店面很容易单独错过；三到四个相并立的图案值得停下来。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch off Thalang Road",
+      "body": "Near Thalang Road I look for a bowl of Phuket-style Hokkien noodles to share. Thick noodles and a little broth make an excellent pause between two stretches of old-town façades.",
+      "translation": {
+        "title": "在塔朗路旁吃午餐",
+        "body": "在Tharang路附近，我找一碗普基特风格的Hokkien面来分享。浓浓的面条和小汤在两道老城外观之间，保持了良好的停顿状态。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Shutters on Thalang Road",
+      "body": "I chose a short stretch of Thalang Road and made three photographs of shutters. Keeping the frame the same width let the colours and the spacing tell the story.",
+      "translation": {
+        "title": "塔朗路的百叶窗",
+        "body": "我选择了Thamang路的短道速滑，并拍摄了三张百叶窗的照片。保持相框相同的宽度让颜色和相距讲述故事。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Phuket page of five-foot ways",
+      "body": "I drew a tiny covered walkway beside my notes on Phuket’s old town. Returning to Thalang Road, I read the street from the shade instead of from the middle of the road.",
+      "translation": {
+        "title": "书页里的普吉五脚基",
+        "body": "我在普吉旧城的笔记旁画出一条被遮住的小走道。回到泰朗道后从荫道读出道来，取自道中道。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Andaman light on a blank page",
+      "body": "On Phuket’s Andaman coast I left the sunlit water as plain paper. A few strokes for the darker headland made it brighter than any white pencil could.",
+      "translation": {
+        "title": "在白纸上留下安达曼海的光",
+        "body": "在普吉的安达曼海岸，几下黑暗地头的中风，使它比任何白铅笔都亮。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "porto": [
+    {
+      "title": "Ribeira, one level up",
+      "body": "From the Ribeira waterfront I climbed just one flight of public steps and looked back. The Douro was still in sight, but the foreground had changed from boats to tiled roofs.",
+      "translation": {
+        "title": "从高一层看里贝拉",
+        "body": "从里贝拉河滨，我爬上一条公共台阶，回头看杜罗号仍然在视线中，但前地已经由船只改为了平地屋顶。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Bolhão in a paper bag",
+      "body": "In Mercado do Bolhão I plan a snack around what will travel well downhill. Bread, a little cheese and fruit make it to the Douro much more happily than an overfull tray.",
+      "translation": {
+        "title": "把博良市场装进纸袋",
+        "body": "在梅尔卡多多博尔哈奥，我计划一个小吃，环绕着那些会走下坡路的。面包，一点起司和水果，让它去杜罗，比一个过度饱满的托盘更快乐。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A bridge in the Douro",
+      "body": "I photographed the Dom Luís I Bridge from the riverside, then tried again using only its reflection. The second arch was never quite symmetrical, which is why I kept it.",
+      "translation": {
+        "title": "杜罗河里的桥影",
+        "body": "我从河边拍摄了多姆·路易斯一世大桥的照片，然后再次尝试只使用其反射。 第二道拱门从来没有完全对称，这就是为什么我保留了它。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A map with two levels",
+      "body": "Porto’s street map needs a margin for height. I marked the places where I could see the Dom Luís I Bridge above me and where I could look along its deck.",
+      "translation": {
+        "title": "一张分上下层的地图",
+        "body": "波尔图的街道地图需要高度的幅度 。 我标出我能看到多姆·路易斯一世桥上方的地方，。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Ribeira in stacked rectangles",
+      "body": "On the Douro bank I sketched the Ribeira houses as uneven stacks of rectangles. A few roof angles and one boat in front turned the blocks back into Porto.",
+      "translation": {
+        "title": "用层叠的方块画里贝拉",
+        "body": "在杜罗河岸，我画出里贝拉的房子，是一叠不均匀的矩形有几个屋顶角度和前面的一艘船使街区回向了波尔图。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "quebec": [
+    {
+      "title": "Walking a piece of the ramparts",
+      "body": "In Old Québec I followed a short section of the fortifications instead of trying to circle everything. From a gate I could compare the view out toward town with the view back inside.",
+      "translation": {
+        "title": "沿着魁北克城墙走一段",
+        "body": "在\"老魁北克\"，我跟随短段的防御工事，而不是试图环绕一切。 从一个门，我可以比较，向外的景向镇与，后面的景向内。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Petit-Champlain pause",
+      "body": "I took something warm to eat near Rue du Petit-Champlain and chose a seat facing the steps. In this part of Québec City a lunch break can double as a lesson in how the streets connect.",
+      "translation": {
+        "title": "在小香普兰街歇一歇",
+        "body": "我带了些温暖的东西在路德·德·皮特-尚普兰(Rue du Petit-Champlain)附近吃，并选择了正对着台阶的座位。 在魁北克市的这一部分，午餐休息时间可以翻一番，作为街道联系的教训。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lower Town from a landing",
+      "body": "I paused on a landing above Petit-Champlain and let the steps lead into the frame. The slope does most of the work in a Québec City picture; the camera just needs room for it.",
+      "translation": {
+        "title": "从阶梯平台看下城区",
+        "body": "我暂停了降落，在Petit -Champlain上面，让台阶进入框架。斜坡在魁北克市的一幅图片中做大部分工作；相机只需要空间就可以了。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading Québec through its gates",
+      "body": "I copied a gate name into my notebook before walking under it. Later it was easy to find the same point in an account of Old Québec even when the neighbouring streets had different names.",
+      "translation": {
+        "title": "从城门读魁北克",
+        "body": "我在笔记里抄了门名，然后走进去了，后来，即使相邻街道的名称不同，在老魁北克的叙述中也很容易找到同样的观点。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Space on the Plains of Abraham",
+      "body": "On the Plains of Abraham I put the trees near the margin and left a long sweep of paper for the ground. The emptiness was the part of Québec City I wanted to take home.",
+      "translation": {
+        "title": "亚伯拉罕平原上的留白",
+        "body": "在亚伯拉罕平原，我把树画在页边，留出大片纸面给草地。那份空旷，就是我最想从魁北克城带回去的东西。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "queenstown": [
+    {
+      "title": "Following Queenstown Wharf to the water",
+      "body": "At Queenstown Wharf I walked until the shop windows stopped reflecting buildings and began reflecting lake. That was where I turned around and drew my small town map.",
+      "translation": {
+        "title": "沿着皇后镇码头走向湖边",
+        "body": "在皇后城Wharf，我走到商店窗户停止倒行走并开始倒行走湖。 那是我转过身来画我的小镇地图的地方。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Beach Street lunch near the lake",
+      "body": "On Beach Street I look for lunch that can be packed away if the wind comes up. Lake Wakatipu makes a beautiful dining room with an occasionally unpredictable tablecloth.",
+      "translation": {
+        "title": "在比奇街买一份湖畔午餐",
+        "body": "我在海滩街找午餐，如果风吹起的话可以打包走人瓦卡蒂普湖制造出一个美丽的餐厅，配有偶尔无法预料的桌布。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Mountains across Wakatipu",
+      "body": "I lowered the camera until the shore stones filled the bottom edge. Across Lake Wakatipu the mountains suddenly felt farther away, even though I hadn’t taken a step.",
+      "translation": {
+        "title": "瓦卡蒂普湖对岸的山",
+        "body": "我放下相机，直到岸上石头填满了底部山上突然感觉更远， 尽管我没有踏出一步。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Queenstown in lake-shaped margins",
+      "body": "I traced Lake Wakatipu on the endpaper of a travel book. Its bent outline kept reminding me how small one walk along Queenstown’s waterfront really is.",
+      "translation": {
+        "title": "用湖形描下皇后镇",
+        "body": "我在旅行本的纸上找到了瓦卡蒂普湖，它弯曲的轮廓不断提醒我，。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A page for the far shore",
+      "body": "Beside Lake Wakatipu I drew the mountains without shading them. One much darker stone in the foreground did the job of a page full of distant detail.",
+      "translation": {
+        "title": "留一页给远岸",
+        "body": "除了瓦卡蒂普湖… …我画了山，没有遮蔽它们。前面的一块更暗的石头，做了一个充满了遥远细节的页面的工作。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "rio-de-janeiro": [
+    {
+      "title": "The turns of Santa Teresa",
+      "body": "In Santa Teresa I chose a short daytime walk and drew the turns rather than the distances. The bends, slopes and glimpses toward the city made a much truer Rio map than straight lines.",
+      "translation": {
+        "title": "圣特雷莎的弯道",
+        "body": "在圣特蕾莎，我选择了短暂的白天行走，并画出转弯而不是相距。弯道、斜坡和俯瞰城市，绘制出比直线更真实的里约地图。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Lapa lunch with time to sit",
+      "body": "In Lapa I like a sit-down lunch of beans, rice and whatever the kitchen is cooking alongside them. A proper pause gives me enough energy to look up at the arches afterwards.",
+      "translation": {
+        "title": "在拉帕坐下来慢慢吃午饭",
+        "body": "在拉帕，我喜欢坐下来吃一顿豆子，大米，还有厨房边煮的东西。适当的暂停给我足够的精力，之后看看拱门。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Ipanema with the headland in frame",
+      "body": "On Ipanema beach I shifted sideways until the mountains sat clear of the nearest umbrella. The little gap between them was what gave the Rio coastline its depth.",
+      "translation": {
+        "title": "把海岬也收进伊帕内玛的画面",
+        "body": "在伊帕内马海滩上，我转向了侧行走，直到山地清空了最近的雨伞。 它们之间的小差距使得里约海岸线具有了深度。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Santa Teresa in the margin",
+      "body": "I put a tram-shaped doodle in the margin of a chapter about Santa Teresa. On the walk I paid attention to the curves the tracks make around the hillside.",
+      "translation": {
+        "title": "页边的圣特雷莎",
+        "body": "我在关于圣特蕾莎的一章的边缘放出有轨电车形状的面条，在散步时，我注意到了山坡周围的曲道。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A moving game on Ipanema",
+      "body": "On the Ipanema beachfront I tried sketching players instead of the ball. One bent knee and two outstretched arms were enough to suggest where it would land.",
+      "translation": {
+        "title": "伊帕内玛海滩上的一场球赛",
+        "body": "在伊帕内马海滨，我尝试过画球员而不是球，一个弯下膝盖和两个伸起的手臂足以表明它会降落在哪里。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "rome": [
+    {
+      "title": "Trastevere before the next turn",
+      "body": "In Trastevere I followed the joint between two colours of plaster until the street bent out of sight. Roman lanes are good at making a very short walk feel like several little rooms.",
+      "translation": {
+        "title": "在特拉斯提弗列的下一个转角前",
+        "body": "在特拉斯泰维尔，我跟踪了两色石膏之间的关节，直到街道弯曲出视线。罗马道很擅长做一个非常短的行走，感觉就像几个小房间。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Campo de’ Fiori, just enough for lunch",
+      "body": "Around Campo de’ Fiori I like buying enough for a single lunch. A tomato worth slicing and bread to catch the juice make a sound start before a walk to the Tiber.",
+      "translation": {
+        "title": "鲜花广场上刚好够吃的午餐",
+        "body": "在鲜花广场附近，我喜欢只买够一顿午饭的食材。一个值得切开慢慢吃的番茄，再加上一块用来蘸汁的面包，吃完正好散步去台伯河。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Rome below the parapet",
+      "body": "Looking down at the Tiber, I framed the lower embankment below a bridge. A person walking there showed the height of the river walls better than photographing the parapet alone.",
+      "translation": {
+        "title": "从矮墙下看罗马",
+        "body": "看着台伯河，我把下堤架在桥下一个人走在那里，显示了河壁的高度，比独自拍摄石碑要好。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Trastevere street in a sentence",
+      "body": "I copied the name of a Trastevere lane onto my bookmark and gave myself one sentence to describe it. Limewashed wall, tilted shutter, sudden square: no room left for adjectives.",
+      "translation": {
+        "title": "用一句话记住特拉斯提弗列的小街",
+        "body": "我把特拉斯泰维尔车道的名字，复制到我的书签上，并给自己一个句子来形容它被淋洗的墙，倾斜的百叶窗，突然的正方形:没有房间可供形容词使用。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The Tiber in two kinds of pencil",
+      "body": "Along the Tiber I drew a stone bridge firmly and its reflection with a loose hand. Trying to make the second one exact was the quickest way to lose the water.",
+      "translation": {
+        "title": "用两种铅笔画台伯河",
+        "body": "沿着台伯河，我用松动的手画出一座石桥，和它的倒影试图使第二准确，是失去水的最快方法。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "san-francisco": [
+    {
+      "title": "North Beach, a block at a time",
+      "body": "In North Beach I picked a corner café as the finish line and took a different parallel street to get there. In San Francisco a single block can change the slope of the whole walk.",
+      "translation": {
+        "title": "在北滩一条街一条街地走",
+        "body": "在北海滩，我选了个角咖啡馆作为终点线，然后走一条不同的平行街道到达那里。 在旧金山，一个单一的街区可以改变整个行走的坡度。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Ferry Building lunch to carry outside",
+      "body": "At the Ferry Building I buy something I can eat facing the bay. I choose a bench before opening the bag; a gust of San Francisco wind once taught me that part of the recipe.",
+      "translation": {
+        "title": "从渡轮大厦带午餐到户外",
+        "body": "在渡船大楼，我买的东西，我可以吃面对海湾。 我在打开袋子前选了个长椅， 旧金山风头曾教过我那部分菜谱。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The bay through the ferry slips",
+      "body": "I lined up two posts beside the Ferry Building and let them divide the bay into three strips. A departing ferry crossed all three in the time I spent composing the photograph.",
+      "translation": {
+        "title": "透过渡口看海湾",
+        "body": "我排了两个哨所，在费里大楼旁边，让他们把海湾分成三条，在我整理照片时，一艘渡轮渡过三地。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A North Beach book spine",
+      "body": "I went into North Beach with a title written on a scrap of paper. I came out with a different book and a map to the corner mentioned in its first few pages.",
+      "translation": {
+        "title": "书脊上的北滩",
+        "body": "我去了北海滩，上面写着一张废纸的头衔，我拿出了另一本书，和一张地图，到它的前几页中提到的角落。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A quieter San Francisco skyline",
+      "body": "In Golden Gate Park I drew the tops of trees like a city skyline. Every crown had its own outline, and this time the fog could blur the edges without hiding the subject.",
+      "translation": {
+        "title": "旧金山天际线安静的一面",
+        "body": "在金门公园，我画了树木的顶部，像城市的天际线。 每个王冠都有自己的轮廓，这次雾会模糊边缘而不会隐藏主题。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "sao-paulo": [
+    {
+      "title": "Paulista at pavement level",
+      "body": "On Avenida Paulista I looked at the space between the towers: entrances, forecourts and the wide pavement. Those gaps made São Paulo feel walkable in a way a skyline photograph never could.",
+      "translation": {
+        "title": "在人行道上看保利斯塔大道",
+        "body": "在Avenida Paulista上，我查看了塔之间的空间:出入口，前庭和宽阔的人行道。 这些差距使圣保罗觉得可以以天线照片永远无法走走的方式走走。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Liberdade lunch for sharing",
+      "body": "In Liberdade we split a bowl and saved room to look through the grocery shelves. Taking home one unfamiliar ingredient can make a São Paulo lunch last into the evening.",
+      "translation": {
+        "title": "在自由区分一份午餐",
+        "body": "在Liberdade，我们分出一碗，并节省了房间，查看杂货架。带回家一种不熟悉的成分，可以做圣保罗的午餐，最后到晚上。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A red accent on Avenida Paulista",
+      "body": "Near MASP I waited to place a small patch of red against the darker buildings beyond. A bright colour needs very little of the frame to give a São Paulo photograph a centre.",
+      "translation": {
+        "title": "保利斯塔大道上的一点红",
+        "body": "在MASP附近，我等待着放置一丁点红色来对抗外面更黑暗的建筑物。明亮的颜色很少需要框来给圣保罗一张照片一个中心。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading the signs in Liberdade",
+      "body": "I copied a few shop signs from Liberdade into my notebook, switching between letters and drawn shapes. The page says as much about São Paulo’s many histories as my route map does.",
+      "translation": {
+        "title": "读自由区的招牌",
+        "body": "我从利伯达德抄了几个店牌，在我的笔记本里，换了字母和画出形状与我的路线图一样，。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Curves at Ibirapuera",
+      "body": "In Ibirapuera Park I gave myself a page with no straight lines. Paths, branches and the curves of the buildings supplied plenty of material without drawing the skyline.",
+      "translation": {
+        "title": "伊比拉普埃拉公园里的曲线",
+        "body": "在Ibirapuera公园，我给自己一个没有直线的页面。建筑物的路径、分枝和曲线提供了大量材料，但没有绘制出天线。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "sapporo": [
+    {
+      "title": "Under the Tanukikōji roof",
+      "body": "I walked a stretch of Tanukikōji looking at the changing light under the arcade roof. At each crossing Sapporo briefly opened to the sky, then closed over the next block.",
+      "translation": {
+        "title": "狸小路的顶棚下",
+        "body": "我徒步走在塔努基克吉，看着拱廊屋顶下不断变化的光芒，在每次穿越札幌时，都会短暂地向天空开放，然后在下一个街区关闭。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Nijō Market in a small bowl",
+      "body": "At Nijō Market I prefer a small seafood bowl to a long sequence of hurried tastings. I can look properly at the colours and taste each part before stirring everything together.",
+      "translation": {
+        "title": "二条市场的一小碗",
+        "body": "我更喜欢小海鲜碗，而不是一连串的快餐，我可以正确观察颜色，品尝每一部分，然后再把一切都搅在一起。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Looking down Ōdōri Park",
+      "body": "At Ōdōri Park I lined up the blocks of greenery leading toward the TV tower. A person crossing the nearest path broke the symmetry just enough.",
+      "translation": {
+        "title": "纵看大通公园",
+        "body": "我在达里公园排出绿地，通往电视塔一个人越过最近的路径，打破了对称性，刚刚足够。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Sapporo map you can count",
+      "body": "Sapporo’s street grid makes a satisfying page of notes. I counted blocks out from Ōdōri Park and wrote one thing I saw in each, like a row of tiny chapters.",
+      "translation": {
+        "title": "一张可以数街区的札幌地图",
+        "body": "札幌的街道网格，做了一页令人满意的笔记。 我从D'dōri公园里数出街区， 写了一件我看到的东西， 每一个，像一行小章节。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A long garden in short sketches",
+      "body": "I treated each block of Ōdōri Park as a separate panel. Together the little sketches made a long strip of Sapporo without needing an enormous sheet of paper.",
+      "translation": {
+        "title": "用几幅小画记下长长的公园",
+        "body": "我将每个街区的'd'ri 公园作为一个单独的面板。 小草图一起做了一长条札幌而不需要一幅巨大的纸。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "seattle": [
+    {
+      "title": "Pioneer Square in brick and iron",
+      "body": "In Pioneer Square I looked at what marked the ground floor off from the floors above. A painted column or iron detail made a better starting point than trying to draw an entire Seattle block.",
+      "translation": {
+        "title": "先锋广场上的砖与铁",
+        "body": "在先锋广场上，我从上面的地上看一看地面的标志。被画出柱子或铁细节的起点，比试图画出整个西雅图区块要好。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Pike Place beyond the first counter",
+      "body": "At Pike Place Market I do a slow lap before choosing lunch. The stall I remember afterwards is often the one with the smallest sign and the best conversation.",
+      "translation": {
+        "title": "在派克市场多走过一个柜台",
+        "body": "在派克广场市场，我做一个慢腿，之前选择午餐。 我后来记得的摊位，经常是最小的标志和最好的谈话。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Seattle from across Lake Union",
+      "body": "From Gas Works Park I kept a little of the old machinery in the foreground. Lake Union between that metal edge and the skyline gave the picture a distinctly Seattle scale.",
+      "translation": {
+        "title": "隔着联合湖看西雅图",
+        "body": "从煤气工程公园，我保留了一些旧的机器，在前地。 在金属边缘和天际线之间的湖泊联盟，给画面带来了明显的西雅图尺度。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A book bag for Pioneer Square",
+      "body": "I keep enough space in my bag for a used book when walking around Pioneer Square. A bookseller’s pencilled note can be as interesting a bit of Seattle history as the story inside.",
+      "translation": {
+        "title": "带着书袋逛先锋广场",
+        "body": "我在包里留了足够空间，供在先锋广场上走走时用过一本书书商的铅笔笔可以和书中的故事一样有趣。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Industrial shapes at Gas Works Park",
+      "body": "At Gas Works Park I drew the machinery as plain cylinders, then added the walkers on the hill. The contrast was enough to tell the story of the site without a paragraph of labels.",
+      "translation": {
+        "title": "煤气厂公园里的工业轮廓",
+        "body": "在燃气工程公园，我画的机械是平整的圆柱形，然后在山上增加了行走者。 这一对比足以说明网站的故事，没有标注一款。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "seoul": [
+    {
+      "title": "A quiet walk in Bukchon",
+      "body": "In Bukchon I kept to public lanes, spoke softly and sketched rooflines rather than open doorways. The slope lines up the hanok roofs in layers; you can see plenty without disturbing anyone at home.",
+      "translation": {
+        "title": "在北村轻声漫步",
+        "body": "在布克川，我一直走在公道上，轻轻地说话并勾画出屋顶线，而不是打开门道。坡道以地层排列起高檐屋顶；你可以看到很多东西，而不会在家中打扰任何人。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A bindaetteok to split",
+      "body": "At Gwangjang Market I shared a mung-bean pancake while it was still crisp. It was worth waiting a moment between bites to notice the soft middle as well as the browned edges.",
+      "translation": {
+        "title": "分一张绿豆煎饼",
+        "body": "在光江市场，我分享了一块豆饼，而它仍然是脆的。值得在咬之间等待一会儿，才能注意到柔和的中间，以及被褐色的边缘。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Seoul from stream level",
+      "body": "I lowered the camera to the Cheonggyecheon stream and kept one street bridge overhead. Two levels of Seoul ended up in the same photograph without needing a wide skyline.",
+      "translation": {
+        "title": "贴着溪水看首尔",
+        "body": "我把相机放下到Cheonggecheon溪上，并保留了一条街桥的上方。首尔的两层最终在同一相片中，不需要宽阔的天际线。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading rooflines in Bukchon",
+      "body": "After a chapter on hanok construction, I went to Bukchon to look for just one detail: where the eaves turn up. One question made for a much better walk than a long checklist.",
+      "translation": {
+        "title": "从屋檐线条读北村",
+        "body": "后有一章关于汉诺克建筑，我到布克川只寻找一个细节:活生生地出现的地方。 有一个问题比长的清单要好得多。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Stones along Cheonggyecheon",
+      "body": "Beside Cheonggyecheon I drew a few stepping stones and let the white paper run between them. A broken line carried the water farther than a solid blue patch would have.",
+      "translation": {
+        "title": "清溪川边的石头",
+        "body": "除了Cheungiecheon，我画了几个脚踏石，让白皮书在他们之间运行。一条断了的线载出的水比坚固的蓝色地段要远。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "seville": [
+    {
+      "title": "Triana from the river inward",
+      "body": "I crossed the Guadalquivir into Triana and took a single street inland. River views gave way to tilework and thresholds; I drew one border pattern to remember the turn.",
+      "translation": {
+        "title": "从河边走进特里亚纳",
+        "body": "我穿过瓜达尔基维尔河进入了特里亚纳岛，然后在内陆走过一条街道。河流观让位于平板工和阈值；我画出一个边框图案来记住转弯。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch at the Triana market",
+      "body": "At the Mercado de Triana I look for a small plate before shopping for supper. Choosing ingredients is easier once I stop being tempted to buy everything that smells good.",
+      "translation": {
+        "title": "在特里亚纳市场吃午饭",
+        "body": "在Mercado de Triana 我买晚饭前找个小盘子，一旦我不再想买任何香味的东西，选择原料就更容易了。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The Guadalquivir at bridge height",
+      "body": "I framed a reflection on the Guadalquivir and left just a corner of Triana’s bridge above it. Without the metal edge the water could have belonged to almost any river.",
+      "translation": {
+        "title": "站在桥上看瓜达尔基维尔河",
+        "body": "我画出瓜达尔基维尔的倒影， 没有金属边缘，水可能属于几乎任何河流。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A tiled bookmark from Seville",
+      "body": "After a walk in Triana I drew the repeat of a ceramic border on a paper bookmark. Repeating the shape by hand revealed a second pattern I had missed on the wall.",
+      "translation": {
+        "title": "用塞维利亚花砖做书签",
+        "body": "在Triana散步后，我画了纸上书签上陶瓷边框的重复。手动重复的形状，揭示出我在墙上错过的第二个图案。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "María Luisa in shade",
+      "body": "In Parque de María Luisa I sketched from a shaded seat and left the sunlit path empty of pencil. That ribbon of light steered the eye through the page.",
+      "translation": {
+        "title": "树荫里的玛丽亚路易莎公园",
+        "body": "在Parque de María Luisa， 我从一个被遮蔽的座位上画出画像，光线的丝带把眼睛从页面上划过。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "shanghai": [
+    {
+      "title": "在苏州河边看建筑的背面",
+      "body": "沿苏州河散步，我喜欢桥上和桥下各走一段。站高时看得见一排屋顶，走回岸边才注意到仓库的窗和门。两种尺度，放在同一页里正好。",
+      "translation": {
+        "title": "The backs of buildings along Suzhou Creek",
+        "body": "Along Suzhou Creek I like to walk both on a bridge and below it. Up high I see a row of roofs; back on the bank I notice the warehouse windows and doors. Both scales fit nicely on one page.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "愚园路，从一碗葱油拌面开始",
+      "body": "在愚园路附近吃面，我习惯先把碗底的酱汁翻上来，再把葱分给每一筷子。吃完沿街慢慢走，午饭就成了散步路线的起点。",
+      "translation": {
+        "title": "Start Yuyuan Road with scallion-oil noodles",
+        "body": "When I eat noodles near Yuyuan Road, I turn the sauce up from the bottom of the bowl and make sure each bite gets some scallion. A slow walk along the street afterwards turns lunch into the start of a route.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "徐汇滨江，把岸线放低一点",
+      "body": "拍黄浦江时，我先把对岸的建筑放在画面上沿。江面留得越宽，经过的一条船越显得有方向。等它走到空处再按快门，比追着船跑容易。",
+      "translation": {
+        "title": "A lower shoreline on the Xuhui waterfront",
+        "body": "Photographing the Huangpu, I put the far bank’s buildings at the top of the frame. The more space I leave for water, the clearer the direction of a passing boat. It is easier to wait for it to reach that space than to chase it.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "一本书里的上海路名",
+      "body": "读到上海的旧街名，我会把今天的路名写在页边。到了苏州河再找一座桥对照，原来书里相隔几章的人，有时只住在河的两边。",
+      "translation": {
+        "title": "Shanghai street names in a book",
+        "body": "When I read an old Shanghai street name, I write today’s name in the margin. Then I find a bridge on Suzhou Creek to check the map. People who lived chapters apart in the book sometimes lived just across the river.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "徐汇滨江，画一辆经过的自行车",
+      "body": "在江边写生，骑车的人比我的铅笔快。我先画好长椅和岸线，等下一辆车经过时只添两只轮子。静的部分越稳，动的那一下越鲜明。",
+      "translation": {
+        "title": "A passing bicycle on the Xuhui waterfront",
+        "body": "Cyclists on the waterfront are faster than my pencil. I draw the bench and shoreline first, then add just two wheels as the next bike passes. The steadier the still parts are, the clearer that moment of motion becomes.",
+        "locale": "en"
+      }
+    }
+  ],
+  "singapore": [
+    {
+      "title": "Joo Chiat by the width of a doorway",
+      "body": "In Joo Chiat I counted shophouses by their entrances. Colours shift from one frontage to the next, but the repeated width ties a whole Singapore street together.",
+      "translation": {
+        "title": "用门廊的宽度读如切",
+        "body": "在珠琪亚特，我数了商店的入口。颜色从一个前部转向另一个后部，但重复的宽度将整个新加坡街道联系在一起。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "One dish each at Chinatown Complex",
+      "body": "At Chinatown Complex Food Centre we agree on a table before choosing food. Two people and two dishes turn lunch into a tasting, with a seat to return to while the second order is ready.",
+      "translation": {
+        "title": "在牛车水大厦各点一道菜",
+        "body": "在唐人街综合食品中心，在选择食物之前，我们商定一张桌子两人和两道菜将午餐变成一道口味，在第二道菜排好时有座位回放。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Rain colour in Joo Chiat",
+      "body": "After a shower I framed a shophouse wall above the reflection of its colour on the pavement. I wanted a Singapore photograph that almost let you feel the humidity.",
+      "translation": {
+        "title": "如切雨后的颜色",
+        "body": "洗完澡后，我在人行道上用一堵反射出颜色的店面墙架好。 我想要一张新加坡的照片，几乎让你感觉到湿度。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Following a five-foot way on paper",
+      "body": "I drew a line through a row of shophouses in my Singapore notebook. Thinking of the covered walkway as one continuous space changed how I read individual façades in Joo Chiat.",
+      "translation": {
+        "title": "在纸上沿五脚基走一遍",
+        "body": "我在我的新加坡笔记本里画了一行店铺的线条将覆盖的行走道当作一个连续的空间， 改变了我在珠琪特读取个人外表的方式。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Leaves with their own architecture",
+      "body": "At the Singapore Botanic Gardens I drew one folded leaf from the side and then from above. The shape changed so much that I needed the stem in both sketches to show it was the same plant.",
+      "translation": {
+        "title": "叶子也有自己的结构",
+        "body": "在新加坡植物园，我画出一朵折叠的叶子，从侧面取出，再从上方取出。形状变化很大，我需要两幅草图中的干来显示它是同一种植物。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "sydney": [
+    {
+      "title": "Sandstone corners in The Rocks",
+      "body": "In The Rocks I traced one block of Sydney sandstone at arm’s length, from rough edges to smooth door reveals. Different tools seemed to have left different handwriting in the same material.",
+      "translation": {
+        "title": "岩石区的砂岩街角",
+        "body": "在\"岩石\"中，我追踪到一个街区的悉尼砂岩，从粗糙的边缘到平滑的门都揭示出来。不同的工具似乎在同一材料中留下了不同的笔迹。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Haymarket dumplings for two",
+      "body": "In Haymarket we share a plate of dumplings and order the dipping sauces separately. Comparing the last bite with the first is half the pleasure of a Sydney lunch together.",
+      "translation": {
+        "title": "在禧市分饺子",
+        "body": "在海市，我们分享一盘饺子，并分别订购调味汁。 把最后一口和第一口比起来，是悉尼一起吃午餐的快感的一半。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Sydney Harbour, one sail at a time",
+      "body": "From the Royal Botanic Garden foreshore I put a sail in the gap between two harbour landmarks. It took a few minutes of waiting; the moving sail made the fixed skyline look alive.",
+      "translation": {
+        "title": "一面帆一面帆地看悉尼港",
+        "body": "从皇家植物园前岸，我把一帆，在两座港口地标之间的空隙。 它花了几分钟的等待；移动的帆让固定的天际线看起来很活泼。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A harbour map as a bookmark",
+      "body": "I folded a Sydney map until The Rocks and the Botanic Garden sat on opposite faces. Flipping the bookmark now reminds me how the coves interrupt a route that looks short as the crow flies.",
+      "translation": {
+        "title": "用海港地图当书签",
+        "body": "我折叠了一张悉尼地图，直到\"岩石\"和\"植物园\"坐在对面。翻翻书签让我想起了，当乌鸦飞来时，海湾会打断一条很短的路。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A tree frames the harbour",
+      "body": "At the Royal Botanic Garden I drew one branch crisply and left Sydney Harbour in soft pencil behind it. The Opera House needed just a few white shapes across the water.",
+      "translation": {
+        "title": "用一棵树给港湾取景",
+        "body": "在皇家植物园，我画了个树枝，并用软铅笔离开了悉尼港歌剧院只需要水面上几块白色的形状。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "tokyo": [
+    {
+      "title": "Yanaka at the speed of a shop blind",
+      "body": "In Yanaka I watched where shop blinds ended and the private entrances began. Walking slowly made the little changes in level, shade and paving more interesting than a list of addresses.",
+      "translation": {
+        "title": "在谷中慢看店铺卷帘",
+        "body": "在谷中，我留心店铺的卷帘在哪里收住，哪里又成了人家的门口。走得慢了，地面那一级落差、一块阴影、一段铺石，都比记一串门牌有意思。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Breakfast in the outer market",
+      "body": "At Tsukiji Outer Market I take one small portion and eat where the stallholder directs me. My favourite finish is a piece of tamagoyaki, warm enough to taste the sweetness.",
+      "translation": {
+        "title": "在筑地场外市场吃早餐",
+        "body": "在筑地场外市场，我每次只买一小份，在摊主指的地方吃完。最后最喜欢来一块玉子烧，暖暖的，正好尝得到甜味。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "One roof at a time in Yanaka",
+      "body": "I used a longer view down a Yanaka lane to stack three rooflines in one frame. The distant Tokyo buildings stayed soft enough to let the older street keep its scale.",
+      "translation": {
+        "title": "在谷中，一次看一层屋顶",
+        "body": "我把镜头对准谷中巷子的深处，让三层屋顶线落在同一张照片里。远处东京的高楼略微虚化，老街依旧保有自己的尺度。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "An Ueno bookmark between exhibitions",
+      "body": "Around Ueno Park I keep exhibition leaflets as bookmarks. One drawing from a museum page can send me back outside to look at a tree or a roof with fresh eyes.",
+      "translation": {
+        "title": "夹在两场展览间的上野书签",
+        "body": "逛上野公园时，我会留下展览折页当书签。有时美术馆册页里的一幅画，就能让我再走到户外，换个眼光看一棵树或一片屋顶。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Shinobazu Pond in a handful of strokes",
+      "body": "At Ueno’s Shinobazu Pond I drew the nearest stems and left most of the water blank. A few vertical marks held the whole Tokyo skyline comfortably far away.",
+      "translation": {
+        "title": "用几笔勾出不忍池",
+        "body": "在上野的不忍池边，我只画了最近的几根茎，把水面大半留白。几笔竖线，就把东京的天际线稳稳放在了远处。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "toronto": [
+    {
+      "title": "The Distillery District in brick courses",
+      "body": "In Toronto’s Distillery District I followed the horizontal brick courses past a series of tall windows. A doorway interrupts the line like a pause in a sentence; that was where I started my sketch.",
+      "translation": {
+        "title": "从砖墙纹路看酿酒厂区",
+        "body": "在多伦多的Distillery区，门道打断了线条，就像句子中的暂停；这就是我开始我的草图的地方。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Lunch from St Lawrence Market",
+      "body": "At St Lawrence Market I like a peameal bacon sandwich to share. It travels only a very short distance in my hands, which is a good reason to pick the lunch spot first.",
+      "translation": {
+        "title": "从圣劳伦斯市场带走午餐",
+        "body": "在圣劳伦斯市场，我喜欢吃一个芝麻培根三明治，它只在我手中的距离很短，这是首先选择午餐点的好理由。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Toronto from the lake side",
+      "body": "On the waterfront trail I put Lake Ontario in the foreground and just a few towers behind. A gull skimming the water made the distance between the two suddenly visible.",
+      "translation": {
+        "title": "从湖上看多伦多",
+        "body": "在水边的小道上，我把安大略湖放在了前方，后面只有几座塔楼一只海鸥在取出水后，两人的距离突然显现出来。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Toronto page with a red-brick edge",
+      "body": "I tucked a drawing of a Distillery District window into a book on Toronto. Next to the printed history, its uneven sill is a reminder that a building is still a thing you can walk past.",
+      "translation": {
+        "title": "用红砖勾出多伦多的页边",
+        "body": "我在多伦多的书上，插了一张迪斯蒂里区窗户的画，在印刷史旁边，它的不均匀的树枝提醒人们，一座建筑仍然是你能走过的东西。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A line for Lake Ontario",
+      "body": "On Toronto’s waterfront I drew one straight horizon and let everything else cross it: a mast, a tree, a passing head. The page stayed simple but the lake never looked still.",
+      "translation": {
+        "title": "给安大略湖画一条线",
+        "body": "在多伦多的海滨上，我画出一幅直平的地平线，让其他一切穿过它:一棵桅杆、一棵树、一棵过头。页面一直很简洁，但湖面却从未平起平坐。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "valencia": [
+    {
+      "title": "A loop in El Carmen",
+      "body": "In El Carmen I walked around one Valencia block twice, looking at the ground floor first and the roofline second. The two versions of the same street scarcely resembled each other.",
+      "translation": {
+        "title": "绕卡门区走一圈",
+        "body": "在埃尔卡门，我走在瓦伦西亚的一个街区，两次，看一楼和二楼的屋顶。同一条街的两个版本几乎不相像。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A rice question at Mercado Central",
+      "body": "At Valencia’s Mercado Central I asked which rice someone would use for a pan at home. I went in looking for lunch and came out with a useful note for my own kitchen.",
+      "translation": {
+        "title": "在中央市场问问怎么做米饭",
+        "body": "在巴伦西亚的Mercado中心， 我去找午餐，带了一张有用的便条给自己的厨房。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Daylight inside Mercado Central",
+      "body": "At Mercado Central I pointed the camera up at the ironwork before filling the lower edge with fruit. Suddenly the lofty roof and the scale of an orange belonged to the same picture.",
+      "translation": {
+        "title": "中央市场里的日光",
+        "body": "在Mercado中心，我把相机指向了铁厂，然后用水果填满下边。突然间，高高的屋顶和一幅橙色的相片属于同一张相片。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Reading an old river in Valencia",
+      "body": "A Valencia map that labels the Turia Gardens as a former riverbed makes the city easier to read. I followed the long green bend on paper before trying a short stretch on foot.",
+      "translation": {
+        "title": "在瓦伦西亚读一条旧河道",
+        "body": "巴伦西亚地图将图里亚花园标为前河床，使城市更容易被读取。 我跟着纸上长的绿色弯道，然后徒步尝试了一段短长的长度。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Beneath a bridge in the Turia Gardens",
+      "body": "I drew a bridge from the floor of the old riverbed. With a cyclist passing underneath instead of a boat, the sketch almost explains the story of Valencia’s Turia Gardens by itself.",
+      "translation": {
+        "title": "图里亚花园的桥下",
+        "body": "我从旧河床的地上画出一座桥。草图几乎自己解释了巴伦西亚图里亚花园的故事。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "vancouver": [
+    {
+      "title": "Gastown a storey above the pavement",
+      "body": "In Gastown I looked up at the old windows instead of following the crowd at street level. Above the shop signs, the brick façades line up into a more continuous Vancouver street.",
+      "translation": {
+        "title": "抬高一层看煤气镇",
+        "body": "在Gastown，我抬头看旧窗户，而不是跟随街上人群。 在店牌上方，砖头外观排成更连续的温哥华街。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Granville Island picnic",
+      "body": "At Granville Island Public Market I picked bread, something smoked and fruit to share. We chose a seat where we could watch the little boats cross False Creek between bites.",
+      "translation": {
+        "title": "在格兰维尔岛野餐",
+        "body": "在Granville岛公共市场，我选了面包， 一些烟熏和水果分享。 我们选择了一个座位，我们可以看着小船在咬之间穿过假溪。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Stanley Park with water in the frame",
+      "body": "On the Stanley Park seawall I put the city on the far edge of the picture. Water, a curve of path and a single cyclist told me much more about the walk than a full skyline.",
+      "translation": {
+        "title": "把水面留在斯坦利公园的画面里",
+        "body": "在斯坦利公园的防波堤上，我把城市置于画面的边缘水，一曲道和一单骑手告诉我的步行比全天线要多得多。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Two shores of False Creek on one page",
+      "body": "I sketched False Creek on the back of a Vancouver bookshop receipt. Marking Granville Island on one side and downtown on the other made the short boat crossing easy to picture.",
+      "translation": {
+        "title": "同一页上的福溪两岸",
+        "body": "我在温哥华书店的收据背面画了假溪一边是Granville岛，另一边是市中心，使得短船的过行容易想象。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A seawall sketch with one bend",
+      "body": "On the Stanley Park seawall I started with the turn in the path and added trees on the inside of the curve. Nothing else was needed to tell land from water.",
+      "translation": {
+        "title": "画一道弯，记下一段海堤",
+        "body": "在斯坦利公园的防波堤上，我从路口开始，在曲线内侧加了树不需要其他东西来分辨土地与水的关系。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "venice": [
+    {
+      "title": "A Cannaregio walk with no shortcuts",
+      "body": "I chose one canal in Cannaregio and followed it until a bridge let me cross. Venice makes you earn the opposite bank; that little detour is usually the part I remember.",
+      "translation": {
+        "title": "在卡纳雷吉欧走一条没有捷径的路",
+        "body": "我在坎纳雷吉奥选了一条运河，一直跟着它，直到一座桥让我穿过威尼斯让你赚到了相反的一分钱； 通常我记得的就是那个小绕道。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Rialto market bag, lightly packed",
+      "body": "At the Rialto Market I buy only what I want to carry over the next few bridges. A small bag of vegetables and something for lunch make the walk home part of the menu.",
+      "translation": {
+        "title": "轻装逛里亚托市场",
+        "body": "在Rialto市场，我只购买我想要的，承接接下来的几座桥梁。一小袋蔬菜和午餐用的东西使回家的行走成为了菜单的一部分。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "The long view from the Zattere",
+      "body": "On the Zattere I used the edge of the quay to lead the eye across the Giudecca Canal. The wake from a passing boat did more for the picture than another row of façades.",
+      "translation": {
+        "title": "从扎特雷望向远处",
+        "body": "在Zattere上，我用\" ⁇ \"的边缘，带领眼睛穿过了吉德克运河，从过往的船上醒来比另一排外表，更符合画面需要。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Getting lost on a Venetian page",
+      "body": "My Venice bookmark carries the name of a Cannaregio bridge rather than a street. A bridge has two views to recognise, which makes finding my place a little easier.",
+      "translation": {
+        "title": "在威尼斯的书页里迷路",
+        "body": "我的威尼斯书签上写着坎纳雷焦桥的名字，而不是一条街道。一座桥有两种观点需要识别，这使得找到我的位置变得容易一些。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Drawing across the Giudecca Canal",
+      "body": "From the Zattere I kept the Giudecca shoreline low on the page. A few dark windows lined up across the canal were enough to make the far bank feel inhabited.",
+      "translation": {
+        "title": "隔着朱代卡运河写生",
+        "body": "从Zattere，我保持，吉德克海岸低的页面。沿着运河排成一行的几道暗窗，足以让远方的银行感到有人居住。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "victoria": [
+    {
+      "title": "A slow circuit of the Inner Harbour",
+      "body": "Around Victoria’s Inner Harbour I followed the changing height of the quay. Looking back from the lower walkway put the buildings and the moored boats on a new scale.",
+      "translation": {
+        "title": "慢慢绕一圈维多利亚内港",
+        "body": "在维多利亚的内港一带， 从下行道回头看，把建筑物和停泊的船只都放在了一个新的尺度上。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A Fisgard Street lunch break",
+      "body": "On Fisgard Street I leave time after lunch to walk Victoria’s Chinatown. A few blocks are plenty when I stop to look at the signs over the shops instead of heading straight home.",
+      "translation": {
+        "title": "在菲斯加德街歇脚吃午饭",
+        "body": "在菲斯加德街，我午餐后离开时间去走维多利亚的唐人街。几个街区是很多，当我停下来看，标志在商店，而不是直接回家。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A reflection in Victoria Harbour",
+      "body": "I lined up a mast with its reflection in Victoria’s Inner Harbour. Then a little harbour ferry passed, and the lower half of my carefully straight line stepped sideways.",
+      "translation": {
+        "title": "维多利亚港的倒影",
+        "body": "在维多利亚的内港，我用桅杆排成一排。 然后一个小港湾渡口经过， 我仔细地直线的下半部走入了侧道。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "A narrow lane inside a city chapter",
+      "body": "Reading about Victoria’s Chinatown, I marked Fan Tan Alley on a scrap of paper. Standing at the entrance later made the printed word “narrow” seem like a considerable understatement.",
+      "translation": {
+        "title": "城市篇章里的一条窄巷",
+        "body": "我在一张纸上标出范坦艾利的字迹。站在入口处之后，印刷的 \" 狭义 \" 一词似乎相当低调。",
+        "locale": "zh"
+      }
+    },
+    {
+      "title": "Beacon Hill Park, a small study",
+      "body": "At Beacon Hill Park I chose one patch of grass, one tree and a distant figure for my sketch. With only three things to draw I could give each one its own shade of green.",
+      "translation": {
+        "title": "在比肯山公园画一幅小品",
+        "body": "在灯塔山公园，我选了一块地上草，一棵树和一个遥远的人物来画我的草图，只要画出三样东西，我就能给每个人，自己的绿荫。",
+        "locale": "zh"
+      }
+    }
+  ],
+  "xian": [
+    {
+      "title": "永宁门，先看城墙的厚度",
+      "body": "站在永宁门前面容易只顾看城楼。我换到侧面，才发现城墙最有意思的是厚度：门洞、砖缝和投下的阴影，一层比一层深。",
+      "translation": {
+        "title": "Yongning Gate: the depth of the city wall",
+        "body": "Facing Yongning Gate, it is easy to look only at the gate tower. From the side, what struck me was the thickness of the wall: the gateway, the brick joints and their shadows receding layer by layer.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "洒金桥，给下一口留点位置",
+      "body": "在洒金桥我喜欢两个人分一个热馍。趁热掰开，先尝边缘的脆，再吃中间的软。这样走到下一处香气跟前，还能认真地犹豫一下。",
+      "translation": {
+        "title": "Leave room for another bite at Sajinqiao",
+        "body": "At Sajinqiao I like to split a hot flatbread with a friend. We break it open, taste the crisp edge and then the soft middle. That still leaves us a real choice when the next good smell drifts our way.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "用城门框住西安的街景",
+      "body": "在永宁门附近拍街景，我等人走到门洞的亮处才按下快门。砖墙可以只留两条窄边，照片里仍然一眼能看出老城的尺度。",
+      "translation": {
+        "title": "Framing Xi’an through a city gate",
+        "body": "Near Yongning Gate I waited until someone stepped into the bright part of the gateway before taking the picture. Just two narrow strips of brick at the edges were enough to show the scale of the old city.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "从城墙读出地图的方向",
+      "body": "翻西安旧城图，我把四座主要城门的位置先标出来，再读街名。走到永宁门，把书转向城内，纸上那条笔直的南北线忽然有了距离。",
+      "translation": {
+        "title": "Finding north along the city wall",
+        "body": "On an old Xi’an map I mark the four main gates before reading the street names. At Yongning Gate I turned the book towards the city. Suddenly the straight north–south line on the page became a distance I could feel.",
+        "locale": "en"
+      }
+    },
+    {
+      "title": "环城公园里，砖也可以画得很轻",
+      "body": "坐在环城公园画城墙，如果每块砖都描一遍，很快会把纸画黑。我只在近处补几道砖缝，远处交给树影，墙就自己延伸出去了。",
+      "translation": {
+        "title": "Drawing bricks lightly in the park around the walls",
+        "body": "Drawing the wall from the park, I would blacken the page if I outlined every brick. I add just a few joints in the foreground and leave the distance to the shadows of the trees. The wall seems to carry on by itself.",
+        "locale": "en"
+      }
+    }
+  ]
+}

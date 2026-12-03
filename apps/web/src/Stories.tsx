@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Send, X } from 'lucide-react';
+import {createPortal,flushSync} from 'react-dom';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Forward, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Search, Send, Trash2, X } from 'lucide-react';
 import type { Page, Place, Post, PostComment, User } from '@yotrip/contracts';
 import { ApiError, api, send, upload } from './api';
 import { CityPicker } from './CityPicker';
@@ -8,15 +9,57 @@ import { errorMessage, useCreationRequests, useLoad } from './hooks';
 import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from './ui';
 import { formatDate } from './i18n';
 import { SlidePresence } from './SlidePresence';
+import { StoryText, CommentText } from './features/stories/StoryText';
 import './stories.css';
-export function Stories({city,onClose,userId}:{city?:Place;onClose?:()=>void;userId?:string}){
- const {t,user,requireAuth,openProfile,toast}=useApp();const [compose,setCompose]=useState(false);const [detail,setDetail]=useState<Post|null>(null);const [moreBusy,setMoreBusy]=useState(false);const [error,setError]=useState('');
- const suffix=city?`cityId=${encodeURIComponent(city.id)}`:userId?`userId=${encodeURIComponent(userId)}`:'';
- const posts=useLoad(()=>api<Page<Post>>(`/posts?${suffix}`),[suffix,user?.id]);
+type StoriesProps={city?:Place;onClose?:()=>void;userId?:string};
+export function Stories({city,onClose,userId}:StoriesProps){
+ const {t,requireAuth}=useApp();
+ const community=!onClose&&!city&&!userId;
+ const [compose,setCompose]=useState(false),[revision,setRevision]=useState(0);
+ const [input,setInput]=useState(''),[query,setQuery]=useState('');
+ const composing=useRef(false);
+ const searchInput=useRef<HTMLInputElement>(null);
+ const submitSearch=()=>{
+  setQuery(input.trim());
+  searchInput.current?.blur();
+ };
+ const openComposer=()=>{if(requireAuth(()=>setCompose(true)))setCompose(true);};
+ const title=community?t('社区','Community'):city?t(`${city.name.zh}城市手记`,`${city.name.en} stories`):t('旅行手记','Travel journal');
+ return <section className={`stories-page paper-page${community?' community-feed':''}`}>
+  <PageHeader title={title} back={onClose} actions={<Button onClick={openComposer}><PenLine size={17}/>{t('写手记','Write a story')}</Button>}/>
+  {community&&<form role="search" className="community-search" onSubmit={e=>{e.preventDefault();if(!composing.current)submitSearch();}}>
+   <input ref={searchInput} type="search" enterKeyHint="search" aria-label={t('搜索社区手记','Search community stories')}
+    placeholder={t('搜索手记标题、作者或地区','Search by title, author or place')} maxLength={160} value={input}
+    onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}
+    onKeyDown={e=>{if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229))e.preventDefault();}}
+    onChange={e=>{setInput(e.target.value);if(!e.target.value.trim())setQuery('');}}/>
+   <button type="submit" aria-label={t('搜索','Search')}><Search size={19} aria-hidden="true"/></button>
+  </form>}
+  <StoryFeed key={JSON.stringify([query,city?.id,userId])} query={community?query:''} community={community} city={city} userId={userId} revision={revision}/>
+  {compose&&<StoryComposer city={city} onClose={()=>setCompose(false)} onDone={()=>{setCompose(false);setRevision(n=>n+1);}}/>}
+ </section>;
+}
+
+function StoryFeed({city,userId,community,query,revision}:StoriesProps&{community:boolean;query:string;revision:number}){
+ const [detail,setDetail]=useState<{id:string;post?:Post}|null>(()=>{
+  const id=community&&new URLSearchParams(location.search).get('story');
+  return id?{id}:null;
+ });
+ const closeDetail=()=>{
+  setDetail(null);
+  const url=new URL(location.href);
+  if(community&&url.searchParams.has('story')){
+   url.searchParams.delete('story');
+   history.replaceState(history.state,'',url);
+  }
+ };
+ const {t,user,requireAuth,openProfile,toast}=useApp();const [moreBusy,setMoreBusy]=useState(false);const [error,setError]=useState('');
+ const suffix=city?`cityId=${encodeURIComponent(city.id)}`:userId?`userId=${encodeURIComponent(userId)}`:query?`q=${encodeURIComponent(query)}`:'';
+ const posts=useLoad(()=>api<Page<Post>>(`/posts?${suffix}`),[suffix,user?.id,revision]);
  const updatePosts=posts.setData;
  const cityId=city?.id;
  const syncPost=useCallback((saved:Post)=>{
-  setDetail(current=>current?.id===saved.id?saved:current);
+  setDetail(current=>current?.id===saved.id?{id:saved.id,post:saved}:current);
   updatePosts(page=>page&&{...page,items:cityId&&saved.cityId!==cityId
    ?page.items.filter(item=>item.id!==saved.id)
    :page.items.map(item=>item.id===saved.id?saved:item)});
@@ -30,18 +73,48 @@ export function Stories({city,onClose,userId}:{city?:Place;onClose?:()=>void;use
   const liked=!post.liked;
   try{
    const result=await send<{liked?:boolean;likes?:number}>(`/posts/${post.id}/like`,undefined,liked?'PUT':'DELETE');
-   posts.setData(prev=>prev&&{...prev,items:prev.items.map(item=>item.id===post.id?{...item,
-    liked:result.liked??liked,
-    likes:result.likes??Math.max(0,item.likes+Number(liked)-Number(!!item.liked)),
-   }:item)});
+   const updateLike=(item:Post)=>({...item,liked:result.liked??liked,
+    likes:result.likes??Math.max(0,item.likes+Number(liked)-Number(!!item.liked))});
+   posts.setData(prev=>prev&&{...prev,items:prev.items.map(item=>item.id===post.id?updateLike(item):item)});
+   setDetail(current=>current?.id===post.id?{id:post.id,post:updateLike(current.post??post)}:current);
   }catch(e){toast(errorMessage(e),'error');}
   finally{pendingLikes.current.delete(post.id);setLiking([...pendingLikes.current]);}
  };
- const more=async()=>{if(!posts.data?.nextCursor||moreBusy)return;setMoreBusy(true);setError('');try{const r=await api<Page<Post>>(`/posts?${suffix}&cursor=${encodeURIComponent(posts.data.nextCursor)}`);posts.setData(prev=>prev?{...r,items:[...prev.items,...r.items]}:r);}catch(e){setError(errorMessage(e));}finally{setMoreBusy(false);}};
- const openComposer=()=>{if(requireAuth(()=>setCompose(true)))setCompose(true);};
- const writeButton=<Button onClick={openComposer}><PenLine size={17} aria-hidden="true"/>{t('写手记','Write a story')}</Button>;
- const community=!onClose&&!city&&!userId;
- const title=community?t('社区','Community'):city?t(`${city.name.zh}城市手记`,`${city.name.en} stories`):t('旅行手记','Travel journal');
+ const nextCursor=posts.data?.nextCursor;
+ const pageRequest=useRef<AbortController|null>(null);
+ const pageEnd=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  setMoreBusy(false);
+  setError('');
+  return ()=>{pageRequest.current?.abort();pageRequest.current=null;};
+ },[suffix,user?.id,revision,posts.loading]);
+ const more=useCallback(async()=>{
+  if(!nextCursor||pageRequest.current||posts.loading)return;
+  const request=new AbortController();
+  pageRequest.current=request;
+  setMoreBusy(true);
+  setError('');
+  try{
+   const params=new URLSearchParams(suffix);
+   params.set('cursor',nextCursor);
+   const signal=typeof AbortSignal.any==='function'?AbortSignal.any([request.signal,AbortSignal.timeout(20000)]):undefined;
+   const page=await api<Page<Post>>(`/posts?${params}`,{signal});
+   if(!request.signal.aborted)updatePosts(prev=>prev?.nextCursor===nextCursor?{...page,items:[...prev.items,...page.items]}:prev);
+  }catch(e){
+   if(!request.signal.aborted)setError(errorMessage(e));
+  }finally{
+   if(pageRequest.current===request){pageRequest.current=null;setMoreBusy(false);}
+  }
+ },[nextCursor,posts.loading,suffix,updatePosts]);
+ useEffect(()=>{
+  const end=pageEnd.current;
+  if(!community||!end||!nextCursor||posts.loading||posts.error||error||detail)return;
+  const observer=new IntersectionObserver(([entry])=>{
+   if(entry.isIntersecting)void more();
+  },{root:end.closest('.tab-panel'),rootMargin:'0px 0px 240px'});
+  observer.observe(end);
+  return ()=>observer.disconnect();
+ },[community,nextCursor,posts.loading,posts.error,error,detail,more]);
  const grid=useRef<HTMLDivElement>(null);
  useLayoutEffect(()=>{
   const container=grid.current;
@@ -60,15 +133,14 @@ export function Stories({city,onClose,userId}:{city?:Place;onClose?:()=>void;use
   cards.forEach(card=>observer.observe(card,{box:'border-box'}));
   return ()=>observer.disconnect();
  },[posts.data?.items]);
- return <section className={`stories-page paper-page${community?' community-feed':''}`}>
-  <PageHeader title={title} back={onClose} actions={writeButton}/>
+ return <>
   <div className="story-feed">
    <ErrorBox message={posts.error} retry={posts.reload}/>
-   {posts.loading&&!posts.data?<Loading/>:posts.data?.items.length?<section aria-label={t('最新手记','Latest stories')}>
+   {posts.loading&&!posts.data?<Loading/>:posts.data?.items.length?<section aria-label={query?t('搜索结果','Search results'):t('最新手记','Latest stories')}>
     <div className="story-grid" ref={grid}>{posts.data.items.map(post=>{
      const author=post.author?.name||t('旅行者','Traveller');
      return <article className={`story-tile${post.images[0]?'':' story-tile-text'}`} key={post.id}>
-      <button className="story-open" aria-label={post.title} aria-description={post.images.length>1?t(`共 ${post.images.length} 张照片`,`${post.images.length} photos`):undefined} onClick={()=>setDetail(post)}>
+      <button className="story-open" aria-label={post.title} aria-description={post.images.length>1?t(`共 ${post.images.length} 张照片`,`${post.images.length} photos`):undefined} onClick={()=>setDetail({id:post.id,post})}>
        {post.images[0]&&<span className="story-card-cover"><Cover src={post.images[0]} alt=""/>
         {post.images.length>1&&<span className="story-album-count" aria-hidden="true"><Layers2 size={13}/>{post.images.length}</span>}
        </span>}
@@ -88,24 +160,124 @@ export function Stories({city,onClose,userId}:{city?:Place;onClose?:()=>void;use
       </header>
      </article>;
     })}</div>
-   </section>:!posts.loading&&!posts.error&&posts.data&&<Empty title={t('还没有旅行手记','No travel stories yet')}/>}
-   {posts.data?.nextCursor&&(error?<ErrorBox message={error} retry={()=>void more()}/>:<div className="story-feed-more"><Button kind="secondary" busy={moreBusy} onClick={()=>void more()}>
+   </section>:!posts.loading&&!posts.error&&posts.data&&<Empty title={query?t('没有找到相关手记','No matching stories'):t('还没有旅行手记','No travel stories yet')}/>}
+   {nextCursor&&(error?<ErrorBox message={error} retry={()=>void more()}/>:community?
+    <div ref={pageEnd} className="story-feed-end" role="status">{moreBusy&&t('正在加载…','Loading…')}</div>:
+    <div className="story-feed-more"><Button kind="secondary" busy={moreBusy} onClick={()=>void more()}>
     {t('加载更多','Load more')}<ArrowRight size={16} aria-hidden="true"/>
    </Button></div>)}
   </div>
-  {compose&&<StoryComposer city={city} onClose={()=>setCompose(false)} onDone={()=>{setCompose(false);posts.reload();}}/>}
-  {detail&&<StoryDetail key={`${detail.id}:${user?.id||''}`} initialPost={posts.data?.items.find(item=>item.id===detail.id)??detail}
-   onLike={like} liking={liking.includes(detail.id)} onClose={()=>setDetail(null)}
-   onPostLoaded={syncPost} onReload={posts.reload} onPostRemoved={()=>{setDetail(null);posts.reload();}}/>}
- </section>;
+  {detail&&<StoryDetail key={`${detail.id}:${user?.id||''}`} postId={detail.id} initialPost={posts.data?.items.find(item=>item.id===detail.id)??detail.post}
+   onLike={like} liking={liking.includes(detail.id)} onClose={closeDetail}
+   onPostLoaded={syncPost} onReload={posts.reload} onPostRemoved={()=>{closeDetail();posts.reload();}}/>}
+ </>;
 }
 
 const postPath=(id:string)=>`/posts/${encodeURIComponent(id)}`;
 const isMissing=(error:unknown)=>error instanceof ApiError&&error.status===404;
 const photoLimit=9;
 
+function useStoryKeyboard(active=true){
+ const {appViewport}=useApp();
+ const [keyboardOpen,setKeyboardOpen]=useState(false);
+ useLayoutEffect(()=>{
+  const shell=appViewport.current?.closest<HTMLElement>('.app-shell');
+  const viewport=window.visualViewport;
+  if(!active||!shell||!viewport)return;
+  const keyboard=(navigator as Navigator & {virtualKeyboard?:EventTarget & {boundingRect:DOMRectReadOnly}}).virtualKeyboard;
+  let layoutWidth=window.innerWidth;
+  let restingHeight=viewport.height*viewport.scale;
+  let readerHeight=viewport.height;
+  let readerWidth=viewport.width;
+  let holdReadingPosition=false;
+  let composerKeyboardOpen=false;
+  const sync=(settled=false)=>{
+   // Normalize pinch zoom. Some keyboards resize both viewports, others only the visual one.
+   const height=viewport.height*viewport.scale;
+   const writing=document.activeElement?.matches('.story-writing input,.story-writing textarea,.story-comment-composer input,.story-discussion textarea');
+   // A comment is written over the current page. Keep its layout through focus
+   // and the keyboard's dismissal animation, even on layout-resizing browsers.
+   const commenting=document.activeElement?.matches('.story-comment-composer input')===true;
+   const dismissed=settled&&readerHeight-viewport.height<90;
+   if(viewport.width!==readerWidth||viewport.height>=readerHeight||(!commenting&&(!holdReadingPosition||dismissed))){
+    readerHeight=viewport.height;
+    readerWidth=viewport.width;
+    holdReadingPosition=false;
+   }
+   if(commenting)holdReadingPosition=true;
+   shell.style.setProperty('--story-reader-height',`${readerHeight}px`);
+   // The document can own focus briefly between the title and body. Keep the
+   // pre-keyboard measurement until the viewport actually expands again.
+   if((!writing&&!composerKeyboardOpen)||layoutWidth!==window.innerWidth){
+    restingHeight=height;
+    layoutWidth=window.innerWidth;
+   }
+   const occluded=Math.max(restingHeight,window.innerHeight)-height;
+   const reportedKeyboard=(keyboard?.boundingRect.height??0)>0;
+   const keyboardVisible=reportedKeyboard||(navigator.maxTouchPoints>0&&occluded>90);
+   composerKeyboardOpen=keyboardVisible&&(composerKeyboardOpen||!!document.activeElement?.closest('.story-writing'));
+   setKeyboardOpen(composerKeyboardOpen||(!!writing&&keyboardVisible));
+   shell.style.setProperty('--story-viewport-height',`${viewport.height}px`);
+   shell.style.setProperty('--story-viewport-width',`${viewport.width}px`);
+   shell.style.setProperty('--story-viewport-top',`${Math.max(0,viewport.offsetTop)}px`);
+   shell.style.setProperty('--story-viewport-left',`${Math.max(0,viewport.offsetLeft)}px`);
+  };
+  // Some mobile keyboards finish their animation after the last viewport event.
+  let settled:number|undefined;
+  const measure=()=>{
+   sync();
+   window.clearTimeout(settled);
+   settled=window.setTimeout(()=>sync(true),450);
+  };
+  // During native keyboard animations WebKit can change the visible area
+  // several frames before delivering its scroll/resize notification.
+  let focusFrame=0;
+  const afterFocus=(event:FocusEvent)=>{
+   cancelAnimationFrame(focusFrame);
+   if(!(event.target instanceof HTMLElement)||!event.target.matches('.story-comment-field input,.story-writing input,.story-writing textarea')){
+    focusFrame=requestAnimationFrame(measure);
+    return;
+   }
+   const until=performance.now()+900;
+   let previousTop=-1,previousHeight=-1;
+   const follow=(time:number)=>{
+    if(previousTop!==viewport.offsetTop||previousHeight!==viewport.height){
+     previousTop=viewport.offsetTop;
+     previousHeight=viewport.height;
+     measure();
+    }
+    if(time<until)focusFrame=requestAnimationFrame(follow);
+   };
+   focusFrame=requestAnimationFrame(follow);
+  };
+  measure();
+  keyboard?.addEventListener('geometrychange',measure);
+  viewport.addEventListener('resize',measure);
+  viewport.addEventListener('scroll',measure);
+  window.addEventListener('resize',measure);
+  shell.addEventListener('focusin',afterFocus);
+  shell.addEventListener('focusout',afterFocus);
+  return ()=>{
+   window.clearTimeout(settled);
+   keyboard?.removeEventListener('geometrychange',measure);
+   viewport.removeEventListener('resize',measure);
+   viewport.removeEventListener('scroll',measure);
+   window.removeEventListener('resize',measure);
+   cancelAnimationFrame(focusFrame);
+   shell.removeEventListener('focusin',afterFocus);
+   shell.removeEventListener('focusout',afterFocus);
+   shell.style.removeProperty('--story-reader-height');
+   for(const name of ['height','width','top','left'])shell.style.removeProperty('--story-viewport-'+name);
+  };
+ },[appViewport,active]);
+ return keyboardOpen;
+}
+
 export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post;onClose:()=>void;onDone:(saved:Post)=>void}){
- const {t,locale}=useApp();
+ const {t,locale,appViewport}=useApp();
+ const keyboardOpen=useStoryKeyboard();
+ const [writingField,setWritingField]=useState<'title'|'body'>('title');
+ const writing=useRef<HTMLDivElement>(null);
  const cityFieldId=useId();
  const [choosingCity,setChoosingCity]=useState(false);
  const [pickedCity,setPickedCity]=useState<Place>();
@@ -127,7 +299,6 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
   if(dirty||uploading)setConfirmDiscard(true);
   else onClose();
  };
- const formId=useId();
  const fileInput=useRef<HTMLInputElement>(null);
  const uploadBatch=useRef<AbortController|null>(null);
  useEffect(()=>()=>uploadBatch.current?.abort(),[]);
@@ -139,8 +310,7 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
   photoStrip.current?.scrollTo({left:0});
  },[cover,uploading]);
  const requests=useCreationRequests(),submitting=useRef(false);
- const submit=async(e:React.FormEvent)=>{
-  e.preventDefault();
+ const submit=async()=>{
   if(!cityId||!title.trim()||!body.trim()||submitting.current||uploading)return;
   submitting.current=true;setBusy(true);setError('');
   const data={cityId,title:title.trim(),body:body.trim(),images};
@@ -176,11 +346,39 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
   }
   finally{uploadBatch.current=null;if(!batch.signal.aborted)setUploading(false);}
  };
- const saveButton=<Button type="submit" form={formId} busy={busy} disabled={uploading||!cityId||!title.trim()||!body.trim()}>{post?t('保存修改','Save changes'):t('发布手记','Publish story')}<Send size={16}/></Button>;
- return <><Modal title={post?t('编辑手记','Edit story'):t('写手记','Write a story')} onClose={requestClose} inert={confirmDiscard||choosingCity} className="story-composer-modal" footer={saveButton}>
-  <form id={formId} className="form-stack story-editor" onSubmit={submit}>
+ const cityControl=<div className="story-city-field">
+  <MapPin size={19} aria-hidden="true"/>
+  <div><span id={cityFieldId}>{t('关于哪个城市','Story location')}</span>
+   {fixedCity?<strong className="story-city-value">{cityValue}</strong>:<button type="button" className="story-city-value"
+    aria-haspopup="dialog" aria-labelledby={`${cityFieldId} ${cityFieldId}-value`} disabled={busy} onClick={()=>setChoosingCity(true)}>
+    <span id={`${cityFieldId}-value`}>{cityValue}</span><ChevronRight size={15} aria-hidden="true"/>
+   </button>}
+  </div>
+ </div>;
+ const footer=<>{cityControl}<Button type="button" busy={busy} disabled={uploading||!cityId||!title.trim()||!body.trim()} onClick={()=>void submit()}>
+  {post?t('保存修改','Save changes'):t('发布手记','Publish story')}<ArrowRight size={17} aria-hidden="true"/>
+ </Button></>;
+ const editorTitle=post?t('编辑手记','Edit story'):t('写手记','Write a story');
+ const finishTyping=()=>{
+  const field=document.activeElement;
+  if(field instanceof HTMLElement&&writing.current?.contains(field))field.blur();
+ };
+ const focusTappedField=(event:React.PointerEvent<HTMLDivElement>)=>{
+  const field=event.target;
+  if(!keyboardOpen||event.pointerType!=='touch'||!event.isPrimary||
+     !(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement)||
+     field===document.activeElement||!writing.current?.contains(document.activeElement))return;
+  // Transfer focus in the tap gesture before WebKit's default tap-to-reveal.
+  // The native click still places the caret at the tapped character.
+  field.focus({preventScroll:true});
+ };
+ return createPortal(<div className="story-window story-composer-layer" data-writing={keyboardOpen||undefined}><Modal title={editorTitle}
+  heading={keyboardOpen?<h2 className="story-writing-heading"><PenLine size={16} aria-hidden="true"/>{editorTitle}</h2>:undefined}
+  headerAction={keyboardOpen?<button type="button" className="story-finish-typing" aria-label={t('收起键盘','Dismiss keyboard')}
+   onMouseDown={e=>e.preventDefault()} onClick={finishTyping}><Check size={15} aria-hidden="true"/>{t('完成','Done')}</button>:undefined} onClose={requestClose} inert={confirmDiscard||choosingCity} className="story-composer-modal" footer={keyboardOpen?undefined:footer}>
+  <div className="story-editor">
    <section className="story-editor-photos" aria-label={t('手记照片','Story photos')}>
-    <div className="story-editor-photo-heading"><span>{t('照片（选填）','Photos (optional)')}</span><span aria-live="polite">{images.length} / {photoLimit}</span></div>
+    {images.length>0&&<div className="story-editor-photo-heading"><span>{t('手记照片','Story photos')}</span><span>{images.length} / {photoLimit}</span></div>}
     <div className="story-photo-strip" ref={photoStrip} aria-busy={uploading}>
      {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-thumb">
       <Cover src={src} alt={t(`照片 ${index+1}`,`Photo ${index+1}`)}/>
@@ -188,22 +386,22 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
       {index===0?<span className="story-cover-label">{t('封面','Cover')}</span>:<button type="button" className="story-set-cover" disabled={busy||uploading} aria-label={t(`将照片 ${index+1} 设为封面`,`Use photo ${index+1} as cover`)} onClick={()=>setImages(current=>[current[index],...current.filter((_,i)=>i!==index)])}>{t('设为封面','Set cover')}</button>}
      </div>)}
      {images.length<photoLimit&&<button type="button" className="story-add-photo" disabled={busy||uploading} onClick={()=>fileInput.current?.click()}>
-      <ImagePlus aria-hidden="true" size={23}/><span>{uploading?t('上传中…','Uploading…'):t('添加照片','Add photos')}</span>
+      <span className="story-add-icon" aria-hidden="true"><ImagePlus size={26}/></span>
+      <span>{uploading?t('上传中…','Uploading…'):t('添加照片','Add photos')}{images.length===0&&<small>{t('选填 · 最多 9 张，首张为封面','Optional · Up to 9 photos, first is the cover')}</small>}</span>
      </button>}
     </div>
     <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy||uploading||images.length>=photoLimit} onChange={addPhotos}/>
    </section>
-   <label>{t('标题','Title')}<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} disabled={busy} required/></label>
-   <label>{t('正文','Story')}<textarea value={body} onChange={e=>setBody(e.target.value)} rows={5} maxLength={15000} disabled={busy} required/></label>
-   <div className="story-city-field">
-    <span id={cityFieldId}>{t('关于哪个城市','Where is this story?')}</span>
-    {fixedCity?<div className="story-city-value">{cityValue}</div>:<button type="button" className="story-city-value"
-     aria-haspopup="dialog" aria-labelledby={`${cityFieldId} ${cityFieldId}-value`} disabled={busy} onClick={()=>setChoosingCity(true)}>
-     <MapPin size={16} aria-hidden="true"/><span id={`${cityFieldId}-value`}>{cityValue}</span><ChevronRight size={18} aria-hidden="true"/>
-    </button>}
+   <div className="story-writing" ref={writing} onPointerUpCapture={focusTappedField}>
+    <input className="story-title-input" aria-label={t('标题','Title')} onFocus={()=>setWritingField('title')} placeholder={keyboardOpen?t('手记标题','Story title'):t('给手记起个标题','Give your story a title')}
+     value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} disabled={busy} required/>
+    <textarea aria-label={t('正文','Story')} onFocus={()=>setWritingField('body')} placeholder={t('写下旅途中想记住的事…','What do you want to remember about this trip?')}
+     value={body} onChange={e=>setBody(e.target.value)} rows={6} maxLength={15000} disabled={busy} required/>
+    {keyboardOpen&&<div className="story-writing-count"><span>{writingField==='title'?t('标题','Title'):t('正文','Story')}</span>
+     {writingField==='title'?title.length:body.length} / {writingField==='title'?'160':'15,000'}</div>}
    </div>
    <ErrorBox message={error||(!currentCity?savedCity.error:'')} retry={error?undefined:savedCity.reload}/>
-  </form>
+  </div>
  </Modal>
  {confirmDiscard&&<Modal title={t('放弃未保存的更改？','Discard unsaved changes?')} onClose={()=>setConfirmDiscard(false)}>
   <div className="story-discard-actions">
@@ -212,7 +410,7 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
   </div>
  </Modal>}
  <SlidePresence>{choosingCity&&<CityPicker mode="single" initialCityId={cityId||post?.cityId||''}
-  onClose={()=>setChoosingCity(false)} onConfirm={place=>{setPickedCity(place);setChoosingCity(false);}}/>}</SlidePresence></>;
+  onClose={()=>setChoosingCity(false)} onConfirm={place=>{setPickedCity(place);setChoosingCity(false);}}/>}</SlidePresence></div>,appViewport.current??document.body);
 }
 
 function StoryGallery({images}:{images:string[]}){
@@ -251,13 +449,72 @@ function StoryGallery({images}:{images:string[]}){
  </div>;
 }
 
-function StoryDetail({initialPost,onLike,liking,onClose,onPostLoaded,onReload,onPostRemoved}:{initialPost:Post;onLike:(post:Post)=>void;liking:boolean;onClose:()=>void;onPostLoaded:(post:Post)=>void;onReload:()=>void;onPostRemoved:()=>void}){
- const {t,locale,user,requireAuth,openProfile}=useApp();
- const path=postPath(initialPost.id);
- const details=useLoad(()=>initialPost.editedAt===undefined?Promise.resolve(initialPost):api<Post>(path),[initialPost.id,user?.id]);
+function StoryCommentInput({value,onChange,onSend,keyboardOpen}:{
+ value:string;onChange:(value:string)=>void;onSend:()=>void;keyboardOpen:boolean;
+}){
+ const {t}=useApp();
+ const input=useRef<HTMLInputElement>(null);
+ const webkitTouch=!!window.visualViewport&&navigator.maxTouchPoints>0&&CSS.supports('-webkit-touch-callout','none');
+ const [phase,setPhase]=useState<'idle'|'opening'|'editing'>('idle');
+ const keyboardWasOpen=useRef(false);
+ const placeholder=t('说说你的想法…','Add a comment…');
+ const label=t('写评论','Write a comment');
+ useLayoutEffect(()=>{
+  if(!webkitTouch)return;
+  if(!keyboardOpen&&keyboardWasOpen.current&&input.current===document.activeElement){
+   // The keyboard dismiss control can leave the native editor focused.
+   input.current?.blur();
+   setPhase('idle');
+  }
+  keyboardWasOpen.current=keyboardOpen;
+ },[keyboardOpen,webkitTouch]);
+ useEffect(()=>{
+  if(phase!=='opening')return;
+  const viewport=window.visualViewport!;
+  // Let the keyboard finish moving before exposing the caret at the footer.
+  // A hardware keyboard leaves the viewport at its original size.
+  let timer:number;
+  const settle=()=>{
+   window.clearTimeout(timer);
+   timer=window.setTimeout(()=>setPhase('editing'),keyboardOpen?120:800);
+  };
+  settle();
+  viewport.addEventListener('resize',settle);
+  viewport.addEventListener('scroll',settle);
+  return ()=>{
+   window.clearTimeout(timer);
+   viewport.removeEventListener('resize',settle);
+   viewport.removeEventListener('scroll',settle);
+  };
+ },[phase,keyboardOpen]);
+ const openEditor=()=>{
+  const field=input.current;
+  if(!field)return;
+  const {selectionStart,selectionEnd,selectionDirection}=field;
+  flushSync(()=>setPhase('opening'));
+  field.focus({preventScroll:true});
+  if(selectionStart!==null&&selectionEnd!==null)field.setSelectionRange(selectionStart,selectionEnd,selectionDirection??undefined);
+ };
+ const showTrigger=webkitTouch&&phase!=='editing';
+ return <div className="story-comment-field" data-phase={webkitTouch?phase:undefined}>
+  {showTrigger&&<button className="story-comment-trigger" type="button" aria-label={label} onClick={openEditor}
+   tabIndex={phase==='idle'?0:-1} aria-hidden={phase==='opening'||undefined}
+   data-placeholder={!value||undefined}>{value||placeholder}</button>}
+  <input ref={input} aria-label={label} hidden={webkitTouch&&phase==='idle'} value={value} onChange={e=>onChange(e.target.value)}
+   onBlur={()=>{if(webkitTouch)setPhase('idle');}} enterKeyHint="send" onKeyDown={e=>{
+    if(e.key!=='Enter'||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
+    e.preventDefault();onSend();
+   }} placeholder={placeholder} maxLength={4000} required/>
+ </div>;
+}
+
+function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onReload,onPostRemoved}:{postId:string;initialPost?:Post;onLike:(post:Post)=>void;liking:boolean;onClose:()=>void;onPostLoaded:(post:Post)=>void;onReload:()=>void;onPostRemoved:()=>void}){
+ const {t,locale,user,requireAuth,openProfile,appViewport}=useApp();
+ const path=postPath(postId);
+ const details=useLoad(()=>initialPost&&initialPost.editedAt===undefined?Promise.resolve(initialPost):api<Post>(path),[postId,user?.id]);
  useLayoutEffect(()=>{if(details.data)onPostLoaded(details.data);},[details.data,onPostLoaded]);
  const commentsPath=path+'/comments';
- const comments=useLoad(()=>api<Page<PostComment>>(commentsPath),[initialPost.id,user?.id]);
+ const comments=useLoad(()=>api<Page<PostComment>>(commentsPath),[postId,user?.id]);
  const [olderComments,setOlderComments]=useState<Page<PostComment>|null>(null);
  const [olderError,setOlderError]=useState(''),[olderBusy,setOlderBusy]=useState(false);
  const olderLoading=useRef(false),savingComment=useRef(false),requests=useCreationRequests();
@@ -265,7 +522,9 @@ function StoryDetail({initialPost,onLike,liking,onClose,onPostLoaded,onReload,on
  const [body,setBody]=useState(''),[commentDraft,setCommentDraft]=useState<{id:string;body:string}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[report,setReport]=useState(false);
  const [editing,setEditing]=useState(false),[deleting,setDeleting]=useState<'post'|PostComment|null>(null);
+ const [sharing,setSharing]=useState(false);
  const [unavailable,setUnavailable]=useState(false);
+ const keyboardOpen=useStoryKeyboard(!editing&&!deleting&&!unavailable&&!details.error);
  const commentsHeading=useRef<HTMLHeadingElement>(null);
  const revealSavedComment=useRef(false);
  const showComments=()=>{
@@ -281,6 +540,10 @@ function StoryDetail({initialPost,onLike,liking,onClose,onPostLoaded,onReload,on
   const scrollPanel=commentsHeading.current?.closest('.modal-body');
   if(scrollPanel)scrollPanel.scrollTop=scrollPanel.scrollHeight;
  },[comments.data]);
+ if(!post)return <Modal title={t('旅行手记','Travel story')} onClose={onClose}>
+  {details.error?<ErrorBox message={details.error} retry={details.reload}/>:<Loading/>}
+ </Modal>;
+ const reaction=initialPost??post;
  const canEdit=post.editedAt!==undefined&&post.userId===user?.id;
  const authorName=(author?:User)=>author?.name||t('旅行者','Traveller');
  const commentPath=(item:{id:string})=>path+'/comments/'+encodeURIComponent(item.id);
@@ -308,9 +571,8 @@ function StoryDetail({initialPost,onLike,liking,onClose,onPostLoaded,onReload,on
   comments.setData(page=>page&&apply(page));
  };
  const refreshComments=()=>{setOlderComments(null);setOlderError('');comments.reload();};
- const saveComment=async(e:React.FormEvent)=>{
-  e.preventDefault();
-  if(busy||savingComment.current||olderLoading.current||!requireAuth())return;
+ const saveComment=async()=>{
+  if(!(commentDraft?.body??body).trim()||busy||savingComment.current||olderLoading.current||!requireAuth())return;
   savingComment.current=true;setBusy(true);setError('');
   try{
    if(commentDraft){
@@ -363,25 +625,34 @@ function StoryDetail({initialPost,onLike,liking,onClose,onPostLoaded,onReload,on
  const commentComposer=!commentDraft&&<div className="story-comment-composer">
   <ErrorBox message={error}/>
   <div className="story-interactions">
-   {comments.data&&!comments.error&&<form className="comment-form" onSubmit={saveComment}>
-   <input aria-label={t('写评论','Write a comment')} value={body} onChange={e=>setBody(e.target.value)} placeholder={t('说说你的想法…','Add a comment…')} maxLength={4000} required/>
-   {body.trim()&&<IconButton type="submit" disabled={busy||olderBusy} label={t('发送','Send')}><Send size={18}/></IconButton>}
-  </form>}
-   <button className="story-detail-like" aria-label={t('喜欢','Like')} aria-pressed={!!initialPost.liked} disabled={liking} onClick={()=>onLike(initialPost)}>
-    <Heart size={20} fill={initialPost.liked?'currentColor':'none'}/>{initialPost.likes}
+   {comments.data&&!comments.error&&<div className="comment-form">
+   <StoryCommentInput value={body} onChange={setBody} onSend={()=>void saveComment()} keyboardOpen={keyboardOpen}/>
+   {body.trim()&&<IconButton type="button" onClick={()=>void saveComment()} disabled={busy||olderBusy} label={t('发送','Send')}><Send size={18}/></IconButton>}
+  </div>}
+   <button className="story-detail-like" aria-label={t('喜欢','Like')} aria-pressed={!!reaction.liked} disabled={liking} onClick={()=>onLike(reaction)}>
+    <Heart size={20} fill={reaction.liked?'currentColor':'none'}/>{reaction.likes}
    </button>
    <IconButton label={t('评论','Comments')} onClick={showComments}><MessageCircle size={20}/></IconButton>
   </div>
  </div>;
- const authorHeading=<button className="story-author" onClick={()=>openProfile(post.userId)}><Avatar src={post.author?.avatar} name={authorName(post.author)}/><span>{authorName(post.author)}</span></button>;
- return <Modal title={post.title} back heading={authorHeading} onClose={onClose} className="story-detail-modal"
-  footer={details.loading&&initialPost.editedAt!==undefined?undefined:commentComposer}>
-  {details.loading&&initialPost.editedAt!==undefined?<Loading/>:<>
+ const url=new URL('/',location.origin);
+ url.searchParams.set('story',post.id);
+ const share=async()=>{
+  if(navigator.share){
+   try{await navigator.share({title:post.title,url:url.href});return;}
+   catch(error){if(error instanceof Error&&error.name==='AbortError')return;}
+  }
+  setSharing(true);
+ };
+ const authorHeading=<><button className="story-author" onClick={()=>openProfile(post.userId)}><Avatar src={post.author?.avatar} name={authorName(post.author)}/><span>{authorName(post.author)}</span></button>
+  <IconButton label={t('转发手记','Share story')} onClick={()=>void share()}><Forward size={21}/></IconButton></>;
+ return createPortal(<div className="story-window story-reader-layer" data-keyboard-open={keyboardOpen||undefined}><Modal title={post.title} back inert={sharing} heading={authorHeading} onClose={onClose} className="story-detail-modal"
+  footer={details.loading&&initialPost?.editedAt!==undefined?undefined:commentComposer}>
+  {details.loading&&initialPost?.editedAt!==undefined?<Loading/>:<>
    <div className="story-reading">
    {post.images.length>0&&<StoryGallery images={post.images}/>}
    <div className="story-detail-copy">
-    <h2>{post.title}</h2>
-    <p className="story-body preserve-lines">{post.body}</p>
+    <StoryText key={JSON.stringify([post.id, post.title, post.body, locale])} post={post}/>
    <div className="story-detail-byline">
     <time dateTime={post.createdAt}>{formatDate(post.createdAt,locale)}{post.editedAt?' · '+t('已编辑','Edited'):''}</time>
     {canEdit?<div className="story-actions"><Button kind="ghost" disabled={busy} onClick={()=>setEditing(true)}>{t('编辑手记','Edit story')}</Button><Button kind="ghost" disabled={busy} onClick={()=>{setError('');setDeleting('post');}}>{t('删除手记','Delete story')}</Button></div>
@@ -399,22 +670,47 @@ function StoryDetail({initialPost,onLike,liking,onClose,onPostLoaded,onReload,on
     <Avatar src={item.author?.avatar} name={authorName(item.author)} size="small"/>
     <div className="story-comment-content">
      <strong>{authorName(item.author)}</strong>
-     {commentDraft?.id===item.id?<form className="form-stack" onSubmit={saveComment}>
+     {commentDraft?.id===item.id?<form className="form-stack" onSubmit={e=>{e.preventDefault();void saveComment();}}>
       <label>{t('编辑评论','Edit comment')}<textarea value={commentDraft.body} onChange={e=>setCommentDraft({...commentDraft,body:e.target.value})} maxLength={4000} rows={2} required/></label>
       <div className="story-actions"><Button type="button" kind="secondary" disabled={busy} onClick={()=>{setCommentDraft(null);setError('');}}>{t('取消','Cancel')}</Button><Button type="submit" busy={busy} disabled={olderBusy}>{t('保存评论','Save comment')}</Button></div>
       <ErrorBox message={error}/>
-     </form>:<p className="preserve-lines">{item.body}</p>}
+     </form>:<CommentText id={item.id} body={item.body}/>}
      <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
-     {item.editedAt!==undefined&&user&&item.author?.id===user.id&&commentDraft?.id!==item.id&&<div className="story-actions">
-      <Button kind="ghost" disabled={busy||olderBusy} onClick={()=>{setError('');setCommentDraft({id:item.id,body:item.body});}}>{t('编辑评论','Edit comment')}</Button>
-      <Button kind="ghost" disabled={busy||olderBusy} onClick={()=>{setError('');setDeleting(item);}}>{t('删除评论','Delete comment')}</Button>
-     </div>}
     </div>
+    {item.editedAt!==undefined&&user&&item.author?.id===user.id&&commentDraft?.id!==item.id&&<div className="story-comment-actions">
+     <IconButton label={t('编辑评论','Edit comment')} disabled={busy||olderBusy} onClick={()=>{setError('');setCommentDraft({id:item.id,body:item.body});}}><PenLine size={17} aria-hidden="true"/></IconButton>
+     <IconButton label={t('删除评论','Delete comment')} disabled={busy||olderBusy} onClick={()=>{setError('');setDeleting(item);}}><Trash2 size={17} aria-hidden="true"/></IconButton>
+    </div>}
    </div>)}
    </section>
    </div>
    {report&&<ReportDialog targetType="post" targetId={post.id} onClose={()=>setReport(false)}/>}
   </>}
+ </Modal>{sharing&&<StoryLinkDialog url={url.href} onClose={()=>setSharing(false)}/>}</div>,appViewport.current??document.body);
+}
+
+function StoryLinkDialog({url,onClose}:{url:string;onClose:()=>void}){
+ const {t,toast}=useApp();
+ const input=useRef<HTMLInputElement>(null);
+ const [manual,setManual]=useState(false);
+ const copy=async()=>{
+  let copied=false;
+  if(navigator.clipboard){
+   try{await navigator.clipboard.writeText(url);copied=true;}catch{/* Try selection-based copying below. */}
+  }
+  if(!copied&&input.current){
+   input.current.focus({preventScroll:true});
+   input.current.select();
+   try{copied=document.execCommand('copy');}catch{/* The selected link can still be copied manually. */}
+  }
+  if(copied){onClose();toast(t('手记链接已复制','Story link copied'));}
+  else setManual(true);
+ };
+ return <Modal title={t('转发手记','Share story')} onClose={onClose} className="story-share-dialog">
+  <div className="form-stack"><input aria-label={t('手记链接','Story link')} ref={input} value={url} readOnly onFocus={e=>e.currentTarget.select()}/>
+   {manual&&<small role="status">{t('请选择并复制上方的链接','Select and copy the link above.')}</small>}
+   <Button onClick={()=>void copy()}>{t('复制链接','Copy link')}</Button>
+  </div>
  </Modal>;
 }
 

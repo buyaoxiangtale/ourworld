@@ -144,7 +144,6 @@ body:has(.app-shell) .public-profile-shell .profile-block{background:transparent
 body:has(.app-shell) .public-profile-shell .profile-block p{font-size:16px;color:var(--ow-ink)}
 .public-profile-shell .public-profile-actions{position:absolute;bottom:0;left:0;right:0;background:var(--ow-bg);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px}
 .public-profile-actions>.button{flex:1}
-.public-profile-shell .profile-signature{display:none}
 body:has(.app-shell) .mobile-app .conversation-list{padding:0 20px}
 body:has(.app-shell) .mobile-app .conversation-row{padding:16px 0}
 .mobile-app .conversation-summary h3{font-size:16px;font-weight:600;margin:0 0 6px;min-width:0}
@@ -160,12 +159,55 @@ body:has(.app-shell) .mobile-app .conversation-row{padding:16px 0}
 .mobile-app .thread-person strong{font-size:16px;font-weight:600;color:var(--ow-ink)}
 .mobile-app .thread-person small{font-size:12px;color:var(--ow-inkMuted);line-height:1.5}
 .mobile-app .message-scroll{flex:1;min-height:0;overflow-y:auto;padding:16px;overscroll-behavior:contain;scroll-behavior:auto}
-.mobile-app .message-row{margin:0 0 8px}
-.mobile-app .message-bubble{max-width:85%;border-radius:20px;background:var(--ow-surface);color:var(--ow-ink);padding:12px;min-width:72px}
-.mobile-app .message-row.mine .message-bubble{background:var(--ow-raised);color:var(--ow-ink)}
+.chat-time-divider {
+  display: block;
+  margin: 16px auto 18px;
+  color: var(--ow-inkFaint);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.chat-time-divider:first-child { margin-top: 2px; }
+.mobile-app .message-row { align-items: flex-start; gap: 10px; margin: 0 0 16px; }
+.message-row > .avatar { width: 38px; height: 38px; border-radius: 10px; }
+.message-row > .avatar.placeholder { font-family: inherit; font-size: 16px; font-weight: 600; }
+.message-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: calc(100% - 76px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mine > .message-content { align-items: flex-end; }
+.message-content .group-message-sender { font-size: 12px; margin: 0 0 4px; }
+body:has(.app-shell) .message-row .message-bubble {
+  position: relative;
+  border-radius: 12px;
+  padding: 8px 12px;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--ow-raised);
+  color: var(--ow-ink);
+}
+body:has(.app-shell) .mobile-app .message-row.mine .message-bubble { background: var(--ow-accent); color: var(--ow-accentInk); }
+.message-bubble::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.mine .message-bubble::before { left: auto; right: -3px; }
 .mobile-app .message-bubble>p{font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
-.mobile-app .message-info{font-size:12px;line-height:1.5;margin-top:6px;opacity:.8}
-.mobile-app .message-info button{color:inherit;min-height:36px;font-size:12px}
+.message-bubble .message-image { max-width: 100%; min-width: 0; object-fit: contain; }
+body:has(.app-shell) .message-bubble .contact-card { min-width: 0; background: transparent; color: inherit; }
+.message-content .message-info { align-items: center; gap: 6px; font-size: 12px; line-height: 1.4; margin-top: 4px; }
+.message-content .message-info button { color: var(--ow-accent); min-height: 32px; font-size: 12px; }
 .mobile-app .message-composer{display:flex;align-items:flex-end;gap:6px;padding:10px 8px calc(10px + env(safe-area-inset-bottom));background:var(--ow-bg);flex-shrink:0}
 .mobile-app .message-composer textarea{flex:1;min-width:0;resize:none;min-height:48px;max-height:140px;padding:13px 16px;font:400 16px/22px Manrope,"Noto Sans SC",sans-serif;border-radius:24px;border:1px solid var(--ow-controlOutline);background:var(--ow-raised);color:var(--ow-ink)}
 body:has(.app-shell) .message-composer textarea:focus-visible{outline-offset:-2px}
@@ -184,16 +226,22 @@ body:has(.app-shell) .mobile-app .message-composer .send-button:disabled{backgro
 .latest-messages{align-self:center;position:absolute;bottom:90px;z-index:3;background:var(--ow-raised);color:var(--ow-ink);border:1px solid var(--ow-line);border-radius:24px;padding:12px 20px;font-size:14px}
 .message-share-title{font-size:12px;margin-bottom:8px;opacity:.8}
 body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);border:1px solid var(--ow-line);backdrop-filter:none;box-shadow:none;border-radius:16px;font-size:14px}
-@media(max-width:800px){.mobile-app{height:var(--app-height,100dvh);max-width:540px;width:100%;border-radius:0}.public-profile-shell{height:var(--app-height,100dvh)}}
+/* Size the outer frame and its contents together. Centering a shortened
+   mobile-app inside a full-height shell moves every control down on iOS. */
 @media (max-width:800px), (pointer:coarse) and (max-height:540px){
- .app-shell:has(>.mobile-app>.tab-panel:not([style*="none"]) .chat-thread){
+ .app-shell{position:fixed;inset:var(--app-viewport-top,0px) 0 auto;height:var(--app-height,100dvh);min-height:0;padding:0}
+ .app-shell>.mobile-app{height:100%;min-height:0;max-width:540px;width:100%;border-radius:0}
+ .public-profile-shell{height:var(--app-height,100dvh)}
+}
+@media (max-width:800px), (pointer:coarse) and (max-height:540px){
+ .app-shell:has(>.mobile-app>.tab-panel:not([style*="none"]) :is(.chat-thread,.group-picker)){
   position:fixed;
   inset:var(--app-viewport-top,0px) 0 auto;
   height:var(--app-height,100dvh);
   min-height:0;
  }
- .app-shell>.mobile-app:has(>.tab-panel:not([style*="none"]) .chat-thread){height:100%;min-height:0}
- .mobile-app>.tab-panel:has(.chat-thread){overflow:clip}
+ .app-shell>.mobile-app:has(>.tab-panel:not([style*="none"]) :is(.chat-thread,.group-picker)){height:100%;min-height:0}
+ .mobile-app>.tab-panel:has(:is(.chat-thread,.group-picker)){overflow:clip}
 }
 @media(prefers-reduced-motion:reduce){.mobile-app .people-deck .deck-front{transform:translate3d(var(--swipe-x),0,0)}.mobile-app .depth-1,.mobile-app .depth-2{transform:none}}
 

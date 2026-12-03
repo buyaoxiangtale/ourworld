@@ -36,6 +36,14 @@ try{
   const tap=async()=>{await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});};
   await tap();check(await page.getByRole('dialog').count()===0,`${width}: first country tap only focuses`);
   await tap();let dialog=page.getByRole('dialog',{name:'法国',exact:true});await dialog.waitFor();
+  const close=dialog.getByRole('button',{name:'关闭',exact:true});
+  const browse=dialog.getByRole('button',{name:'浏览城市',exact:true});
+  check(await dialog.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle==='none'),`${width}: opening by touch focuses the dialog without an outline`);
+  check(await close.evaluate(el=>getComputedStyle(el).outlineStyle==='none'),`${width}: close button has no initial ring`);
+  await page.keyboard.press('Shift+Tab');
+  check(await browse.evaluate(el=>el===document.activeElement),`${width}: reverse Tab from dialog reaches the last action`);
+  await page.keyboard.press('Tab');
+  check(await close.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle==='solid'&&getComputedStyle(el).outlineColor==='rgb(188, 185, 173)'),`${width}: Tab wraps to close with a neutral keyboard indicator`);
   // Safari can deliver a compatibility click after pointerup has opened a sheet.
   // It has no corresponding pointerdown inside that newly mounted overlay.
   await page.locator('.modal-backdrop').dispatchEvent('click',{detail:1,bubbles:true});

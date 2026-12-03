@@ -16,9 +16,22 @@ body:has(.app-shell) :is(.button.secondary){background:var(--ow-raised);border-c
 body:has(.app-shell) :is(.button.ghost){color:var(--ow-accent)}
 body:has(.app-shell) :is(.button.danger,.error-box){background:color-mix(in srgb,var(--ow-danger) 16%,var(--ow-surface));color:var(--ow-danger)}
 body:has(.app-shell) :is(.icon-button){min-width:44px;min-height:44px}
-body:has(.app-shell) :is(input,textarea,select){font-size:16px;min-height:48px;background:var(--ow-raised);color:var(--ow-ink);border-color:var(--ow-controlOutline);border-radius:12px}
+body:has(.app-shell) :is(input,textarea,select){font-size:16px;min-height:48px;background-color:var(--ow-raised);color:var(--ow-ink);border-color:var(--ow-controlOutline);border-radius:12px}
+@media not (forced-colors: active) {
+  select:not([multiple]):is(:not([size]), [size="1"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 42px;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23BCB9AD' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 16px 16px;
+  }
+}
 body:has(.app-shell) :is(input:focus,textarea:focus,select:focus){border-color:var(--ow-focus);box-shadow:none}
-body:has(.app-shell) :is(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--ow-accent);outline-offset:3px}
+body:has(.app-shell) :is(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:3px}
+body:has(.app-shell) [role="dialog"][tabindex="-1"]:focus{outline:none}
 body:has(.app-shell) :is(.form-stack label,.auth-form label,.settings-list label){font-size:14px;color:var(--ow-ink)}
 body:has(.app-shell) :is(.page-header){padding:20px 20px 12px}
 body:has(.app-shell) :is(.page-header h1){font:600 26px/1.25 Manrope,"Noto Sans SC",sans-serif;margin:0;letter-spacing:-.035em}
@@ -76,24 +89,21 @@ body:has(.app-shell) :is(.identity-badges){justify-content:flex-start;flex-wrap:
 body:has(.app-shell) :is(.profile-block){background:var(--ow-surface);border:0;border-radius:16px;box-shadow:none;padding:18px}
 body:has(.app-shell) :is(.profile-block h3){font:600 16px/1.4 Manrope,"Noto Sans SC",sans-serif;color:var(--ow-ink)}
 body:has(.app-shell) :is(.profile-block p){font-size:14px;color:var(--ow-inkMuted)}
-body:has(.app-shell) :is(.profile-management button,.profile-owner-tools button){font-size:14px;color:var(--ow-ink);min-height:48px}
+body:has(.app-shell) :is(.profile-management button){font-size:14px;color:var(--ow-ink);min-height:48px}
 body:has(.app-shell) :is(.profile-welcome){text-align:left;padding:20px}
 body:has(.app-shell) :is(.profile-welcome-shape){display:none}
 body:has(.app-shell) :is(.profile-welcome h2){font-size:30px;line-height:1.3;margin:0 0 20px}
 body:has(.app-shell) :is(.profile-welcome h2 em){font-style:normal;color:var(--ow-ink)}
 body:has(.app-shell) :is(.profile-welcome>p){font-size:16px;color:var(--ow-inkMuted)}
-body:has(.app-shell) :is(.profile-gallery .cover){border-radius:12px}
-body:has(.app-shell) :is(.chat-page,.conversation-view,.chat-conversation){background:var(--ow-bg)}
+body:has(.app-shell) :is(.chat-page){background:var(--ow-bg)}
 body:has(.app-shell) :is(.conversation-row){border:0;border-radius:0;background:transparent;padding:16px 20px}
 body:has(.app-shell) :is(.conversation-row .avatar){width:54px;height:54px;object-position:50% 30%}
 body:has(.app-shell) :is(.conversation-row strong){font-size:16px;color:var(--ow-ink)}
 body:has(.app-shell) :is(.conversation-row p,.conversation-row small){font-size:14px;color:var(--ow-inkMuted)}
-body:has(.app-shell) :is(.chat-header){background:var(--ow-bg);border:0}
 body:has(.app-shell) :is(.message-bubble){font-size:16px;line-height:1.6;background:var(--ow-surface);color:var(--ow-ink);border-radius:18px}
 body:has(.app-shell) :is(.message.mine .message-bubble,.message-row.own .message-bubble,.message-row.mine .message-bubble){background:var(--ow-raised);color:var(--ow-ink)}
-body:has(.app-shell) :is(.message-meta){font-size:12px;color:var(--ow-inkMuted)}
-body:has(.app-shell) :is(.chat-composer,.composer){background:var(--ow-bg);border:0;padding-bottom:max(12px,env(safe-area-inset-bottom))}
-body:has(.app-shell) :is(.chat-composer textarea,.composer textarea){background:var(--ow-raised);border-radius:24px;font-size:16px}
+body:has(.app-shell) :is(.composer){background:var(--ow-bg);border:0;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+body:has(.app-shell) :is(.composer textarea){background:var(--ow-raised);border-radius:24px;font-size:16px}
 body:has(.app-shell) :is(.send-button){background:var(--ow-accent);color:var(--ow-accentInk);min-width:44px;min-height:44px}
 body:has(.app-shell) :is(.contact-card,.trip-card,.package-card,.notice){background:var(--ow-raised);color:var(--ow-ink);border:0;box-shadow:none;border-radius:16px}
 body:has(.app-shell) :is(.notice,.error-box){font-size:14px;line-height:1.5}
@@ -199,7 +209,6 @@ body:has(.app-shell) .auth-links button{font-size:14px;color:var(--ow-accent);mi
 body:has(.app-shell) .preview-profile-button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:9px 14px;border-radius:22px;background:var(--ow-raised);color:var(--ow-ink);font-size:13px;font-weight:600}
 body:has(.app-shell) .preview-profile-button svg{color:var(--ow-inkMuted)}
 body:has(.app-shell) .profile-banner{display:flex;align-items:center;gap:10px;background:var(--ow-surface);border:1px solid var(--ow-line);border-radius:16px;padding:12px;margin:0 0 16px}
-body:has(.app-shell) .profile-banner-donut{flex-shrink:0}
 body:has(.app-shell) .profile-banner-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
 body:has(.app-shell) .profile-banner-copy strong{font-size:14px;color:var(--ow-ink)}
 body:has(.app-shell) .profile-banner-pills{display:flex;flex-wrap:wrap;gap:8px}
@@ -231,6 +240,3 @@ body:has(.app-shell) .profile-prompt{display:flex;flex-direction:column;gap:6px;
 body:has(.app-shell) .profile-prompt-q{font-size:12px;color:var(--ow-inkMuted)}
 body:has(.app-shell) .profile-prompt-a{font-size:14px;color:var(--ow-ink);margin:0;line-height:1.6;white-space:pre-wrap}
 body:has(.app-shell) .profile-prompt-add{width:100%;min-height:60px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px dashed color-mix(in srgb,var(--ow-accent) 55%,transparent);border-radius:12px;background:transparent;color:var(--ow-accent);font-size:13px;font-weight:600}
-body:has(.app-shell) .profile-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-body:has(.app-shell) .profile-tile{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:10px 12px;background:var(--ow-raised);border:1px solid transparent;border-radius:12px;font-size:13px;line-height:1.35;color:var(--ow-ink);text-align:center;overflow-wrap:break-word}
-body:has(.app-shell) button.profile-tile.is-add{background:transparent;border:1px dashed color-mix(in srgb,var(--ow-accent) 55%,transparent);color:var(--ow-accent);font-weight:600}

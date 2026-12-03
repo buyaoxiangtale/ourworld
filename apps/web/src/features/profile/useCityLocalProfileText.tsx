@@ -1,21 +1,26 @@
-import {useState} from 'react';
-import {Languages} from 'lucide-react';
-import type {Locale, ProfileBlock, User} from '@yotrip/contracts';
-import {useApp} from '../../context';
+import { translateText, type ProfileBlock, type User } from '@yotrip/contracts';
+import { api } from '../../api';
+import { useApp } from '../../context';
+import { SourceChanged, sameText, useTranslation } from '../translation/useTranslation';
 import {cityLocalProfileLanguage, cityLocalProfileText} from './city-local-profile';
 
-export function useCityLocalProfileText(user: User, sourceBlocks: ProfileBlock[] = []) {
- const {locale,t}=useApp();
- const originalLanguage=cityLocalProfileLanguage(user);
- const [translatedTo,setTranslatedTo]=useState<Locale|null>(null);
- const translated=!!originalLanguage && originalLanguage!==locale && translatedTo===locale;
- const textLanguage=translated?locale:originalLanguage;
- const {bio,blocks,hasTranslation}=cityLocalProfileText(user.bio,sourceBlocks,textLanguage);
- const translation=hasTranslation && originalLanguage!==locale && (
-  <button className="profile-translate" type="button" onClick={()=>setTranslatedTo(translated?null:locale)}>
-   <Languages size={15} aria-hidden="true"/>
-   {translated?t('查看原文','Show original'):t('翻译成中文','Translate to English')}
-  </button>
- );
- return {bio,blocks,textLanguage,translation};
+export function useCityLocalProfileText(user:User, sourceBlocks:ProfileBlock[] = []) {
+  const {locale}=useApp();
+  const originalLanguage=cityLocalProfileLanguage(user);
+  const original=cityLocalProfileText(user.bio,sourceBlocks,originalLanguage);
+  const localizedBlocks=originalLanguage && original.hasTranslation?cityLocalProfileText(user.bio,sourceBlocks,locale).blocks:original.blocks;
+  const promptsChange=localizedBlocks!==original.blocks && JSON.stringify(localizedBlocks)!==JSON.stringify(original.blocks);
+  const control=useTranslation([user.id,original.bio],async signal=>{
+    // Chat summaries can predate the latest publication or omit its translations.
+    const fresh=(await api<{user:User}>('/users/'+encodeURIComponent(user.id),{signal})).user;
+    if (cityLocalProfileText(fresh.bio,[],originalLanguage).bio !== original.bio) throw new SourceChanged();
+    if (fresh.bioTranslations !== undefined) return fresh.bioTranslations[locale];
+    return translateText(original.bio,locale,signal);
+  },value=>sameText(value,original.bio) && !promptsChange,user.bioTranslations?.[locale]);
+  const translated=control.value!==undefined;
+  const textLanguage=translated?locale:originalLanguage;
+  const translation=control.button && originalLanguage!==locale && (original.bio || original.hasTranslation)
+    ? <span className="profile-translation-action">{control.button}{control.error}</span>:null;
+  return {bio:control.value??original.bio,blocks:translated?localizedBlocks:original.blocks,
+    textLanguage,translation,isDemo:originalLanguage!==undefined};
 }

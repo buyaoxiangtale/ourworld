@@ -244,7 +244,7 @@ export class AppService {
     return refs.length?[{...block,refs}]:[];
    });
   }
-  return {user:{...shapes.user(account),...(rating!==undefined?{rating}:{})},layout,packages:packages.items,posts:posts.items,reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
+  return {user:{...shapes.user(account),bioTranslations:account.translations,...(rating!==undefined?{rating}:{})},layout,packages:packages.items,posts:posts.items,reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
  }
  async packages(actor:Row|undefined,q:Record<string,any>):Promise<any> {
   const owner=typeof q.userId==='string'?q.userId:null;const canSeeDraft=actor&&owner===actor.id;
@@ -289,11 +289,20 @@ export class AppService {
   return this.verificationShape(row);
  }
  async posts(actor:Row|undefined,q:Record<string,any>):Promise<{items:Post[];nextCursor:string|null}> {
-  const rows=await query(`SELECT ${postColumns('$4')} FROM posts p JOIN users u ON u.id=p.user_id
+  const terms=typeof q.q==='string'?q.q.slice(0,160).normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean):[];
+  const args:unknown[]=[typeof q.cityId==='string'?q.cityId:null,typeof q.userId==='string'?q.userId:null,typeof q.cursor==='string'?q.cursor:null,actor?.id||''];
+  const joins=terms.length?'LEFT JOIN places city ON city.id=p.city_id LEFT JOIN places country ON country.id=city.parent_id':'';
+  const filter=terms.length?`AND NOT EXISTS (
+    SELECT 1 FROM unnest($5::text[]) AS keywords(term)
+    WHERE strpos(lower(normalize(concat_ws(' ',p.title,u.name,
+     city.name->>'zh',city.name->>'en',array_to_string(city.aliases,' '),city.country,
+     country.name->>'zh',country.name->>'en',array_to_string(country.aliases,' ')),NFKC)),term)=0
+   )`:'';
+  if(terms.length)args.push(terms);
+  const rows=await query(`SELECT ${postColumns('$4')} FROM posts p JOIN users u ON u.id=p.user_id ${joins}
    WHERE ${visiblePost('$4')} AND ($1::text IS NULL OR p.city_id=$1) AND ($2::text IS NULL OR p.user_id=$2)
    AND ($3::text IS NULL OR (p.created_at,p.id)<(SELECT created_at,id FROM posts WHERE id=$3))
-   ORDER BY p.created_at DESC,p.id DESC LIMIT 21`,
-   [typeof q.cityId==='string'?q.cityId:null,typeof q.userId==='string'?q.userId:null,typeof q.cursor==='string'?q.cursor:null,actor?.id||'']);
+   ${filter} ORDER BY p.created_at DESC,p.id DESC LIMIT 21`,args);
   const page=rows.slice(0,20);
   return {items:page.map(storyPost),nextCursor:rows.length>20?page.at(-1)!.id:null};
  }
@@ -302,7 +311,7 @@ export class AppService {
   const args=[id,actor?.id||''];
   const row=c?(await c.query(sql,args)).rows[0]:await one(sql,args);
   assert(row,404,'NOT_FOUND','Post not found');
-  return storyPost(row);
+  return {...storyPost(row),translations:row.translations};
  }
  async createPost(actor:Row,input:unknown):Promise<Post> {
   const {requestId,...b}=parse(storyFields.extend({images:storyFields.shape.images.default([]),requestId:creationRequestId}),input);

@@ -45,6 +45,7 @@ export function BiographyEditor({initialUser,onClose,onDone}:{initialUser:User;o
  };
  return <AboutEditorPage title={initialUser.bio?t('编辑个人简介','Edit bio'):t('添加个人简介','Add a bio')} busy={busy||uploading} disabled={bio.length>500||(!bioChanged&&!backgroundChanged)} onClose={onClose} onSave={()=>void save()}>
   <div className="profile-about-text-field"><textarea id={id} aria-label={t('个人简介','Bio')} aria-describedby={`${id}-count`} value={bio} maxLength={500} disabled={busy||uploading} onChange={event=>setBio(event.target.value)} placeholder={t('喜欢散步、摄影和不赶时间的旅行。说说你的兴趣，以及想与旅人分享的日常。','Share your interests, your everyday life and what you love about exploring with others.')} rows={5}/><span id={`${id}-count`} className={`profile-about-count ${bio.length>500?'is-over-limit':''}`} aria-live="polite">{bio.length}/500</span></div>
+  <p className="micro-note">{t('用一种语言写即可。保存后，MyMemory 会为公开简介生成译文。','Write in one language. MyMemory translates your public bio after you save it.')}</p>
   <section className="profile-bio-background-editor" aria-labelledby={`${id}-background`}>
    <h3 id={`${id}-background`}>{t('简介背景','Bio background')}</h3>
    {background&&<>

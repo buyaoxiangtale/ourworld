@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { importJournalTranslations } from './journal-translations.js';
 import { pool } from './db.js';
 import { CITY_COPY,UPDATE_CITY_COPY_SQL } from './city-copy.js';
 
@@ -61,6 +62,14 @@ export async function migrate():Promise<void> {
   if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='013'")).rowCount) {
    const sql=await readFile(new URL('../migrations/013_city_local_display_copy.sql',import.meta.url),'utf8');
    await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('013')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='014'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/014_content_translations.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await importJournalTranslations(c); await c.query("INSERT INTO schema_migrations(version) VALUES('014')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='015'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/015_city_journal_prose.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await importJournalTranslations(c); await c.query("INSERT INTO schema_migrations(version) VALUES('015')"); await c.query('COMMIT');
   }
  } catch(error) { await c.query('ROLLBACK').catch(()=>{}); throw error; }
  finally { await c.query('SELECT pg_advisory_unlock(74821091)').catch(()=>{}); c.release(); }

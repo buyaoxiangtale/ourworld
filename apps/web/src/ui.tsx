@@ -16,13 +16,13 @@ function useDialogPointer(onClose:()=>void):HTMLAttributes<HTMLDivElement>{
 }
 export function Button({children,kind='primary',busy=false,...props}:ButtonHTMLAttributes<HTMLButtonElement>&{kind?:'primary'|'secondary'|'ghost'|'danger';busy?:boolean}){return <button {...props} className={`button ${kind} ${props.className||''}`} disabled={props.disabled||busy}>{busy&&<EarthSpinner small/>}{children}</button>;}
 export function IconButton({children,label,...props}:ButtonHTMLAttributes<HTMLButtonElement>&{label:string}){return <button {...props} className={`icon-button ${props.className||''}`} aria-label={label} title={label}>{children}</button>;}
-export function Modal({title,heading,children,onClose,wide=false,back=false,inert=false,className='',footer}:{title:string;heading?:ReactNode;children:ReactNode;onClose:()=>void;wide?:boolean;back?:boolean;inert?:boolean;className?:string;footer?:ReactNode}){
+export function Modal({title,heading,headerAction,children,onClose,wide=false,back=false,inert=false,className='',footer}:{title:string;heading?:ReactNode;headerAction?:ReactNode;children:ReactNode;onClose:()=>void;wide?:boolean;back?:boolean;inert?:boolean;className?:string;footer?:ReactNode}){
  const {t}=useApp();const focus=useDialogFocus(onClose),pointer=useDialogPointer(onClose);
  return <div className="modal-backdrop" inert={inert} {...pointer}><section ref={focus} className={`modal ${wide?'wide':''} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
   <header className="modal-header">
    {back&&<IconButton label={t('返回','Back')} onClick={onClose}><ArrowLeft size={21}/></IconButton>}
    {heading??<h2>{title}</h2>}
-   {!back&&<IconButton label={t('关闭','Close')} onClick={onClose}><X size={21}/></IconButton>}
+   {headerAction??(!back&&<IconButton label={t('关闭','Close')} onClick={onClose}><X size={21}/></IconButton>)}
   </header>
   <div className="modal-body">{children}</div>{footer&&<footer className="modal-footer">{footer}</footer>}
  </section></div>;

@@ -45,7 +45,9 @@ export async function seedCityLocals(c:PoolClient) {
    const name=city.country==='China'?last+first:first+' '+last;
    const setting=localSetting(city.id,index);
    const avatar=setting?`/city-locals/v1/${city.id}/${index+1}.webp`:`/api/v1/seed/avatar/${id}.svg`;
-   const bio=`演示账号。我的城市是${city.name.zh}。${setting?.zh??persona.bio}\nDemo account in ${city.name.en}. ${setting?.en??persona.english}`;
+   const mainland = city.country === 'China' && city.id !== 'city-hong-kong';
+   const bio = mainland ? `我的城市是${city.name.zh}。${setting?.zh ?? persona.bio}`
+                        : `I live in ${city.name.en}. ${setting?.en ?? persona.english}`;
    // A non-email identifier and a non-password marker prevent login and recovery.
    const inserted=await c.query(`INSERT INTO users(id,email,password_hash,name,avatar,bio,tags,city_ids,quote)
     VALUES($1,$1,'disabled',$2,$3,$4,$5::jsonb,ARRAY[$6]::text[],$7)

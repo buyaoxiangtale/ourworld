@@ -22,7 +22,7 @@ export function App(){
  const appViewport=useRef<HTMLElement>(null);
  const [navAnimated,setNavAnimated]=useState(false);
  const animateNav=useCallback(()=>setNavAnimated(true),[]);
- const [locale,setLanguage]=useState<Locale>(readLocale);const [user,setUser]=useState<User|null>(()=>getSession()?.user||null);const [tab,setTab]=useState<'earth'|'community'|'chat'|'profile'>(()=>{const restored=sessionStorage.getItem('ourworld.frontend.tab');return restored==='community'||restored==='chat'||restored==='profile'?restored:'earth';});const [auth,setAuth]=useState(false);const [profileId,setProfileId]=useState<string|null>(null);const [notification,setNotification]=useState<{message:string;kind:ToastKind}|null>(null);const [newConversation,setNewConversation]=useState(false);const [emailAction,setEmailAction]=useState(()=>{const params=new URLSearchParams(location.search);const verify=params.get('verify');const reset=params.get('reset');const token=params.get('token');if(verify)return {token:verify,reset:false};if(reset)return {token:reset,reset:true};return token&&/verify|reset/.test(location.pathname)?{token,reset:location.pathname.includes('reset')}:null;});const pendingAction=useRef<(()=>void)|undefined>(undefined);const toastTimer=useRef<number|undefined>(undefined);const t=translator(locale);
+ const [locale,setLanguage]=useState<Locale>(readLocale);const [user,setUser]=useState<User|null>(()=>getSession()?.user||null);const [tab,setTab]=useState<'earth'|'community'|'chat'|'profile'>(()=>{if(new URLSearchParams(location.search).get('story'))return 'community';const restored=sessionStorage.getItem('ourworld.frontend.tab');return restored==='community'||restored==='chat'||restored==='profile'?restored:'earth';});const [auth,setAuth]=useState(false);const [profileId,setProfileId]=useState<string|null>(null);const [notification,setNotification]=useState<{message:string;kind:ToastKind}|null>(null);const [newConversation,setNewConversation]=useState(false);const [emailAction,setEmailAction]=useState(()=>{const params=new URLSearchParams(location.search);const verify=params.get('verify');const reset=params.get('reset');const token=params.get('token');if(verify)return {token:verify,reset:false};if(reset)return {token:reset,reset:true};return token&&/verify|reset/.test(location.pathname)?{token,reset:location.pathname.includes('reset')}:null;});const pendingAction=useRef<(()=>void)|undefined>(undefined);const toastTimer=useRef<number|undefined>(undefined);const t=translator(locale);
  const [visited,setVisited]=useState(()=>({chat:tab==='chat',profile:tab==='profile'}));
  const activateTab=(next:typeof tab)=>{
   if((next==='chat'||next==='profile')&&!visited[next])setVisited({...visited,[next]:true});
@@ -43,10 +43,20 @@ export function App(){
  useEffect(()=>{if(getSession())void refreshUser().catch(()=>{});},[]);
  const requireAuth=(action?:()=>void)=>{const current=getSession()?.user;if(current?.verified)return true;pendingAction.current=action;setAuth(true);return false;};
  useEffect(()=>{
-  const viewport=window.visualViewport,style=document.documentElement.style;
+  const viewport=window.visualViewport,root=document.documentElement,style=root.style;
+  let restingHeight=viewport?.height??window.innerHeight;
+  let layoutWidth=window.innerWidth;
   const update=()=>{
    if(viewport&&viewport.scale!==1)return;
-   style.setProperty('--app-height',`${viewport?.height??window.innerHeight}px`);
+   const height=viewport?.height??window.innerHeight;
+   const editing=document.activeElement?.matches('input,textarea,[contenteditable="true"]');
+   if(layoutWidth!==window.innerWidth||(!editing&&!root.hasAttribute('data-soft-keyboard'))){
+    restingHeight=height;
+    layoutWidth=window.innerWidth;
+   }
+   const reduced=Math.max(restingHeight,window.innerHeight)-height>90;
+   root.toggleAttribute('data-soft-keyboard',navigator.maxTouchPoints>0&&reduced&&!!(editing||root.hasAttribute('data-soft-keyboard')));
+   style.setProperty('--app-height',`${height}px`);
    // iOS can pan the visual viewport again after the keyboard has resized it.
    style.setProperty('--app-viewport-top',`${viewport?.offsetTop??0}px`);
   };
@@ -55,6 +65,7 @@ export function App(){
   viewport?.addEventListener('scroll',update);
   window.addEventListener('resize',update);
   return()=>{
+   root.removeAttribute('data-soft-keyboard');
    viewport?.removeEventListener('resize',update);
    viewport?.removeEventListener('scroll',update);
    window.removeEventListener('resize',update);

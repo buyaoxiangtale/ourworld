@@ -92,8 +92,10 @@ body:has(.app-shell) :is(.modal, .bottom-sheet) {
 .pure-earth .earth-stage { inset: 0; }
 .mobile-app .bottom-nav > button.active,
 .mobile-app.earth-mode .bottom-nav > button.active { color: var(--ow-accent); }
+/* Keyboard navigation keeps a neutral cue on actions in every theme. */
+:where(button, a, [role="button"]) { --action-focus-color: var(--ow-inkMuted); }
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--ow-focus);
+  outline: 2px solid var(--action-focus-color, var(--ow-focus));
   outline-offset: 3px;
 }
 body:has(.app-shell) .button.primary:disabled,
@@ -127,7 +129,7 @@ body:has(.app-shell) :is(input, select, textarea)::placeholder {
   opacity: 0;
   pointer-events: none;
 }
-.file-button:focus-within { outline: 2px solid var(--ow-focus); outline-offset: 3px; }
+.file-button:has(input:focus-visible) { outline: 2px solid var(--ow-inkMuted); outline-offset: 3px; }
 .file-button:has(input:disabled) { color: var(--ow-inkMuted) !important; cursor: default; }
 .admin-sidebar nav .active { color: var(--ow-accent); }
 .admin-sidebar nav .active i { background: var(--ow-accent); }

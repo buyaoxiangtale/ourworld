@@ -8,6 +8,8 @@ import { redis,mailTasks,layoutTasks,MAIL_QUEUE_NAME,LAYOUT_QUEUE_NAME,queueConn
 import { processLayout } from './profile-layout.js';
 import { trip as tripShape } from './shapes.js';
 
+import { startTranslationWorker } from './content-translations.js';
+
 export async function flushOutbox():Promise<number>{return transaction(async c=>{
  const rows=(await c.query('SELECT * FROM outbox WHERE delivered_at IS NULL ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 100')).rows;
  for(const row of rows){await redis.publish(realtimeChannel,JSON.stringify({eventId:row.id,userIds:row.user_ids,event:row.event,data:row.data}));await c.query('UPDATE outbox SET delivered_at=now() WHERE id=$1',[row.id]);}return rows.length;
@@ -30,12 +32,13 @@ export async function createTaskWorkers(names:{mail:string;layout:string}={mail:
 export async function startWorker():Promise<void>{
  requireSecret();await redis.connect().catch((error:any)=>{if(!String(error.message).includes('already'))throw error;});
  const processors=await createTaskWorkers();
+ const stopTranslations=startTranslationWorker();
  let flushing=false,scheduling=false;
  const outboxTimer=setInterval(()=>{if(flushing)return;flushing=true;flushOutbox().catch(error=>console.error('Outbox retry:',error.message)).finally(()=>{flushing=false;});},100);
  const tripTimer=setInterval(()=>{if(scheduling)return;scheduling=true;openDueTrips().catch(error=>console.error('Trip scheduler retry:',error.message)).finally(()=>{scheduling=false;});},1000);
  const recovery=setInterval(()=>{void query("SELECT id FROM layout_jobs WHERE status='queued' AND created_at<now()-interval '15 seconds' LIMIT 100").then(rows=>Promise.all(rows.map(r=>layoutTasks.add('layout',{id:r.id},{jobId:r.id,removeOnComplete:100,removeOnFail:100})))).catch(()=>{});},15000);
  console.log('YoTrip worker ready (independent mail/layout queues, outbox, trip scheduler)');
- const close=async()=>{clearInterval(outboxTimer);clearInterval(tripTimer);clearInterval(recovery);await processors.close();await mailTasks.close();await layoutTasks.close();await queueConnection.quit();await redis.quit();await pool.end();};
+ const close=async()=>{clearInterval(outboxTimer);clearInterval(tripTimer);clearInterval(recovery);await stopTranslations();await processors.close();await mailTasks.close();await layoutTasks.close();await queueConnection.quit();await redis.quit();await pool.end();};
  process.once('SIGTERM',()=>void close());process.once('SIGINT',()=>void close());
 }
 if(process.argv[1]===fileURLToPath(import.meta.url))startWorker().catch(error=>{console.error(error);process.exitCode=1;});

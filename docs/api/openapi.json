@@ -27,7 +27,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -84,7 +84,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -141,7 +141,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -226,7 +226,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -306,7 +306,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -381,7 +381,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -457,7 +457,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -537,7 +537,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -612,7 +612,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -686,7 +686,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -740,7 +740,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -979,7 +979,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1063,7 +1063,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1119,7 +1119,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1184,7 +1184,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1247,7 +1247,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1349,7 +1349,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1415,7 +1415,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1471,7 +1471,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1525,7 +1525,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1603,7 +1603,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1677,7 +1677,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1733,7 +1733,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1807,7 +1807,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1896,7 +1896,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -1959,7 +1959,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2024,7 +2024,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2108,7 +2108,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2171,7 +2171,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2236,7 +2236,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2299,7 +2299,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2355,7 +2355,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2409,7 +2409,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2503,7 +2503,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2594,7 +2594,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2659,7 +2659,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2737,16 +2737,41 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Post"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
                 }
               }
             }
@@ -2792,35 +2817,10 @@
             "bearerAuth": []
           }
         ],
-        "parameters": [
-          {
-            "name": "cityId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "userId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -2924,12 +2924,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {}
+                  "$ref": "#/components/schemas/Post"
                 }
               }
             }
@@ -2987,7 +2986,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3083,7 +3082,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3148,7 +3147,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3227,7 +3226,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3317,7 +3316,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3425,7 +3424,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3521,7 +3520,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3611,7 +3610,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3667,7 +3666,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3764,7 +3763,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3846,7 +3845,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -3912,7 +3911,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4009,7 +4008,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4084,7 +4083,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4165,7 +4164,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4249,7 +4248,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4351,7 +4350,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4435,7 +4434,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4498,7 +4497,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4596,7 +4595,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4687,7 +4686,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4767,7 +4766,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4870,7 +4869,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -4940,7 +4939,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5003,7 +5002,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5059,7 +5058,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5123,7 +5122,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5188,7 +5187,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5332,7 +5331,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5462,7 +5461,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5554,7 +5553,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5619,7 +5618,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5684,7 +5683,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5740,7 +5739,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5796,7 +5795,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5877,7 +5876,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -5968,7 +5967,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -6042,7 +6041,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -6098,7 +6097,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -6154,7 +6153,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -6219,7 +6218,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -6304,7 +6303,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -6369,7 +6368,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resource or page; see API_CONTRACT.md",
+            "description": "Resource or page; see docs/api/contract.md",
             "content": {
               "application/json": {
                 "schema": {
@@ -6453,6 +6452,17 @@
           },
           "bio": {
             "type": "string"
+          },
+          "bioTranslations": {
+            "type": "object",
+            "properties": {
+              "zh": {
+                "type": "string"
+              },
+              "en": {
+                "type": "string"
+              }
+            }
           },
           "verified": {
             "type": "boolean"
@@ -6570,6 +6580,101 @@
           "accountType",
           "tags",
           "cityIds"
+        ]
+      },
+      "Post": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "userId": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "author": {
+            "$ref": "#/components/schemas/User"
+          },
+          "cityId": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "likes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "liked": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "translations": {
+            "type": "object",
+            "properties": {
+              "zh": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "body"
+                ]
+              },
+              "en": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "cityId",
+          "title",
+          "body",
+          "images",
+          "likes",
+          "createdAt"
         ]
       },
       "Place": {

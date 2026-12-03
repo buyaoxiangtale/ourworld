@@ -81,6 +81,9 @@
   letter-spacing: -.025em;
   -webkit-line-clamp: 4;
 }
+.community-feed .story-title { text-wrap: wrap; }
+.community-feed .story-tile:not(.story-tile-text) .story-title { margin-inline-end: 5px; }
+.community-feed .story-tile-text .story-open { padding-inline-end: 8px; }
 .story-card-byline, .story-meta, .story-author, .story-meta button { display: flex; align-items: center; }
 .story-card-byline { justify-content: space-between; gap: 6px; padding: 2px 7px 2px 9px; }
 .story-author {
@@ -99,11 +102,12 @@
 .story-meta button { min-width: 44px; min-height: 44px; justify-content: center; gap: 3px; padding: 0 3px; font-size: 12px; color: var(--ow-inkMuted); }
 .story-discard-actions { display: grid; gap: 10px; }
 .story-feed-more { display: flex; justify-content: center; margin-top: 18px; }
+.story-feed-end { min-height: 1px; text-align: center; font-size: 13px; color: var(--ow-inkMuted); }
 .mobile-app:has(.community-feed) .bottom-nav { z-index: 15; }
 
 /* Reading and writing stay in the same phone-sized frame as the feed. */
-.stories-page .modal-backdrop:has(> :is(.story-detail-modal,.story-composer-modal)) { padding: 0; }
-body:has(.app-shell) .stories-page :is(.story-detail-modal,.story-composer-modal) {
+.story-reader-layer > .modal-backdrop:has(> .story-detail-modal), .story-composer-layer > .modal-backdrop:has(> .story-composer-modal) { padding: 0; }
+body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shell) .story-composer-layer .story-composer-modal {
   width: 100%;
   height: 100%;
   max-width: 540px;
@@ -117,7 +121,9 @@ body:has(.app-shell) .stories-page :is(.story-detail-modal,.story-composer-modal
 .story-detail-modal > .modal-header .story-author { min-width: 0; gap: 9px; font-size: 14px; color: var(--ow-ink); }
 .story-detail-modal > .modal-header .avatar { width: 34px; height: 34px; }
 .story-detail-modal > .modal-header .icon-button { flex: none; }
-.story-detail-modal > .modal-body { flex: 1; padding: 0; }
+.story-detail-modal > .modal-header > .icon-button:last-child { margin-inline-start: auto; }
+.story-share-dialog { max-width: 380px; }
+.story-detail-modal > .modal-body { flex: 1; min-height: 0; padding: 0; }
 .story-photo { position: relative; background: var(--ow-space); }
 .story-photo-track {
   display: flex;
@@ -147,6 +153,11 @@ body:has(.app-shell) .stories-page :is(.story-detail-modal,.story-composer-modal
 }
 .story-detail-copy { padding: 18px 18px 8px; }
 .story-detail-copy h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.4; }
+.story-translation { display: flex; align-items: center; gap: 9px; margin: -5px 0 8px; }
+.story-translation button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; color: var(--ow-accent); font-size: 13px; }
+.translation-error { display: block; margin: 0 0 10px; color: var(--ow-inkMuted); font-size: 12px; }
+.comment-translation { margin: 0; }
+.comment-translation button { min-height: 32px; }
 .story-reading .story-body { margin: 0; line-height: 1.8; overflow-wrap: anywhere; }
 .story-detail-byline { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .story-detail-byline time, .story-detail-byline > .icon-button { font-size: 12px; color: var(--ow-inkMuted); }
@@ -154,7 +165,15 @@ body:has(.app-shell) .stories-page :is(.story-detail-modal,.story-composer-modal
 .story-discussion h3 { font-size: 16px; display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .story-comments-empty { color: var(--ow-inkMuted); font-size: 14px; margin: 15px 0 8px; }
 .story-reading .comment { margin: 0; padding: 12px 0; border: 0; }
-.story-reading .story-comment-content { overflow-wrap: anywhere; }
+.story-reading .story-comment-content { min-width: 0; overflow-wrap: anywhere; }
+.story-reading .story-comment-actions { display: flex; flex: none; gap: 4px; align-self: flex-start; }
+.story-comment-actions .icon-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--ow-surface);
+  color: var(--ow-inkMuted);
+}
 .story-reading .comment strong, .story-reading .comment small { color: var(--ow-inkMuted); font-size: 12px; }
 .story-reading .comment p { margin: 4px 0; font-size: 14px; line-height: 1.55; color: var(--ow-ink); }
 .story-detail-modal > .modal-footer, .story-composer-modal > .modal-footer {
@@ -166,7 +185,9 @@ body:has(.app-shell) .stories-page :is(.story-detail-modal,.story-composer-modal
 .story-comment-composer .comment-form { flex: 1; min-width: 0; margin: 0; }
 .story-detail-like { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0; font-size: 13px; }
 .story-detail-like[aria-pressed=true] { color: var(--ow-accent); }
-body:has(.app-shell) .story-comment-composer input {
+.story-comment-field { flex: 1; min-width: 0; display: grid; }
+.story-comment-field > * { grid-area: 1 / 1; }
+body:has(.app-shell) .story-comment-composer :is(input, .story-comment-trigger) {
   min-width: 0;
   min-height: 42px;
   padding: 8px 14px;
@@ -175,24 +196,81 @@ body:has(.app-shell) .story-comment-composer input {
   background: var(--ow-surface);
   font-size: 16px;
 }
+body:has(.app-shell) .story-comment-composer input:focus-visible {
+  outline: none;
+  border-color: var(--ow-focus);
+}
+.story-comment-trigger {
+  width: 100%;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.story-comment-trigger[data-placeholder] { color: var(--ow-inkMuted); }
+.story-comment-field[data-phase=opening] input {
+  /* Keep the native caret inside the visible area while WebKit decides
+     how to reveal it. The footer still displays the draft during opening. */
+  opacity: 0;
+  pointer-events: none;
+  position: relative;
+  top: calc(72px - var(--story-viewport-height,100dvh));
+}
 .story-comment-composer .icon-button:not(:disabled) { color: var(--ow-accent); }
 
-.story-composer-modal > .modal-body { flex: 1; padding: 14px 18px 20px; }
-.story-composer-modal > .modal-footer .button { width: 100%; }
-.story-editor { gap: 18px; }
-.story-editor label:has(textarea), .story-editor label:has(input) { min-width: 0; }
-body:has(.app-shell) .story-editor :is(input:not([type=file]),textarea) {
-  padding: 10px 0;
+.story-composer-modal {
+  container-type: size;
+  --story-viewport-inset: clamp(18px, 5vw, 26px);
+}
+.story-composer-modal > .modal-header {
+  padding: 12px var(--story-viewport-inset);
+  min-height: 60px;
+}
+body:has(.app-shell) .story-composer-modal .modal-header h2 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.story-composer-modal > .modal-header .icon-button { margin-inline-end: -10px; }
+.story-composer-modal > .modal-body {
+  flex: 1;
+  min-height: 0;
+  padding: 8px var(--story-viewport-inset) 16px;
+  overflow: clip;
+}
+.story-editor { display: flex; flex-direction: column; height: 100%; gap: 24px; }
+.story-writing { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+body:has(.app-shell) .story-writing :is(input,textarea) {
   border: 0;
-  border-bottom: 1px solid var(--ow-line);
+  padding: 0;
   border-radius: 0;
   background: transparent;
+  color: var(--ow-ink);
+  caret-color: var(--ow-accent);
+  box-shadow: none;
 }
-body:has(.app-shell) .story-editor input:not([type=file]) { font-size: 20px; font-weight: 600; }
-body:has(.app-shell) .story-editor textarea { line-height: 1.7; }
-body:has(.app-shell) .story-editor :is(input,textarea):focus-visible { outline: none; border-color: var(--ow-focus); }
-.story-editor-photo-heading { display: flex; justify-content: space-between; margin-bottom: 9px; font-size: 14px; }
-.story-editor-photo-heading span:last-child { color: var(--ow-inkMuted); font-size: 12px; }
+body:has(.app-shell) .story-writing .story-title-input {
+  min-height: 56px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ow-line);
+  font-size: clamp(22px, 5vw, 26px);
+  letter-spacing: -.025em;
+  font-weight: 600;
+}
+body:has(.app-shell) .story-writing textarea {
+  flex: 1;
+  margin-top: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  font-size: 17px;
+  line-height: 1.8;
+  resize: none;
+}
+body:has(.app-shell) .story-writing :is(input,textarea):focus-visible { outline: none; }
+body:has(.app-shell) .story-writing input::placeholder { color: var(--ow-inkMuted); }
+body:has(.app-shell) .story-writing textarea::placeholder { color: var(--ow-inkFaint); }
+.story-editor-photo-heading { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+.story-editor-photo-heading span:last-child { color: var(--ow-inkMuted); font-variant-numeric: tabular-nums; }
 .story-editor-photos { min-width: 0; }
 .story-photo-strip {
   display: flex;
@@ -200,23 +278,215 @@ body:has(.app-shell) .story-editor :is(input,textarea):focus-visible { outline: 
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
-  padding: 3px 3px 8px;
+  padding-block: 4px;
   scrollbar-width: thin;
   scrollbar-color: var(--ow-line) transparent;
 }
-.story-photo-strip > * { flex: 0 0 clamp(90px, 25%, 112px); scroll-snap-align: start; }
+.story-photo-strip > * { flex: 0 0 clamp(94px, 27%, 112px); scroll-snap-align: start; }
 .story-editor .story-photo-strip :focus-visible { outline-offset: -3px; }
-.story-photo-thumb, .story-add-photo { position: relative; aspect-ratio: 1; min-width: 0; border-radius: 10px; }
+.story-photo-thumb, .story-add-photo { position: relative; aspect-ratio: 1; min-width: 0; border-radius: 14px; }
 .story-photo-thumb { overflow: hidden; }
 .story-photo-thumb .cover { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .story-photo-thumb .no-image { display: grid; place-items: center; }
-.story-remove-photo { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px; color: var(--ow-starBright); background: color-mix(in srgb,var(--ow-space) 80%, transparent); border-radius: 0 0 0 10px; }
-.story-cover-label, .story-set-cover { position: absolute; left: 0; bottom: 0; border-radius: 0 8px 0 0; padding: 5px 7px; }
+.story-remove-photo { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 36px; height: 36px; color: var(--ow-starBright); background: color-mix(in srgb,var(--ow-space) 75%, transparent); border-radius: 0 0 0 12px; }
+.story-cover-label, .story-set-cover { position: absolute; left: 0; bottom: 0; border-radius: 0 10px 0 0; padding: 5px 9px; }
 .story-cover-label { color: var(--ow-accentInk); background: var(--ow-accent); }
-.story-set-cover { min-height: 30px; }
-.story-add-photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 4px; color: var(--ow-inkMuted); background: var(--ow-surface); border: 1px dashed var(--ow-controlOutline); font-size: 12px; }
-.story-city-field { display: grid; gap: 8px; font-size: 14px; }
-.story-city-value { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--ow-controlOutline); border-radius: var(--ow-radii-field); background: var(--ow-surface); text-align: start; }
-.story-city-value svg { flex: none; color: var(--ow-inkMuted); }
-.story-city-value svg:last-child { margin-inline-start: auto; }
-.story-editor .error-box { white-space: pre-line; overflow-wrap: anywhere; }
+.story-set-cover { min-height: 34px; }
+.story-add-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  background: var(--ow-upload);
+  border: 1px solid color-mix(in srgb,var(--ow-accent) 20%,var(--ow-upload));
+  color: var(--ow-photoMat);
+  font-size: 13px;
+}
+.story-add-photo:only-child {
+  flex: 1;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 18px;
+  min-height: 104px;
+  aspect-ratio: auto;
+  padding: 16px 20px;
+  text-align: start;
+  font-size: 16px;
+  font-weight: 600;
+}
+.story-add-photo small { display: block; margin-top: 5px; font-size: 12px; font-weight: 400; color: var(--ow-inkMuted); }
+.story-add-icon { display: grid; place-items: center; color: var(--ow-accent); }
+.story-add-photo:only-child .story-add-icon {
+  flex: none;
+  width: 44px;
+  height: 48px;
+  border: 1px solid var(--ow-accentEnd);
+  border-radius: 7px;
+  background: var(--ow-upload);
+  box-shadow: -4px 4px var(--ow-accentEnd);
+  transform: rotate(-6deg);
+}
+.story-composer-modal > .modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px var(--story-viewport-inset) max(10px,env(safe-area-inset-bottom));
+}
+.story-city-field { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 46px; position: relative; }
+.story-city-field > svg { color: var(--ow-accentEnd); }
+.story-city-field > div { min-width: 0; }
+.story-city-field > div > span { display: block; font-size: 12px; color: var(--ow-inkMuted); }
+.story-city-value { display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 0; color: var(--ow-ink); font-size: 15px; font-weight: 600; text-align: start; }
+button.story-city-value::after { content: ""; position: absolute; inset: 0; }
+.story-city-value span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-composer-modal > .modal-footer > .button { flex: none; }
+.story-editor .error-box {
+  flex: none;
+  max-height: 22%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.story-window { position: absolute; inset: 0; z-index: 100; }
+.story-window > .modal-backdrop { position: absolute; }
+.mobile-app:has(> .story-window) > .tab-panel { overflow: hidden; overscroll-behavior: none; }
+
+@media (max-width: 800px), (pointer: coarse) and (max-height: 540px) {
+  .app-shell:has(> .mobile-app > .story-window) {
+    position: fixed;
+    inset: var(--story-viewport-top,0px) auto auto var(--story-viewport-left,0px);
+    width: var(--story-viewport-width,100%);
+    height: var(--story-viewport-height,100dvh);
+    min-height: 0;
+    padding: 0;
+  }
+  .app-shell > .mobile-app:has(> .story-window) { height: 100%; min-height: 0; max-width: 100%; }
+
+  html:has(.story-window), body:has(.story-window) { overflow: clip; overscroll-behavior: none; }
+  .mobile-app:has(> .story-window), .story-reader-layer .story-detail-modal, .story-composer-layer .story-composer-modal { overflow: clip; }
+  .app-shell:has(> .mobile-app > .story-reader-layer) {
+    height: var(--story-reader-height, 100dvh);
+  }
+  .story-reader-layer {
+    --comment-keyboard-overlap: max(0px, calc(var(--story-reader-height, 100dvh) - var(--story-viewport-height, 100dvh)));
+    background: var(--ow-bg);
+  }
+  /* iOS may expose the area below the visual viewport through its keyboard toolbar. */
+  .story-reader-layer > .modal-backdrop {
+    clip-path: inset(0 0 var(--comment-keyboard-overlap));
+  }
+  .story-reader-layer .story-photo-track { max-height: calc(var(--story-reader-height, 100dvh) * .55); }
+  .story-reader-layer .story-reading { padding-bottom: var(--comment-keyboard-overlap); }
+  .story-reader-layer .story-detail-modal > .modal-footer {
+    position: relative;
+    bottom: var(--comment-keyboard-overlap);
+    background: var(--ow-bg);
+  }
+  .story-reader-layer[data-keyboard-open] .story-detail-modal > .modal-footer {
+    padding-block: max(8px, env(safe-area-inset-bottom)) 8px;
+  }
+}
+
+/* Use the actual composer height as the keyboard can resize just the visual viewport. */
+@container (max-height: 520px) {
+  .story-composer-modal > .modal-header { min-height: 44px; padding-block: 0; }
+  .story-composer-modal > .modal-body { padding-block: 4px; }
+  .story-composer-modal > .modal-footer { padding-block: 4px max(4px,env(safe-area-inset-bottom)); }
+  .story-editor { gap: 6px; }
+  .story-editor-photo-heading { margin-bottom: 0; }
+  .story-photo-strip > * { flex-basis: 64px; }
+  .story-add-photo:only-child { min-height: 50px; padding-block: 5px; }
+  .story-add-photo:only-child .story-add-icon { width: 32px; height: 34px; }
+  body:has(.app-shell) .story-writing .story-title-input { min-height: 40px; padding-bottom: 2px; }
+  body:has(.app-shell) .story-writing textarea { margin-top: 6px; }
+}
+@container (max-height: 280px) {
+  .story-editor:has(.story-writing:focus-within) .story-editor-photos { display: none; }
+}
+
+/* The keyboard leaves a short writing surface. Keep the native fields mounted
+   so composition, selection and undo survive the change of layout. */
+.story-composer-layer[data-writing] .story-editor-photos { display: none; }
+.story-composer-layer[data-writing] .modal-header {
+  min-height: 46px;
+  padding-block: 0;
+  border-bottom: 1px solid var(--ow-line);
+}
+body:has(.app-shell) .story-composer-modal .story-writing-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--ow-inkMuted);
+}
+.story-writing-heading svg { color: var(--ow-accent); }
+.story-finish-typing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding-inline: 10px 0;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ow-accent);
+}
+.story-composer-layer[data-writing] .story-composer-modal > .modal-body { padding-block: 10px 6px; }
+body:has(.app-shell) .story-composer-layer[data-writing] .story-title-input {
+  min-height: 46px;
+  padding: 0 0 8px;
+  font-size: 23px;
+  line-height: 1.35;
+}
+body:has(.app-shell) .story-composer-layer[data-writing] .story-writing textarea {
+  margin-top: 12px;
+  font-size: 17px;
+  line-height: 1.75;
+}
+.story-writing-count {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-height: 22px;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ow-inkMuted);
+}
+@container (max-height: 240px) {
+  .story-writing-count { display: none; }
+}
+
+.community-search {
+  position: relative;
+  margin: 4px var(--story-gutter) 14px;
+}
+body:has(.app-shell) .community-search input {
+  min-height: 44px;
+  border-radius: 16px;
+  padding: 9px 48px 9px 14px;
+  font-size: 16px;
+  background: var(--ow-surface);
+}
+.community-search button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--ow-accent);
+}
+body:has(.app-shell) .community-search input:focus-visible {
+  border-color: var(--ow-focus);
+  outline: none;
+  box-shadow: none;
+}
+@media (max-width: 800px), (pointer: coarse) and (max-height: 540px) {
+  :root[data-soft-keyboard] .mobile-app:has(> .tab-panel > .community-feed):not(:has(> .story-window)) > .bottom-nav { display: none; }
+  :root[data-soft-keyboard] .mobile-app:not(:has(> .story-window)) > .tab-panel:has(> .community-feed) { height: 100%; }
+}

@@ -20,7 +20,7 @@ uv run yotrip logs
 uv run yotrip stop
 ```
 
-`start` 分别构建 API、网页和自动部署镜像，然后启动两个 API 实例、worker、Nginx、PostgreSQL、Redis、SeaweedFS 和 Mailpit。`stop` 保留数据卷。
+`start` 分别构建 API、网页和前端发布镜像，然后启动两个 API 实例、worker、Nginx、PostgreSQL、Redis、SeaweedFS 和 Mailpit。`stop` 保留数据卷。
 
 数据库端口为本机 5432；Redis 为本机 56379；S3 为本机 8333；Mailpit 为本机 8025。网页默认端口由 `WEB_PORT` 控制，默认 8188。完整配置见根目录 `compose.yaml` 与 `.env.example`。
 
@@ -86,7 +86,7 @@ Vite 在 5173 热更新。共享 Web 入口 8188 默认通过 Docker 发布卷�
 
 ### YoTrip 改名后接续已有环境
 
-新安装使用 `yotrip` Compose 项目和 `yotrip-*` 镜像。启动和发布脚本会识别旧的 `ourworld_postgres-data` 数据卷，并保留原 Compose 项目和数据库、存储桶及 Redis 队列标识。两套数据卷同时存在时默认选择 `yotrip`，可用 `YOTRIP_COMPOSE_PROJECT` 指定目标。对旧环境手动运行 Compose 命令时，请设置 `YOTRIP_COMPOSE_PROJECT=ourworld YOTRIP_STATE_NAMESPACE=ourworld`。原有安装的 Android/iOS 标识、浏览器会话与已保存内容的内部标识继续兼容。
+新安装使用 `yotrip` Compose 项目和 `yotrip-*` 镜像。启动和发布脚本会识别旧的 `ourworld_postgres-data` 数据卷，并保留原 Compose 项目和数据库、存储桶及 Redis 队列标识。共享测试环境已迁移到 `yotrip`。两套数据卷同时存在时默认选择 `yotrip`，可用 `YOTRIP_COMPOSE_PROJECT` 指定目标。对旧环境手动运行 Compose 命令时，请设置 `YOTRIP_COMPOSE_PROJECT=ourworld YOTRIP_STATE_NAMESPACE=ourworld`。原有安装的 Android/iOS 标识、浏览器会话与已保存内容的内部标识继续兼容。
 
 旧版前端热部署镜像包含旧 npm 包名。首次正式发布 YoTrip 后，旧监听器会保持停止。使用新版本的 `frontend-hot-deploy.sh start` 可在同一发布卷上恢复热部署。
 
@@ -99,7 +99,7 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 ./scripts/deploy/frontend-hot-deploy.sh stop
 ```
 
-开启后，容器会监听本地工作区的 Web、地球和共享契约源码及素材。保存后自动构建，构建成功才切换 8188 的网页资源，失败时保留上个可用版本。工作区热部署版本在 `/frontend-version.json` 中带有 `-hot-` 标记。后端代码和数据库迁移仍走提交发布流程。更新根依赖锁文件并提交后，可用 `stop` 和 `start` 重新构建热部署容器。前后端发布会暂停 YoTrip 热部署容器，发布结束后自动恢复。改名前的热部署容器只在发布失败且线上仍是旧版时恢复。
+开启后，容器会监听本地工作区的 Web、地球和共享契约源码及素材。保存后自动构建，构建成功才切换 8188 的网页资源，失败时保留上个可用版本。工作区热部署版本在 `/frontend-version.json` 中带有 `-hot-` 标记。后端代码和数据库迁移仍走提交发布流程。修改依赖并提交后，用 `stop` 和 `start` 重建热部署容器，使运行镜像的依赖锁文件与工作区一致。前后端发布会暂停 YoTrip 热部署容器，发布结束后自动恢复。改名前的热部署容器只在发布失败且线上仍是旧版时恢复。
 
 ## 部署后验证与清理
 
@@ -112,4 +112,6 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 
 `npm run seed:city-locals -w @yotrip/api` 会按数据库中的城市生成当地人，每城五位。重复运行保留同一账号、已发布主页和聊天历史。新增城市后可单独运行这个命令，全量 seed 也会运行它。
 
-这些角色使用虚构头像和笔名，姓名只显示笔名，发现卡片和私聊标题下方单独标注「演示账号」，简介正文直接展示人物介绍。中国大陆城市默认显示中文原文，其他城市默认显示英文原文。原文语言与界面语言不同时，可以切换到预置译文或切回原文。角色没有登录邮箱或密码。每座已配置城市的五张原创虚构肖像放在 `apps/web/public/city-locals/v1/<city-id>/1.webp` 至 `5.webp`，依次对应街区漫步、市集料理、摄影、阅读和写生。中英文简介取自 `apps/api/src/city-local-settings.ts` 中该城的街区、市集和户外地点。新增城市时一并补齐图像和地点；尚未配置的城市使用通用插画。重新运行种子命令会同步已有城市演示账号的头像和简介。经验证的旅人可在私聊中发文字，系统按角色兴趣、消息主题和来信语言生成中文或英文回复，直接显示建议。回复与用户消息在同一事务中保存，仅在首次写入时触发。
+这些角色使用虚构头像和笔名，姓名只显示笔名，发现卡片和私聊标题下方单独标注「演示账号」，简介正文直接展示人物介绍。中国大陆城市默认显示中文原文，其他城市默认显示英文原文。原文语言与界面语言不同时，读者可以切换到 worker 持久化的译文或切回原文。角色没有登录邮箱或密码。每座已配置城市的五张原创虚构肖像放在 `apps/web/public/city-locals/v1/<city-id>/1.webp` 至 `5.webp`，依次对应街区漫步、市集料理、摄影、阅读和写生。中英文简介取自 `apps/api/src/city-local-settings.ts` 中该城的街区、市集和户外地点。新增城市时一并补齐图像和地点；尚未配置的城市使用通用插画。重新运行种子命令会同步已有城市演示账号的头像和简介。经验证的旅人可在私聊中发文字，系统按角色兴趣、消息主题和来信语言生成中文或英文回复，直接显示建议。回复与用户消息在同一事务中保存，仅在首次写入时触发。
+
+已有照片与手记素材的城市可运行 `node apps/api/dist/seed-city-journals.js` 发布演示手记。它为每个账号写入带两张图片的本地手记，使用稳定的帖子 ID，重复运行会保留已有手记及其互动。

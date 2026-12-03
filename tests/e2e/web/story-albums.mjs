@@ -12,7 +12,7 @@ const file=index=>({name:'photo-'+index+'.png',mimeType:'image/png',buffer:Buffe
 async function exercise(width,height,mobile){
  const context=await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,locale:'zh-CN',reducedMotion:'reduce'});
  try{
-  const errors=[],writes=[];
+  const errors=[],writes=[],comments=[];
   let holdUpload;
   const note={id:'existing',userId:user.id,author:user,cityId:city.id,title:'沿江散步',body:'从渡口出发。\n傍晚再坐船返回。',images:[],likes:0,liked:false,createdAt:'2026-11-25T04:00:00Z',editedAt:null};
   const posts=[note];
@@ -20,6 +20,10 @@ async function exercise(width,height,mobile){
    sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));
    localStorage.setItem('ourworld.locale','zh');
   },user);
+  if(mobile)await context.addInitScript(()=>{
+   const supports=CSS.supports.bind(CSS);
+   CSS.supports=(...args)=>args[0]==='-webkit-touch-callout'&&args[1]==='none'||supports(...args);
+  });
   await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
   await context.route('**/api/v1/**',async route=>{
@@ -40,7 +44,18 @@ async function exercise(width,height,mobile){
    }else if(path==='/posts'&&method==='POST'){
     const saved={...note,...payload(),id:'note-'+posts.length};posts.unshift(saved);writes.push(saved);json=saved;
    }else if(path==='/posts')json={items:posts,nextCursor:null};
-   else if(post&&path.endsWith('/comments'))json={items:[],nextCursor:null};
+   else if(post&&path.endsWith('/comments')){
+    if(method==='POST'){
+     json={id:'comment-'+comments.length,body:payload().body,createdAt:note.createdAt,editedAt:null,author:user};
+     comments.push(json);
+    }else json={items:comments,nextCursor:null};
+   }
+   else if(post&&path.startsWith('/posts/'+post.id+'/comments/')){
+    const index=comments.findIndex(comment=>comment.id===path.split('/').at(-1));
+    assert.ok(index>=0);
+    if(method==='DELETE'){comments.splice(index,1);return route.fulfill({status:204});}
+    json=comments[index]={...comments[index],body:payload().body,editedAt:note.createdAt};
+   }
    else if(post&&path.endsWith('/like')){
     post.liked=method==='PUT';post.likes=Number(post.liked);json={liked:post.liked,likes:post.likes};
    }else if(post){if(method==='PATCH')Object.assign(post,payload());json=post;}
@@ -50,6 +65,43 @@ async function exercise(width,height,mobile){
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base);
   await page.locator('[data-tab="community"]').click();
+  if(mobile){
+   const input=page.getByRole('searchbox',{name:'搜索社区手记'});
+   const position=()=>input.evaluate(el=>[el.closest('.mobile-app').getBoundingClientRect().top,
+    el.getBoundingClientRect().top].map(top=>Math.round(top-visualViewport.offsetTop)));
+   const resting=await position();
+   const viewport=async(h,y)=>page.evaluate(([h,y])=>{
+    Object.defineProperties(visualViewport,{height:{configurable:true,value:h},offsetTop:{configurable:true,value:y}});
+    visualViewport.dispatchEvent(new Event('resize'));
+    visualViewport.dispatchEvent(new Event('scroll'));
+   },[h,y]);
+   const searchRequests=[];
+   page.on('request',req=>{const url=new URL(req.url());if(url.pathname==='/api/v1/posts'&&url.searchParams.has('q'))searchRequests.push(url.searchParams.get('q'));});
+   const ime=await context.newCDPSession(page);
+   for(let round=0;round<3;round++){
+    await input.tap();
+    for(const [h,y] of [[height-140,0],[330,40],[305,64]]){
+     await viewport(h,y);
+     await expect.poll(position).toEqual(resting);
+     await expect(input).toBeInViewport();
+     await expect(input).toBeFocused();
+     await expect(input).toHaveCSS('outline-style','none');
+     await expect(page.getByRole('navigation',{name:'主导航'})).toBeHidden();
+    }
+    if(round===0){
+     await ime.send('Input.imeSetComposition',{text:'beijing',selectionStart:7,selectionEnd:7});
+     await input.dispatchEvent('keydown',{key:'Enter',isComposing:true,keyCode:229});
+     await ime.send('Input.insertText',{text:'北京'});
+     await expect(input).toHaveValue('北京');
+     assert.deepEqual(searchRequests,[]);
+    }
+    if(round===2){await input.press('Enter');await expect.poll(()=>[...new Set(searchRequests)]).toEqual(['北京']);}
+    await viewport(height,0);
+    await expect.poll(position).toEqual(resting);
+    await expect(page.getByRole('navigation',{name:'主导航'})).toBeVisible();
+   }
+   await input.fill('');await input.blur();await ime.detach();
+  }
   const composer=page.locator('.story-composer-modal'),detail=page.locator('.story-detail-modal');
   const openEditor=()=>page.getByRole('button',{name:'写手记',exact:true}).click();
   const pickCity=async()=>{
@@ -68,6 +120,111 @@ async function exercise(width,height,mobile){
   await page.keyboard.press('Escape');
   await expect(composer).toBeHidden();
   await openEditor();await pickCity();
+  const titleField=composer.getByLabel('标题',{exact:true});
+  const bodyField=composer.getByLabel('正文',{exact:true});
+  await expect(composer.getByText(/MyMemory/)).toHaveCount(0);
+  const checkFixedEditor=async()=>{
+   const layout=await composer.evaluate(el=>{
+    const area=el.querySelector('.modal-body');
+    const text=area.querySelector('textarea');
+    area.scrollTop=200;
+    text.scrollTop=200;
+    return {outer:area.scrollTop,overflow:area.scrollHeight-area.clientHeight,inner:text.scrollTop};
+   });
+   assert.equal(layout.outer,0,'composer body cannot scroll');
+   assert.ok(layout.overflow<=1,'editor fits the available height');
+   assert.ok(layout.inner>0,'long story scrolls within its text field');
+  };
+  const longStory='沿河散步，记录今天的见闻。\n'.repeat(100);
+  await bodyField.fill(longStory);
+  await checkFixedEditor();
+  await bodyField.fill('沿河散步');
+  await titleField.focus();
+  const ime=await context.newCDPSession(page);
+  await ime.send('Input.imeSetComposition',{text:'beijing',selectionStart:7,selectionEnd:7});
+  await titleField.dispatchEvent('keydown',{key:'Escape',code:'Escape',isComposing:true});
+  await titleField.dispatchEvent('keydown',{key:'Escape',keyCode:229});
+  await expect(page.getByRole('dialog',{name:'放弃未保存的更改？'})).toBeHidden();
+  await ime.send('Input.insertText',{text:'北京'});
+  await ime.detach();
+  await expect(titleField).toHaveValue('北京');
+  await titleField.press('Enter');
+  await expect(composer).toBeVisible();
+  assert.equal(writes.length,0,'committing a title cannot publish a complete draft');
+  await bodyField.press('End');await bodyField.press('Enter');await page.keyboard.insertText('第二天');
+  await expect(bodyField).toHaveValue('沿河散步\n第二天');
+  if(mobile){
+   const resize=async(height,top,event,scale=1,layoutHeight)=>page.evaluate(([height,top,event,scale,layoutHeight])=>{
+    if(layoutHeight)Object.defineProperty(window,'innerHeight',{configurable:true,value:layoutHeight});
+    Object.defineProperties(visualViewport,{height:{configurable:true,value:height},offsetTop:{configurable:true,value:top},
+     scale:{configurable:true,value:scale},width:{configurable:true,value:innerWidth/scale}});
+    visualViewport.dispatchEvent(new Event(event));
+   },[height,top,event,scale,layoutHeight]);
+   await bodyField.fill(longStory);
+   for(const [h,y,event,scale] of [[350,0,'resize',1],[350,65,'scroll',1],[240,65,'resize',1.15]]){
+    await resize(h,y,event,scale);
+    await expect.poll(()=>composer.locator('.modal-header').evaluate(el=>Math.round(el.getBoundingClientRect().top))).toBe(y);
+    await expect(composer.locator('.modal-footer')).toBeHidden();
+    await expect(composer.getByRole('button',{name:'收起键盘'})).toBeVisible();
+    await expect(composer.locator('.story-editor-photos')).toBeHidden();
+    await expect(bodyField).toBeFocused();
+    await checkFixedEditor();
+    await expect.poll(()=>bodyField.evaluate(el=>{
+     const field=el.getBoundingClientRect();
+     const area=el.closest('.modal-body').getBoundingClientRect();
+     return Math.min(field.bottom,area.bottom)-Math.max(field.top,area.top);
+    })).toBeGreaterThanOrEqual(40);
+   }
+   await resize(300,0,'resize',1,300);
+   await titleField.focus();
+   await page.evaluate(()=>new Promise(requestAnimationFrame));
+   await expect(composer.locator('.modal-footer')).toBeHidden();
+   const editorPositions=()=>composer.evaluate(el=>['.modal-header','input.story-title-input','textarea'].map(selector=>
+    Math.round(el.querySelector(selector).getBoundingClientRect().top-visualViewport.offsetTop)));
+   const initialPositions=await editorPositions();
+   // A real tap transfers focus directly between fields with the keyboard
+   // already open. Check before the native click gets a chance to pan the page.
+   await composer.evaluate(el=>{
+    const selectors=['.modal-header','input.story-title-input','textarea'];
+    window.editorFrames=[];
+    const sample=()=>{
+     window.editorFrames.push(selectors.map(q=>Math.round(el.querySelector(q).getBoundingClientRect().top-visualViewport.offsetTop)));
+     window.editorFrame=requestAnimationFrame(sample);
+    };
+    sample();
+   });
+   for(const [field,h] of [[bodyField,350],[titleField,300]]){
+    await field.evaluate(el=>el.addEventListener('pointerup',()=>{
+     el.dataset.focusedAtTouchEnd=String(document.activeElement===el);
+    },{once:true}));
+    await field.tap({position:{x:16,y:9}});
+    await expect(field).toHaveAttribute('data-focused-at-touch-end','true');
+    await resize(h,0,'resize',1,h);
+    await expect.poll(editorPositions).toEqual(initialPositions);
+   }
+   const frames=await page.evaluate(()=>{cancelAnimationFrame(window.editorFrame);return window.editorFrames;});
+   assert.ok(frames.length>1);
+   for(const frame of frames)assert.deepEqual(frame,initialPositions,'switching fields moved the editor for a frame');
+   for(const field of [bodyField,titleField,bodyField]){
+    // WebKit can leave focus on the document during the handoff and pan
+    // before it notifies listeners of the new visual viewport offset.
+    await page.evaluate(()=>document.activeElement.blur());
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await expect(composer.locator('.story-editor-photos')).toBeHidden();
+    await field.tap({position:{x:20,y:10}});
+    await resize(300,field===bodyField?35:10,'pending',1,300);
+    await expect(field).toBeFocused();
+    await expect.poll(editorPositions).toEqual(initialPositions);
+   }
+   await composer.getByRole('button',{name:'收起键盘'}).click();
+   await expect(bodyField).not.toBeFocused();
+   await resize(height,0,'resize',1,height);
+   await expect(composer.locator('.story-editor-photos')).toBeVisible();
+   await expect(titleField).toHaveValue('北京');
+   await expect(composer.getByRole('button',{name:'发布手记'})).toBeVisible();
+   await pickCity();
+   await expect(bodyField).toHaveValue(longStory);
+  }
   await composer.getByLabel('标题',{exact:true}).fill('未完成的手记');
   await page.keyboard.press('Escape');
   const discard=page.getByRole('dialog',{name:'放弃未保存的更改？'});
@@ -96,7 +253,7 @@ async function exercise(width,height,mobile){
   await expect(composer.locator('.story-photo-thumb')).toHaveCount(3);
   await composer.getByRole('button',{name:'将照片 3 设为封面'}).click();
   await composer.getByRole('button',{name:'移除照片 2'}).click();
-  await publish('河岸相册','雨后的码头。\n晚霞里的桥。');
+  await publish('河岸相册',Array(16).fill('雨后的码头。\n晚霞里的桥。').join('\n'));
   assert.deepEqual(writes[0].images,[picture(3),picture(2)]);
   const tile=page.locator('.story-tile').filter({has:page.getByRole('button',{name:/河岸相册/})});
   await expect(tile.locator('.story-card-cover img')).toHaveAttribute('src',picture(3));
@@ -104,6 +261,34 @@ async function exercise(width,height,mobile){
   await tile.locator('.story-open').click();await expect(detail.locator('.story-photo-count')).toHaveText('1 / 2');
   const bounds=await page.locator('.mobile-app').boundingBox(),reader=await detail.boundingBox();
   assert.ok(reader.x>=bounds.x&&reader.y>=bounds.y&&reader.x+reader.width<=bounds.x+bounds.width+1&&reader.y+reader.height<=bounds.y+bounds.height+1);
+  const share=detail.getByRole('button',{name:'转发手记'});
+  const shareBox=await share.boundingBox();
+  assert.ok(shareBox.x>reader.x+reader.width*.7&&shareBox.y<reader.y+30);
+  await page.evaluate(()=>{Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.sharedStory=data;}});});
+  await share.click();
+  const shared=await page.evaluate(()=>window.sharedStory);
+  assert.equal(shared.title,'河岸相册');
+  assert.equal(new URL(shared.url).searchParams.get('story'),posts[0].id);
+  await page.evaluate(()=>{
+   Object.defineProperty(navigator,'share',{value:undefined});
+   Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copiedStory=text;}}});
+  });
+  await share.click();
+  const links=page.getByRole('dialog',{name:'转发手记'});
+  await expect(links.getByLabel('手记链接')).toHaveValue(shared.url);
+  await links.getByRole('button',{name:'复制链接'}).click();
+  await expect(links).toBeHidden();
+  assert.equal(await page.evaluate(()=>window.copiedStory),shared.url);
+  const receiver=await context.newPage();
+  await receiver.route('**/api/v1/posts?*',route=>route.fulfill({json:{items:[]}}));
+  await receiver.goto(shared.url);
+  const received=receiver.getByRole('dialog',{name:shared.title});
+  await expect(received.getByRole('heading',{name:shared.title})).toBeVisible();
+  await received.getByRole('button',{name:'返回'}).click();
+  assert.equal(new URL(receiver.url()).searchParams.has('story'),false);
+  await receiver.close();
+  await page.bringToFront();
+  await expect(page.getByText('手记链接已复制')).toBeHidden();
   const track=detail.locator('.story-photo-track');
   if(mobile){
    const devtools=await context.newCDPSession(page);
@@ -117,7 +302,126 @@ async function exercise(width,height,mobile){
   await track.focus();await page.keyboard.press('ArrowLeft');await expect(detail.locator('.story-photo-count')).toHaveText('1 / 2');
   await detail.getByRole('button',{name:'喜欢'}).click();await expect(detail.getByRole('button',{name:'喜欢'})).toHaveAttribute('aria-pressed','true');
   await detail.getByRole('button',{name:'返回'}).click();await expect(tile.getByRole('button',{name:'喜欢'})).toHaveText('1');
-  await tile.locator('.story-open').click();await detail.getByRole('button',{name:'评论'}).click();await expect(detail.getByRole('heading',{name:'评论'})).toBeFocused();
+  await tile.locator('.story-open').click();await detail.getByRole('button',{name:'评论',exact:true}).click();await expect(detail.getByRole('heading',{name:'评论'})).toBeFocused();
+  const field=detail.getByRole('textbox',{name:'写评论'});
+  await detail.locator('.modal-body').evaluate(el=>{el.scrollTop=130;});
+  const readingPosition=()=>detail.evaluate(el=>{
+   const screenTop=innerWidth<=800?visualViewport.offsetTop:0;
+   return [el.offsetHeight,el.querySelector('.modal-body').scrollTop,el.querySelector('.story-photo-track').clientHeight,
+    el.querySelector('.story-body').getBoundingClientRect().top-screenTop].map(Math.round);
+  });
+  const restingPosition=await readingPosition();
+  assert.equal(restingPosition[1],130);
+  const trigger=detail.getByRole('button',{name:'写评论',exact:true});
+  if(mobile){
+   // Record the actual caret position during native focus and several frames
+   // afterwards, before the OS sends its first keyboard resize event.
+   await detail.evaluate(el=>{
+    window.commentFocusRects=[];
+    el.addEventListener('focusin',e=>{
+     if(!e.target.matches('.story-comment-field input'))return;
+     const rect=e.target.getBoundingClientRect();
+     window.commentFocusRects.push([rect.top,rect.bottom]);
+    });
+   });
+   await trigger.tap();
+   await expect(field).toBeFocused();
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const rect=await field.boundingBox();
+   assert.ok(rect.y>=0&&rect.y+rect.height<120,'the focused caret stays in the visible area while the keyboard starts');
+   await expect.poll(readingPosition).toEqual(restingPosition);
+  }else await field.focus();
+  const frame=()=>detail.evaluate(el=>[el.querySelector('.modal-header').getBoundingClientRect().top,el.querySelector('.modal-footer').getBoundingClientRect().bottom].map(Math.round));
+  const restingFrame=await frame();
+  const viewport=async(h,top,event)=>page.evaluate(([h,top,event])=>{
+   Object.defineProperties(visualViewport,{height:{configurable:true,value:h},offsetTop:{configurable:true,value:top}});
+   visualViewport.dispatchEvent(new Event(event));
+  },[h,top,event]);
+  for(const [h,top,event] of [[350,0,'resize'],[350,92,'scroll'],[304,92,'resize']]){
+   await viewport(h,top,event);
+   await expect.poll(frame).toEqual(mobile?[top,top+h]:restingFrame);
+   await expect.poll(readingPosition).toEqual(restingPosition);
+   await expect(field).toBeFocused();
+   if(mobile){
+    // iOS can show the page through its keyboard accessory strip below the visual viewport.
+    const covered=await detail.evaluate(el=>{
+     const layer=el.closest('.story-reader-layer');
+     const bottom=el.querySelector('.modal-footer').getBoundingClientRect().bottom;
+     return [8,32,60].every(offset=>document.elementFromPoint(innerWidth/2,bottom+offset)===layer)
+      && getComputedStyle(layer).backgroundColor===getComputedStyle(el).backgroundColor;
+    });
+    assert.ok(covered,'the area under the keyboard accessory strip stays opaque and blocks the feed');
+   }
+  }
+  if(mobile){
+   await field.fill('桥边的草稿');
+   for(let cycle=2;cycle<=4;cycle++){
+    // Alternate a native blur with dismissal that initially retains focus.
+    await field.evaluate(el=>el.setSelectionRange(2,2));
+    if(cycle%2)await field.blur();
+    await viewport(height,0,'resize');
+    await expect(trigger).toBeVisible();
+    await expect.poll(frame).toEqual(restingFrame);
+    await trigger.tap();
+    await expect(field).toBeFocused();
+    const rects=await page.evaluate(()=>window.commentFocusRects);
+    assert.equal(rects.length,cycle);
+    assert.ok(rects.at(-1)[0]>=0&&rects.at(-1)[1]<120);
+    // Change geometry without dispatching an event, like a delayed iOS notification.
+    await viewport(340,55,'pending');
+    await expect.poll(frame).toEqual([55,395]);
+    await expect.poll(readingPosition).toEqual(restingPosition);
+    await expect(field).toHaveValue('桥边的草稿');
+    assert.equal(await field.evaluate(el=>el.selectionStart),2);
+    await expect.poll(()=>field.evaluate(el=>getComputedStyle(el).opacity)).toBe('1');
+    await field.tap();
+    assert.equal(await page.evaluate(()=>window.commentFocusRects.length),cycle,'native caret selection keeps focus');
+   }
+   // Some browsers also shrink CSS viewport units when the keyboard appears.
+   await page.setViewportSize({width,height:304});
+   await expect.poll(readingPosition).toEqual(restingPosition);
+   await page.setViewportSize({width,height});
+   // Blur and keyboard dismissal are separate events on iOS.
+   await field.blur();
+   await viewport(332,92,'resize');
+   await expect.poll(readingPosition).toEqual(restingPosition);
+  }
+  await viewport(height,0,'resize');
+  await expect.poll(readingPosition).toEqual(restingPosition);
+  await expect.poll(frame).toEqual(restingFrame);
+  if(mobile)await trigger.tap();else await field.focus();
+  await viewport(350,0,'resize');
+  await field.fill('沿江走走');
+  await field.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+  await field.dispatchEvent('keydown',{key:'Enter',keyCode:229});
+  await expect(field).toHaveValue('沿江走走');
+  assert.equal(comments.length,0);
+  await field.press('Enter');await expect(field).toHaveValue('');
+  await field.fill('傍晚见');await detail.getByRole('button',{name:'发送',exact:true}).click();
+  if(mobile)await expect(trigger).toHaveText('说说你的想法…');
+  else await expect(field).toHaveValue('');
+  assert.deepEqual(comments.map(item=>item.body),['沿江走走','傍晚见']);
+  if(!mobile)await field.blur();
+  await viewport(height,0,'resize');
+  await expect.poll(frame).toEqual(restingFrame);
+  const ownComment=detail.locator('.comment').filter({hasText:'傍晚见'});
+  const editComment=ownComment.getByRole('button',{name:'编辑评论'});
+  const deleteComment=ownComment.getByRole('button',{name:'删除评论'});
+  await expect(editComment).toBeVisible();
+  const [contentBox,editBox,deleteBox]=await Promise.all([
+   ownComment.locator('.story-comment-content').boundingBox(),editComment.boundingBox(),deleteComment.boundingBox()
+  ]);
+  assert.ok(contentBox.x+contentBox.width<=editBox.x && editBox.x+editBox.width<=deleteBox.x);
+  await editComment.click();
+  await ownComment.getByRole('textbox',{name:'编辑评论'}).fill('明天见');
+  await detail.getByRole('button',{name:'保存评论'}).click();
+  const updated=detail.locator('.comment').filter({hasText:'明天见'});
+  await updated.getByRole('button',{name:'删除评论'}).click();
+  const deleteDialog=page.getByRole('dialog',{name:'删除评论？'});
+  await deleteDialog.getByRole('button',{name:'确认删除'}).click();
+  await expect(deleteDialog).toBeHidden();
+  await expect(updated).toHaveCount(0);
+  assert.deepEqual(comments.map(item=>item.body),['沿江走走']);
   await detail.getByRole('button',{name:'编辑手记'}).click();
   await composer.getByRole('button',{name:'移除照片 2'}).click();await composer.getByRole('button',{name:'保存修改'}).click();
   await expect(detail.locator('.story-photo-slide')).toHaveCount(1);await expect(detail.locator('.story-photo-count')).toHaveCount(0);

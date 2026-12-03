@@ -24,7 +24,7 @@ const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/g
 const maxCities=50;
 
 type CityPickerProps={onClose:()=>void;description?:string} & (
- {mode:'single';initialCityId:string;onConfirm:(city:Place)=>void} |
+ {mode:'single';initialCityId:string;title?:string;confirmText?:(city?:Place)=>string;onConfirm:(city:Place)=>void} |
  {mode?:'multiple';initialCityIds:string[];onConfirm:(cityIds:string[])=>void|Promise<void>;
   minSelection?:number;confirmText?:(count:number)=>string}
 );
@@ -32,7 +32,7 @@ type CityPickerProps={onClose:()=>void;description?:string} & (
 export function CityPicker(props:CityPickerProps){
  const {t,locale,appViewport}=useApp();
  const single=props.mode==='single';
- const title=single?t('选择城市','Choose a city'):t('服务城市','Service cities');
+ const title=single?(props.title??t('选择城市','Choose a city')):t('服务城市','Service cities');
  const description=props.description??(single?undefined:t('选择你熟悉、可以提供服务的城市','Choose the cities where you offer your services'));
  const [query,setQuery]=useState('');
  const [selected,setSelected]=useState(()=>new Set(single?[props.initialCityId].filter(Boolean):props.initialCityIds));
@@ -62,7 +62,7 @@ export function CityPicker(props:CityPickerProps){
  });
  const selectedCity=single?byId.get(selected.values().next().value??''):undefined;
  const canSave=single?!!selectedCity:selected.size>=(props.minSelection??0);
- const confirmLabel=single?t('确认选择','Confirm selection'):
+ const confirmLabel=single?(props.confirmText?.(selectedCity)??t('确认选择','Confirm selection')):
   props.confirmText?.(selected.size)??t(`保存所选城市（${selected.size}）`,`Save selected cities (${selected.size})`);
  const save=async()=>{
   if(!canSave||busy)return;

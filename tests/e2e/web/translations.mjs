@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import {chromium,expect} from '@playwright/test';
+const browser=await chromium.launch({args:['--no-proxy-server','--disable-gpu']});
+try {
+ const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ const user={id:'walking-author',name:'Robin',avatar:'',role:'user',verified:true,bio:'I draw bridges.',bioTranslations:{zh:'我喜欢画桥。',en:'I draw bridges.'},cityIds:[],tags:[]};
+ const post={id:'fixture-note',userId:user.id,author:user,cityId:'city-beijing',title:'Riverside',body:'A walk by the river.',translations:{zh:{title:'河畔',body:'在河边散步。'}},images:[],likes:0,createdAt:new Date().toISOString(),editedAt:null};
+ const comment={id:'first-comment',author:user,body:'I liked the view.',createdAt:post.createdAt};
+ const extraComments=['你好👋','好看！','風景很美！','Nice! 👋✌️','景色がきれいです。','日本語','Très beau !','1️⃣ 👩‍👩‍👧‍👦 🇨🇳'].map((body,index)=>
+   ({...comment,id:'comment-'+index,body}));
+ let external=0;
+ let commentTranslation='我很喜欢这里的风景。';
+ await ctx.addInitScript(()=>{
+   sessionStorage.setItem('ourworld.frontend.tab','community');
+   if (!localStorage.getItem('ourworld.locale')) localStorage.setItem('ourworld.locale','zh');
+ });
+ await ctx.route('https://api.mymemory.translated.net/**',async r=>{
+   external++;assert.equal(new URL(r.request().url()).searchParams.get('q'), comment.body);await r.fulfill({json:{responseStatus:200,responseData:{translatedText:commentTranslation}}});
+ });
+ await ctx.route('**/api/v1/**',r=>{
+   const path=new URL(r.request().url()).pathname;
+   const json=path.endsWith('/posts')?{items:[post]}:path.endsWith('/comments')?{items:[comment,...extraComments]}:path.endsWith('/posts/fixture-note')?post:path.includes('/users/')?
+     {user,layout:{schemaVersion:1,theme:'nocturne',blocks:[{id:'about',type:'intro',span:2,size:'expanded'}]},posts:[],places:[],reviews:[],packages:[]}
+     :{items:[]};
+   return r.fulfill({json});
+ });
+ const pg=await ctx.newPage();
+ await pg.goto(process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188');await pg.locator('[data-tab=community]').click();await pg.getByRole('button',{name:'Riverside',exact:true}).click();
+ const reader=pg.locator('.story-detail-modal');
+ const commentRow=body=>reader.locator('.comment').filter({has:pg.getByText(body,{exact:true})});
+ const commentTranslate=row=>reader.locator('.comment').nth(row).locator('.comment-translation button');
+ for (const [body,visible] of [['你好👋',false],['好看！',false],['風景很美！',false],['Nice! 👋✌️',true],['景色がきれいです。',true],['日本語',true],['Très beau !',true],['1️⃣ 👩‍👩‍👧‍👦 🇨🇳',false]]) {
+   const row=commentRow(body);
+   await expect(row).toBeVisible();
+   await expect(row.locator('.comment-translation button')).toHaveCount(Number(visible));
+ }
+ await expect(reader.locator('.story-discussion')).not.toContainText('MyMemory');
+ const translate=reader.locator('.story-detail-copy button').filter({hasText:'翻译成中文'});
+ await translate.click();await expect(reader.locator('h2')).toHaveText('河畔');
+ assert.equal(external,0);
+ await commentTranslate(0).click();await expect(reader.locator('.comment .preserve-lines').first()).toHaveText('我很喜欢这里的风景。');assert.equal(external,1);
+ await commentTranslate(0).click();await expect(commentRow(comment.body)).toBeVisible();
+ await reader.locator('.modal-header .story-author').click();
+ const profile=pg.locator('.public-profile-shell');
+ await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
+ await profile.getByRole('button',{name:'翻译成中文'}).click();await expect(profile.locator('.block-intro p')).toHaveText('我喜欢画桥。');
+ await expect(profile.locator('.identity-badges')).not.toContainText('演示账号');
+ await profile.getByRole('button',{name:'查看原文'}).click();await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
+ assert.equal(external,1);
+ // A known identical translation should have no control or empty action row on first render.
+ post.translations.zh={title:post.title,body:post.body};
+ user.bioTranslations.zh=user.bio;
+ commentTranslation=comment.body;
+ await pg.reload();
+ await pg.locator('[data-tab=community]').click();
+ await pg.getByRole('button',{name:post.title,exact:true}).click();
+ await expect(reader.locator('.story-body')).toHaveText(post.body);
+ await expect(reader.locator('.story-detail-copy > .story-translation')).toHaveCount(0);
+ await commentTranslate(0).click();
+ await expect(commentTranslate(0)).toHaveCount(0);
+ await expect(commentRow(comment.body)).toBeVisible();
+ await reader.locator('.modal-header .story-author').click();
+ await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
+ await expect(profile.locator('.profile-translate')).toHaveCount(0);
+ await pg.evaluate(()=>localStorage.setItem('ourworld.locale','en'));
+ await pg.reload();
+ await pg.locator('[data-tab=community]').click();
+ await pg.getByRole('button',{name:post.title,exact:true}).click();
+ for (const [body,visible] of [[comment.body,false],['你好👋',true],['好看！',true],['Nice! 👋✌️',false],['Très beau !',true],['1️⃣ 👩‍👩‍👧‍👦 🇨🇳',false]]) {
+   const row=commentRow(body);
+   await expect(row).toBeVisible();
+   await expect(row.locator('.comment-translation button')).toHaveCount(Number(visible));
+ }
+ assert.equal(external,2);
+ console.log('PASS same-language comments hide translation in both locales and other comments translate on demand');
+} finally {await browser.close()}
