@@ -6,6 +6,7 @@ const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const viewer={id:'keyboard-viewer',name:'测试甲',avatar:'',bio:'',tags:[],cityIds:[],verified:true,role:'user',accountType:'individual'};
 const peer={...viewer,id:'keyboard-peer',name:'测试乙'};
 const member={...viewer,id:'keyboard-group-member',name:'测试丙'};
+const contacts=[peer,member,...Array.from({length:20},(_,i)=>({id:`contact-${i}`,name:`联系人 ${i+1}`,avatar:''}))];
 const item={id:'keyboard-thread',peer,updatedAt:'2026-12-02T00:00:00Z',unread:0};
 const group={id:'keyboard-group',kind:'group',title:'YoTrip 测试群聊',updatedAt:item.updatedAt,unread:0,lastMessage:'群聊消息'};
 const groupMessage={id:'group-message',conversationId:group.id,sequence:1,senderId:member.id,senderName:member.name,
@@ -34,17 +35,21 @@ try{
   },{user:viewer,mobile});
   const history=[];
   let blockedByMe=false;
+  let listedGroup=group;
+  let waitForOlderPage;
   await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
   await context.route('**/globe/**',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}));
-  await context.route('**/api/v1/**',r=>{
+  await context.route('**/api/v1/**',async r=>{
    const path=new URL(r.request().url()).pathname;
    let json={items:[]};
    if(path.endsWith('/me'))json=viewer;
    if(path.endsWith('/conversations')){
     const cursor=new URL(r.request().url()).searchParams.get('cursor');
-    json={items:cursor?[group]:[item],groupsEnabled:true,nextCursor:cursor?null:'older'};
+    if(cursor&&waitForOlderPage)await waitForOlderPage;
+    json={items:cursor?[listedGroup]:[item],groupsEnabled:true,nextCursor:cursor?null:'older'};
    }
    if(path.endsWith('/'+group.id+'/members'))json={items:[viewer,member]};
+   if(path.endsWith('/conversations/group/contacts'))json={items:contacts};
    if(path.endsWith('/blocks/'+peer.id)){
     const method=r.request().method();
     if(method==='PUT')blockedByMe=true;
@@ -97,7 +102,116 @@ try{
   await expect(search).not.toBeFocused();
   await page.evaluate(()=>window.setKeyboardViewport(844,0,'resize'));
   await page.getByRole('button',{name:'清除搜索'}).click();
-  await page.locator('.conversation-row').filter({hasText:peer.name}).click();
+  await page.getByRole('button',{name:'新建群聊'}).click();
+  const picker=page.getByRole('dialog',{name:'新建群聊'});
+  const groupName=picker.getByRole('textbox',{name:'群聊名称'});
+  const contactSearch=picker.getByRole('searchbox',{name:'搜索联系人'});
+  await expect(picker.getByRole('checkbox')).toHaveCount(contacts.length);
+  const pickerFrame=()=>picker.evaluate(dialog=>{
+   const y=selector=>Math.round(dialog.querySelector(selector).getBoundingClientRect().top-visualViewport.offsetTop);
+   return {
+    header:y('.modal-header'),name:y('.group-picker-identity input'),search:y('.group-picker-search input'),
+    bottom:Math.round(dialog.querySelector('.modal-footer').getBoundingClientRect().bottom-visualViewport.offsetTop),
+    bodyScroll:dialog.querySelector('.modal-body').scrollTop
+   };
+  });
+  const restingPicker=await pickerFrame();
+  const setPickerViewport=async(height,top,event)=>{
+   await page.evaluate(([h,y,e])=>window.setKeyboardViewport(h,y,e),[height,top,event]);
+   await expect.poll(pickerFrame).toEqual({...restingPicker,bottom:height});
+  };
+  if(mobile)await groupName.tap();
+  await groupName.fill('键盘测试群');
+  if(mobile){
+   await expect(page.locator('html')).toHaveCSS('overflow-y','clip');
+   await setPickerViewport(404,0,'resize');
+   await setPickerViewport(370,66,'pending');
+  }
+  if(mobile)await contactSearch.tap();
+  else await contactSearch.focus();
+  if(mobile){
+   await setPickerViewport(360,85,'scroll');
+   const results=picker.locator('.group-picker-results');
+   await results.evaluate(list=>{list.scrollTop=100;});
+   assert.equal(await results.evaluate(list=>list.scrollTop),100);
+   await expect.poll(pickerFrame).toEqual({...restingPicker,bottom:360});
+  }
+  await contactSearch.fill(member.name);
+  await expect(picker.getByRole('checkbox')).toHaveCount(1);
+  if(mobile){
+   await setPickerViewport(660,42,'resize');
+   await setPickerViewport(844,0,'pending');
+   await groupName.focus();
+   await setPickerViewport(380,31,'pending');
+   await groupName.blur();
+   await setPickerViewport(844,0,'resize');
+  }
+  await expect(groupName).toHaveValue('键盘测试群');
+  await expect(contactSearch).toHaveValue(member.name);
+  await picker.getByRole('checkbox',{name:member.name}).click();
+  await expect(picker.getByRole('checkbox',{name:member.name})).toBeChecked();
+  await contactSearch.fill('');
+  await picker.getByRole('checkbox',{name:peer.name}).click();
+  await expect(picker.getByRole('button',{name:'创建群聊'})).toBeEnabled();
+  await picker.getByRole('button',{name:'返回'}).click();
+  await expect(picker).toBeHidden();
+  const directRow=page.locator('.conversation-row').filter({hasText:peer.name});
+  const groupRow=page.locator('.conversation-row').filter({hasText:group.title});
+  const swipeLeft=async row=>{
+   await row.scrollIntoViewIfNeeded();
+   const rect=await row.boundingBox();
+   const x=Math.round(rect.x+rect.width*.8),y=Math.round(rect.y+rect.height/2);
+   if(mobile&&browser.browserType().name()==='chromium'){
+    const touch=await context.newCDPSession(page);
+    try{
+     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+     for(const distance of [20,45,80,120,150]){
+      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-distance,y}]});
+     }
+     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }finally{await touch.detach();}
+   }else{
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x-150,y,{steps:8});
+    await page.mouse.up();
+   }
+   await expect(row).toHaveAttribute('aria-expanded','true');
+   const moved=await row.boundingBox();
+   const bar=row.locator('..').locator('.conversation-swipe-actions');
+   const buttons=bar.getByRole('button');
+   await expect(buttons).toHaveText(['标为未读','删除']);
+   const strip=await bar.boundingBox();
+   assert.equal(moved.width,rect.width,'swiping preserves the whole row width');
+   assert(Math.abs(rect.x-moved.x-strip.width)<1,'the whole row slides left to expose the action bar');
+   assert(Math.abs(moved.x+moved.width-strip.x)<1,'the bar sits against the row');
+   for(const [index,action] of (await buttons.all()).entries()){
+    const button=await action.boundingBox();
+    assert(button.width>=44&&button.height>=44,'each action has a full-size touch target');
+    assert(Math.abs(button.width-strip.width/2)<1,'swipe actions have equal widths');
+    assert(Math.abs(button.x-strip.x-index*strip.width/2)<1,'actions form one continuous bar');
+    assert.equal(button.y,rect.y,'actions share the top of the row');
+    assert(button.height>=rect.height-1,'actions fill the height of the row');
+   }
+  };
+  await page.evaluate(({userId,id,updatedAt})=>{
+   localStorage.setItem(`yotrip.chat.list.${encodeURIComponent(userId)}.${encodeURIComponent(id)}`,`hidden:${updatedAt}`);
+  },{userId:viewer.id,id:item.id,updatedAt:item.updatedAt});
+  await page.reload();
+  await expect(page.getByText('从一座城市，认识一个人')).toBeVisible();
+  await search.fill(peer.name);
+  await expect(directRow).toBeVisible();
+  await search.press('Enter');
+  await directRow.click();
+  await expect(page.locator('.thread-name')).toHaveText(peer.name);
+  await page.locator('.thread-header').getByRole('button',{name:'返回'}).click();
+  await page.getByRole('button',{name:'清除搜索'}).click();
+  await expect(directRow).toBeVisible();
+  await swipeLeft(directRow);
+  await page.getByRole('button',{name:'标为未读',exact:true}).click();
+  await expect(directRow.getByRole('img',{name:'未读消息'})).toBeVisible();
+  await expect(directRow).toHaveAttribute('aria-expanded','false');
+  await directRow.click();
   const more=page.locator('.thread-header').getByRole('button',{name:'更多'});
   const actions=page.getByRole('group',{name:'私聊操作'});
   await more.click();
@@ -173,6 +287,7 @@ try{
   await visitProfile(viewer.name,sent.getByRole('button',{name:`查看 ${viewer.name} 的主页`}));
   await expect(sent).toContainText('第10行');
   await page.locator('.thread-header').getByRole('button',{name:'返回'}).click();
+  await expect(directRow.getByRole('img',{name:'未读消息'})).toHaveCount(0);
   await search.fill('群聊');
   await page.locator('.conversation-row').filter({hasText:group.title}).click();
   const lastMessage=page.locator('[data-message-sequence="30"]');
@@ -226,10 +341,33 @@ try{
   await visitProfile(member.name,lastMessage.getByRole('button',{name:`查看 ${member.name} 的主页`}));
   await expect(page.locator('.thread-name')).toHaveText(group.title);
   await expect(field).toHaveValue('群聊草稿');
+  const olderPage=Promise.withResolvers();
+  waitForOlderPage=olderPage.promise;
   await page.locator('.thread-header').getByRole('button',{name:'返回'}).click();
   await expect(search).toHaveValue('群聊');
+  await expect(page.locator('.conversation-results').getByRole('status',{name:'加载中'})).toBeVisible();
   await expect(page.locator('.conversation-row')).toHaveText(/YoTrip 测试群聊/);
-  console.log('PASS chat actions, search, keyboard, sending and avatar profile navigation at '+width+'px');
+  await swipeLeft(groupRow);
+  waitForOlderPage=undefined;
+  olderPage.resolve();
+  await page.getByRole('button',{name:'删除',exact:true}).click();
+  const confirmation=page.getByRole('dialog',{name:'删除会话？'});
+  await confirmation.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(groupRow).toBeVisible();
+  await page.getByRole('button',{name:'删除',exact:true}).click();
+  await confirmation.getByRole('button',{name:'确认删除',exact:true}).click();
+  await expect(groupRow).toHaveCount(0);
+  await page.reload();
+  await search.fill('群聊');
+  await expect(page.getByText('没有找到匹配的联系人或群聊')).toBeVisible();
+  listedGroup={...group,updatedAt:'2026-12-03T00:00:00Z',unread:1};
+  await page.evaluate(id=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{
+   detail:{event:'group.message.created',data:{conversationId:id,sequence:31}}
+  })),group.id);
+  await expect(groupRow).toBeVisible();
+  await groupRow.click();
+  await expect(lastMessage).toBeInViewport();
+  console.log('PASS group picker, swipe actions, chat search, keyboard, sending and avatar profile navigation at '+width+'px');
   await context.close();
  }
 }finally{await browser.close();}

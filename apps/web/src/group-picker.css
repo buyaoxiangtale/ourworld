@@ -12,6 +12,7 @@ body:has(.app-shell) .chat-page .modal.group-picker {
 }
 .group-picker > .modal-header {
   display: grid;
+  flex: none;
   grid-template-columns: 44px 1fr 44px;
   gap: 0;
   padding: 6px 12px;
@@ -25,14 +26,21 @@ body:has(.app-shell) .group-picker .modal-header h2 {
 .group-picker > .modal-body {
   flex: 1;
   min-height: 0;
-  padding: 0 20px 12px;
+  padding: 0 20px;
+  overflow-anchor: none;
+}
+.group-picker > .modal-body > form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 .group-picker-identity {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 14px;
-  margin: 12px 0 10px;
-  padding: 14px;
+  margin: 10px 0 12px;
+  padding: 10px 14px;
   background: var(--ow-surface);
   border-radius: 16px;
 }
@@ -92,11 +100,7 @@ body:has(.app-shell) .group-picker .group-picker-identity input {
   box-shadow: inset 0 0 0 1px var(--ow-focus);
 }
 .group-picker-tools {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding-top: 9px;
-  background: var(--ow-bg);
+  flex: none;
 }
 .group-picker-search {
   display: flex;
@@ -117,11 +121,19 @@ body:has(.app-shell) .group-picker .group-picker-search input { min-height: 44px
   gap: 12px;
 }
 .group-picker-heading {
-  padding: 19px 0 8px;
+  padding: 12px 0 8px;
   border-bottom: 1px solid var(--ow-line);
 }
 .group-picker-heading h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .group-picker-heading > span, .group-picker-actions > span { color: var(--ow-inkMuted); font-size: 13px; }
+.group-picker-results {
+  flex: 1;
+  min-height: 61px;
+  padding-bottom: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
 .group-picker-contact {
   position: relative;
   display: grid;
@@ -133,12 +145,14 @@ body:has(.app-shell) .group-picker .group-picker-search input { min-height: 44px
 }
 body:has(.app-shell) .group-picker .group-picker-contact input {
   position: absolute;
-  width: 22px;
-  height: 22px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   min-height: 0;
   margin: 0;
   padding: 0;
   opacity: 0;
+  cursor: inherit;
 }
 .group-picker-check {
   display: grid;
@@ -172,10 +186,7 @@ body:has(.app-shell) .group-picker .group-picker-contact input {
 .group-picker > .modal-footer {
   flex: none;
   border-top: 1px solid var(--ow-line);
-  padding: 12px 20px max(12px, env(safe-area-inset-bottom));
+  padding: 8px 20px max(8px, env(safe-area-inset-bottom));
 }
 .group-picker-actions .button { min-width: 115px; }
 .group-picker-actions .button:disabled { opacity: .65; }
-@media (max-height: 400px) {
-  .group-picker-tools { position: static; }
-}

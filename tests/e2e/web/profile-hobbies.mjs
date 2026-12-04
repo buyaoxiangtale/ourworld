@@ -62,6 +62,10 @@ try{
   await dialog.getByRole('button',{name:'显示更多 价值公益',exact:true}).click();await dialog.getByRole('checkbox',{name:'志愿服务',exact:true}).waitFor();
   check(await dialog.getByRole('button',{name:'收起 价值公益',exact:true}).getAttribute('aria-expanded')==='true',`${width}: Show more expands a category`);
   const beforeTyping=await page.evaluate(()=>window.__sheetAnimations.length);const search=dialog.getByRole('searchbox');await search.fill('Photography');
+  check(await search.evaluate(field=>{
+   const wrapper=getComputedStyle(field.parentElement);
+   return getComputedStyle(field).outlineStyle==='none'&&wrapper.borderTopColor==='rgba(0, 0, 0, 0)'&&wrapper.outlineWidth==='2px';
+  }),`${width}: hobby search focuses the outer field only`);
   check(await dialog.getByRole('checkbox').count()===1,`${width}: English hobby search finds the matching Chinese chip`);await dialog.getByRole('checkbox',{name:'摄影',exact:true}).click();await search.fill('City walks');
   check(await dialog.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}: searching keeps other selected hobbies`);
   await search.fill('not-a-hobby');await dialog.getByText('未找到爱好',{exact:true}).waitFor();
@@ -82,6 +86,11 @@ try{
   check((await page.locator('[data-hobby-category="values"] .profile-hobby-card-tags li').allTextContents()).join('、')==='社会性发展、平等、政治、行动主义、人权、心理健康意识',`${width}: saved hobbies in the same category have separate tags on one card`);
   check(user.tags.length===10&&Object.keys(patches.at(-1)).join(',')==='tags'&&user.name==='爱好测试'&&user.bio==='喜欢散步和摄影。',`${width}: hobby save updates only tags and refreshes the profile`);
   await page.getByRole('button',{name:'编辑个人简介',exact:true}).click();const bio=page.getByRole('dialog',{name:'编辑个人简介',exact:true});await bio.waitFor();await waitForEntrance(bio);
+  const bioField=bio.getByRole('textbox',{name:'个人简介',exact:true});await bioField.focus();
+  check(await bioField.evaluate(field=>{
+   const wrapper=getComputedStyle(field.parentElement);
+   return getComputedStyle(field).outlineStyle==='none'&&wrapper.boxShadow==='none'&&wrapper.outlineWidth==='2px';
+  }),`${width}: biography focuses the outer field without a second ring`);
   check(await bio.getByRole('textbox',{name:'个人简介',exact:true}).inputValue()===user.bio,`${width}: biography retains its text inside the animated sheet`);await bio.getByRole('button',{name:'取消',exact:true}).click();
   await page.emulateMedia({reducedMotion:'reduce'});dialog=await open();
   check(await dialog.evaluate(element=>getComputedStyle(element).animationName)==='none',`${width}: reduced-motion preference disables the slide animation`);await dialog.getByRole('button',{name:'取消',exact:true}).click();

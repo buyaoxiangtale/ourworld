@@ -35,6 +35,7 @@ uv run yotrip test web globe-map-loading
 uv run yotrip test web globe-shanghai-focus
 uv run yotrip test web chat-keyboard
 uv run yotrip test web story-albums
+uv run yotrip test web story-timezones
 uv run yotrip test web community-pagination
 uv run yotrip test web translations
 uv run yotrip test web locale
@@ -44,7 +45,7 @@ uv run yotrip test web locale
 
 `uv run yotrip test web all` 顺序运行全部网页脚本，其中含真实服务脚本，应使用开发或测试环境。
 
-`globe-search` 验证分页、请求过期、国家和城市各自定位、景点结果排除、城市真实边界高亮，以及边界缺失时的定位。布局回归覆盖两种桌面尺寸和手机底部四个选项卡。`chat-keyboard` 检查会话跨页搜索、输入框单层聚焦边框、私聊菜单、消息头像主页及发送。用模拟的可视视口事件反复开合键盘，验证标题固定、最新消息随输入栏上移和历史位置保留。`story-albums` 使用接口夹具检验图集、手记发布、标题与正文之间的焦点切换、评论发布及删除。`community-pagination` 检查社区和搜索结果的自动加载、末页和失败重试。`translations` 检查预存译文、评论实时翻译、同语言和纯表情评论的翻译入口，以及评论区滚动和头像主页。
+`globe-search` 验证搜索结果自动分页、请求过期、国家和城市定位、景点结果排除，以及城市边界和定位标记。`chat-keyboard` 检查会话跨页搜索、左滑操作、输入框聚焦、私聊菜单、消息头像入口及发送，并模拟键盘开合检查阅读位置。`story-albums` 使用接口夹具检查图集、手记发布、标题与正文双向切换时的视口稳定，以及评论发布、点赞和删除。`story-timezones` 在上海与洛杉矶验证跨午夜、满 24 小时、夏令时、本地日期和中英文切换。`community-pagination` 检查自动加载、末页和失败重试。`translations` 检查预存译文、评论按需翻译和同语言入口隐藏。
 
 `globe-map-loading` 使用真实 WebGL 和受控的瓦片响应，验证首屏先加载轻量影像预览、首帧显示后再加载高清影像和地形、总览默认隐藏地名、中心瓦片先显示、返回区域复用已解码瓦片，以及刷新后在瓦片源响应前从 IndexedDB 复用缓存的解析结果。手机测试还检查固定双指手势的放大幅度、拖动期间保留细节、首都和其他城市按倍率分层显示、后台瓦片解析、近景第 10 级瓦片、切换时保留地名和画布像素预算。缩小时检查远离中心的可见瓦片先就绪，再切换到更广的视野。
 
@@ -71,4 +72,4 @@ API 验收会使用种子账户创建测试数据；恢复验收默认只生成�
 
 Android / iOS 编译和设备验收见各应用 README。浏览器检查不代表原生模拟器或真机验收。
 
-k6 脚本位于 `tests/load/mixed.js`，监控工具为 `scripts/load/monitor.mjs`。各端当前验收范围见 [验收清单](validation.md)。历史并发结果见 [早期验收与压测](../archive/local-validation-2026-11.md)。
+k6 脚本位于 `tests/load/mixed.js`，监控工具为 `scripts/load/monitor.mjs`。各端当前验收范围见 [验收清单](validation.md)。

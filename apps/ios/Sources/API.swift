@@ -27,6 +27,27 @@ func displayDate(_ value: String, locale: String) -> String {
     let formatter = DateFormatter(); formatter.locale = Locale(identifier: locale == "zh" ? "zh_CN" : "en_US"); formatter.dateStyle = .medium; formatter.timeStyle = .short
     return formatter.string(from: date)
 }
+func displayActivityDate(_ value: String, locale: String, now: Date = Date()) -> String {
+    guard let date = parseISODate(value) else { return "" }
+    let minutes = Int(max(0, now.timeIntervalSince(date)) / 60)
+    if minutes < 60 {
+        return locale == "zh" ? "\(minutes)分钟前" : "\(minutes) \(minutes == 1 ? "minute" : "minutes") ago"
+    }
+    let hours = minutes / 60
+    if hours < 24 {
+        return locale == "zh" ? "\(hours)小时前" : "\(hours) \(hours == 1 ? "hour" : "hours") ago"
+    }
+    let days = hours / 24
+    if days <= 7 {
+        return locale == "zh" ? "\(days)天前" : "\(days) \(days == 1 ? "day" : "days") ago"
+    }
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: locale == "zh" ? "zh_CN" : "en_GB")
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.timeZone = .current
+    formatter.dateStyle = .medium
+    return formatter.string(from: date)
+}
 extension Dictionary where Key == String, Value == Any {
     func str(_ key: String, _ fallback: String = "") -> String { self[key] as? String ?? fallback }
     func obj(_ key: String) -> JSON { self[key] as? JSON ?? [:] }

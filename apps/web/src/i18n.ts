@@ -1,7 +1,24 @@
 import type { Locale, Place, PriceUnit } from '@yotrip/contracts';
 export type Translate=(zh:string,en:string)=>string;
 export const translator=(locale:Locale):Translate=>(zh,en)=>locale==='zh'?zh:en;
-export const formatDate=(value:string,locale:Locale)=>new Date(value).toLocaleString(locale==='zh'?'zh-CN':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+
+const minuteMs=60_000;
+const dateLocales={zh:'zh-CN',en:'en-GB'};
+const relativeTime={zh:new Intl.RelativeTimeFormat(dateLocales.zh),en:new Intl.RelativeTimeFormat(dateLocales.en)};
+
+export function formatDate(value:string,locale:Locale,now=new Date()){
+ const date=new Date(value);
+ if(!Number.isFinite(date.getTime()))return '';
+ const minutes=Math.max(0,Math.floor((now.getTime()-date.getTime())/minuteMs));
+ if(minutes<60)return relativeTime[locale].format(-minutes,'minute');
+ const hours=Math.floor(minutes/60);
+ if(hours<24)return relativeTime[locale].format(-hours,'hour');
+ const days=Math.floor(hours/24);
+ if(days<=7)return relativeTime[locale].format(-days,'day');
+ return date.toLocaleDateString(dateLocales[locale],{dateStyle:'medium'});
+}
+
+export const formatDateTime=(value:string,locale:Locale)=>new Date(value).toLocaleString(dateLocales[locale],{dateStyle:'medium',timeStyle:'short'});
 
 export const readLocale=():Locale=>localStorage.getItem('ourworld.locale')==='en'?'en':'zh';
 

@@ -29,6 +29,8 @@ try {
   const allowReloadManifest=started();
   const wideEdgeStarted=started();
   const allowWideEdge=started();
+  const wideEdgeRecovered=started();
+  let wideEdgeAttempts=0;
   let holdManifest=false;
   const textures = new Map();
   const requests = [];
@@ -66,7 +68,11 @@ try {
     if(path.endsWith('/6/52/27.pbf')){
       wideEdgeStarted.resolve();
       await allowWideEdge.promise;
-      return route.fulfill({body:Buffer.alloc(0)});
+      wideEdgeAttempts++;
+      if(wideEdgeAttempts<=3)return route.fulfill({status:503,body:''});
+      await route.fulfill({body:Buffer.alloc(0)});
+      wideEdgeRecovered.resolve();
+      return;
     }
     if(path.endsWith(closeCoverage.center)||path.endsWith(wideCoverage.center))
       return route.fulfill({body:path.endsWith(closeCoverage.center)?closeCoverage.tile:wideCoverage.tile});
@@ -134,7 +140,7 @@ try {
     await page.waitForFunction(async key=>{
       const {indexedDB}=document.querySelector('.globe-frame').contentWindow;
       return new Promise(resolve=>{
-        const open=indexedDB.open('yotrip-city-tiles',1);
+        const open=indexedDB.open('ourworld-city-tiles',1);
         open.onsuccess=()=>{
           const db=open.result;
           const transaction=db.transaction('tiles','readwrite');
@@ -180,7 +186,9 @@ try {
     await frame.getByText('Close Coverage',{exact:true}).waitFor();
     allowWideEdge.resolve();
     await frame.getByText('Wide Coverage',{exact:true}).waitFor();
-    console.log('globe-map-loading: zoom-out covers the visible edge before switching levels');
+    await byDeadline(wideEdgeRecovered.promise,'a still-visible edge tile recovers after repeated temporary failures');
+    assert.equal(wideEdgeAttempts,4);
+    console.log('globe-map-loading: wider levels load fully and recover from temporary edge failures');
     await setLocale('zh');
     assert.equal(await frame.getByText('中国',{exact:true}).count(),0,'an unlocked country stays unlabeled at regional zoom');
     await frame.locator('body').evaluate(()=>{
@@ -252,6 +260,10 @@ try {
   const sharperTileRequested=started();
   const allowCloseTiles=started();
   const closeTileRequested=started();
+  const bathEdgeRequested=started();
+  let bathEdgeRequests=0;
+  const bathPose={lat:51.38,lng:-2.36};
+  const bath=cityFixture(7,'Bath Coverage',false,bathPose);
   const regionalLevels=new Set();
   const city={...pose,lng:pose.lng+.08,id:'city-tokyo',kind:'city',name:{zh:'目录城市',en:'Catalog Test City'},
     aliases:['Loading Test City'],description:{zh:'',en:''},country:'Japan',image:''};
@@ -276,6 +288,10 @@ try {
     }));
     await mobile.route('https://tiles.openfreemap.org/touch-fixture/**',async route=>{
       const path=new URL(route.request().url()).pathname;
+      if(path.endsWith('/7/63/45.pbf')){
+        bathEdgeRequests++;
+        bathEdgeRequested.resolve();
+      }
       const z=Number(path.split('/')[2]);
       if(z===10){
         closeTileRequested.resolve();
@@ -287,7 +303,7 @@ try {
         regionalLevels.add(z);
         await allowRegionalTiles.promise;
       }
-      const fixture=cityFixture(z,z===10?'Close-up Test City':undefined,true);
+      const fixture=path.endsWith(bath.center)?bath:cityFixture(z,z===10?'Close-up Test City':undefined,true);
       await route.fulfill({body:path.endsWith(fixture.center)?fixture.tile:Buffer.alloc(0)});
     });
     await mobile.addInitScript(()=>{
@@ -369,6 +385,18 @@ try {
     await placeCamera(.22);
     await lowerRankedCity.waitFor({state:'hidden'});
     await secondaryCity.waitFor();
+    const bathCamera=altitude=>globe.locator('body').evaluate((_,data)=>
+      window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data}),{...bathPose,altitude});
+    await bathCamera(.11);
+    await globe.getByText('Bath Coverage',{exact:true}).waitFor();
+    assert.equal(bathEdgeRequests,0,'the wider edge is outside the close view');
+    await touch('touchStart',54);
+    try{
+      await bathCamera(.165);
+      await byDeadline(bathEdgeRequested.promise,'newly visible tiles at the same zoom level start while the pinch is active',6000);
+    }finally{await touch('touchEnd',0);}
+    await placeCamera(.22);
+    await regionalLabel.waitFor();
     await placeCamera(.024);
     await byDeadline(closeTileRequested.promise,'close zoom requests the level 10 tiles');
     await regionalLabel.waitFor();

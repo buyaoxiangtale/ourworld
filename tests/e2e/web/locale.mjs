@@ -26,9 +26,25 @@ try{
   if(copy.locale==='en'){
    await nav.getByRole('button',{name:'我的',exact:true}).click();
    await page.getByRole('button',{name:'设置',exact:true}).click();
-   await page.getByLabel('界面语言').selectOption('en');
+   const options=page.getByRole('group',{name:/^(界面语言|Interface language)$/});
+   const chinese=options.getByRole('button',{name:'简体中文',pressed:true});
+   const english=options.getByRole('button',{name:'English'});
+   await chinese.focus();
+   await page.keyboard.press('Tab');
+   assert.equal(await english.evaluate(el=>el===document.activeElement),true);
+   await page.keyboard.press('Space');
+   const focus=await english.evaluate(button=>{
+    const style=getComputedStyle(button);
+    return {border:style.borderTopWidth,outline:style.outlineStyle,shadow:style.boxShadow};
+   });
+   assert.deepEqual(focus,{border:'0px',outline:'solid',shadow:'none'});
+   assert.equal(await english.getAttribute('aria-pressed'),'true');
    await page.getByRole('dialog',{name:copy.settings}).getByRole('button',{name:copy.close,exact:true}).click();
    await page.reload();
+   await nav.getByRole('button',{name:copy.profile,exact:true}).click();
+   await page.getByRole('button',{name:copy.settings,exact:true}).click();
+   await page.getByRole('group',{name:'Interface language'}).getByRole('button',{name:'English',pressed:true}).waitFor();
+   await page.getByRole('dialog',{name:copy.settings}).getByRole('button',{name:copy.close,exact:true}).click();
   }
   await nav.getByRole('button',{name:copy.profile,exact:true}).click();
   await page.getByRole('heading',{name:copy.profile,exact:true}).waitFor();

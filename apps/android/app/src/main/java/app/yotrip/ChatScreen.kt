@@ -26,12 +26,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 internal fun messageSummary(value:String)=value.replace(Regex("^\\[image]\\s*.*"),"图片 / Photo").replace(Regex("^\\[contact]\\s*"),"联系方式 · ").replace(Regex("^\\[place]\\s*"),"地点 · ").replace(Regex("^\\[package]\\s*"),"服务 · ").replace(Regex("^\\[trip]\\s*"),"行程 · ")
-private fun localTime(value:String)=runCatching{Instant.parse(value).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))}.getOrDefault("")
+private fun activityTime(value: String, locale: String): String = runCatching {
+    val time = Instant.parse(value)
+    val minutes = Duration.between(time, Instant.now()).toMinutes().coerceAtLeast(0L)
+    val hours = minutes / 60
+    val days = hours / 24
+    when {
+        minutes < 60 -> if (locale == "zh") "${minutes}分钟前" else "$minutes ${if (minutes == 1L) "minute" else "minutes"} ago"
+        hours < 24 -> if (locale == "zh") "${hours}小时前" else "$hours ${if (hours == 1L) "hour" else "hours"} ago"
+        days <= 7 -> if (locale == "zh") "${days}天前" else "$days ${if (days == 1L) "day" else "days"} ago"
+        else -> time.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(if (locale == "zh") Locale.SIMPLIFIED_CHINESE else Locale.UK))
+    }
+}.getOrDefault("")
 
 @Composable fun TravelConversations(vm:WorldModel){
     Column(Modifier.fillMaxSize().starlight()){
@@ -50,7 +65,7 @@ private fun localTime(value:String)=runCatching{Instant.parse(value).atZone(Zone
                     Text(messageSummary(c.s("lastMessage").ifEmpty{vm.t("说一句你好","Say hello")}),fontSize=14.sp,color=OWVisual.inkMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
                 Column(horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text(localTime(c.s("updatedAt")),fontSize=12.sp,color=OWVisual.inkMuted)
+                    Text(activityTime(c.s("updatedAt"),vm.locale),fontSize=12.sp,color=OWVisual.inkMuted)
                     if(c.optInt("unread")>0)Badge(containerColor=OWVisual.accent,contentColor=OWVisual.accentInk){Text(c.optInt("unread").toString())}
                 }
             }}
@@ -123,7 +138,7 @@ private fun localTime(value:String)=runCatching{Instant.parse(value).atZone(Zone
                                     else->Text(m.s("body"),color=color,fontSize=16.sp)
                                 }
                                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
-                                    Text(localTime(m.s("createdAt")),fontSize=12.sp,color=color.copy(alpha=.75f))
+                                    Text(activityTime(m.s("createdAt"),vm.locale),fontSize=12.sp,color=color.copy(alpha=.75f))
                                     if(mine)when(m.s("delivery")){
                                         "sending"->Text(vm.t("发送中","Sending"),fontSize=12.sp,color=color.copy(alpha=.8f))
                                         "failed"->TextButton(onClick={vm.retryMessage(m)}){Text(vm.t("重试","Retry"),color=color,fontSize=12.sp)}

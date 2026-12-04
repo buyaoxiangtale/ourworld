@@ -11,6 +11,7 @@ import { NavEarth } from './NavEarth';
 import { NavPlanet } from './NavPlanet';
 import { Button, ErrorBox, Loading, Modal } from './ui';
 import { errorMessage } from './hooks';
+import { readConversationListState, saveConversationListState } from './conversation-list-state';
 
 const Chat=lazy(()=>import('./Chat').then(module=>({default:module.Chat})));
 const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
@@ -47,6 +48,23 @@ export function App(){
   let restingHeight=viewport?.height??window.innerHeight;
   let layoutWidth=window.innerWidth;
   let focusFrame=0;
+  const profileEditors='.profile-page .modal,.profile-card-sheet,.service-cities-page,.life-puzzle-story';
+  const isProfileField=(element:Element)=>element.matches(
+   'textarea,input:not([type="file"],[type="range"],[type="checkbox"],[type="radio"],[type="hidden"])')&&
+   !!element.closest(profileEditors);
+  const keepProfileFieldVisible=()=>{
+   const field=document.activeElement;
+   if(!field||!isProfileField(field)||!root.hasAttribute('data-soft-keyboard'))return;
+   const scroller=field.closest('.modal-body,.profile-about-editor-body,.profile-hobbies-scroll')??
+    field.closest('.life-puzzle-story')?.closest('.tab-panel');
+   if(!scroller)return;
+   const box=field.getBoundingClientRect(),area=scroller.getBoundingClientRect();
+   const viewportTop=viewport?.offsetTop??0;
+   const top=Math.max(area.top,viewportTop)+8;
+   const bottom=Math.min(area.bottom,viewportTop+(viewport?.height??window.innerHeight))-8;
+   if(box.top>=top&&box.bottom>bottom)scroller.scrollTop+=Math.min(box.top-top,box.bottom-bottom);
+   else if(box.top<top&&box.bottom<=bottom)scroller.scrollTop-=top-box.top;
+  };
   const update=()=>{
    if(viewport&&viewport.scale!==1)return;
    const height=viewport?.height??window.innerHeight;
@@ -60,10 +78,10 @@ export function App(){
    style.setProperty('--app-height',`${height}px`);
    // iOS can pan the visual viewport again after the keyboard has resized it.
    style.setProperty('--app-viewport-top',`${viewport?.offsetTop??0}px`);
+   keepProfileFieldVisible();
   };
-  const followChatViewport=(event:FocusEvent)=>{
-   if(!viewport||!navigator.maxTouchPoints||!(event.target instanceof HTMLElement)||
-      !event.target.matches('.message-composer textarea,.conversation-search input'))return;
+  const followViewport=()=>{
+   if(!viewport||!navigator.maxTouchPoints)return;
    cancelAnimationFrame(focusFrame);
    const until=performance.now()+900;
    const follow=(now:number)=>{
@@ -74,24 +92,41 @@ export function App(){
    };
    focusFrame=requestAnimationFrame(follow);
   };
+  const onViewportChange=()=>{
+   update();
+   // A native keyboard dismissal can leave the field focused while the viewport settles.
+   if(document.activeElement?.closest('.group-picker,'+profileEditors))followViewport();
+  };
+  const onInputFocus=(event:FocusEvent)=>{
+   if(!(event.target instanceof HTMLElement))return;
+   if(isProfileField(event.target)){
+    keepProfileFieldVisible();
+    followViewport();
+   }else if(event.target.matches('.message-composer textarea,.conversation-search input,.group-picker-identity input,.group-picker-search input'))followViewport();
+  };
   update();
-  viewport?.addEventListener('resize',update);
-  viewport?.addEventListener('scroll',update);
-  window.addEventListener('resize',update);
-  document.addEventListener('focusin',followChatViewport);
-  document.addEventListener('focusout',followChatViewport);
+  viewport?.addEventListener('resize',onViewportChange);
+  viewport?.addEventListener('scroll',onViewportChange);
+  window.addEventListener('resize',onViewportChange);
+  document.addEventListener('focusin',onInputFocus);
+  document.addEventListener('focusout',onInputFocus);
   return()=>{
    root.removeAttribute('data-soft-keyboard');
-   viewport?.removeEventListener('resize',update);
-   viewport?.removeEventListener('scroll',update);
-   window.removeEventListener('resize',update);
-   document.removeEventListener('focusin',followChatViewport);
-   document.removeEventListener('focusout',followChatViewport);
+   viewport?.removeEventListener('resize',onViewportChange);
+   viewport?.removeEventListener('scroll',onViewportChange);
+   window.removeEventListener('resize',onViewportChange);
+   document.removeEventListener('focusin',onInputFocus);
+   document.removeEventListener('focusout',onInputFocus);
    cancelAnimationFrame(focusFrame);
   };
  },[]);
  const admin=location.pathname.startsWith('/admin');
- return <AppContext.Provider value={{appViewport,user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);setProfileId(id);},refreshUser,conversationAdded:()=>{setNewConversation(true);window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'conversation.created',data:{}}}));}}}>{admin?<Suspense fallback={<Loading/>}><Admin key={getSession()?.clientId||'guest'}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
+ const conversationAdded=(conversationId:string)=>{
+  if(user&&readConversationListState(user.id,conversationId)!=='unread')saveConversationListState(user.id,conversationId);
+  setNewConversation(true);
+  window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'conversation.created',data:{conversationId,local:true}}}));
+ };
+ return <AppContext.Provider value={{appViewport,user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);setProfileId(id);},refreshUser,conversationAdded}}>{admin?<Suspense fallback={<Loading/>}><Admin key={getSession()?.clientId||'guest'}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
   <div className="tab-panel earth-panel" style={{display:tab==='earth'?'block':'none'}}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>
   {tab==='community'&&<div className="tab-panel"><Suspense fallback={<Loading/>}><Stories/></Suspense></div>}
   {visited.chat&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Suspense fallback={<Loading/>}><Chat key={getSession()?.clientId||'guest'} active={tab==='chat'} onListSeen={()=>setNewConversation(false)}/></Suspense></div>}

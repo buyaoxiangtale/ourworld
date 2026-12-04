@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {countries as atlasCountries} from '../../../packages/globe/src/atlas.ts';
+import {countryCenter} from '../../../packages/globe/src/country-center.ts';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
 process.env.PLAYWRIGHT_BROWSERS_PATH=resolve(root,'.playwright-browsers');
 const {chromium}=await import('playwright');
 const {preview}=await import('vite');
-const server=await preview({configFile:resolve(root,'apps/web/vite.config.ts'),root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:5187,strictPort:true}});
+const server=await preview({configFile:resolve(root,'apps/web/vite.config.ts'),root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:0,strictPort:true}});
+const base=`http://127.0.0.1:${server.httpServer.address().port}`;
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu','--enable-unsafe-swiftshader']});
 const output=resolve(root,'artifacts/deep-sea');await mkdir(output,{recursive:true});
 const errors=[],external=[],countries=[];
@@ -14,7 +17,9 @@ const context=await browser.newContext({viewport:{width:390,height:844},reducedM
 await context.addInitScript(()=>{window.__events=[];window.AndroidGlobe={postMessage:json=>window.__events.push(JSON.parse(json))};window.addEventListener('message',e=>{if(e.data?.bridgeVersion===1)window.__events.push(e.data);});});
 await context.route('**/api/v1/**',async route=>{
  assert.equal(route.request().method(),'GET','desktop reference check only reads public data');
- const response=await fetch(route.request().url().replace(':5187/',':8188/'));
+ const url=new URL(route.request().url());
+ url.port='8188';
+ const response=await fetch(url);
  return route.fulfill({status:response.status,contentType:response.headers.get('content-type')||'application/json',body:Buffer.from(await response.arrayBuffer())});
 });
 context.on('request',r=>{if(new URL(r.url()).hostname!=='127.0.0.1')external.push(r.url());});
@@ -51,7 +56,7 @@ const waitForCountryZoom=()=>page.waitForFunction(overview=>window.__events.some
  e=>e.event==='cameraChanged'&&e.data.altitude<overview-.1
 ),initialAltitude);
 try{
- await page.goto('http://127.0.0.1:5187/globe/index.html');
+ await page.goto(base+'/globe/index.html');
  await page.waitForFunction(()=>window.__events.some(e=>e.event==='rendererReady'));
  await page.mouse.click(10,10);
  await page.waitForFunction(()=>window.__events.some(e=>e.event==='cameraChanged'));
@@ -76,7 +81,7 @@ try{
  assert.equal(await page.evaluate(()=>window.__events.filter(e=>e.event==='placeSelected').length),0,'the first tap only focuses the country');
  await page.addStyleTag({content:'#twinkle{visibility:hidden}'});
  const canvas=page.locator('#globe canvas');
- const china={id:'test-china',kind:'country',name:{zh:'中国',en:'China'},lat:coldChina.lat,lng:coldChina.lng};
+ const china={id:'test-china',kind:'country',name:{zh:'中国',en:'China'},lat:35,lng:105};
  await command('setMarkers',{places:[china,chengdu,paris],locale:'zh'});
  const cityMarker=page.getByRole('button',{name:'成都',exact:true});
  await cityMarker.waitFor();
@@ -90,6 +95,16 @@ try{
  await page.evaluate(()=>window.__events=[]);
  await command('focusPlace',{place:china,locateOnly:true});
  assert.equal(await page.evaluate(()=>window.__events.filter(e=>e.event==='placeSelected').length),0,'locating a country from search does not open details');
+ const label=page.locator('[data-kind="locked-country"]');
+ const offset=await label.evaluate(element=>{
+  const text=element.getBoundingClientRect();
+  const canvas=document.querySelector('#globe canvas').getBoundingClientRect();
+  return [text.x+text.width/2-canvas.x-canvas.width/2,text.y+text.height/2-canvas.y-canvas.height/2];
+ });
+ assert.ok(offset.every(value=>Math.abs(value)<2),'the country label is centered on its map anchor');
+ const searchedChina=await page.evaluate(()=>window.__events.findLast(event=>event.event==='cameraChanged').data);
+ assert.ok(Math.abs(searchedChina.lat-coldChina.lat)<.01&&Math.abs(searchedChina.lng-coldChina.lng)<.01,
+  'tap and search frame the same geometric center, independent of the catalogue coordinates');
  await tapGlobe(195,422);
  await page.waitForFunction(id=>window.__events.some(e=>e.event==='placeSelected'&&e.data.place?.id===id),china.id);
  await page.evaluate(()=>window.__events=[]);
@@ -162,11 +177,11 @@ try{
  for(const [name,lat,lng] of [['Russia',66,179]]){
   await page.evaluate(()=>window.__events=[]);
   await command('focusPlace',{place:{id:`probe-${name.toLowerCase().replace(/ /g,'-')}`,kind:'country',name:{zh:name,en:name},lat,lng}});
-  // focusPlace is host-initiated and does not echo placeSelected; its completed focus
-  // is reported through cameraChanged, which lands on the requested coordinates.
+  // The catalog point is far to the east. Search should frame the mainland center.
   await page.waitForFunction(()=>window.__events.some(e=>e.event==='cameraChanged'));
   const settled=await page.evaluate(()=>window.__events.filter(e=>e.event==='cameraChanged').at(-1).data);
-  assert.ok(Math.abs(settled.lat-lat)<2&&Math.abs(settled.lng-lng)<2,`${name} focus settles on target`);
+  const [centerLng,centerLat]=countryCenter(atlasCountries.features.find(feature=>feature.properties.name===name).geometry);
+  assert.ok(Math.abs(settled.lat-centerLat)<.01&&Math.abs(settled.lng-centerLng)<.01,`${name} focus settles on the country's center`);
   countries.push({name,lat,lng,selected:true,focus:true});
  }
  // Taiwan is merged into China in packages/globe/src/atlas.ts, so the same tap must
@@ -183,7 +198,7 @@ try{
  await new Promise(r=>setTimeout(r,180));assert.equal(await page.evaluate(()=>window.__events.filter(e=>e.event==='placeSelected').length),0);
  await command('setActive',{active:true});await command('restoreCamera',frozen);
  for(const viewport of [{width:1440,height:900},{width:768,height:1024}]){
-  await page.setViewportSize(viewport);await page.goto('http://127.0.0.1:5187/');await page.waitForFunction(()=>window.__events.some(e=>e.event==='rendererReady'));
+  await page.setViewportSize(viewport);await page.goto(base);await page.waitForFunction(()=>window.__events.some(e=>e.event==='rendererReady'));
   await page.screenshot({path:resolve(output,`earth-ready-${viewport.width}.png`)});
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);

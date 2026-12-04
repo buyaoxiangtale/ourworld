@@ -4,7 +4,7 @@ import type {User} from '@yotrip/contracts';
 import {getSession,send,setSession,upload} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
-import {Button,ErrorBox,Modal} from '../../ui';
+import {Button,Cover,ErrorBox,Modal} from '../../ui';
 
 type Crop={zoom:number;x:number;y:number};
 const centered:Crop={zoom:1,x:0,y:0};
@@ -18,7 +18,7 @@ const clampOffset=(offset:number,length:number)=>{
  return Math.max(-limit,Math.min(limit,offset));
 };
 
-export function ProfileAvatarEditor({onClose,onSaved}:{onClose:()=>void;onSaved:()=>void}){
+export function ProfileAvatarEditor({avatar,onClose,onSaved}:{avatar:string;onClose:()=>void;onSaved:()=>void}){
  const {t,toast}=useApp();
  const [file,setFile]=useState<File>();
  const [source,setSource]=useState('');
@@ -26,6 +26,7 @@ export function ProfileAvatarEditor({onClose,onSaved}:{onClose:()=>void;onSaved:
  const [crop,setCrop]=useState(centered);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
+ const fileInput=useRef<HTMLInputElement>(null);
  const image=useRef<HTMLImageElement>(null);
  const drag=useRef<{id:number;x:number;y:number}|null>(null);
  const uploaded=useRef<string|undefined>(undefined);
@@ -81,11 +82,10 @@ export function ProfileAvatarEditor({onClose,onSaved}:{onClose:()=>void;onSaved:
  return <Modal title={t('编辑头像','Edit profile photo')} className="profile-avatar-editor" onClose={()=>{if(!busy)onClose();}}>
   <form className="form-stack" onSubmit={event=>{event.preventDefault();void save();}}>
    <ErrorBox message={error}/>
-   <label className="file-button"><ImagePlus size={18}/>{file?t('更换图片','Change image'):t('选择图片','Choose image')}
-    <input type="file" accept="image/*" aria-label={t('选择头像图片','Choose a profile photo')} disabled={busy} onChange={event=>{
-     const next=event.target.files?.[0];event.target.value='';if(next)choose(next);
-    }}/>
-   </label>
+   {avatar&&!source&&<Cover src={avatar} alt={t('当前头像','Current profile photo')} className="current-avatar-preview"/>}
+   <input ref={fileInput} type="file" accept="image/*" hidden disabled={busy} onChange={event=>{
+    const next=event.target.files?.[0];event.target.value='';if(next)choose(next);
+   }}/>
    {source&&<div className="avatar-crop" role="group" tabIndex={size&&!busy?0:undefined} aria-label={t('头像裁剪预览','Profile photo crop preview')}
     onPointerDown={event=>{
      if(!event.isPrimary||event.button!==0||busy||!size)return;
@@ -113,7 +113,12 @@ export function ProfileAvatarEditor({onClose,onSaved}:{onClose:()=>void;onSaved:
    </div>}
    {size&&<label className="avatar-crop-zoom">{t('缩放','Zoom')}<input type="range" min="1" max="4" step=".01" value={crop.zoom} disabled={busy}
     onChange={event=>{const zoom=Number(event.currentTarget.value);updateCrop(current=>({...current,zoom}));}}/></label>}
-   <Button type="submit" busy={busy} disabled={!size}>{t('保存头像','Save profile photo')}</Button>
+   <div className="avatar-editor-actions">
+    <Button type="button" kind="secondary" disabled={busy} onClick={()=>fileInput.current?.click()}>
+     <ImagePlus size={16} aria-hidden="true"/>{file||avatar?t('更换图片','Change image'):t('选择图片','Choose image')}
+    </Button>
+    <Button type="submit" busy={busy} disabled={!size}>{t('保存头像','Save profile photo')}</Button>
+   </div>
   </form>
  </Modal>;
 }

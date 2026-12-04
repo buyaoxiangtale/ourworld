@@ -132,19 +132,6 @@ body:has(.app-shell) .explore-search-sheet .search-sheet-input > input:focus {
   color: var(--ow-ink);
 }
 .explore-search-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
-.explore-search-pagination {
-  display: flex;
-  justify-content: center;
-  padding-block: 20px 16px;
-}
-.explore-search-pagination > .button.secondary {
-  background: var(--ow-surface);
-  border-color: var(--ow-controlOutline);
-}
-.explore-search-pagination > .button.secondary:is(:hover,:focus-visible) {
-  border-color: var(--ow-accentEnd);
-}
-
 @media (min-width: 801px) {
   .mobile-app > .explore-search-layer {
     position: absolute;

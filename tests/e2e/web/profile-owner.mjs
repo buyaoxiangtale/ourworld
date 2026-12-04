@@ -144,7 +144,7 @@ try{
      check(await main.locator('img').getAttribute('src')===savedRefs[0]&&await others.locator('.photo-wall-card').count()===count-1,
       `${width}: an unmarked album of ${count} photos defaults to its first photo`);
     }
-    gallery.content='yotrip:photo-wall:1:'+JSON.stringify({featuredPhoto:savedRefs[2],captions:[[savedRefs[2],'山间的午后，微风吹过树梢。']]});
+    gallery.content='ourworld:photo-wall:1:'+JSON.stringify({featuredPhoto:savedRefs[2],captions:[[savedRefs[2],'山间的午后，微风吹过树梢。']]});
     await loadWall();
     check(await main.locator('img').getAttribute('src')===savedRefs[2]&&await others.locator('.photo-wall-card').count()===7,`${width}: a stored single main photo stays exclusively on the left`);
     const left=await main.boundingBox(),right=await others.boundingBox();
@@ -331,20 +331,36 @@ try{
    await search.fill('not-a-language');await languageGroup.getByText(en?'No languages found':'未找到语言',{exact:true}).waitFor();
    await search.fill('Japanese');check(await languageGroup.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}/${state}: changing search preserves selected languages`);
    const beforeCancel=patches.length;await languageGroup.getByRole('button',{name:en?'Back':'返回',exact:true}).click();await languageGroup.waitFor({state:'hidden'});
-   await form.getByRole('button',{name:'关闭',exact:true}).click();check(patches.length===beforeCancel,`${width}/${state}: cancelling language edits sends no changes`);
+   await form.getByRole('button',{name:en?'Close':'关闭',exact:true}).click();check(patches.length===beforeCancel,`${width}/${state}: cancelling language edits sends no changes`);
    const panel=page.locator('.tab-panel:has(.owner-profile-page)');await panel.evaluate(el=>el.scrollTop=900);
    check(await panel.evaluate(el=>el.scrollTop)>0,`${width}/${state}: profile still scrolls`);
    const settings=await page.locator('.owner-toolbar button').last().boundingBox();const nav=await page.locator('.bottom-nav').boundingBox();
    check(settings.y>=0&&settings.y+settings.height<nav.y,`${width}/${state}: toolbar stays accessible while scrolling`);
    if(width===390){await page.locator('#owner-about-title').scrollIntoViewIfNeeded();await page.screenshot({path:resolve(out,`${state}-cards.png`),animations:'disabled'});}
-   await page.locator('.owner-toolbar button').last().click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'关闭',exact:true}).click();
+   await page.locator('.owner-toolbar button').last().click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:en?'Close':'关闭',exact:true}).click();
    if(width===390&&state==='empty'){
     const avatarButton=page.locator('.owner-avatar');
     check(await avatarButton.evaluate(el=>el.offsetWidth===el.offsetHeight&&parseFloat(getComputedStyle(el).borderRadius)>0),'avatar button is a rounded square');
     for(const uploadNumber of [1,2]){
      await avatarButton.click();
      const avatarEditor=page.getByRole('dialog',{name:'编辑头像',exact:true});
-     await avatarEditor.getByLabel('选择头像图片').setInputFiles({name:'travel.jpg',mimeType:'image/jpeg',buffer:photo});
+     await avatarEditor.waitFor();
+     const currentAvatar=avatarEditor.getByRole('img',{name:'当前头像',exact:true});
+     if(uploadNumber===1)check(await currentAvatar.count()===0,'no current avatar is shown before one is saved');
+     else{
+      check(await currentAvatar.getAttribute('src')===user.avatar,'reopening the editor displays the saved avatar');
+      const [dialogBox,photoBox]=await Promise.all([avatarEditor.boundingBox(),currentAvatar.boundingBox()]);
+      check(dialogBox.width<=300&&photoBox.width>=dialogBox.width*.75&&photoBox.width===photoBox.height,'the current avatar fills most of the compact dialog');
+     }
+     check(await avatarEditor.getByRole('button',{name:'保存头像',exact:true}).isDisabled(),'opening the editor does not enable saving the current photo');
+     const actions=avatarEditor.locator('.avatar-editor-actions button');
+     const [chooseBox,saveBox]=await Promise.all([actions.nth(0).boundingBox(),actions.nth(1).boundingBox()]);
+     check(chooseBox.y===saveBox.y&&chooseBox.height>=44&&saveBox.height>=44,'the two avatar actions share a compact row with touch-sized controls');
+     const [chooser]=await Promise.all([
+      page.waitForEvent('filechooser'),
+      avatarEditor.getByRole('button',{name:uploadNumber===1?'选择图片':'更换图片',exact:true}).click(),
+     ]);
+     await chooser.setFiles({name:'travel.jpg',mimeType:'image/jpeg',buffer:photo});
      const preview=avatarEditor.getByRole('group',{name:'头像裁剪预览'});
      const zoom=avatarEditor.getByRole('slider',{name:'缩放'});
      await zoom.fill('2');
@@ -440,7 +456,7 @@ try{
     const notes=puzzleEditor.getByRole('textbox',{name:'照片配文',exact:true});
     await notes.fill('清晨安静的河岸。');
     failPublishOnce=true;await done.click();
-    await puzzleEditor.getByRole('alert').filter({hasText:'暂时无法更新'}).waitFor();
+    await puzzleEditor.getByRole('alert').filter({hasText:'操作未能完成，请稍后重试。'}).waitFor();
     check(await notes.inputValue()==='清晨安静的河岸。','a failed publish keeps the piece and its notes');
     await done.click();await puzzleEditor.waitFor({state:'hidden'});
     check(JSON.parse(storedPuzzle().content)[0].caption==='清晨安静的河岸。','retry publishes the latest revision');

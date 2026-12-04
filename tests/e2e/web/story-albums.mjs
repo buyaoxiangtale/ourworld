@@ -47,13 +47,20 @@ async function exercise(width,height,mobile){
    }else if(path==='/posts')json={items:posts,nextCursor:null};
    else if(post&&path.endsWith('/comments')){
     if(method==='POST'){
-     json={id:'comment-'+comments.length,body:payload().body,createdAt:note.createdAt,editedAt:null,author:user};
+     json={id:'comment-'+comments.length,body:payload().body,createdAt:note.createdAt,editedAt:null,author:user,liked:false,likes:0};
      comments.push(json);
     }else json={items:comments,nextCursor:null,total:comments.length};
    }
    else if(post&&path.startsWith('/posts/'+post.id+'/comments/')){
-    const index=comments.findIndex(comment=>comment.id===path.split('/').at(-1));
+    const [commentId,action]=path.slice(('/posts/'+post.id+'/comments/').length).split('/');
+    const index=comments.findIndex(comment=>comment.id===commentId);
     assert.ok(index>=0);
+    if(action==='like'){
+     assert.ok(method==='PUT'||method==='DELETE');
+     const liked=method==='PUT',likes=Number(liked);
+     Object.assign(comments[index],{liked,likes});
+     return route.fulfill({json:{ok:true,liked,likes}});
+    }
     if(method!=='DELETE')return route.fulfill({status:404});
     if(failCommentDelete){
      failCommentDelete=false;
@@ -181,7 +188,7 @@ async function exercise(width,height,mobile){
     })).toBeGreaterThanOrEqual(40);
    }
    await resize(300,0,'resize',1,300);
-   await titleField.focus();
+   await titleField.tap({position:{x:16,y:9}});
    await page.evaluate(()=>new Promise(requestAnimationFrame));
    await expect(composer.locator('.modal-footer')).toBeHidden();
    const editorPositions=()=>composer.evaluate(el=>['.modal-header','input.story-title-input','textarea'].map(selector=>
@@ -204,6 +211,12 @@ async function exercise(width,height,mobile){
     },{once:true}));
     await field.tap({position:{x:16,y:9}});
     await expect(field).toHaveAttribute('data-focused-at-touch-end','true');
+    const writingHeight=await composer.evaluate(el=>el.clientHeight);
+    // WebKit can briefly report the keyboard as closed while switching fields.
+    await resize(height,0,'resize',1,height);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await composer.evaluate(el=>el.clientHeight),writingHeight,'transient keyboard dismissal resized the editor');
+    await expect(composer.locator('.modal-footer')).toBeHidden();
     await resize(h,0,'resize',1,h);
     await expect.poll(editorPositions).toEqual(initialPositions);
    }
@@ -216,7 +229,11 @@ async function exercise(width,height,mobile){
     await page.evaluate(()=>document.activeElement.blur());
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await expect(composer.locator('.story-editor-photos')).toBeHidden();
+    await field.evaluate(el=>el.addEventListener('pointerup',()=>{
+     el.dataset.focusedAfterBlur=String(document.activeElement===el);
+    },{once:true}));
     await field.tap({position:{x:20,y:10}});
+    await expect(field).toHaveAttribute('data-focused-after-blur','true');
     await resize(300,field===bodyField?35:10,'pending',1,300);
     await expect(field).toBeFocused();
     await expect.poll(editorPositions).toEqual(initialPositions);
@@ -415,6 +432,16 @@ async function exercise(width,height,mobile){
   await viewport(height,0,'resize');
   await expect.poll(frame).toEqual(restingFrame);
   const ownComment=detail.locator('.comment').filter({hasText:'傍晚见'});
+  const firstLike=detail.locator('.comment').filter({hasText:'沿江走走'}).getByRole('button',{name:/点赞评论/});
+  const otherLike=ownComment.getByRole('button',{name:/点赞评论/});
+  await expect(firstLike).toHaveText('0');
+  await firstLike.click();
+  await expect(firstLike).toHaveText('1');
+  await expect(firstLike).toHaveAttribute('aria-pressed','true');
+  await expect(otherLike).toHaveText('0');
+  await firstLike.click();
+  await expect(firstLike).toHaveAttribute('aria-pressed','false');
+  await expect(firstLike).toHaveText('0');
   const deleteComment=ownComment.getByRole('button',{name:'删除评论'});
   await expect(deleteComment).toBeVisible();
   await expect(ownComment.getByRole('button',{name:'编辑评论'})).toHaveCount(0);

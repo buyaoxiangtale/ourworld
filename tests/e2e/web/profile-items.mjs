@@ -7,6 +7,10 @@ const root=resolve(import.meta.dirname,'../../..'),out=resolve(root,'artifacts/p
 const server=process.env.YOTRIP_WEB_URL?null:await preview({configFile:false,root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:5191,strictPort:true}});
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5191';const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
 const checks=[],errors=[];const check=(value,label)=>{assert(value,label);checks.push(label);};
+const singleFocus=el=>{
+ const style=getComputedStyle(el);
+ return style.borderTopColor==='rgba(0, 0, 0, 0)'&&style.outlineStyle==='solid'&&style.outlineWidth==='2px'&&style.boxShadow==='none';
+};
 const city=(id,zh,en,country,aliases=[])=>({id,kind:'city',name:{zh,en},country,aliases,lat:0,lng:0,description:{zh:'',en:''},image:''});
 const cities=[city('city-paris','巴黎','Paris','France',['city of light']),city('city-shanghai','上海','Shanghai','China'),city('city-sao-paulo','圣保罗','São Paulo','Brazil'),...Array.from({length:267},(_,i)=>city(`city-fixture-${i}`,`收录城市 ${i}`,`Catalogue city ${i}`,'China'))];
 const countries=[{id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'}},{id:'country-china',kind:'country',country:'China',name:{zh:'中国',en:'China'}},{id:'country-brazil',kind:'country',country:'Brazil',name:{zh:'巴西',en:'Brazil'}}];
@@ -29,12 +33,19 @@ try{
   user.school='原有学校';user.educationLevel='master';
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));await page.goto(base);await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
   await page.getByRole('button',{name:'编辑 学校与学历',exact:true}).click();const education=page.getByRole('dialog',{name:'学校与学历',exact:true});
+  for(const name of ['学校','学历']){
+   const field=education.getByLabel(name,{exact:true});
+   await field.focus();
+   check(await field.evaluate(singleFocus),`${width}: ${name} has one focus outline`);
+  }
   check(await education.getByLabel('学校',{exact:true}).inputValue()==='原有学校',`${width}: school is prefilled from the current profile rather than an older cached session`);check(await education.getByLabel('学历',{exact:true}).inputValue()==='master',`${width}: current education level is prefilled`);
   await education.getByLabel('学校',{exact:true}).fill('复旦大学');await education.getByLabel('学历',{exact:true}).selectOption('bachelor');await education.getByRole('button',{name:'保存',exact:true}).click();await education.waitFor({state:'hidden'});
   check(user.school==='复旦大学'&&user.educationLevel==='bachelor',`${width}: education item saves both school and degree`);await page.getByRole('button',{name:'编辑 学校与学历',exact:true}).getByText('复旦大学 · 本科',{exact:true}).waitFor();check(await page.getByRole('button',{name:'编辑 学校与学历',exact:true}).innerText()==='复旦大学 · 本科',`${width}: education summary updates`);check(Object.keys(patches.at(-1)).sort().join(',')==='educationLevel,school',`${width}: education saves independently`);
   await page.getByRole('button',{name:'编辑 服务城市',exact:true}).click();const picker=page.getByRole('dialog',{name:'服务城市',exact:true});await picker.getByText('全部 270 座城市',{exact:true}).waitFor();
   check(offsets.includes(0)&&offsets.includes(250),`${width}: every city page is loaded beyond the first 250 records`);check(await picker.getByRole('checkbox').count()===270,`${width}: all collected cities are selectable`);check(await picker.getByRole('checkbox',{name:'巴黎 · 法国',exact:true}).getAttribute('aria-checked')==='true',`${width}: existing cities are preselected`);
-  const search=picker.getByRole('searchbox');await search.fill('city of light');check(await picker.getByRole('checkbox').count()===1,`${width}: aliases are searchable`);await search.fill('Sao Paulo');check(await picker.getByRole('checkbox').count()===1,`${width}: accented English names match unaccented searches`);await search.fill('法国');check(await picker.getByRole('checkbox').count()===1,`${width}: localized country names are searchable`);
+  const search=picker.getByRole('searchbox');await search.focus();
+  check(await search.evaluate(el=>getComputedStyle(el).outlineStyle==='none')&&await picker.locator('.service-cities-search').evaluate(singleFocus),`${width}: city search shows one outline on the wrapper`);
+  await search.fill('city of light');check(await picker.getByRole('checkbox').count()===1,`${width}: aliases are searchable`);await search.fill('Sao Paulo');check(await picker.getByRole('checkbox').count()===1,`${width}: accented English names match unaccented searches`);await search.fill('法国');check(await picker.getByRole('checkbox').count()===1,`${width}: localized country names are searchable`);
   await search.fill('not-a-catalogue-city');await picker.getByText('未找到城市',{exact:true}).waitFor();check(true,`${width}: empty search results are explained`);
   await search.fill('Shanghai');await picker.getByRole('checkbox',{name:'上海 · 中国',exact:true}).click();await search.fill('Paris');check(await picker.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}: changing search keeps selections`);
   if(width===390)await page.screenshot({path:resolve(out,'cities-search.png'),animations:'disabled'});

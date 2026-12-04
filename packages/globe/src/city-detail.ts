@@ -10,9 +10,9 @@ type Pose={lat:number;lng:number;altitude:number};
 type Tile=TileCoordinates&{key:string};
 const cityDetailRange=.56;
 const tileJson='https://tiles.openfreemap.org/backup_planet';
-const radians=Math.PI/180;
 const maxDecodedBytes=24*1024*1024;
 const retryDelays=[1500,4000];
+const visibleTileRetryDelay=10_000;
 
 function labelOpacity(kind:CityLabel['kind'],altitude:number,physicalAltitude:number){
  const limits={capital:[.54,.35],city:[.46,.27],regional:[.148,.077],water:[.098,.057],peak:[.077,.044],district:[.061,.029],route:[.041,.021],park:[.031,.019]} as const;
@@ -74,6 +74,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  let interacting=false;
  let displayed='';
  let displayedZoom:number|undefined;
+ let displayedKeys=new Set<string>();
  let displayedLabels:CityLabel[]=[];
  let drawn=false;
  let revealFrame:number|undefined;
@@ -181,10 +182,12 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   onLabels(displayedLabels,true);
  };
  const zoomingOut=()=>view&&displayedZoom!==undefined&&view.tiles[0].z<displayedZoom;
- const holdPaint=()=>interacting&&drawn&&!zoomingOut();
+ const needsCoverage=()=>view&&(zoomingOut()||view.tiles[0].z===displayedZoom&&
+  [...view.visible].some(key=>!displayedKeys.has(key)));
+ const holdPaint=()=>interacting&&drawn&&!needsCoverage();
  const schedulePaint=()=>{
   if(paintFrame!==undefined||paintTimer!==undefined)return;
-  // Hold the same detail level during gestures. A complete wider view can replace it.
+  // Keep already-covered views stable while letting newly visible tiles fill in.
   if(holdPaint())return;
   if(nextPaint>performance.now()){
    paintTimer=window.setTimeout(()=>{paintTimer=undefined;schedulePaint();},nextPaint-performance.now());
@@ -197,9 +200,10 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    const ready=current.tiles.filter(tile=>cache.has(tile.key));
    if(!ready.length)return;
    const center=current.tiles[0];
-   // Don't replace the previous zoom with a partial patch during zoom-out.
+   // Wait for initial attempts at the wider level before replacing the old view.
+   // A persistently failing tile can still join after the rest of the view paints.
    if(drawn&&zoomingOut()&&
-    current.tiles.some(tile=>current.visible.has(tile.key)&&!cache.has(tile.key)&&retries.get(tile.key)?.at!==Infinity))return;
+    [...current.visible].some(key=>!cache.has(key)&&(retries.get(key)?.attempts??0)<=retryDelays.length))return;
    // Keep the coarser view while the central tile at a new level is loading.
    if(displayedZoom!==undefined&&center.z!==displayedZoom){
     if(!cache.has(center.key)&&!retries.has(center.key))return;
@@ -220,6 +224,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    const levelChanged=displayedZoom!==undefined&&displayedZoom!==center.z;
    displayed=signature;
    displayedZoom=center.z;
+   displayedKeys=new Set(ready.map(tile=>tile.key));
    nextPaint=performance.now()+120;
    draw(ready.map(tile=>cache.get(tile.key)!.data),currentPose??current.pose,levelChanged);
   });
@@ -250,7 +255,9 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   for(const tile of prefetching?view.tiles.slice(0,1):view.tiles){
    if(pending.size>=concurrency)break;
    if(cache.has(tile.key)||pending.has(tile.key))continue;
-   const retryAt=retries.get(tile.key)?.at??0;
+   const retry=retries.get(tile.key);
+   if(retry&&retry.attempts>retryDelays.length&&!view.visible.has(tile.key))continue;
+   const retryAt=retry?.at??0;
    if(retryAt>now){nextRetry=Math.min(nextRetry,retryAt);continue;}
    const controller=new AbortController();
    pending.set(tile.key,controller);
@@ -262,8 +269,8 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
    }).catch(()=>{
     if(controller.signal.aborted)return;
     const attempts=(retries.get(tile.key)?.attempts??0)+1;
-    const delay=retryDelays[attempts-1];
-    retries.set(tile.key,{attempts,at:delay===undefined?Infinity:Date.now()+delay});
+    const delay=retryDelays[attempts-1]??visibleTileRetryDelay;
+    retries.set(tile.key,{attempts,at:Date.now()+delay});
     schedulePaint();
    }).finally(()=>{
     if(pending.get(tile.key)===controller)pending.delete(tile.key);
@@ -390,14 +397,18 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   }
   const continuing=!!view;
   view={key,tiles,keys,visible,pose};
+  const visibleTilesMissing=[...visible].some(key=>!cache.has(key));
   for(const [tileKey,request] of pending){
-   if(!keys.has(tileKey)){request.abort();pending.delete(tileKey);}
+   if(!keys.has(tileKey)||(visibleTilesMissing&&!visible.has(tileKey))){
+    request.abort();
+    pending.delete(tileKey);
+   }
   }
   for(const tileKey of retries.keys())if(!keys.has(tileKey))retries.delete(tileKey);
   schedulePaint();
   window.clearTimeout(debounce);
   debounce=undefined;
-  if(!continuing){dispatch();return;}
+  if(!continuing||needsCoverage()){dispatch();return;}
   debounce=window.setTimeout(()=>{debounce=undefined;dispatch();},interacting?120:65);
  };
  group.name='city-detail';

@@ -1,13 +1,13 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {ArrowRight,ChevronDown,Search,X} from 'lucide-react';
+import {ArrowRight,Search,X} from 'lucide-react';
 import type {Place} from '@yotrip/contracts';
 import {api} from '../../api';
 import {countryName} from '../../i18n';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
 import {useSlideExiting} from '../../SlidePresence';
-import {Button,Cover,Empty,ErrorBox,IconButton,Loading,Sheet} from '../../ui';
+import {Cover,Empty,ErrorBox,IconButton,Loading,Sheet} from '../../ui';
 import {placeThumbnail} from './place-thumbnails';
 
 type DestinationPage={items:Place[];nextOffset?:number|null};
@@ -21,6 +21,7 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
  onClose:()=>void;onChoose:(place:Place)=>void}){
  const {locale,t}=useApp();
  const viewportLayer=useRef<HTMLDivElement>(null);
+ const results=useRef<HTMLDivElement>(null);
  const exiting=useSlideExiting();
  const [desktop,setDesktop]=useState(()=>matchMedia('(min-width: 801px)').matches);
  useLayoutEffect(()=>{
@@ -68,6 +69,7 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
  const error=pending?'':result.error;
  const searchLabel=t('搜索国家或城市','Search a country or city');
  const updateQuery=(next:string)=>{
+  if(results.current)results.current.scrollTop=0;
   setItems([]);setNextOffsets(null);setOffsets(firstPage);setResult(null);setQuery(next);
  };
  const retry=()=>setAttempt(value=>value+1);
@@ -96,6 +98,19 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
   },offsets===firstPage?250:0);
   return()=>{controller.abort();window.clearTimeout(timer);};
  },[query,offsets,attempt,exiting]);
+ useEffect(()=>{
+  const list=results.current;
+  if(!list||!nextOffsets||pending||error||exiting)return;
+  const loadNext=()=>{
+   if(list.clientHeight>0&&list.scrollHeight-list.clientHeight-list.scrollTop<=1){
+    setOffsets(current=>current===offsets?nextOffsets:current);
+   }
+  };
+  list.addEventListener('scroll',loadNext,{passive:true});
+  // Fetch another page when the results are too short to scroll.
+  loadNext();
+  return()=>list.removeEventListener('scroll',loadNext);
+ },[desktop,offsets,nextOffsets,pending,error,exiting]);
 
  return createPortal(<div ref={viewportLayer} className="explore-search-layer" onMouseDown={event=>{
   const target=event.target;
@@ -113,11 +128,10 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
     onChange={event=>updateQuery(event.target.value)}/>
    <IconButton type="button" className="explore-search-close" label={t('关闭','Close')} onClick={onClose}><X size={18}/></IconButton>
   </form>
-  <div className="explore-search-results">
+  <div className="explore-search-results" ref={results}>
   <div className="section-heading">
    <span className="eyebrow">{query.trim()?t('搜索结果','SEARCH RESULTS'):t('探索地点','EXPLORE PLACES')}</span>
   </div>
-  {error&&<div><ErrorBox message={error}/><Button kind="secondary" onClick={retry}>{t('重试','Retry')}</Button></div>}
   {items.length>0&&<div className="place-results">{items.map(place=>{const country=place.kind==='city'?countryName(place,countries,locale):undefined;return <button type="button" className="place-result" key={place.id}
    onClick={()=>onChoose(place)}>
    <Cover src={place.image} thumbnail={placeThumbnail(place.image)} alt=""/>
@@ -125,13 +139,9 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
    <ArrowRight size={17} aria-hidden="true"/>
   </button>;})}</div>}
   {pending&&<Loading/>}
-  {!pending&&!error&&(nextOffsets!==null
-   ?<div className="explore-search-pagination">
-     <Button kind="secondary" onClick={()=>setOffsets(nextOffsets)}>
-      {t('加载更多地点','Load more places')}<ChevronDown size={16} aria-hidden="true"/>
-     </Button>
-    </div>
-   :items.length===0&&<Empty title={t('还没有找到这个地方','No places found')} description={t('换一个名称，或试试中英文别名。','Try another name or an alias in Chinese or English.')}/>)}
+  <ErrorBox message={error} retry={retry}/>
+  {!pending&&!error&&!nextOffsets&&items.length===0&&
+   <Empty title={t('还没有找到这个地方','No places found')} description={t('换一个名称，或试试中英文别名。','Try another name or an alias in Chinese or English.')}/>}
   </div>
  </Sheet></div>,desktop?appViewport:document.body);
 }

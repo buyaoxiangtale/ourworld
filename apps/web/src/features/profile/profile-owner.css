@@ -18,6 +18,33 @@
  text-underline-offset:3px
 }
 .profile-credits a:is(:hover,:focus-visible){color:var(--ow-ink)}
+.profile-stories{overscroll-behavior:contain}
+.settings-language{display:grid;gap:8px;font-size:14px}
+.settings-language-options{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:4px;
+ padding:4px;
+ border-radius:14px;
+ background:var(--ow-bg)
+}
+.settings-language-options>button{
+ position:relative;
+ min-height:44px;
+ padding:8px 24px;
+ border:0;
+ border-radius:10px;
+ color:var(--ow-inkMuted);
+ font-weight:600;
+ overflow-wrap:anywhere
+}
+.settings-language-options>button:hover{background:var(--ow-surface);color:var(--ow-ink)}
+.settings-language-options>button[aria-pressed="true"]{
+ background:color-mix(in srgb,var(--ow-accent) 15%,var(--ow-raised));
+ color:var(--ow-accent)
+}
+.settings-language-options>button>svg{position:absolute;inset-inline-end:7px;top:50%;transform:translateY(-50%)}
+body:has(.app-shell) .settings-language-options>button:focus-visible{outline-offset:-3px}
 body:has(.app-shell) .owner-profile-page{padding:0 16px 24px;background:var(--ow-bg);color:var(--ow-ink)}
 .owner-overview{position:relative;padding-top:20px}
 .owner-toolbar{position:sticky;top:12px;z-index:4;display:flex;justify-content:flex-end;gap:8px;height:0;overflow:visible;pointer-events:none}
@@ -31,11 +58,25 @@ body:has(.app-shell) .owner-toolbar .icon-button:hover{border-color:var(--ow-con
 .owner-avatar-edit{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:26px;height:26px;border:2px solid var(--ow-bg);border-radius:50%;background:var(--ow-accent);color:var(--ow-accentInk)}
 body:has(.app-shell) .profile-identity .profile-portrait.has-avatar{width:96px;height:96px;margin-inline:auto;border-radius:22px}
 body:has(.app-shell) .profile-identity .profile-portrait.has-avatar .cover{object-fit:cover;object-position:center}
-.avatar-crop{position:relative;isolation:isolate;width:min(100%,260px);aspect-ratio:1;margin-inline:auto;border-radius:20px;overflow:hidden;touch-action:none;user-select:none;cursor:grab;background:var(--ow-bg);box-shadow:0 0 0 1px var(--ow-line)}
+.profile-avatar-editor.modal{max-width:300px;border-radius:20px}
+.profile-avatar-editor>.modal-header{padding:4px 6px 2px 14px}
+body:has(.app-shell) .profile-avatar-editor .modal-header h2{font-size:18px}
+.profile-avatar-editor>.modal-body{padding:0 14px 14px}
+.profile-avatar-editor .form-stack{gap:10px}
+.profile-avatar-editor :is(.current-avatar-preview,.avatar-crop){
+ width:min(100%,236px,max(112px,calc(var(--app-height,100dvh) - 220px)));
+ aspect-ratio:1;
+ margin-inline:auto;
+ border-radius:16px
+}
+.avatar-crop{position:relative;isolation:isolate;overflow:hidden;touch-action:none;user-select:none;cursor:grab;background:var(--ow-bg);box-shadow:0 0 0 1px var(--ow-line)}
 .avatar-crop:active{cursor:grabbing}
 .avatar-crop>img{position:absolute;max-width:none;transform:translate(-50%,-50%);pointer-events:none}
-.avatar-crop-zoom{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
-body:has(.app-shell) .avatar-crop-zoom input[type=range]{height:44px;margin:0;padding:0;border:0;background:transparent;accent-color:var(--ow-accent)}
+.profile-avatar-editor .avatar-crop-zoom{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
+body:has(.app-shell) .avatar-crop-zoom input[type=range]{width:100%;min-height:44px;height:44px;margin:0;padding:0;border:0;background:transparent;accent-color:var(--ow-accent)}
+.avatar-editor-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body:has(.app-shell) .avatar-editor-actions .button{min-height:44px;padding:8px;font-size:13px}
+.avatar-editor-actions svg{flex:none}
 .owner-identity-copy{min-width:0;flex:1;padding-top:44px}
 .owner-kicker{display:block;font-size:11px;font-weight:500;color:var(--ow-accentEnd);margin-bottom:4px}
 .owner-name{display:flex;align-items:center;gap:7px;min-width:0}
@@ -141,7 +182,7 @@ body:has(.app-shell) .profile-gallery-editor .photo-wall-field{display:grid;gap:
 .profile-gallery-editor .photo-wall-photo-actions .icon-button:disabled{color:var(--ow-inkFaint)}
 .profile-gallery-editor .file-button{border-color:var(--ow-line);background:var(--ow-upload);color:var(--ow-photoMat)!important}
 .profile-gallery-editor .file-button svg{color:var(--ow-accent)}
-.profile-gallery-editor :is(.card-photo-editor-grid,button,textarea):focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:-2px}
+.profile-gallery-editor :is(.card-photo-editor-grid,button):focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:-2px}
 
 .profile-detail-items{display:flex;flex-direction:column;gap:2px}
 .profile-detail-items>button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:68px;padding:12px;background:var(--ow-raised);border-radius:14px;text-align:left}
@@ -283,6 +324,29 @@ body:has(.app-shell) .profile-rate-bounds input{width:100%;min-height:56px;font-
 @keyframes profileCardSheetEnter{from{transform:translateY(100%)}to{transform:translateY(0)}}
 @media(prefers-reduced-motion:no-preference){.profile-card-sheet{animation:profileCardSheetEnter .36s cubic-bezier(.22,.8,.2,1)}}
 @media(min-width:600px){.profile-card-sheet-backdrop{padding:24px 0}.profile-card-sheet{height:100%;max-height:940px;border-radius:28px}}
+@media(max-width:800px),(pointer:coarse) and (max-height:540px){
+ :is(html,body):has(.profile-card-sheet-backdrop,.service-cities-page,
+  .tab-panel:not([style*="none"]) :is(.profile-page .modal :is(input:not([type=file]),textarea),.life-puzzle-story[open])){
+  overflow:clip;
+  overscroll-behavior:none
+ }
+ /* Prevent native focus scrolling on the app frame. The editor body is the scroll container. */
+ .mobile-app:has(.service-cities-page,
+  >.tab-panel:not([style*="none"]) :is(.profile-page .modal :is(input:not([type=file]),textarea),.life-puzzle-story[open])),
+ body:has(>.profile-card-sheet-backdrop) .app-shell>.mobile-app{overflow:clip}
+ .profile-card-sheet-backdrop{top:var(--app-viewport-top,0px)}
+ .profile-page .modal-backdrop:has(>.modal :is(input:not([type=file]),textarea)){
+  align-items:flex-start;
+  padding-block-start:max(20px,env(safe-area-inset-top,0px))
+ }
+ .profile-page .modal:has(input:not([type=file]),textarea){max-height:100%}
+ .profile-page .modal-body,.profile-about-editor-body,.profile-hobbies-scroll{overflow-anchor:none}
+ .profile-hobbies-scroll{container-type:size}
+ :root[data-soft-keyboard] .profile-hobby-intro-field textarea{max-height:max(56px,100cqh)}
+ :root[data-soft-keyboard] .mobile-app:has(>.tab-panel:not([style*="none"]) .life-puzzle-story[open])>.bottom-nav{display:none}
+ :root[data-soft-keyboard] .mobile-app>.tab-panel:not([style*="none"]):has(.life-puzzle-story[open]){height:100%;overflow-anchor:none}
+}
+@media(max-width:599px){.profile-card-sheet{height:calc(100% - max(48px,env(safe-area-inset-top,0px)))}}
 .profile-hobbies-header{flex:none;padding:16px 16px 0}
 .profile-hobbies-controls{display:flex;align-items:center;justify-content:space-between;margin:0 0 24px}
 body:has(.app-shell) .profile-hobbies-controls .icon-button{width:46px;height:46px;border:1px solid var(--ow-line);border-radius:50%;background:var(--ow-surface);color:var(--ow-ink)}
@@ -309,7 +373,6 @@ body:has(.app-shell) .profile-hobby-category h3{margin:0 0 16px;font-size:18px;l
 .profile-hobby-pills>button[aria-checked=true]{background:var(--ow-bg);color:var(--ow-accent);border-color:var(--ow-accent)}
 .profile-hobby-pills>button:disabled{opacity:1;cursor:default;color:var(--ow-inkFaint)}
 .profile-hobby-pills>button[aria-checked=true]:disabled{opacity:1;border-color:var(--ow-line)}
-body:has(.app-shell) .profile-hobbies-sheet button:focus-visible,body:has(.app-shell) .profile-hobbies-sheet input:focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:3px}
 .profile-hobby-more{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;padding:12px 0;margin-top:14px;color:var(--ow-accentEnd);font-size:13px}
 .profile-hobby-more>span{flex:1;height:1px;background:var(--ow-line)}
 .profile-hobbies-scroll>.error-box{margin:0 0 20px}
@@ -353,10 +416,29 @@ body:has(.app-shell) .profile-hobbies-sheet .empty p{color:var(--ow-inkMuted)}
 .profile-photo-dots>button[aria-current=true]>span{width:17px;background:var(--ow-accent)}
 
 body:has(.app-shell) :is(.profile-about-save,.profile-hobbies-save):hover:not(:disabled){background:var(--ow-accentHover)}
-.profile-about-text-field:has(textarea:focus-visible),.profile-hobbies-search:has(input:focus-visible){
- outline:2px solid var(--ow-focus);outline-offset:3px
+/* A profile field has one focus indicator, on the control or on its visible wrapper. */
+body:has(.app-shell) :where(.profile-page [role="dialog"],.profile-card-sheet,.life-puzzle-story) :is(
+ input:not([type="file"],[type="range"],[type="checkbox"],[type="radio"]),textarea,select
+):focus{
+ border-color:transparent;
+ outline:2px solid var(--ow-focus);
+ outline-offset:-1px
 }
-body:has(.app-shell) :is(.profile-about-text-field,.profile-hobbies-search) :is(input,textarea):focus-visible{outline:none}
+body:has(.app-shell) :is(.profile-about-text-field,.profile-hobbies-search,.service-cities-search)>:is(input,textarea):focus{outline:none}
+:is(.profile-about-text-field,.profile-hobbies-search,.service-cities-search):has(>:is(input,textarea):focus){
+ border-color:transparent;
+ box-shadow:none;
+ outline:2px solid var(--ow-focus);
+ outline-offset:-1px
+}
+body:has(.app-shell) .owner-profile-page :is(.profile-chip.is-empty,.profile-photo-add,.profile-prompt-add):focus-visible,
+.profile-hobby-pills>button[aria-checked="true"]:focus-visible{
+ border-color:transparent
+}
+body:has(.app-shell) .photo-wall-feature-toggle[aria-pressed="true"]:focus-visible{
+ outline-color:var(--ow-accentInk);
+ outline-offset:-3px
+}
 
 .profile-translatable-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
 .profile-translatable-heading h3{margin:0}

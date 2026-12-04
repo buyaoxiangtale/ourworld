@@ -342,8 +342,8 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
     },8000);
    });
    const body=JSON.stringify({userId:person.id,cityId:city.id});
-   await Promise.race([api<Conversation>('/conversations/direct',{method:'POST',body,signal:controller.signal}),deadline]);
-   conversationAdded();
+   const conversation=await Promise.race([api<Conversation>('/conversations/direct',{method:'POST',body,signal:controller.signal}),deadline]);
+   conversationAdded(conversation.id);
    toast(t('已加入对话，继续认识下一位','Added to chats. Keep exploring.'));
    return requestGeneration===generation.current;
   }catch(e){

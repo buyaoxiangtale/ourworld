@@ -192,6 +192,70 @@ body:has(.app-shell) .conversation-search > :is(input,.icon-button):focus-visibl
 .conversation-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 body:has(.app-shell) .mobile-app .conversation-list{padding:0 20px}
 body:has(.app-shell) .mobile-app .conversation-row{padding:16px 0}
+.conversation-swipe{
+ --conversation-actions-width:min(176px,74%);
+ position:relative;
+ overflow:hidden
+}
+body:has(.app-shell) .conversation-swipe>.conversation-row{
+ position:relative;
+ z-index:1;
+ background:var(--ow-bg);
+ touch-action:pan-y;
+ user-select:none;
+ transition:transform .18s ease-out
+}
+.conversation-swipe[data-open]>.conversation-row{transform:translateX(calc(0px - var(--conversation-actions-width)))}
+body:has(.app-shell) .conversation-swipe[data-dragging]>.conversation-row{transition:none}
+.conversation-swipe-actions{
+ position:absolute;
+ inset:0 0 1px auto;
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ width:var(--conversation-actions-width);
+ border-radius:0 8px 8px 0;
+ overflow:hidden
+}
+.conversation-swipe-actions button{
+ display:grid;
+ place-content:center;
+ padding:0 4px;
+ border:0;
+ border-radius:0;
+ color:var(--ow-ink);
+ font-size:14px;
+ font-weight:600;
+ line-height:1.2;
+ text-align:center
+}
+.conversation-swipe-actions .conversation-action-unread{
+ background:color-mix(in srgb,var(--ow-atmosphere) 54%,var(--ow-sea))
+}
+.conversation-swipe-actions .conversation-action-remove{
+ background:color-mix(in srgb,var(--ow-danger) 43%,var(--ow-bg))
+}
+body:has(.app-shell) .conversation-swipe-actions button:focus-visible{outline-offset:-3px}
+.conversation-swipe-actions button:is(:hover,:active){filter:brightness(1.16)}
+.conversation-delete-modal.modal{width:min(100%,360px);border-radius:22px}
+.conversation-delete-modal>.modal-header{padding:20px 20px 10px}
+.conversation-delete-heading{display:flex;align-items:center;gap:12px;min-width:0}
+.conversation-delete-heading>span{
+ display:grid;
+ place-items:center;
+ flex:none;
+ width:42px;
+ height:42px;
+ border-radius:13px;
+ background:color-mix(in srgb,var(--ow-danger) 10%,var(--ow-raised));
+ color:var(--ow-danger)
+}
+body:has(.app-shell) .conversation-delete-heading h2{font:600 18px/1.4 Manrope,"Noto Sans SC",sans-serif;letter-spacing:0}
+.conversation-delete-modal>.modal-body{padding:0 20px 18px}
+.conversation-delete-modal>.modal-body p{margin:0;color:var(--ow-inkMuted);font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.conversation-delete-modal>.modal-body strong{color:var(--ow-ink);font-weight:600}
+.conversation-delete-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 20px 20px}
+body:has(.app-shell) .conversation-delete-actions>.button{width:100%;min-height:44px;border-radius:13px;padding-inline:8px}
+@media(prefers-reduced-motion:reduce){body:has(.app-shell) .conversation-swipe>.conversation-row{transition:none}}
 .mobile-app .conversation-summary h3{font-size:16px;font-weight:600;margin:0 0 6px;min-width:0}
 .mobile-app .conversation-summary h3 strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mobile-app .conversation-summary time{font-size:14px;color:var(--ow-inkMuted);flex-shrink:0}
@@ -302,7 +366,7 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
  }
  .app-shell>.mobile-app:has(>.tab-panel:not([style*="none"]) :is(.chat-thread,.group-picker)){height:100%;min-height:0}
  .mobile-app>.tab-panel:has(:is(.chat-thread,.group-picker)){overflow:clip}
- :is(html,body):has(.app-shell>.mobile-app>.tab-panel:not([style*="none"]) :is(.chat-thread,.conversation-search:focus-within)){overflow:clip;overscroll-behavior:none}
+ :is(html,body):has(.app-shell>.mobile-app>.tab-panel:not([style*="none"]) :is(.chat-thread,.group-picker,.conversation-search:focus-within)){overflow:clip;overscroll-behavior:none}
  :root[data-soft-keyboard] .mobile-app:has(>.tab-panel:not([style*="none"]) .conversation-search:focus-within)>.bottom-nav{display:none}
  :root[data-soft-keyboard] .mobile-app>.tab-panel:has(.conversation-search:focus-within){height:100%}
 }

@@ -25,6 +25,7 @@ const noBlock=(viewer:string,author:string)=>`NOT EXISTS (
  OR (b.blocked_id=${viewer} AND b.user_id=${author})
 )`;
 const visiblePost=(viewer:string)=>`NOT p.hidden AND p.deleted_at IS NULL AND u.active AND ${noBlock(viewer,'p.user_id')}`;
+const visibleComment=(viewer:string)=>`c.deleted_at IS NULL AND a.active AND ${noBlock(viewer,'c.user_id')}`;
 const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
  (SELECT count(*)::int FROM post_likes l WHERE l.post_id=p.id) AS likes,
  EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=${viewer}) AS liked`;
@@ -33,8 +34,12 @@ function storyPost(r:Row):Post {
   images:/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images,
   likes:r.likes,liked:r.liked,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
 }
+const commentReactions=(viewer:string)=>`
+ (SELECT count(*)::int FROM comment_likes l WHERE l.comment_id=c.id) AS likes,
+ EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=${viewer}) AS liked`;
 function storyComment(r:Row,author:Row):PostComment {
- return {id:r.id,body:r.body,author:shapes.user(author),createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
+ return {id:r.id,body:r.body,author:shapes.user(author),createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null,
+  likes:r.likes,liked:r.liked};
 }
 const isConversationParticipant=`(v.user_a=$2 OR v.user_b=$2 OR EXISTS(
  SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$2 AND m.left_at IS NULL
@@ -363,13 +368,13 @@ export class AppService {
  async comments(actor:Row|undefined,id:string,before:unknown):Promise<PostCommentsPage> {
   assert(before===undefined||typeof before==='string'&&before.length>0&&before.length<=100,400,'INVALID_CURSOR','Invalid comments cursor');
   const visibleReplies=`FROM comments c JOIN users a ON a.id=c.user_id
-    WHERE c.post_id=$1 AND c.deleted_at IS NULL AND a.active AND ${noBlock('$2','c.user_id')}`;
+    WHERE c.post_id=$1 AND ${visibleComment('$2')}`;
   const rows=await query(`SELECT replies.*, ($3::text IS NULL OR anchor.id IS NOT NULL) AS cursor_valid,
     CASE WHEN $3::text IS NULL THEN (SELECT count(*)::int ${visibleReplies}) END AS total
    FROM posts p JOIN users u ON u.id=p.user_id
    LEFT JOIN comments anchor ON anchor.id=$3 AND anchor.post_id=p.id
    LEFT JOIN LATERAL (
-    SELECT c.*,row_to_json(a) AS author ${visibleReplies}
+    SELECT c.*,row_to_json(a) AS author,${commentReactions('$2')} ${visibleReplies}
       AND ($3::text IS NULL OR (c.created_at,c.id)<(anchor.created_at,anchor.id))
     ORDER BY c.created_at DESC,c.id DESC LIMIT 201
    ) replies ON true
@@ -387,11 +392,24 @@ export class AppService {
    const claim=await reserveCreation(c,actor,'comment',b.requestId,[id,b.body]);
    await this.lockVisiblePost(c,actor,id);
    const result=claim.created?
-    await c.query('INSERT INTO comments(id,post_id,user_id,body) VALUES($1,$2,$3,$4) RETURNING *',[claim.id,id,actor.id,b.body]):
-    await c.query('SELECT * FROM comments WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NULL',[claim.id,id,actor.id]);
+    await c.query('INSERT INTO comments(id,post_id,user_id,body) VALUES($1,$2,$3,$4) RETURNING *,0 AS likes,false AS liked',[claim.id,id,actor.id,b.body]):
+    await c.query(`SELECT c.*,${commentReactions('$3')} FROM comments c
+      WHERE c.id=$1 AND c.post_id=$2 AND c.user_id=$3 AND c.deleted_at IS NULL`,[claim.id,id,actor.id]);
    const row=result.rows[0];
    assert(row,404,'NOT_FOUND','Comment not found');
    return storyComment(row,actor);
+  });
+ }
+ async likeComment(actor:Row,id:string,commentId:string,add:boolean):Promise<{ok:true;liked:boolean;likes:number}> {
+  return transaction(async c=>{
+   await this.lockVisiblePost(c,actor,id);
+   const result=await c.query(`SELECT 1 FROM comments c JOIN users a ON a.id=c.user_id
+    WHERE c.id=$1 AND c.post_id=$2 AND ${visibleComment('$3')}`,[commentId,id,actor.id]);
+   assert(result.rowCount,404,'NOT_FOUND','Comment not found');
+   if(add)await c.query('INSERT INTO comment_likes(comment_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[commentId,actor.id]);
+   else await c.query('DELETE FROM comment_likes WHERE comment_id=$1 AND user_id=$2',[commentId,actor.id]);
+   const {rows:[count]}=await c.query('SELECT count(*)::int AS likes FROM comment_likes WHERE comment_id=$1',[commentId]);
+   return {ok:true,liked:add,likes:count.likes};
   });
  }
  async deleteComment(actor:Row,id:string,commentId:string):Promise<{ok:true}> {

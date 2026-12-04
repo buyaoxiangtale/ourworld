@@ -177,6 +177,20 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
   border-radius: 50%;
 }
 .story-reading .story-comment-content { min-width: 0; overflow-wrap: anywhere; }
+.story-comment-like {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ow-inkMuted);
+  font-size: 12px;
+}
+.story-comment-like[aria-pressed=true] { color: var(--ow-accent); }
 .story-comment-delete.icon-button {
   align-self: flex-start;
   width: 44px;

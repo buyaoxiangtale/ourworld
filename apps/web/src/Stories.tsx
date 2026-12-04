@@ -13,8 +13,9 @@ import { StoryText, CommentText } from './features/stories/StoryText';
 import './stories.css';
 type StoriesProps={city?:Place;onClose?:()=>void;userId?:string};
 export function Stories({city,onClose,userId}:StoriesProps){
- const {t,requireAuth}=useApp();
+ const {t,user,requireAuth}=useApp();
  const community=!onClose&&!city&&!userId;
+ const ownJournal=!!userId&&userId===user?.id;
  const [compose,setCompose]=useState(false),[revision,setRevision]=useState(0);
  const [input,setInput]=useState(''),[query,setQuery]=useState('');
  const composing=useRef(false);
@@ -24,7 +25,7 @@ export function Stories({city,onClose,userId}:StoriesProps){
   searchInput.current?.blur();
  };
  const openComposer=()=>{if(requireAuth(()=>setCompose(true)))setCompose(true);};
- const title=community?t('社区','Community'):city?t(`${city.name.zh}城市手记`,`${city.name.en} stories`):t('旅行手记','Travel journal');
+ const title=community?t('社区','Community'):city?t(`${city.name.zh}城市手记`,`${city.name.en} stories`):ownJournal?t('我发布的手记','My published stories'):t('旅行手记','Travel journal');
  return <section className={`stories-page paper-page${community?' community-feed':''}`}>
   <PageHeader title={title} back={onClose} actions={<Button onClick={openComposer}><PenLine size={17}/>{t('写手记','Write a story')}</Button>}/>
   {community&&<form role="search" className="community-search" onSubmit={e=>{e.preventDefault();if(!composing.current)submitSearch();}}>
@@ -35,12 +36,12 @@ export function Stories({city,onClose,userId}:StoriesProps){
     onChange={e=>{setInput(e.target.value);if(!e.target.value.trim())setQuery('');}}/>
    <button type="submit" aria-label={t('搜索','Search')}><Search size={19} aria-hidden="true"/></button>
   </form>}
-  <StoryFeed key={JSON.stringify([query,city?.id,userId])} query={community?query:''} community={community} city={city} userId={userId} revision={revision}/>
+  <StoryFeed key={JSON.stringify([query,city?.id,userId])} query={community?query:''} community={community} ownJournal={ownJournal} city={city} userId={userId} revision={revision}/>
   {compose&&<StoryComposer city={city} onClose={()=>setCompose(false)} onDone={()=>{setCompose(false);setRevision(n=>n+1);}}/>}
  </section>;
 }
 
-function StoryFeed({city,userId,community,query,revision}:StoriesProps&{community:boolean;query:string;revision:number}){
+function StoryFeed({city,userId,community,ownJournal,query,revision}:StoriesProps&{community:boolean;ownJournal:boolean;query:string;revision:number}){
  const [detail,setDetail]=useState<{id:string;post?:Post}|null>(()=>{
   const id=community&&new URLSearchParams(location.search).get('story');
   return id?{id}:null;
@@ -160,7 +161,8 @@ function StoryFeed({city,userId,community,query,revision}:StoriesProps&{communit
       </header>
      </article>;
     })}</div>
-   </section>:!posts.loading&&!posts.error&&posts.data&&<Empty title={query?t('没有找到相关手记','No matching stories'):t('还没有旅行手记','No travel stories yet')}/>}
+   </section>:!posts.loading&&!posts.error&&posts.data&&<Empty title={query?t('没有找到相关手记','No matching stories'):
+    ownJournal?t('你还没有发布手记','You haven’t published any stories yet'):t('还没有旅行手记','No travel stories yet')}/>}
    {nextCursor&&(error?<ErrorBox message={error} retry={()=>void more()}/>:community?
     <div ref={pageEnd} className="story-feed-end" role="status">{moreBusy&&t('正在加载…','Loading…')}</div>:
     <div className="story-feed-more"><Button kind="secondary" busy={moreBusy} onClick={()=>void more()}>
@@ -190,14 +192,15 @@ function useStoryKeyboard(active=true){
   let readerHeight=viewport.height;
   let readerWidth=viewport.width;
   let holdReadingPosition=false;
-  let composerKeyboardOpen=false;
+  let composerHeight:number|undefined;
   const sync=(settled=false)=>{
    // Normalize pinch zoom. Some keyboards resize both viewports, others only the visual one.
    const height=viewport.height*viewport.scale;
-   const writing=document.activeElement?.matches('.story-writing input,.story-writing textarea,.story-comment-composer input');
+   const field=document.activeElement;
+   const composing=field?.matches('.story-writing input,.story-writing textarea');
    // A comment is written over the current page. Keep its layout through focus
    // and the keyboard's dismissal animation, even on layout-resizing browsers.
-   const commenting=document.activeElement?.matches('.story-comment-composer input')===true;
+   const commenting=field?.matches('.story-comment-composer input')===true;
    const dismissed=settled&&readerHeight-viewport.height<90;
    if(viewport.width!==readerWidth||viewport.height>=readerHeight||(!commenting&&(!holdReadingPosition||dismissed))){
     readerHeight=viewport.height;
@@ -208,16 +211,20 @@ function useStoryKeyboard(active=true){
    shell.style.setProperty('--story-reader-height',`${readerHeight}px`);
    // The document can own focus briefly between the title and body. Keep the
    // pre-keyboard measurement until the viewport actually expands again.
-   if((!writing&&!composerKeyboardOpen)||layoutWidth!==window.innerWidth){
+   const widthChanged=layoutWidth!==window.innerWidth;
+   if((!composing&&!commenting&&composerHeight===undefined)||widthChanged){
     restingHeight=height;
     layoutWidth=window.innerWidth;
    }
    const occluded=Math.max(restingHeight,window.innerHeight)-height;
    const reportedKeyboard=(keyboard?.boundingRect.height??0)>0;
    const keyboardVisible=reportedKeyboard||(navigator.maxTouchPoints>0&&occluded>90);
-   composerKeyboardOpen=keyboardVisible&&(composerKeyboardOpen||!!document.activeElement?.closest('.story-writing'));
-   setKeyboardOpen(composerKeyboardOpen||(!!writing&&keyboardVisible));
-   shell.style.setProperty('--story-viewport-height',`${viewport.height}px`);
+   // Switching fields can briefly report the full viewport. Restore the photo
+   // and publish controls only after the keyboard has actually settled closed.
+   if(keyboardVisible&&(composing||composerHeight!==undefined))composerHeight=viewport.height;
+   else if(settled||widthChanged)composerHeight=undefined;
+   setKeyboardOpen(composerHeight!==undefined||(commenting&&keyboardVisible));
+   shell.style.setProperty('--story-viewport-height',`${composerHeight??viewport.height}px`);
    shell.style.setProperty('--story-viewport-width',`${viewport.width}px`);
    shell.style.setProperty('--story-viewport-top',`${Math.max(0,viewport.offsetTop)}px`);
    shell.style.setProperty('--story-viewport-left',`${Math.max(0,viewport.offsetLeft)}px`);
@@ -365,9 +372,9 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
  };
  const focusTappedField=(event:React.PointerEvent<HTMLDivElement>)=>{
   const field=event.target;
-  if(!keyboardOpen||event.pointerType!=='touch'||!event.isPrimary||
+  if(event.pointerType!=='touch'||!event.isPrimary||
      !(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement)||
-     field===document.activeElement||!writing.current?.contains(document.activeElement))return;
+     field===document.activeElement)return;
   // Transfer focus in the tap gesture before WebKit's default tap-to-reveal.
   // The native click still places the caret at the tapped character.
   field.focus({preventScroll:true});
@@ -509,7 +516,7 @@ function StoryCommentInput({value,onChange,onSend,keyboardOpen}:{
 }
 
 function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onReload,onPostRemoved}:{postId:string;initialPost?:Post;onLike:(post:Post)=>void;liking:boolean;onClose:()=>void;onPostLoaded:(post:Post)=>void;onReload:()=>void;onPostRemoved:()=>void}){
- const {t,locale,user,requireAuth,openProfile,appViewport}=useApp();
+ const {t,locale,user,requireAuth,openProfile,appViewport,toast}=useApp();
  const path=postPath(postId);
  const details=useLoad(()=>initialPost&&initialPost.editedAt===undefined?Promise.resolve(initialPost):api<Post>(path),[postId,user?.id]);
  useLayoutEffect(()=>{if(details.data)onPostLoaded(details.data);},[details.data,onPostLoaded]);
@@ -519,6 +526,8 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const [olderComments,setOlderComments]=useState<Page<PostComment>|null>(null);
  const [olderError,setOlderError]=useState(''),[olderBusy,setOlderBusy]=useState(false);
  const olderLoading=useRef(false),savingComment=useRef(false),requests=useCreationRequests();
+ const pendingCommentLikes=useRef(new Set<string>());
+ const [likingComments,setLikingComments]=useState<string[]>([]);
  const post=details.data??initialPost;
  const [body,setBody]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[report,setReport]=useState(false);
@@ -580,6 +589,21 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
   });
  };
  const refreshComments=()=>{setOlderComments(null);setOlderError('');comments.reload();};
+ const likeComment=async({id,liked}:PostComment)=>{
+  if(pendingCommentLikes.current.has(id)||!requireAuth())return;
+  pendingCommentLikes.current.add(id);
+  setLikingComments([...pendingCommentLikes.current]);
+  try{
+   const reaction=await send<{likes:number;liked:boolean}>(`${commentsPath}/${encodeURIComponent(id)}/like`,undefined,liked?'DELETE':'PUT');
+   const update=<T extends Page<PostComment>,>(page:T)=>({...page,items:page.items.map(item=>item.id===id
+    ?{...item,likes:reaction.likes,liked:reaction.liked}:item)});
+   setOlderComments(page=>page&&update(page));
+   comments.setData(page=>page&&update(page));
+  }catch(e){
+   toast(errorMessage(e),'error');
+   if(isMissing(e)){refreshComments();details.reload();}
+  }finally{pendingCommentLikes.current.delete(id);setLikingComments([...pendingCommentLikes.current]);}
+ };
  const saveComment=async()=>{
   if(!body.trim()||busy||savingComment.current||olderLoading.current||!requireAuth())return;
   savingComment.current=true;setBusy(true);setError('');
@@ -695,6 +719,11 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
       <CommentText id={item.id} body={item.body}/>
       <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
      </div>
+     {item.likes!==undefined&&<button type="button" className="story-comment-like" aria-pressed={!!item.liked}
+      aria-label={t(`点赞评论，${item.likes} 个赞`,`Like comment, ${item.likes} likes`)}
+      disabled={likingComments.includes(item.id)} onClick={()=>void likeComment(item)}>
+      <Heart size={17} aria-hidden="true" fill={item.liked?'currentColor':'none'}/><span>{item.likes}</span>
+     </button>}
      {item.editedAt!==undefined&&user&&authorId===user.id&&
       <IconButton className="story-comment-delete" label={t('删除评论','Delete comment')} disabled={busy||olderBusy}
        onClick={()=>{setError('');setDeleting(item);}}><Trash2 size={17} aria-hidden="true"/></IconButton>}

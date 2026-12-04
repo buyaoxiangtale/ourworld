@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeft, CalendarDays, Check, CheckCheck, ChevronRight, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, UserRound, Users, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, CheckCheck, ChevronRight, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, Trash2, UserRound, Users, X } from 'lucide-react';
 import {cityLocalReplyText} from '@yotrip/contracts';
 import type { Conversation, ConversationMember, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
 import { ApiError, api, getSession, send, upload } from './api';
@@ -8,10 +8,12 @@ import type {Translate} from './i18n';
 import { useApp } from './context';
 import { errorMessage, newClientRequestId, useCreationRequests, useLoad, useRealtime } from './hooks';
 import { Avatar, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from './ui';
-import { formatDate } from './i18n';
+import { formatDate, formatDateTime } from './i18n';
 import { CityPicker } from './CityPicker';
 import { SlidePresence } from './SlidePresence';
 import { ReportDialog } from './Stories';
+import { ConversationSwipeRow } from './ConversationSwipeRow';
+import { conversationListKey, readConversationListState, saveConversationListState, type ConversationListState } from './conversation-list-state';
 import './group-picker.css';
 import {useCityLocalProfileText} from './features/profile/useCityLocalProfileText';
 
@@ -23,10 +25,13 @@ const loadConversationPage=(cursor:string|null,signal?:AbortSignal)=>
  api<ConversationPage>('/conversations?includeGroups=true'+(cursor?'&cursor='+encodeURIComponent(cursor):''),{signal});
 
 export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
- const {t,user,openAuth,requireAuth}=useApp();
+ const {t,locale,user,openAuth,requireAuth}=useApp();
  const [selected,setSelected]=useState<ChatConversation|null>(null),[creating,setCreating]=useState(false);
  const [requestedPages,setRequestedPages]=useState(1);
  const [input,setInput]=useState(''),[query,setQuery]=useState('');
+ const [actionsId,setActionsId]=useState<string|null>(null);
+ const [removing,setRemoving]=useState<ChatConversation|null>(null);
+ const [preferences,setPreferences]=useState<Map<string,ConversationListState|undefined>>(()=>new Map());
  const searchInput=useRef<HTMLInputElement>(null),results=useRef<HTMLDivElement>(null),composing=useRef(false);
  const searching=!!query;
  const openedHere=useRef(new Set<string>());
@@ -35,7 +40,41 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   if(!(item.isNew??!item.lastMessage)||openedHere.current.has(item.id))return false;
   try{return localStorage.getItem(openedKey(item.id))===null;}catch{return true;}
  };
+ const preference=(id:string)=>preferences.has(id)?preferences.get(id):user?readConversationListState(user.id,id):undefined;
+ const setPreference=(id:string,state?:ConversationListState)=>{
+  if(!user)return;
+  saveConversationListState(user.id,id,state);
+  setPreferences(previous=>new Map(previous).set(id,state));
+ };
+ useEffect(()=>{
+  if(!user)return;
+  const prefix=conversationListKey(user.id);
+  const sync=(event:StorageEvent)=>{
+   if(event.storageArea!==localStorage)return;
+   if(event.key===null){setPreferences(new Map());return;}
+   if(event.key.startsWith(prefix)){
+    const id=decodeURIComponent(event.key.slice(prefix.length));
+    setPreferences(previous=>{
+     const next=new Map(previous);
+     next.delete(id);
+     return next;
+    });
+   }
+  };
+  window.addEventListener('storage',sync);
+  return()=>window.removeEventListener('storage',sync);
+ },[user?.id]);
+ useEffect(()=>{
+  if(!actionsId||removing)return;
+  const outside=(event:PointerEvent)=>{
+   if(event.target instanceof Element&&!event.target.closest('.conversation-swipe[data-open]'))setActionsId(null);
+  };
+  document.addEventListener('pointerdown',outside,true);
+  return()=>document.removeEventListener('pointerdown',outside,true);
+ },[actionsId,removing]);
  const openThread=(item:ChatConversation)=>{
+  if(preference(item.id)!==undefined)setPreference(item.id);
+  setActionsId(null);
   if(item.isNew??!item.lastMessage){
    openedHere.current.add(item.id);
    try{localStorage.setItem(openedKey(item.id),'1');}catch{/* In-memory fallback for this session. */}
@@ -65,7 +104,8 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   const request=new AbortController();
   const signal=typeof AbortSignal.any==='function'
    ?AbortSignal.any([request.signal,AbortSignal.timeout(20000)]):request.signal;
-  setRemaining(undefined);
+  // Keep earlier pages mounted while a refresh is in flight, including the row under a swipe.
+  setRemaining(previous=>previous?.error?{...previous,base:undefined,error:undefined}:previous);
   const load=async()=>{
    const items=new Map(searchBase.items.map(item=>[item.id,item]));
    let cursor=searchBase.nextCursor;
@@ -86,11 +126,16 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  },[user?.id,active,searching,selected,list.loading,searchBase,searchRetry]);
  useLayoutEffect(()=>{
   if(results.current)results.current.scrollTop=0;
+  setActionsId(null);
  },[query]);
  const closeThread=()=>{setSelected(null);list.reload();};
- useEffect(()=>{if(active){onListSeen();list.reload();}},[active]);
+ useEffect(()=>{if(active){onListSeen();list.reload();}else{setActionsId(null);setRemoving(null);}},[active]);
  useRealtime(e=>{
   if(!user)return;
+  if(e.event==='conversation.created'&&e.data.local===true&&typeof e.data.conversationId==='string'){
+   const state=preference(e.data.conversationId);
+   if(state&&state!=='unread')setPreference(e.data.conversationId);
+  }
   if(e.event==='group.left'){
    for(const [id,message] of outbox)if(message.conversationId===e.data.conversationId)outbox.delete(id);
    setSelected(current=>current&&isGroup(current)&&current.id===e.data.conversationId?null:current);
@@ -99,13 +144,28 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  });
  if(!user)return <section className="paper-page"><PageHeader title={t('聊天','Conversations')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
  if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} onBack={closeThread}/>;
- const searchResult=searching&&remaining?.base===searchBase?remaining:undefined;
- const searchLoading=searching&&!!searchBase?.nextCursor&&(list.loading||!searchResult);
- const items=(searchResult?.items??searchBase?.items??[])
-  .filter(item=>!searching||conversationName(item).normalize('NFKC').toLowerCase().includes(query))
+ const searchResult=searching&&searchBase?.nextCursor?remaining:undefined;
+ const searchIsCurrent=!!searchResult&&searchResult.base===searchBase;
+ const searchLoading=searching&&!!searchBase?.nextCursor&&(list.loading||!searchIsCurrent);
+ const searchError=searchIsCurrent?searchResult.error:undefined;
+ const pages=searchIsCurrent?searchResult.items:searchBase?.items??[];
+ const candidates=searchResult&&!searchIsCurrent
+  ? [...new Map([...searchResult.items,...pages].map(item=>[item.id,item])).values()]
+  : pages;
+ const items=candidates
+  .filter(item=>{
+   const state=preference(item.id);
+   if(state&&state!=='unread'){
+    const updatedAt=Date.parse(item.updatedAt);
+    if('removedAt' in state&&updatedAt<=Date.parse(state.removedAt))return false;
+    if('hiddenAt' in state&&!searching&&updatedAt<=Date.parse(state.hiddenAt))return false;
+   }
+   return !searching||conversationName(item).normalize('NFKC').toLowerCase().includes(query);
+  })
   .sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
  const updateQuery=(value:string)=>setQuery(value.normalize('NFKC').trim().toLowerCase());
  const searchLabel=t('搜索联系人或群聊','Search contacts or groups');
+ const deleteTitle=t('删除会话？','Delete conversation?');
  return <section className="chat-page paper-page">
   <PageHeader title={t('对话','Conversations')} actions={list.data?.groupsEnabled&&
    <Button kind="secondary" onClick={()=>{if(requireAuth(()=>setCreating(true)))setCreating(true);}}><Users size={18}/>{t('新建群聊','New group chat')}</Button>}/>
@@ -125,22 +185,39 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   </form>
   <div className="conversation-results" ref={results}>
   <ErrorBox message={list.error} retry={list.reload}/>
-  <ErrorBox message={searchResult?.error??''} retry={()=>setSearchRetry(n=>n+1)}/>
+  <ErrorBox message={searchError??''} retry={()=>setSearchRetry(n=>n+1)}/>
   {list.loading&&!list.data?<Loading/>:items.length?<div className="conversation-list">{items.map(item=>{
-   const group=isGroup(item),name=conversationName(item),fresh=isNew(item);
-   return <button className="conversation-row" key={item.id} onClick={()=>openThread(item)}>
-    <div className="conversation-avatar">{group?<GroupAvatar/>:<Avatar src={item.peer.avatar} name={name} size="large"/>}{(fresh||item.unread>0)&&<span className="unread-dot" role="img" aria-label={fresh?t('新对话','New conversation'):t('未读消息','Unread messages')}/>}</div>
-    <div className="conversation-summary"><h3><strong>{name}</strong><time>{formatDate(item.updatedAt,t('zh','en') as 'zh'|'en')}</time></h3>
+   const group=isGroup(item),name=conversationName(item),fresh=isNew(item),marked=preference(item.id)==='unread';
+   return <ConversationSwipeRow key={item.id} open={actionsId===item.id} onReveal={()=>setActionsId(item.id)}
+    onClose={()=>setActionsId(null)} onOpen={()=>openThread(item)}
+    onUnread={()=>{setPreference(item.id,'unread');setActionsId(null);}}
+    onRemove={()=>setRemoving(item)}>
+    <div className="conversation-avatar">{group?<GroupAvatar/>:<Avatar src={item.peer.avatar} name={name} size="large"/>}{(fresh||marked||item.unread>0)&&<span className="unread-dot" role="img" aria-label={marked?t('未读消息','Unread messages'):fresh?t('新对话','New conversation'):t('未读消息','Unread messages')}/>}</div>
+    <div className="conversation-summary"><h3><strong>{name}</strong><time dateTime={item.updatedAt}>{formatDate(item.updatedAt,locale)}</time></h3>
      <p>{item.lastMessage?group?item.lastMessage:messageSummary(cityLocalReplyText(item.peer.id,item.lastMessage),t):group?t('群聊已创建','Group created'):t('说一句你好','Say hello')}</p>
     </div>
     {item.unread>0&&<span className="unread-count">{item.unread}</span>}
-   </button>;
-  })}</div>:!list.loading&&!list.error&&list.data&&!searchLoading&&!searchResult?.error&&
+   </ConversationSwipeRow>;
+  })}</div>:!list.loading&&!list.error&&list.data&&!searchLoading&&!searchError&&
    (searching?<Empty title={t('没有找到匹配的联系人或群聊','No matching contacts or groups')}/>:
     <Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')}/>)}
   {searchLoading&&<Loading/>}
   {!searching&&list.data?.nextCursor&&<Button className="chat-history-more" kind="secondary" busy={list.loading} disabled={!!list.error||list.loading} onClick={()=>setRequestedPages(pages=>pages+1)}>{t('加载更多会话','Load more conversations')}</Button>}
   </div>
+  {removing&&<Modal className="conversation-delete-modal" title={deleteTitle} headerAction={false}
+   heading={<div className="conversation-delete-heading"><span aria-hidden="true"><Trash2 size={19}/></span><h2>{deleteTitle}</h2></div>}
+   onClose={()=>setRemoving(null)} footer={
+    <div className="conversation-delete-actions">
+     <Button kind="secondary" onClick={()=>setRemoving(null)}>{t('取消','Cancel')}</Button>
+     <Button kind="danger" onClick={()=>{
+      setPreference(removing.id,{removedAt:removing.updatedAt});
+      setRemoving(null);setActionsId(null);
+     }}>{t('确认删除','Confirm deletion')}</Button>
+    </div>
+   }>
+   <p><strong>{conversationName(removing)}</strong>{t(' 将从当前浏览器的对话列表中移除。收到新消息后会重新出现。',
+    ' will be removed from the conversation list in this browser. It will reappear when a new message arrives.')}</p>
+  </Modal>}
   {creating&&<CreateGroup onClose={()=>setCreating(false)} onCreated={group=>{setCreating(false);openThread(group);list.reload();}}/>}
  </section>;
 }
@@ -149,6 +226,7 @@ function GroupAvatar(){return <span className="avatar large group-avatar" aria-h
 function CreateGroup({onClose,onCreated}:{onClose:()=>void;onCreated:(group:GroupConversation)=>void}){
  const {t}=useApp();
  const formId=useId();
+ const results=useRef<HTMLDivElement>(null);
  const contacts=useLoad(()=>api<{items:ConversationMember[]}>('/conversations/group/contacts'),[]);
  const requests=useCreationRequests(),submitting=useRef(false);
  const [title,setTitle]=useState(''),[query,setQuery]=useState('');
@@ -189,7 +267,8 @@ function CreateGroup({onClose,onCreated}:{onClose:()=>void;onCreated:(group:Grou
    <div className="group-picker-tools">
     <label className="group-picker-search"><Search size={18} aria-hidden="true"/>
      <input type="search" aria-label={t('搜索联系人','Search contacts')} placeholder={t('搜索联系人','Search contacts')}
-      value={query} onChange={e=>setQuery(e.target.value)} disabled={busy} enterKeyHint="search"
+      value={query} onChange={e=>{setQuery(e.target.value);if(results.current)results.current.scrollTop=0;}}
+      disabled={busy} enterKeyHint="search"
       onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)e.preventDefault();}}/>
     </label>
     <div className="group-picker-heading">
@@ -197,24 +276,26 @@ function CreateGroup({onClose,onCreated}:{onClose:()=>void;onCreated:(group:Grou
      <span>{t('选择 2–19 人','Choose 2–19')}</span>
     </div>
    </div>
-   <ErrorBox message={contacts.error} retry={contacts.reload}/>
-   {contacts.loading&&!contacts.data?<Loading/>:contacts.data&&<div role="group" aria-labelledby={formId+'-members'} className="group-picker-list">
-    {members.length<2&&<p className="group-picker-note">{t('至少需要两位可邀请的私聊联系人。','You need at least two eligible chat contacts.')}</p>}
-    {members.length>0&&!matches.length&&<p className="group-picker-note">{t('没有找到匹配的联系人','No matching contacts')}</p>}
-    {matches.map(member=>{
-     const checked=selected.includes(member.id);
-     return <label className="group-picker-contact" key={member.id}>
-      <input type="checkbox" checked={checked} aria-label={member.name} disabled={busy||(!checked&&selected.length>=19)}
-       onChange={event=>{
-        const add=event.target.checked;
-        setSelected(ids=>add?[...ids,member.id]:ids.filter(id=>id!==member.id));
-       }}/>
-      <span className="group-picker-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></span>
-      <span aria-hidden="true"><Avatar src={member.avatar} name={member.name}/></span>
-      <span className="group-picker-name">{member.name}</span>
-     </label>;
-    })}
-   </div>}
+   <div className="group-picker-results" ref={results}>
+    <ErrorBox message={contacts.error} retry={contacts.reload}/>
+    {contacts.loading&&!contacts.data?<Loading/>:contacts.data&&<div role="group" aria-labelledby={formId+'-members'} className="group-picker-list">
+     {members.length<2&&<p className="group-picker-note">{t('至少需要两位可邀请的私聊联系人。','You need at least two eligible chat contacts.')}</p>}
+     {members.length>0&&!matches.length&&<p className="group-picker-note">{t('没有找到匹配的联系人','No matching contacts')}</p>}
+     {matches.map(member=>{
+      const checked=selected.includes(member.id);
+      return <label className="group-picker-contact" key={member.id}>
+       <input type="checkbox" checked={checked} aria-label={member.name} disabled={busy||(!checked&&selected.length>=19)}
+        onChange={event=>{
+         const add=event.target.checked;
+         setSelected(ids=>add?[...ids,member.id]:ids.filter(id=>id!==member.id));
+        }}/>
+       <span className="group-picker-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></span>
+       <span aria-hidden="true"><Avatar src={member.avatar} name={member.name}/></span>
+       <span className="group-picker-name">{member.name}</span>
+      </label>;
+     })}
+    </div>}
+   </div>
   </form>
  </Modal>;
 }
@@ -340,13 +421,7 @@ function MessageTime({at,previous}:{at:string;previous?:string}){
   const last=new Date(previous);
   if(date.toDateString()===last.toDateString()&&Math.abs(date.getTime()-last.getTime())<5*60_000)return null;
  }
- const today=new Date();
- const options:Intl.DateTimeFormatOptions={hour:'2-digit',minute:'2-digit'};
- if(date.toDateString()!==today.toDateString()){
-  options.month='short';options.day='numeric';
-  if(date.getFullYear()!==today.getFullYear())options.year='numeric';
- }
- return <time className="chat-time-divider" dateTime={at}>{date.toLocaleString(locale==='zh'?'zh-CN':'en-GB',options)}</time>;
+ return <time className="chat-time-divider" dateTime={at}>{formatDate(at,locale)}</time>;
 }
 
 function ChatProfileAvatar({userId,src,name,size}:{userId:string;src?:string;name:string;size?:'large'}){
@@ -654,7 +729,7 @@ function TripsDialog({conversation,onClose}:{conversation:Conversation;onClose:(
  const {t,locale,user,toast}=useApp();const requests=useCreationRequests();const list=useLoad(()=>api<{items:Trip[]}>(`/conversations/${conversation.id}/trips`),[conversation.id]);const cities=useLoad(()=>api<{items:Place[]}>('/places?kind=city'),[]);const [create,setCreate]=useState(false);const [title,setTitle]=useState('');const [cityId,setCityId]=useState(conversation.cityId||'');const [endAt,setEndAt]=useState('');const [busy,setBusy]=useState('');const [error,setError]=useState('');const [review,setReview]=useState<Trip|null>(null);const [editing,setEditing]=useState<Trip|null>(null);
  useRealtime(e=>{if(e.event==='trip.updated')list.reload();});
  const action=async(trip:Trip,operation:string)=>{setBusy(trip.id);setError('');try{await send(`/trips/${trip.id}/${operation}`,operation==='accept'?{expectedEndAt:trip.endAt,expectedVersion:trip.proposalVersion}:undefined);list.reload();}catch(e){setError(errorMessage(e));list.reload();}finally{setBusy('');}};
- return <Modal title={t('一起去过的地方','Places shared together')} onClose={onClose}><div className="trip-intro"><CalendarDays size={24}/><p>{t('记录共同约定的行程。到期、双方确认结束或管理员确认后，可以互相评价。','Keep an agreed trip here. Reviews open at its end date, after both confirmations, or after admin review.')}</p></div><ErrorBox message={error||list.error} retry={list.error&&!error?list.reload:undefined}/>{list.loading?<Loading/>:list.data?.items.map(trip=><article className="trip-card" key={trip.id}><div className="trip-card-top"><span className="eyebrow">{trip.frozen?t('争议处理中','UNDER REVIEW'):trip.status==='proposed'?t('等待确认','AWAITING ACCEPTANCE'):trip.status==='active'?t('行程进行中','A SHARED JOURNEY'):trip.status==='reviewable'?t('可以评价','READY TO REVIEW'):t('已取消','CANCELLED')}</span><CalendarDays size={18}/></div><h3>{trip.title}</h3><p>{t('约定结束时间','Agreed end')} · {formatDate(trip.endAt,locale)}</p>{trip.frozen&&<p className="warning-note">{t('管理员已暂停此行程的操作。','An administrator has paused actions on this trip.')}</p>}<div className="trip-actions">{!trip.frozen&&['proposed','active'].includes(trip.status)&&<Button kind="ghost" onClick={()=>setEditing(trip)}>{t('修改时间','Change end time')}</Button>}{!trip.frozen&&trip.status==='proposed'&&trip.creatorId!==user?.id&&<Button busy={busy===trip.id} onClick={()=>void action(trip,'accept')}>{t('接受行程','Accept trip')}</Button>}{trip.status==='active'&&!trip.frozen&&<Button kind="secondary" busy={busy===trip.id} disabled={trip.confirmations.includes(user!.id)} onClick={()=>void action(trip,'confirm-end')}>{trip.confirmations.includes(user!.id)?t('你已确认结束','You confirmed completion'):t('确认行程结束','Confirm completion')}</Button>}{trip.status==='reviewable'&&!trip.frozen&&<Button onClick={()=>setReview(trip)}>{t('写下评价','Leave a review')}</Button>}{!trip.frozen&&trip.status==='proposed'&&<Button kind="ghost" busy={busy===trip.id} onClick={()=>void action(trip,'cancel')}>{t('取消','Cancel')}</Button>}</div></article>)}{!list.loading&&!list.error&&list.data?.items.length===0&&<Empty title={t('记录第一段共同的旅程','A shared journey starts here')}/>}<Button kind="secondary" onClick={()=>setCreate(!create)}><Plus size={17}/>{t('创建行程记录','Add a trip')}</Button>{create&&<form className="form-stack inset-form" onSubmit={async e=>{e.preventDefault();setBusy('create');setError('');try{const payload={cityId,title:title.trim(),endAt:new Date(endAt).toISOString()};await send(`/conversations/${conversation.id}/trips`,{...payload,requestId:requests.idFor(payload)});requests.complete(payload);setCreate(false);setTitle('');setEndAt('');list.reload();toast(t('已发送行程，等待对方确认','Trip sent for the other person to accept'));}catch(e){setError(errorMessage(e));}finally{setBusy('');}}}><label>{t('行程名称','Trip title')}<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>{t('城市','City')}<select value={cityId} onChange={e=>setCityId(e.target.value)} required><option value="">{t('选择城市','Choose city')}</option>{cities.data?.items.map(p=><option key={p.id} value={p.id}>{p.name[locale]}</option>)}</select></label><label>{t('约定结束时间（本地时区）','Agreed end (your local time)')}<input type="datetime-local" value={endAt} onChange={e=>setEndAt(e.target.value)} required/></label><Button type="submit" busy={busy==='create'}>{t('发送行程邀请','Send trip invitation')}</Button></form>}{editing&&<TripTimeDialog trip={editing} onClose={()=>setEditing(null)} onDone={()=>{setEditing(null);list.reload();toast(t('已更新，等待对方重新确认','Updated. The other person must accept again.'));}}/>}{review&&<ReviewDialog trip={review} onClose={()=>setReview(null)} onDone={()=>{setReview(null);toast(t('评价已提交','Review submitted'));list.reload();}}/>}</Modal>;
+ return <Modal title={t('一起去过的地方','Places shared together')} onClose={onClose}><div className="trip-intro"><CalendarDays size={24}/><p>{t('记录共同约定的行程。到期、双方确认结束或管理员确认后，可以互相评价。','Keep an agreed trip here. Reviews open at its end date, after both confirmations, or after admin review.')}</p></div><ErrorBox message={error||list.error} retry={list.error&&!error?list.reload:undefined}/>{list.loading?<Loading/>:list.data?.items.map(trip=><article className="trip-card" key={trip.id}><div className="trip-card-top"><span className="eyebrow">{trip.frozen?t('争议处理中','UNDER REVIEW'):trip.status==='proposed'?t('等待确认','AWAITING ACCEPTANCE'):trip.status==='active'?t('行程进行中','A SHARED JOURNEY'):trip.status==='reviewable'?t('可以评价','READY TO REVIEW'):t('已取消','CANCELLED')}</span><CalendarDays size={18}/></div><h3>{trip.title}</h3><p>{t('约定结束时间','Agreed end')} · {formatDateTime(trip.endAt,locale)}</p>{trip.frozen&&<p className="warning-note">{t('管理员已暂停此行程的操作。','An administrator has paused actions on this trip.')}</p>}<div className="trip-actions">{!trip.frozen&&['proposed','active'].includes(trip.status)&&<Button kind="ghost" onClick={()=>setEditing(trip)}>{t('修改时间','Change end time')}</Button>}{!trip.frozen&&trip.status==='proposed'&&trip.creatorId!==user?.id&&<Button busy={busy===trip.id} onClick={()=>void action(trip,'accept')}>{t('接受行程','Accept trip')}</Button>}{trip.status==='active'&&!trip.frozen&&<Button kind="secondary" busy={busy===trip.id} disabled={trip.confirmations.includes(user!.id)} onClick={()=>void action(trip,'confirm-end')}>{trip.confirmations.includes(user!.id)?t('你已确认结束','You confirmed completion'):t('确认行程结束','Confirm completion')}</Button>}{trip.status==='reviewable'&&!trip.frozen&&<Button onClick={()=>setReview(trip)}>{t('写下评价','Leave a review')}</Button>}{!trip.frozen&&trip.status==='proposed'&&<Button kind="ghost" busy={busy===trip.id} onClick={()=>void action(trip,'cancel')}>{t('取消','Cancel')}</Button>}</div></article>)}{!list.loading&&!list.error&&list.data?.items.length===0&&<Empty title={t('记录第一段共同的旅程','A shared journey starts here')}/>}<Button kind="secondary" onClick={()=>setCreate(!create)}><Plus size={17}/>{t('创建行程记录','Add a trip')}</Button>{create&&<form className="form-stack inset-form" onSubmit={async e=>{e.preventDefault();setBusy('create');setError('');try{const payload={cityId,title:title.trim(),endAt:new Date(endAt).toISOString()};await send(`/conversations/${conversation.id}/trips`,{...payload,requestId:requests.idFor(payload)});requests.complete(payload);setCreate(false);setTitle('');setEndAt('');list.reload();toast(t('已发送行程，等待对方确认','Trip sent for the other person to accept'));}catch(e){setError(errorMessage(e));}finally{setBusy('');}}}><label>{t('行程名称','Trip title')}<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>{t('城市','City')}<select value={cityId} onChange={e=>setCityId(e.target.value)} required><option value="">{t('选择城市','Choose city')}</option>{cities.data?.items.map(p=><option key={p.id} value={p.id}>{p.name[locale]}</option>)}</select></label><label>{t('约定结束时间（本地时区）','Agreed end (your local time)')}<input type="datetime-local" value={endAt} onChange={e=>setEndAt(e.target.value)} required/></label><Button type="submit" busy={busy==='create'}>{t('发送行程邀请','Send trip invitation')}</Button></form>}{editing&&<TripTimeDialog trip={editing} onClose={()=>setEditing(null)} onDone={()=>{setEditing(null);list.reload();toast(t('已更新，等待对方重新确认','Updated. The other person must accept again.'));}}/>}{review&&<ReviewDialog trip={review} onClose={()=>setReview(null)} onDone={()=>{setReview(null);toast(t('评价已提交','Review submitted'));list.reload();}}/>}</Modal>;
 }
 function ReviewDialog({trip,onClose,onDone}:{trip:Trip;onClose:()=>void;onDone:()=>void}){const {t}=useApp();const [rating,setRating]=useState(5);const [body,setBody]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');return <Modal title={t('留下一份真实的评价','A thoughtful, honest review')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send(`/trips/${trip.id}/reviews`,{rating,body});onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><p>{trip.title}</p><div className="rating-picker">{[1,2,3,4,5].map(n=><button key={n} type="button" aria-label={`${n} stars`} onClick={()=>setRating(n)} className={n<=rating?'selected':''}><Star size={24} fill={n<=rating?'currentColor':'none'}/></button>)}</div><textarea value={body} onChange={e=>setBody(e.target.value)} placeholder={t('分享你的体验…','Share your experience…')} rows={5} required/><ErrorBox message={error}/><Button busy={busy} type="submit">{t('提交评价','Submit review')}</Button></form></Modal>;}
 

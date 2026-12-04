@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mesh} from 'topojson-client';
+import {geoContains} from 'd3-geo';
 import detail from 'world-atlas/countries-50m.json' with {type:'json'};
-import {atlas, atlasOutlines, mergeTerritories} from '../../packages/globe/src/atlas.ts';
+import {atlas, atlasOutlines, atlasCountries, countries, mergeTerritories} from '../../packages/globe/src/atlas.ts';
+import {countryCenter} from '../../packages/globe/src/country-center.ts';
 
 function segments({coordinates}){
  return new Set(coordinates.flatMap(line=>line.slice(1).map((point,i)=>
@@ -21,4 +23,22 @@ test('only the Hong Kong and Macao borders with mainland China are suppressed',(
  assert.deepEqual(segments(atlasOutlines(topology,'border')),new Set([...original].filter(line=>!hidden.has(line))));
  assert.deepEqual(segments(atlasOutlines(topology,'coast')),segments(outlines((a,b)=>a===b)));
  assert.deepEqual(atlasOutlines(atlas,'border'),mesh(atlas,atlas.objects.countries,(a,b)=>a!==b));
+});
+
+test('country label centers stay inside the land at both atlas resolutions',()=>{
+ for(const {features} of [countries,atlasCountries(mergeTerritories(detail))]){
+  for(const feature of features){
+   const center=countryCenter(feature.geometry);
+   assert.ok(center?.every(Number.isFinite)&&geoContains(feature,center),feature.properties.name);
+  }
+ }
+});
+
+test('outlying territories do not pull country labels away from the largest landmass',()=>{
+ const france=countries.features.find(feature=>feature.id==='250');
+ const usa=countries.features.find(feature=>feature.id==='840');
+ const [frLng,frLat]=countryCenter(france.geometry);
+ const [usLng,usLat]=countryCenter(usa.geometry);
+ assert.ok(frLng>0&&frLng<5&&frLat>44&&frLat<48,'France is centered on its European mainland');
+ assert.ok(usLng>-105&&usLng<-95&&usLat>37&&usLat<43,'United States is centered on its contiguous states');
 });

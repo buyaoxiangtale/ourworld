@@ -6,6 +6,7 @@ import { theme } from './theme';
 import { atlas,countries } from './atlas';
 import { createCityFill,createCityOutline,createMapOutlines } from './map-outlines';
 import { countryLabelsZh } from './country-labels-zh';
+import { countryCenter } from './country-center';
 import type { Feature, Geometry,MultiPolygon,Polygon } from 'geojson';
 import type {CityLabel} from './city-detail';
 import type { Place, CityMapLabel, GlobeCommand, GlobeEvent } from '@yotrip/contracts';
@@ -336,7 +337,9 @@ async function mount(){
   appearance.attachTo(globe.scene(),globe.camera() as PerspectiveCamera);
   const highlight=(place?:Place,geoId?:string)=>{
     const country=place?.kind==='country'?place:places.find(p=>p.kind==='country'&&(p.id===place?.parentId||p.name.en===place?.country));
-    const polygon=countries.features.find(p=>geoId?String(p.id)===geoId:country&&(clean(String(p.properties?.name||''))===clean(country.name.en)||(country.aliases||[]).some(a=>clean(a)===clean(String(p.properties?.name||'')))));
+    const matches=(p:Feature<Geometry>)=>geoId?String(p.id)===geoId:country&&
+      (clean(String(p.properties?.name||''))===clean(country.name.en)||(country.aliases||[]).some(a=>clean(a)===clean(String(p.properties?.name||''))));
+    const polygon=countries.features.find(matches)??mapDetail?.countries.features.find(matches);
     const nextCountryId=polygon&&polygon.id!=null?String(polygon.id):undefined;
     if(nextCountryId!==selectedCountryId){
       selectedCountryId=nextCountryId;
@@ -416,6 +419,15 @@ async function mount(){
         if(landMask)appearance.setMapLandMask(landMask);
       }
       globe.scene().add(mapDetail.outlines.group);
+      const detail=lockedCountryLabel&&mapDetail.countries.features.find(feature=>countryKey(feature)===focusedCountryId);
+      if(detail&&lockedCountryLabel&&!geoContains(detail,[lockedCountryLabel.lng,lockedCountryLabel.lat])){
+        const center=countryCenter(detail.geometry);
+        if(center){
+          const [lng,lat]=center;
+          lockedCountryLabel={...lockedCountryLabel,lng,lat};
+          updateCityMarkers();
+        }
+      }
     }
     if(near&&!mapDetail&&!loadingMapDetail){
       loadingMapDetail=true;
@@ -674,10 +686,18 @@ async function mount(){
     emit('cameraChanged',{...globe.pointOfView(),cityAreaActive:false});
   };
   const countryKey=(polygon:Feature<Geometry>)=>String(polygon.id??polygon.properties?.name??'');
+  const countryLabelCenter=(polygon:Feature<Geometry>)=>{
+    const sameCountry=(feature:Feature<Geometry>)=>countryKey(feature)===countryKey(polygon);
+    const overview=countries.features.find(sameCountry)??polygon;
+    const center=countryCenter(overview.geometry);
+    const detail=mapDetail?.countries.features.find(sameCountry);
+    // Keep the same center at either zoom level unless the more precise boundary excludes it.
+    return detail&&(!center||!geoContains(detail,center))?countryCenter(detail.geometry):center;
+  };
   const chooseCountry=(polygon:Feature<Geometry>)=>{
     const name=String(polygon.properties?.name||'');
     const known=places.find(p=>p.kind==='country'&&(clean(p.name.en)===clean(name)||(p.aliases||[]).some(a=>clean(a)===clean(name))));
-    const [lng,lat]=geoCentroid(polygon);
+    const [lng,lat]=countryLabelCenter(polygon)??geoCentroid(polygon);
     const countryId=countryKey(polygon);
     const alreadyFocused=focusedCountryId===countryId;
     const locatedCountry=alreadyFocused&&locatedPlace?.kind==='country'?locatedPlace:undefined;
@@ -689,7 +709,7 @@ async function mount(){
     focusedCatalogCountryId=known?.id;
     focusedLocalPlace=false;
     highlight(known,String(polygon.id??''));
-    const target={lat:known?.lat??lat,lng:known?.lng??lng,altitude:countryAltitude(polygon)};
+    const target={lat,lng,altitude:countryAltitude(polygon)};
     // A land tap first brings that country into view. Only another tap on the
     // same country opens details; changing countries starts with a fresh focus.
     if(!alreadyFocused){setLockedCountryLabel(name,target.lat,target.lng,known,polygon.id);updateCityMarkers();focusCamera(target);return;}
@@ -829,7 +849,8 @@ async function mount(){
         const polygon=highlight(cityArea||p.kind!=='country'&&d.locateOnly===true?undefined:p);
         focusedCountryId=p.kind==='country'?(polygon?countryKey(polygon):p.id):undefined;
         focusedCatalogCountryId=p.kind==='country'?p.id:undefined;
-        if(p.kind==='country')setLockedCountryLabel(String(polygon?.properties?.name||p.name.en),p.lat,p.lng,p,polygon?.id);
+        const [countryLng,countryLat]=(p.kind==='country'&&polygon&&countryLabelCenter(polygon))||[p.lng,p.lat];
+        if(p.kind==='country')setLockedCountryLabel(String(polygon?.properties?.name||p.name.en),countryLat,countryLng,p,polygon?.id);
         else lockedCountryLabel=undefined;
         focusedLocalPlace=p.kind!=='country';
         locatedCityLabel=p.kind==='city'?
@@ -850,7 +871,7 @@ async function mount(){
         }else{
           const altitude=p.kind==='country'?countryAltitude(polygon):d.keepZoom===true?
             Math.min(globe.pointOfView().altitude,.065):d.locateOnly===true?.056:.65;
-          focusCamera({lat:p.lat,lng:p.lng,altitude},d.keepZoom===true?550:850);
+          focusCamera({lat:countryLat,lng:countryLng,altitude},d.keepZoom===true?550:850);
         }
       }
     }

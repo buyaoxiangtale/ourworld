@@ -308,7 +308,7 @@ func travelMessageSummary(_ value: String, _ locale: String) -> String {
             ScrollView { LazyVStack(spacing: 0) {
                 if s.conversations.isEmpty { VStack(alignment: .leading, spacing: 16) { Text(s.t("从一座城市，认识一个人", "Meet someone through a city")).font(ourFont(22)); Text(s.t("在地球上选一座城市，右滑的人会留在这里。", "Choose a city on the globe. People you connect with will appear here.")).foregroundStyle(OWVisual.inkMuted); Action(s.t("探索地球", "Explore the globe")) { s.tab = 0; s.route = "" } }.padding(24) }
                 ForEach(s.conversations.sorted { $0.str("updatedAt") > $1.str("updatedAt") }, id: \.travelID) { c in Button { s.openConversation(c) } label: {
-                    HStack(spacing: 14) { Photo(url: c.obj("peer").str("avatar"), height: 54).frame(width: 54).clipShape(Circle()); VStack(alignment: .leading, spacing: 6) { Text(c.obj("peer").str("name")).font(ourFont(16)).fontWeight(c.int("unread") > 0 ? .semibold : .medium); Text(travelMessageSummary(c.str("lastMessage", s.t("说一句你好", "Say hello")), s.locale)).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted).lineLimit(1) }.frame(maxWidth: .infinity, alignment: .leading); VStack(alignment: .trailing, spacing: 8) { Text(travelTime(c.str("updatedAt"))).font(ourFont(12)).foregroundStyle(OWVisual.inkMuted); if c.int("unread") > 0 { Text("\(c.int("unread"))").font(ourFont(12)).foregroundStyle(OWVisual.accentInk).padding(6).background(coral, in: Circle()) } } }.padding(.horizontal, 20).padding(.vertical, 14).contentShape(Rectangle())
+                    HStack(spacing: 14) { Photo(url: c.obj("peer").str("avatar"), height: 54).frame(width: 54).clipShape(Circle()); VStack(alignment: .leading, spacing: 6) { Text(c.obj("peer").str("name")).font(ourFont(16)).fontWeight(c.int("unread") > 0 ? .semibold : .medium); Text(travelMessageSummary(c.str("lastMessage", s.t("说一句你好", "Say hello")), s.locale)).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted).lineLimit(1) }.frame(maxWidth: .infinity, alignment: .leading); VStack(alignment: .trailing, spacing: 8) { Text(displayActivityDate(c.str("updatedAt"), locale: s.locale)).font(ourFont(12)).foregroundStyle(OWVisual.inkMuted); if c.int("unread") > 0 { Text("\(c.int("unread"))").font(ourFont(12)).foregroundStyle(OWVisual.accentInk).padding(6).background(coral, in: Circle()) } } }.padding(.horizontal, 20).padding(.vertical, 14).contentShape(Rectangle())
                 }.buttonStyle(.plain) }
             } }
         }.starlight().foregroundStyle(ink)
@@ -316,7 +316,6 @@ func travelMessageSummary(_ value: String, _ locale: String) -> String {
 }
 
 extension Dictionary where Key == String, Value == Any { var travelID: String { str("id") } }
-func travelTime(_ value: String) -> String { guard let date = parseISODate(value) else { return "" }; let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: date) }
 
 @MainActor struct TravelChatView: View {
     @EnvironmentObject var s: WorldStore
@@ -375,7 +374,7 @@ func travelTime(_ value: String) -> String { guard let date = parseISODate(value
             case "place", "package": Text(message.str("type") == "place" ? s.t("分享地点", "Shared place") : s.t("服务体验", "Experience")).font(ourFont(12)); Text(message.str("body"))
             default: Text(message.str("body")).textSelection(.enabled)
             }
-            HStack(spacing: 6) { Text(travelTime(message.str("createdAt"))).font(ourFont(12)).opacity(0.8); if mine { if message.str("delivery") == "failed" { Button(s.t("重试", "Retry")) { s.retryMessage(message) }.font(ourFont(12)).foregroundStyle(color) } else if message.str("delivery") == "sending" { Text(s.t("发送中", "Sending")).font(ourFont(12)) } else { Image(systemName: message.int("sequence") <= s.peerReadSequence ? "checkmark.circle.fill" : "checkmark").font(.caption).accessibilityLabel(message.int("sequence") <= s.peerReadSequence ? s.t("已读", "Read") : s.t("已发送", "Sent")) } } }
+            HStack(spacing: 6) { Text(displayActivityDate(message.str("createdAt"), locale: s.locale)).font(ourFont(12)).opacity(0.8); if mine { if message.str("delivery") == "failed" { Button(s.t("重试", "Retry")) { s.retryMessage(message) }.font(ourFont(12)).foregroundStyle(color) } else if message.str("delivery") == "sending" { Text(s.t("发送中", "Sending")).font(ourFont(12)) } else { Image(systemName: message.int("sequence") <= s.peerReadSequence ? "checkmark.circle.fill" : "checkmark").font(.caption).accessibilityLabel(message.int("sequence") <= s.peerReadSequence ? s.t("已读", "Read") : s.t("已发送", "Sent")) } } }
         }.padding(12).foregroundStyle(color).background(mine ? ink : OWVisual.surface).clipShape(RoundedRectangle(cornerRadius: 20)).contextMenu { if message.str("delivery").isEmpty { Button(s.t("举报消息", "Report message")) { s.report("message", id: message.str("id")) } } }; if !mine { Spacer(minLength: 40) } }
     }
     private var attachmentPanel: some View {

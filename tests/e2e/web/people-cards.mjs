@@ -141,7 +141,7 @@ try{
   if(viewport.width===390){
    await page.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.conversation-row').first().waitFor();
    await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'设置',exact:true}).click();await page.screenshot({path:resolve(output,'settings-390.png'),animations:'disabled'});
-   await page.getByRole('dialog').getByLabel('界面语言').selectOption('en');await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
+   await page.getByRole('dialog').getByRole('group',{name:'界面语言'}).getByRole('button',{name:'English',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Edit personal details',exact:true}).click();await page.getByRole('dialog').last().getByRole('textbox').first().waitFor();await page.screenshot({path:resolve(output,'editor-390.png'),animations:'disabled'});
    await page.reload({waitUntil:'domcontentloaded'});missingPhoto=true;await page.locator('.home-search').click();await page.locator('.search-sheet-input input').fill('Paris');await openLocatedFixture(page,page.locator('.place-result').first(),city);await page.getByRole('button',{name:'Meet the locals',exact:true}).click();
    await page.locator('.person-photo>.no-image').waitFor();await page.screenshot({path:resolve(output,'photo-failure-390.png'),animations:'disabled'});

@@ -35,7 +35,7 @@ html.globe-idle #twinkle i{animation-play-state:paused}
 @keyframes city-map-label-appear{from{opacity:0}to{opacity:var(--map-label-opacity,0)}}
 .city-map-label::before,.city-marker[data-kind="district"]::before{display:none}
 .city-marker:is([data-kind="capital"],[data-kind="city"],[data-kind="regional"]){font-weight:700}
-.city-map-label[data-kind="locked-country"]{transform:translate(-50%,-110%);color:var(--ow-mapCityDot);font-size:17px;font-weight:750;text-shadow:0 1px 3px var(--ow-sea),0 0 5px var(--ow-space)}
+.city-map-label[data-kind="locked-country"]{transform:translate(-50%,-50%);color:var(--ow-mapCityDot);font-size:17px;font-weight:750;text-shadow:0 1px 3px var(--ow-sea),0 0 5px var(--ow-space)}
 .city-marker[data-overlaps-locked-country]{visibility:hidden}
 .city-marker:is([data-kind="capital"],[data-kind="city"],[data-kind="regional"])::before{display:block;width:5px;height:5px;margin:0 auto 3px;background:var(--ow-mapCityDot);border:1px solid var(--ow-raised);box-shadow:0 0 0 1px var(--ow-mapCityDot)}
 .city-marker:is([data-kind="capital"],[data-kind="city"]){font-size:16px}

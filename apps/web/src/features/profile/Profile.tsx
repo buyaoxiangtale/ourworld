@@ -4,14 +4,14 @@ import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {BioBackgroundImage,ProfileAbout} from './ProfileAbout';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, Award, BadgeCheck, Bookmark, Check, ChevronRight, ExternalLink, Flag, GraduationCap, ImagePlus, Languages, LayoutGrid, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Sparkles, Star, Trophy, Upload, Wallet, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, Check, ChevronRight, ExternalLink, Flag, GraduationCap, ImagePlus, Languages, LayoutGrid, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Sparkles, Star, Trophy, Upload, Wallet, X } from 'lucide-react';
 import { CURRENCIES, PRICE_UNITS, type BlockType, type Conversation, type Currency, type Place, type Post, type PriceUnit, type ProfileBlock, type ProfileLayout, type ServicePackage, type User } from '@yotrip/contracts';
 import { api, getSession, send, setSession, upload } from '../../api';
 import { countryName, unitLabels } from '../../i18n';
 import { useApp } from '../../context';
 import { errorMessage, useLoad } from '../../hooks';
 import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
-import { ReportDialog } from '../../Stories';
+import { ReportDialog, Stories } from '../../Stories';
 import { selectProfileResources } from './profile-resources';
 import {ProfileCardsEditor} from './ProfileCardsEditor';
 import {EducationDialog,ServiceCitiesPage,educationText} from './ProfileItems';
@@ -47,13 +47,45 @@ function ProfileCredits(){
 }
 
 export function Profile(){
+ const [myStories,setMyStories]=useState(false);
+ const myStoriesTrigger=useRef<HTMLButtonElement>(null);
+ const closeMyStories=()=>{
+  setMyStories(false);
+  requestAnimationFrame(()=>myStoriesTrigger.current?.focus({preventScroll:true}));
+ };
  const {t,user,openAuth,locale,setLocale}=useApp();const [bioEditor,setBioEditor]=useState(false);const [cardEditor,setCardEditor]=useState(false);const [photoWallEditTarget,setPhotoWallEditTarget]=useState<PhotoWallEditTarget>();const openEditor=(target?:PhotoWallEditTarget)=>{setPhotoWallEditTarget(target);setCardEditor(true);};const [settings,setSettings]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [education,setEducation]=useState(false);const [languagePicker,setLanguagePicker]=useState(false);const [details,setDetails]=useState(false);const [verification,setVerification]=useState(false);const [packages,setPackages]=useState(false);const [interests,setInterests]=useState(false);const [saved,setSaved]=useState(false);
  const resource=useLoad(()=>user?api<ProfileResource>(`/users/${user.id}`):Promise.resolve(null),[user?.id]);
- const interfaceLanguage=<label>{t('界面语言','Interface language')}<select value={locale} onChange={e=>setLocale(e.target.value as 'zh'|'en')}><option value="zh">简体中文</option><option value="en">English</option></select></label>;
+ const languageLabel=useId();
+ const interfaceLanguage=<div className="settings-language">
+  <span id={languageLabel}>{t('界面语言','Interface language')}</span>
+  <div className="settings-language-options" role="group" aria-labelledby={languageLabel}>
+   <button type="button" lang="zh-CN" aria-pressed={locale==='zh'} onClick={()=>setLocale('zh')}>
+    简体中文{locale==='zh'&&<Check size={15} aria-hidden="true"/>}
+   </button>
+   <button type="button" lang="en" aria-pressed={locale==='en'} onClick={()=>setLocale('en')}>
+    English{locale==='en'&&<Check size={15} aria-hidden="true"/>}
+   </button>
+  </div>
+ </div>;
  if(!user)return <section className="profile-page paper-page"><PageHeader title={t('我的','Profile')} eyebrow={t('属于你的世界','A LITTLE WORLD, ALL YOURS')} actions={<IconButton label={t('设置','Settings')} onClick={()=>setSettings(true)}><Settings size={21}/></IconButton>}/><div className="profile-welcome"><div className="profile-welcome-shape"><span>{t('你','you.')}</span></div><h2>{t('你的世界，','A little world,')}<br/><em>{t('由你来搭建。','made by you.')}</em></h2><p>{t('照片、故事、喜欢的事。把它们拼成独一无二的主页。','Your photographs. Your stories. The things you love. Arrange them into a place that feels like you.')}</p><Button onClick={openAuth}>{t('开始我的主页','Start my profile')}<ArrowRight size={17}/></Button><DemoProfileLinks/></div><ProfileCredits/>{settings&&<Modal title={t('设置','Settings')} onClose={()=>setSettings(false)}><div className="settings-list">{interfaceLanguage}</div></Modal>}</section>;
- return <section className="profile-page paper-page owner-profile-page"><ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openDetails={()=>setDetails(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span><button onClick={()=>setPackages(true)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button><button onClick={()=>setVerification(true)}><span><ShieldCheck size={19}/>{t('身份与服务审核','Identity & service review')}</span><span className={`status-pill ${user.providerStatus}`}>{user.providerStatus==='approved'?t('已通过','Approved'):user.providerStatus==='pending'?t('审核中','Pending'):t('去完善','Get started')}</span></button><button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved places')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}<ProfileCredits/><SlidePresence>{bioEditor&&resource.data&&<BiographyEditor initialUser={resource.data.user} onClose={()=>setBioEditor(false)} onDone={resource.reload}/>}</SlidePresence> {details&&<DetailsDialog onLanguages={()=>setLanguagePicker(true)} initialUser={resource.data?.user} onCities={()=>setCityPicker(true)} onEducation={()=>setEducation(true)} onClose={()=>setDetails(false)} onDone={()=>{setDetails(false);resource.reload();}}/>}{cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}<SlidePresence>{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}</SlidePresence>{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}<SlidePresence>{languagePicker&&<ServiceLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}</SlidePresence>{verification&&<VerificationDialog onClose={()=>setVerification(false)}/>} {packages&&<PackagesDialog onClose={()=>setPackages(false)} onChanged={resource.reload}/>} <SlidePresence>{interests&&<InterestsDialog initialUser={resource.data?.user} layout={resource.data?.layout} onClose={()=>setInterests(false)} onDone={()=>{setInterests(false);resource.reload();}}/>}</SlidePresence>{saved&&<SavedDialog onClose={()=>setSaved(false)}/>} {settings&&<Modal title={t('设置','Settings')} onClose={()=>setSettings(false)}><div className="settings-list">{interfaceLanguage}<p className="muted">{user.email}</p>{user.role==='admin'&&<a className="button secondary" href="/admin">{t('打开管理后台','Open administration')}<ExternalLink size={16}/></a>}<SignOutButton/></div></Modal>}</section>;
+ return <section className="profile-page paper-page owner-profile-page">
+  <div inert={myStories}>
+   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openDetails={()=>setDetails(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
+   <button ref={myStoriesTrigger} type="button" aria-haspopup="dialog" onClick={()=>setMyStories(true)}><span><BookOpen size={19}/>{t('我发布的手记','My published stories')}</span><ArrowRight size={17}/></button>
+   <button onClick={()=>setPackages(true)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button><button onClick={()=>setVerification(true)}><span><ShieldCheck size={19}/>{t('身份与服务审核','Identity & service review')}</span><span className={`status-pill ${user.providerStatus}`}>{user.providerStatus==='approved'?t('已通过','Approved'):user.providerStatus==='pending'?t('审核中','Pending'):t('去完善','Get started')}</span></button><button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved places')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
+   <ProfileCredits/>
+  </div>
+  {myStories&&<PublishedStories userId={user.id} onClose={closeMyStories}/>}
+  <SlidePresence>{bioEditor&&resource.data&&<BiographyEditor initialUser={resource.data.user} onClose={()=>setBioEditor(false)} onDone={resource.reload}/>}</SlidePresence> {details&&<DetailsDialog onLanguages={()=>setLanguagePicker(true)} initialUser={resource.data?.user} onCities={()=>setCityPicker(true)} onEducation={()=>setEducation(true)} onClose={()=>setDetails(false)} onDone={()=>{setDetails(false);resource.reload();}}/>}{cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}<SlidePresence>{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}</SlidePresence>{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}<SlidePresence>{languagePicker&&<ServiceLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}</SlidePresence>{verification&&<VerificationDialog onClose={()=>setVerification(false)}/>} {packages&&<PackagesDialog onClose={()=>setPackages(false)} onChanged={resource.reload}/>} <SlidePresence>{interests&&<InterestsDialog initialUser={resource.data?.user} layout={resource.data?.layout} onClose={()=>setInterests(false)} onDone={()=>{setInterests(false);resource.reload();}}/>}</SlidePresence>{saved&&<SavedDialog onClose={()=>setSaved(false)}/>} {settings&&<Modal title={t('设置','Settings')} onClose={()=>setSettings(false)}><div className="settings-list">{interfaceLanguage}<p className="muted">{user.email}</p>{user.role==='admin'&&<a className="button secondary" href="/admin">{t('打开管理后台','Open administration')}<ExternalLink size={16}/></a>}<SignOutButton/></div></Modal>}</section>;
 }
 
+function PublishedStories({userId,onClose}:{userId:string;onClose:()=>void}){
+ const {t}=useApp();
+ const focus=useDialogFocus(onClose);
+ return <section ref={focus} className="full-overlay profile-stories" role="dialog" aria-modal="true" aria-label={t('我发布的手记','My published stories')}>
+  <Stories userId={userId} onClose={onClose}/>
+ </section>;
+}
 
 /** The owner's editing overview has a fixed order, independent of the published layout. */
 function OwnerProfile({resource,onSettings,openDetails,openCities,openEducation,openLanguages,openInterests,openEditor,onEditBio,onProfileSaved}:{resource:ProfileResource;onSettings:()=>void;openDetails:()=>void;openCities:()=>void;openEducation:()=>void;openLanguages:()=>void;openInterests:()=>void;openEditor:(target?:PhotoWallEditTarget)=>void;onEditBio:()=>void;onProfileSaved:()=>void}){
@@ -81,7 +113,7 @@ function OwnerProfile({resource,onSettings,openDetails,openCities,openEducation,
   <section className="owner-section" aria-labelledby="owner-interests-title">
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} onEdit={openInterests} headingId="owner-interests-title"/>
   </section>
-  {avatarEditor&&<ProfileAvatarEditor onClose={()=>setAvatarEditor(false)} onSaved={onProfileSaved}/>}
+  {avatarEditor&&<ProfileAvatarEditor avatar={avatar} onClose={()=>setAvatarEditor(false)} onSaved={onProfileSaved}/>}
   <SlidePresence>{photoViewer!==null&&photos.length>0&&<ProfilePhotoViewer photos={photos} initialIndex={photoViewer} captions={readPhotoWall(layout).captions} onClose={()=>setPhotoViewer(null)}/>}</SlidePresence>
  </div>;
 }
@@ -97,7 +129,7 @@ export function PublicProfile({userId,onClose}:{userId:string;onClose:()=>void})
   document.addEventListener('pointerdown',outside,true);
   return ()=>document.removeEventListener('pointerdown',outside,true);
  },[more]);
- const connect=async()=>{if(!requireAuth(()=>void connect()))return;setBusy(true);try{await send<Conversation>('/conversations/direct',{userId,cityId:data.data?.user.cityIds[0]});conversationAdded();toast(t('已加入聊天列表','Added to your conversations'));}catch(e){toast(errorMessage(e),'error');}finally{setBusy(false);}};
+ const connect=async()=>{if(!requireAuth(()=>void connect()))return;setBusy(true);try{const conversation=await send<Conversation>('/conversations/direct',{userId,cityId:data.data?.user.cityIds[0]});conversationAdded(conversation.id);toast(t('已加入聊天列表','Added to your conversations'));}catch(e){toast(errorMessage(e),'error');}finally{setBusy(false);}};
  return <section ref={focus} className="public-profile-shell" role="dialog" aria-modal="true" aria-label={t('个人主页','Profile')}>
   <header className="public-profile-header">
    <IconButton label={t('返回','Back')} onClick={onClose}><ArrowLeft size={21}/></IconButton>

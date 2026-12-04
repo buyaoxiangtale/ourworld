@@ -11,6 +11,13 @@ const paris={...place('city-paris','city','巴黎','Paris','France',france.id),l
 const tokyo={...place('city-tokyo','city','东京','Tokyo','Japan'),lat:35.68,lng:139.69};
 const landmark={...place('attraction-skytree','attraction','东京晴空塔','Tokyo Skytree','Japan',tokyo.id),lat:35.71,lng:139.81};
 const anotherCity={...tokyo,id:'city-example',name:{zh:'示例城市',en:'Example city'}};
+const firstCities=[paris,...Array.from({length:11},(_,index)=>({
+ ...paris,id:`city-first-${index}`,name:{zh:`城市 ${index+2}`,en:`City ${index+2}`},
+}))];
+const firstResults=[france,...firstCities].map(place=>place.name.zh);
+const desktopCities=Array.from({length:13},(_,index)=>({
+ ...paris,id:`city-desktop-${index}`,name:{zh:`桌面城市 ${index+1}`,en:`Desktop city ${index+1}`},
+}));
 const requests=[];
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
@@ -32,8 +39,8 @@ try{
   parent.postMessage({bridgeVersion:1,event:'rendererReady',data:{}},location.origin);
  };
  </script>`}));
- let failTokyo=true;
- await context.route('**/api/v1/**',route=>{
+ let failTokyo=true,failNextDesktop=false,heldDesktopPage;
+ await context.route('**/api/v1/**',async route=>{
   const {pathname,searchParams}=new URL(route.request().url());
   const destinations=[france,paris,tokyo];
   if(pathname==='/api/v1/places'){
@@ -48,11 +55,18 @@ try{
    if(term==='Skytree')return route.fulfill({json:{items:kind==='city'?[landmark]:[],nextOffset:null}});
    if(term==='Example city')return page([anotherCity]);
    if(term==='Paris')return page([paris]);
-   if(term==='Desktop')return page(Array.from({length:12},(_,index)=>({
-    ...paris,id:`city-desktop-${index}`,name:{zh:`桌面城市 ${index+1}`,en:`Desktop city ${index+1}`},
-   })),kind==='city'?12:null);
+   if(term==='Desktop'){
+    if(kind==='country')return page([]);
+    if(!offset)return page(desktopCities.slice(0,12),12);
+    if(heldDesktopPage)await heldDesktopPage.promise;
+    if(failNextDesktop){
+     failNextDesktop=false;
+     return route.fulfill({status:503,json:{message:'暂时无法加载更多地点'}});
+    }
+    return page(desktopCities.slice(offset));
+   }
    if(term==='France')return page([france]);
-   if(term==='')return kind==='country'?page([france]):offset?page([tokyo]):page([paris],2);
+   if(term==='')return kind==='country'?page([france]):offset?page([tokyo]):page(firstCities,12);
    return page(destinations);
   }
   if(pathname.startsWith('/api/v1/users/'))return route.fulfill({status:404,json:{message:'No demo profile fixture'}});
@@ -71,7 +85,7 @@ try{
  const restingPage=await homepage();
  await open();
  await rows.first().waitFor();
- assert.deepEqual(await rows.allTextContents(),['法国','巴黎']);
+ assert.deepEqual(await rows.allTextContents(),firstResults);
  const expectControlsInViewport=async(height,top,event)=>{
   await page.evaluate(({height,top,event})=>window.setSearchViewport(height,top,event),{height,top,event});
   const field=await input.boundingBox();
@@ -113,28 +127,25 @@ try{
  const movedField=await expectControlsInViewport(220,135,'scroll');
  assert(movedField.y>=135&&movedField.y<200,'the field follows viewport panning');
  const results=search.locator('.explore-search-results');
- const loadMore=search.getByRole('button',{name:'加载更多地点'});
- const assertPaginationLayout=async()=>{
-  const last=await search.locator('.place-result').last().boundingBox();
-  const button=await loadMore.boundingBox();
-  assert(button.y-(last.y+last.height)>=19,'pagination has space below the last result');
-  assert(Math.abs(button.x+button.width/2-last.x-last.width/2)<=2,'pagination is centered below the list');
- };
- await assertPaginationLayout();
- const listBottom=await results.evaluate(el=>el.getBoundingClientRect().bottom);
- const nextPageBeforeScroll=await loadMore.boundingBox();
- assert(nextPageBeforeScroll.y+nextPageBeforeScroll.height>355&&listBottom>nextPageBeforeScroll.y,'the search list is rendered behind the simulated toolbar');
+ const scrollToBottom=()=>results.evaluate(el=>{
+  el.scrollTop=el.scrollHeight;
+  el.dispatchEvent(new Event('scroll'));
+  el.dispatchEvent(new Event('scroll'));
+ });
+ assert.equal(await search.getByRole('button',{name:'加载更多地点'}).count(),0);
  assert(await results.evaluate(el=>el.scrollHeight>el.clientHeight),'results scroll inside the available space');
- await results.evaluate(el=>el.scrollTop=el.scrollHeight);
- const nextPageAfterScroll=await loadMore.boundingBox();
- assert(nextPageAfterScroll.y+nextPageAfterScroll.height<=355,'the last control can scroll above the keyboard');
+ assert(!requests.some(request=>request.term===''&&request.offset>0),'pagination waits until the user reaches the bottom');
+ await scrollToBottom();
+ const lastCity=search.getByText('东京',{exact:true});
+ await lastCity.waitFor();
+ await scrollToBottom();
+ const lastBox=await lastCity.boundingBox();
+ assert(lastBox.y+lastBox.height<=355,'the last result can scroll above the keyboard');
  assert.equal((await input.boundingBox()).y,movedField.y,'scrolling results keeps the input visible');
  const restoredField=await expectControlsInViewport(844,0,'resize');
  assert(Math.abs(restoredField.y-restingField.y)<1,'dismissing the keyboard restores the original sheet position');
- await loadMore.click();
- await search.getByText('东京',{exact:true}).waitFor();
- assert.deepEqual(await rows.allTextContents(),['法国','巴黎','东京']);
- assert(requests.some(request=>request.term===''&&request.kind==='city'&&request.offset===2));
+ assert.deepEqual(await rows.allTextContents(),[...firstResults,'东京']);
+ assert.equal(requests.filter(request=>request.term===''&&request.kind==='city'&&request.offset===12).length,1,'repeated scroll events share one page request');
  assert(!requests.some(request=>request.term===''&&request.kind==='country'&&request.offset>0),'a finished result type is not fetched again');
 
  await input.fill('Paris');
@@ -210,10 +221,32 @@ try{
  assert.equal(await country.getByRole('button',{name:'搜索该国城市',exact:true}).count(),0);
  await country.getByRole('button',{name:'关闭',exact:true}).click();
  await open();
- await search.getByRole('button',{name:'加载更多地点'}).waitFor();
- assert.deepEqual(await rows.allTextContents(),['法国','巴黎']);
+ await rows.first().waitFor();
+ assert.deepEqual(await rows.allTextContents(),firstResults);
+ await input.fill('Desktop');
+ await search.getByText('桌面城市 12',{exact:true}).waitFor();
+ heldDesktopPage=Promise.withResolvers();
+ const isLaterPage=request=>{
+  const params=new URL(request.url()).searchParams;
+  return params.get('q')==='Desktop'&&params.get('offset')==='12';
+ };
+ try{
+  const started=page.waitForRequest(isLaterPage);
+  await scrollToBottom();
+  await started;
+  const cancelled=page.waitForEvent('requestfailed',isLaterPage);
+  await input.fill('Paris');
+  await cancelled;
+  await search.getByText('巴黎',{exact:true}).waitFor();
+ }finally{
+  heldDesktopPage.resolve();
+  heldDesktopPage=undefined;
+ }
+ assert.deepEqual(await rows.allTextContents(),['巴黎'],'changing the query cancels pagination and replaces results');
+ assert.equal(await results.evaluate(el=>el.scrollTop),0,'the new search starts at the top');
  await close();
  for(const viewport of [{width:1440,height:900},{width:1024,height:640}]){
+  failNextDesktop=viewport.width===1440;
   await page.setViewportSize(viewport);
   await open();
   await input.fill('Desktop');
@@ -226,13 +259,21 @@ try{
   assert(Math.abs(panel.y+panel.height-nav.y)<=1,'desktop search fills the space above navigation');
   const field=await input.boundingBox();
   assert(await results.evaluate(el=>el.scrollHeight>el.clientHeight),'desktop search results can scroll');
-  await results.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await scrollToBottom();
+  if(viewport.width===1440){
+   await search.getByRole('alert').waitFor();
+   assert.equal(await rows.count(),12,'a page error preserves earlier results');
+   await search.getByRole('button',{name:'重试'}).click();
+  }
+  const lastDesktopCity=search.getByText('桌面城市 13',{exact:true});
+  await lastDesktopCity.waitFor();
+  await scrollToBottom();
   assert.deepEqual(await input.boundingBox(),field,'desktop scrolling keeps the search field visible');
-  const last=await search.getByText('桌面城市 12',{exact:true}).boundingBox();
+  const last=await lastDesktopCity.boundingBox();
   const scrollingArea=await results.boundingBox();
   assert(last.y>=scrollingArea.y&&last.y+last.height<=scrollingArea.y+scrollingArea.height,
    'desktop search can scroll to its last result');
-  await assertPaginationLayout();
+  assert.equal(await rows.count(),13);
   await close();
   await search.waitFor({state:'detached'});
  }
