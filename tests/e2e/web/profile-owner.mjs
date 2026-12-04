@@ -277,6 +277,7 @@ try{
      await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();
      const featured=page.locator('.photo-wall-primary');
      const ordinary=page.locator('.photo-wall-secondary');
+     await featured.locator('img').nth(1).waitFor({state:'attached'});
      check(await featured.locator('img').evaluateAll(images=>images.map(img=>img.getAttribute('src')).join())===
       '/api/v1/fixture/photo-0.jpg,/api/v1/fixture/photo-2.jpg','both chosen main photos stay on the left after reload');
      const ordinaryImages=await ordinary.locator('img').evaluateAll(images=>images.map(img=>img.getAttribute('src')));
