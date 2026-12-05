@@ -17,7 +17,8 @@ test('every city has distinct and substantive Chinese and English descriptions',
  assert.deepEqual(new Set(Object.keys(CITY_COPY)),expected);
  for(const locale of ['zh','en'] as const){
   const descriptions=Object.values(CITY_COPY).map(copy=>copy[locale]);
-  assert(descriptions.every(description=>description.trim().length>35));
+  assert(descriptions.every(description=>description.split('\n\n').length===2));
+  assert(descriptions.every(description=>locale==='zh'?description.length>=80:description.split(/\s+/).length>=50));
   assert.equal(new Set(descriptions).size,expected.size);
  }
 });

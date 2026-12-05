@@ -26,7 +26,7 @@ export async function openLocatedFixture(page,result,place){
  },place);
 }
 
-export async function browseLocatedCity(page,cityName){
+export async function browseCityCard(page,cityName){
  await page.getByRole('button',{name:/^(浏览城市|Browse cities)$/}).click();
  const headings=page.locator('.country-city-card h2');
  const active=page.locator('.country-city-card.is-active');
@@ -38,5 +38,5 @@ export async function browseLocatedCity(page,cityName){
   await page.getByRole('button',{name:/^(下一座城市|Next city)$/}).click();
   await active.getByRole('heading',{name:names[i+1],exact:true}).waitFor();
  }
- await active.getByRole('button',{name:/^(查看城市|Explore city)$/}).click();
+ return active;
 }

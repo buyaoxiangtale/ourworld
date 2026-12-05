@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> None:
             run("docker", "compose", "logs", "-f", "--tail=80", "gateway", "api")
         elif args.command == "watch":
             run("npm", "run", "prepare:assets")
-            run("npm", "run", "frontend:watch")
+            run("npm", "run", "dev:web")
         elif args.command == "clean":
             clean(args.dry_run)
         elif args.command == "check":

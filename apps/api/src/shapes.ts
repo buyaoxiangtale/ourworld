@@ -2,9 +2,14 @@ import {publicMediaUrl} from './config.js';
 import type {Place} from '@yotrip/contracts';
 import { demoDisplayCopy } from './demo-copy.js';
 import type { Row } from './db.js';
-import {portraitFile,upgradeSeedPhoto,photographicDescription,countryDetailPhoto} from './photography.js';
+import {portraitFile,upgradeSeedPhoto,photographicDescription,countryDetailPhoto,catalogueCityImage} from './photography.js';
 export function user(row:Row,privateFields=false):any { return {id:row.id,...(privateFields?{email:row.email}:{}),...demoDisplayCopy(row as {id:string;name:string;bio:string}),...(row.bio_background?{bioBackground:{...row.bio_background,image:publicMediaUrl(row.bio_background.fileId)}}:{}),avatar:portraitFile(row.id)?upgradeSeedPhoto(row.avatar,{kind:'avatar',id:row.id}):row.avatar,signature:row.signature??'',verified:row.verified,providerStatus:row.provider_status,role:row.role,accountType:row.account_type||'individual',...(row.price_range?{priceRange:row.price_range}:{}),...(row.experience_years!=null?{experienceYears:row.experience_years}:{}),...(row.languages&&row.languages.length?{languages:row.languages}:{}),...(row.school?{school:row.school}:{}),...(row.education_level?{educationLevel:row.education_level}:{}),tags:row.tags||[],cityIds:row.city_ids||[],quote:row.quote||'',socialLinks:row.social_links||[]}; }
-export function place(row:Row):any {const target=row.kind==='country'?{kind:'country' as const,id:row.id.replace(/^country-/,'')}:row.kind==='city'?{kind:'city' as const,id:row.id.replace(/^city-/,'')}:undefined;const image=upgradeSeedPhoto(row.image||'',target);return {id:row.id,kind:row.kind,parentId:row.parent_id||undefined,country:row.country,name:row.name,lat:row.lat,lng:row.lng,description:image!==row.image?photographicDescription(row.description):row.description,image,aliases:row.aliases}; }
+export function place(row:Row):any {
+ const target=row.kind==='country'?{kind:'country' as const,id:row.id.replace(/^country-/,'')}:row.kind==='city'?{kind:'city' as const,id:row.id.replace(/^city-/,'')}:undefined;
+ const upgraded=upgradeSeedPhoto(row.image||'',target);
+ const image=row.kind==='city'?catalogueCityImage(row.id,upgraded):upgraded;
+ return {id:row.id,kind:row.kind,parentId:row.parent_id||undefined,country:row.country,name:row.name,lat:row.lat,lng:row.lng,description:image!==row.image?photographicDescription(row.description):row.description,image,aliases:row.aliases};
+}
 export function placeDetails(row:Row):Place {
  const details:Place=place(row);
  const cover=details.kind==='country'?countryDetailPhoto(details.id,details.image):undefined;

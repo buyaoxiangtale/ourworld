@@ -53,7 +53,8 @@ try{
   });
   const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',error=>errors.push(error.message));await page.goto(base);await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
-  const open=async()=>{await page.getByRole('button',{name:'新增爱好',exact:true}).click();const dialog=page.getByRole('dialog',{name:'我的爱好',exact:true});await dialog.waitFor();return dialog;};
+  const edit=page.locator('.profile-hobby-heading').getByRole('button',{name:'编辑爱好',exact:true});
+  const open=async()=>{await edit.click();const dialog=page.getByRole('dialog',{name:'我的爱好',exact:true});await dialog.waitFor();return dialog;};
   const waitForEntrance=dialog=>dialog.evaluate(element=>Promise.allSettled(element.getAnimations().map(animation=>animation.finished)));
   let dialog=await open();await waitForEntrance(dialog);
   check(await page.evaluate(()=>window.__editorAnimations.at(-1)?.name==='profileDialogFadeIn'),`${width}: hobby editor opens as a profile dialog`);
@@ -90,7 +91,7 @@ try{
   check(await dialog.getByLabel('已选爱好数量',{exact:true}).innerText()===selected,`${width}: a failed save keeps all selections`);
   await dialog.getByRole('button',{name:'保存爱好',exact:true}).click();await dialog.waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelectorAll('.profile-hobby-card').length===3);
-  check(await page.locator('.owner-hobby-add').count()===1,`${width}: add-hobbies remains available after saving ten hobbies`);
+  check(await edit.count()===1,`${width}: the heading pencil remains available after saving ten hobbies`);
   check((await page.locator('[data-hobby-category="values"] .profile-hobby-card-tags li').allTextContents()).join('、')==='社会性发展、平等、政治、行动主义、人权、心理健康意识',`${width}: saved hobbies in the same category have separate tags on one card`);
   check(user.tags.length===10&&Object.keys(patches.at(-1)).join(',')==='tags'&&user.name==='爱好测试'&&user.bio==='喜欢散步和摄影。',`${width}: hobby save updates only tags and refreshes the profile`);
   await page.getByRole('button',{name:'编辑个人简介',exact:true}).click();const bio=page.getByRole('dialog',{name:'编辑个人简介',exact:true});await bio.waitFor();await waitForEntrance(bio);
@@ -107,7 +108,7 @@ try{
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   const cards=page.locator('.profile-hobby-cards'),values=cards.locator('[data-hobby-category="values"]');await values.scrollIntoViewIfNeeded();
   check(await cards.locator('[data-hobby-category]').count()===4&&(await values.locator('.profile-hobby-card-tags li').allTextContents()).join('、')==='政治、平等、社会性发展',`${width}: three related interests share a card while different categories stay separate`);
-  check(await cards.locator('.owner-hobby-add').count()===0&&await page.locator('.owner-hobby-add').count()===1,`${width}: add-hobbies sits outside the carousel`);
+  check(await page.getByRole('button',{name:'新增爱好',exact:true}).count()===0&&await edit.count()===1,`${width}: populated hobby cards have one editing entry in the heading`);
   check(await cards.locator('[data-hobby-category="arts"] .profile-hobby-card-tags li').innerText()==='摄影'&&await cards.locator('[data-hobby-category="other"] .profile-hobby-card-tags li').innerText()==='旧爱好',`${width}: homepage localizes aliases and preserves custom hobbies`);
   check(await values.locator('.profile-hobby-card-emojis>span').count()===3&&await page.locator('.profile-hobby-heading .profile-hobby-card-edit').count()===1,`${width}: no-photo cards preserve Emoji and the section offers editing`);
   check(await cards.evaluate(element=>{
@@ -239,15 +240,8 @@ try{
    check(await arts.locator('img').count()===0,'removing all photos restores the default Emoji');
    user.tags=[];await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
-   const emptyHobbies=page.getByRole('button',{name:'新增爱好',exact:true});
-   check(await emptyHobbies.evaluate(button=>{
-    const photos=document.querySelector('.photo-wall-upload');
-    const a=button.getBoundingClientRect(),b=photos.getBoundingClientRect();
-    const hobbiesStyle=getComputedStyle(button),photoStyle=getComputedStyle(photos);
-    return Math.abs(a.width-b.width)<1&&Math.abs(a.height-b.height)<1&&Math.abs(a.left-b.left)<1&&
-     hobbiesStyle.borderTopStyle==='dashed'&&hobbiesStyle.backgroundColor===photoStyle.backgroundColor;
-   }),'empty hobbies and footprints use the same full-width dashed card');
-   await emptyHobbies.press('Enter');
+   check(await cards.count()===0&&await edit.isVisible(),'the heading pencil is available on an empty hobby section');
+   await edit.press('Enter');
    dialog=page.getByRole('dialog',{name:'我的爱好',exact:true});
    await dialog.waitFor();
    check(await dialog.locator('.profile-hobby-pills>button').first().evaluate(element=>getComputedStyle(element).backgroundColor!==getComputedStyle(element.closest('.profile-hobby-category')).backgroundColor),'hobby chips have a visible background distinct from their category');
@@ -257,8 +251,8 @@ try{
    await dialog.getByRole('button',{name:'保存爱好',exact:true}).click();
    await dialog.waitFor({state:'hidden'});
    await page.locator('.profile-hobby-card').waitFor();
-   check(await page.locator('.profile-hobby-empty').count()===0&&await emptyHobbies.count()===1,
-    'saving the first hobby replaces the empty card with the compact add control');
+   check(await edit.count()===1&&await page.getByRole('button',{name:'新增爱好',exact:true}).count()===0,
+    'saving the first hobby keeps the pencil as the only editing entry');
    check(await cards.evaluate(element=>element.clientWidth===element.scrollWidth&&element.children.length===1),
     'a single square hobby uses the whole row');
    user.tags=Array.from({length:12},(_,index)=>`原有爱好 ${index+1}`);await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();

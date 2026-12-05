@@ -1,0 +1,662 @@
+{
+  "adelaide": {
+    "title": {
+      "zh": "阿德莱德中央市场",
+      "en": "Adelaide Central Market"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Adelaide_Central_Market_building_in_Adelaide,_July_2026_(028A8380).jpg",
+    "author": "Yu Chu Chin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "auckland": {
+    "title": {
+      "zh": "从伊甸山看奥克兰",
+      "en": "Auckland from Mount Eden"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Mount_Eden_crater_with_Auckland_CBD_and_Rangitoto_skyline.jpg",
+    "author": "Avenue",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "bangkok": {
+    "title": {
+      "zh": "湄南河畔的曼谷大皇宫",
+      "en": "Grand Palace across the Chao Phraya, Bangkok"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:0005574_-_Wat_Phra_Kaew_006.jpg",
+    "author": "Preecha.MJ",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "barcelona": {
+    "title": {
+      "zh": "巴塞罗那圣家堂诞生立面",
+      "en": "Sagrada Família’s Nativity façade, Barcelona"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Barcelona_-_Pla%C3%A7a_de_Gaud%C3%AD_-_View_SW_on_La_Sagrada_Fam%C3%ADlia_-_Nativity_fa%C3%A7ade_I.jpg",
+    "author": "Txllxt TxllxT",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "bath": {
+    "title": {
+      "zh": "巴斯皇家新月楼",
+      "en": "Royal Crescent, Bath"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Royal_Crescent,_Bath_2014_07.jpg",
+    "author": "Photograph by Mike Peel ( www.mikepeel.net ).",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "beijing": {
+    "title": {
+      "zh": "景山俯瞰故宫",
+      "en": "Forbidden City from Jingshan"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:The_Forbidden_City_-_View_from_Coal_Hill.jpg",
+    "author": "Pixelflake",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "berlin": {
+    "title": {
+      "zh": "柏林勃兰登堡门",
+      "en": "Brandenburg Gate, Berlin"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Brandenburger_Tor_abends.jpg",
+    "author": "Thomas Wolf, www.foto-tw.de",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "bordeaux": {
+    "title": {
+      "zh": "波尔多交易所广场水镜",
+      "en": "Place de la Bourse reflecting pool, Bordeaux"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Miroir_D_Eau_In_Bordeaux_(261236099).jpeg",
+    "author": "Mathieu Lobet",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0"
+  },
+  "brisbane": {
+    "title": {
+      "zh": "布里斯班故事桥",
+      "en": "Story Bridge, Brisbane"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Brisbane_CBD_and_Brisbane_River_views_from_Bowen_Terrace_01.jpg",
+    "author": "Chris Olszewski",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "bristol": {
+    "title": {
+      "zh": "布里斯托克利夫顿吊桥",
+      "en": "Clifton Suspension Bridge, Bristol"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Clifton_Suspension_Bridge-9350.jpg",
+    "author": "Gothick",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "busan": {
+    "title": {
+      "zh": "釜山甘川文化村",
+      "en": "Gamcheon Culture Village, Busan"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Gamcheon_Houses,_2024.jpg",
+    "author": "Bl00dnFl4mes",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "cairo": {
+    "title": {
+      "zh": "开罗爱资哈尔清真寺",
+      "en": "Al-Azhar Mosque, Cairo"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Al-Azhar_Mosque_(R_Prazeres_2019)_DSCF4364.jpg",
+    "author": "R Prazeres",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "cape-town": {
+    "title": {
+      "zh": "开普敦波卡普",
+      "en": "Bo-Kaap, Cape Town"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Boe-Kaap.jpg",
+    "author": "SkyPixels",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "chengdu": {
+    "title": {
+      "zh": "成都大熊猫繁育研究基地",
+      "en": "Chengdu Research Base of Giant Panda Breeding"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:1_panda_trio_sichuan_china_2011.jpg",
+    "author": "chensiyuan",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "chiang-mai": {
+    "title": {
+      "zh": "清迈契迪龙寺",
+      "en": "Wat Chedi Luang, Chiang Mai"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Wat_Chedi_Luang,_Stupa,_Chiang_Mai,_Thailand.jpg",
+    "author": "© Vyacheslav Argenberg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+  },
+  "chicago": {
+    "title": {
+      "zh": "芝加哥河与箭牌大厦",
+      "en": "Chicago River and Wrigley Building"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Chicago_River_and_Wrigley_Building_-_03.jpg",
+    "author": "NorbertNagel",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "edinburgh": {
+    "title": {
+      "zh": "爱丁堡卡尔顿山",
+      "en": "Calton Hill, Edinburgh"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Edinburgh_Calton_Hill.jpg",
+    "author": "Saffron Blaze",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0"
+  },
+  "florence": {
+    "title": {
+      "zh": "佛罗伦萨圣母百花大教堂",
+      "en": "Florence Cathedral"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Cattedrale_di_Santa_Maria_del_Fiore_%E2%80%93_Il_Duomo_di_Firenze.jpg",
+    "author": "Gary Campbell-Hall",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "fukuoka": {
+    "title": {
+      "zh": "福冈大濠公园",
+      "en": "Ōhori Park, Fukuoka"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:%E5%A4%A7%E6%BF%A0%E5%85%AC%E5%9C%92_(3360365578).jpg",
+    "author": "Tzuhsun Hsu from Taipei, Taiwan",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
+  },
+  "granada": {
+    "title": {
+      "zh": "格拉纳达阿尔拜辛区",
+      "en": "Albaicín, Granada"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:El_Albayz%C3%ADn_panorama_(2010).jpg",
+    "author": "Bert K.",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "hangzhou": {
+    "title": {
+      "zh": "杭州西湖",
+      "en": "West Lake, Hangzhou"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:West_Lake,_Hangzhou_2025.jpg",
+    "author": "Takashishin",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+  },
+  "hong-kong": {
+    "title": {
+      "zh": "香港维港天星小轮",
+      "en": "Star Ferry, Hong Kong"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Golden_Star,_Star_Ferry_1.jpg",
+    "author": "Minghong",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "hua-hin": {
+    "title": {
+      "zh": "华欣火车站",
+      "en": "Hua Hin Railway Station"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Hua_Hin_Railway_Station_20240113_09.jpg",
+    "author": "Suikotei",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+  },
+  "johannesburg": {
+    "title": {
+      "zh": "约翰内斯堡宪法山",
+      "en": "Constitution Hill, Johannesburg"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Constitution_Square_at_Constitution_Hill.jpg",
+    "author": "ConstHill",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "krabi": {
+    "title": {
+      "zh": "甲米河与石灰岩双峰",
+      "en": "Khao Khanab Nam and the Krabi River"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Khao_Khanab_Nam.jpg",
+    "author": "Christophe95",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "kyoto": {
+    "title": {
+      "zh": "京都伏见稻荷大社",
+      "en": "Fushimi Inari Taisha, Kyoto"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Torii_path_with_lantern_at_Fushimi_Inari_Taisha_Shrine,_Kyoto,_Japan.jpg",
+    "author": "Basile Morin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "lisbon": {
+    "title": {
+      "zh": "里斯本阿尔法玛",
+      "en": "Alfama, Lisbon"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Lisbon_alfalma.jpg",
+    "author": "Arne Müseler / www.arne-mueseler.com",
+    "license": "CC BY-SA 3.0 de",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en"
+  },
+  "london": {
+    "title": {
+      "zh": "伦敦塔桥",
+      "en": "Tower Bridge, London"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Tower_Bridge_at_Dawn.jpg",
+    "author": "Fuzzypiggy",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "los-angeles": {
+    "title": {
+      "zh": "从格里菲斯天文台眺望洛杉矶",
+      "en": "Los Angeles from Griffith Observatory"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Griffith_Observatory_dome_and_downtown_Los_Angeles_in_the_distance.jpg",
+    "author": "Z3lvs",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  "luxor": {
+    "title": {
+      "zh": "卢克索卡纳克神庙",
+      "en": "Karnak Temple, Luxor"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Templo_de_Karnak,_Luxor,_Egipto,_2022-04-03,_DD_138.jpg",
+    "author": "Diego Delso",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "lyon": {
+    "title": {
+      "zh": "里昂老城",
+      "en": "Vieux Lyon"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Vieuxlyon_saintjean_toits.jpg",
+    "author": "Karldupart",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "madrid": {
+    "title": {
+      "zh": "马德里马约尔广场",
+      "en": "Plaza Mayor, Madrid"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Madrid_Plaza_Mayor_(48733706273).jpg",
+    "author": "Jorge Franganillo",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "marseille": {
+    "title": {
+      "zh": "马赛老港",
+      "en": "Old Port of Marseille"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Marseille_Old_Port.jpg",
+    "author": "Ingo Mehling",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "melbourne": {
+    "title": {
+      "zh": "墨尔本弗林德斯街车站",
+      "en": "Flinders Street Station, Melbourne"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Flinders_Station_and_trams.jpg",
+    "author": "Created by Philip Mallis in 2021; cropped by HappyWaldo",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "milan": {
+    "title": {
+      "zh": "米兰大教堂",
+      "en": "Milan Cathedral"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Milan_Cathedral,_Fa%C3%A7ade,_2025.jpg",
+    "author": "Julian Lupyan",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  "montreal": {
+    "title": {
+      "zh": "蒙特利尔 Habitat 67",
+      "en": "Habitat 67, Montreal"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Habitat_67_2019_dllu_01.jpg",
+    "author": "Dllu",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "munich": {
+    "title": {
+      "zh": "慕尼黑玛利亚广场",
+      "en": "Marienplatz, Munich"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Munich_Neues_Rathaus_in_May_2024.jpg",
+    "author": "Srihari Thalla",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "naples": {
+    "title": {
+      "zh": "那不勒斯蛋堡",
+      "en": "Castel dell’Ovo, Naples"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Castel_dell%27_Ovo.jpg",
+    "author": "PaestumPaestum",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "new-york": {
+    "title": {
+      "zh": "纽约布鲁克林大桥",
+      "en": "Brooklyn Bridge, New York"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Brooklyn_Bridge-New_York.jpg",
+    "author": "Yair Haklai",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "nice": {
+    "title": {
+      "zh": "尼斯英国人散步大道",
+      "en": "Promenade des Anglais, Nice"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Nice,_Quai_des_%C3%89tats-Unis_and_Promenade_des_Anglais_FRANCE.jpg",
+    "author": "Lspigon",
+    "license": "Public domain",
+    "licenseUrl": "https://commons.wikimedia.org/wiki/File:Nice,_Quai_des_%C3%89tats-Unis_and_Promenade_des_Anglais_FRANCE.jpg"
+  },
+  "osaka": {
+    "title": {
+      "zh": "大阪道顿堀",
+      "en": "Dōtonbori, Osaka"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Osaka_Dotonbori_Ebisu_Bridge.jpg",
+    "author": "Type specimen",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "oxford": {
+    "title": {
+      "zh": "牛津拉德克利夫图书馆",
+      "en": "Radcliffe Camera, Oxford"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:1_radcliffe_camera_night_2012.jpg",
+    "author": "chensiyuan",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "paris": {
+    "title": {
+      "zh": "巴黎比尔阿克姆桥",
+      "en": "Pont de Bir-Hakeim, Paris"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Bir-Hakeim_bridge,_Paris_24_June_2021.jpg",
+    "author": "Pierre Blaché from Paris, France",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  "perth": {
+    "title": {
+      "zh": "珀斯天鹅河蓝色船屋",
+      "en": "Crawley Edge Boatshed, Perth"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Blue_Boat_House_2016-09-04.jpg",
+    "author": "a.canvas.of.light from Melbourne, Australia",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "phuket": {
+    "title": {
+      "zh": "普吉老城",
+      "en": "Old Phuket Town"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Soi_Rommanee,_Phuket_Town.jpg",
+    "author": "Christophe95",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "porto": {
+    "title": {
+      "zh": "波尔图里贝拉河岸",
+      "en": "Ribeira, Porto"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Ribeira_from_Dom_Luis_I_bridge_(4).jpg",
+    "author": "Krzysztof Golik",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "quebec": {
+    "title": {
+      "zh": "魁北克芳堤娜城堡",
+      "en": "Château Frontenac, Québec City"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Ch%C3%A2teau_Frontenac_02.jpg",
+    "author": "Bernard Gagnon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "queenstown": {
+    "title": {
+      "zh": "皇后镇瓦卡蒂普湖",
+      "en": "Lake Wakatipu, Queenstown"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:LakeWakatipuNov172024_02.jpg",
+    "author": "Hagai Agmon-Snir حچاي اچمون-سنير חגי אגמון-שניר",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "rio-de-janeiro": {
+    "title": {
+      "zh": "里约科帕卡巴纳海滩",
+      "en": "Copacabana Beach, Rio de Janeiro"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Praia_de_Copacabana_-_Rio_de_Janeiro,_Brasil.jpg",
+    "author": "bisonlux",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "rome": {
+    "title": {
+      "zh": "罗马古罗马广场",
+      "en": "Roman Forum, Rome"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:2012-02-17_Foro_Romano_da_Palazzo_Senatorio_3.jpg",
+    "author": "Sergio D’Afflitto",
+    "license": "CC BY-SA 3.0 it",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/it/deed.en"
+  },
+  "san-francisco": {
+    "title": {
+      "zh": "旧金山金门大桥",
+      "en": "Golden Gate Bridge, San Francisco"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Golden_Gate_Bridge_as_seen_from_Battery_East.jpg",
+    "author": "© Frank Schulenburg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "sao-paulo": {
+    "title": {
+      "zh": "保利斯塔大道与圣保罗艺术博物馆",
+      "en": "Avenida Paulista and São Paulo Museum of Art"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Vista_a%C3%A9rea_de_la_Avenida_Paulista_de_S%C3%A3o_Paulo_05.jpg",
+    "author": "ProtoplasmaKid",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "sapporo": {
+    "title": {
+      "zh": "札幌大通公园",
+      "en": "Ōdōri Park, Sapporo"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Hokkaido_Sapporo_Odori_Park.jpg",
+    "author": "Nkns",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  "seattle": {
+    "title": {
+      "zh": "西雅图派克市场",
+      "en": "Pike Place Market, Seattle"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Pike_Place_Market_Seattle.jpg",
+    "author": "Daniel Schwen",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "seoul": {
+    "title": {
+      "zh": "首尔北村韩屋村",
+      "en": "Bukchon Hanok Village, Seoul"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Bukchon_Hanok_Village_01.jpg",
+    "author": "Bgag",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  "seville": {
+    "title": {
+      "zh": "塞维利亚西班牙广场",
+      "en": "Plaza de España, Seville"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Plaza_de_Espa%C3%B1a_(Sevilla)_-_01.jpg",
+    "author": "Carlos Delgado",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "shanghai": {
+    "title": {
+      "zh": "上海外滩历史建筑群",
+      "en": "The Bund, Shanghai"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:The_Bund_2.jpg",
+    "author": "钉钉",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "singapore": {
+    "title": {
+      "zh": "新加坡牛车水",
+      "en": "Chinatown, Singapore"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Pagoda_Street_Chinatown_Singapore.jpg",
+    "author": "kallerna",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "sydney": {
+    "title": {
+      "zh": "悉尼邦迪海滩",
+      "en": "Bondi Beach, Sydney"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Bondi_from_above.jpg",
+    "author": "Nick Ang",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "tokyo": {
+    "title": {
+      "zh": "东京浅草寺",
+      "en": "Sensō-ji, Tokyo"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Sensoji_2023.jpg",
+    "author": "Akonnchiroll",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  "toronto": {
+    "title": {
+      "zh": "多伦多酿酒厂区",
+      "en": "Distillery District, Toronto"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Stonehouse_Distillery_at_the_Distillery_District.jpg",
+    "author": "Benson Kua",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
+  },
+  "valencia": {
+    "title": {
+      "zh": "瓦伦西亚艺术科学城天文馆",
+      "en": "L’Hemisfèric, City of Arts and Sciences, Valencia"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:L%27Hemisf%C3%A8ric,_City_of_Arts_and_Sciences,_Valencia,_November_2024_(cropped)_2.jpg",
+    "author": "Strugglehouse",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "vancouver": {
+    "title": {
+      "zh": "温哥华斯坦利公园的图腾柱",
+      "en": "Totem poles in Stanley Park, Vancouver"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Totem_Poles_in_Stanley_Park_Vancouver_2016.jpg",
+    "author": "Sharonlflynn",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "venice": {
+    "title": {
+      "zh": "威尼斯里亚托桥",
+      "en": "Rialto Bridge, Venice"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Rialto_2025_4.jpg",
+    "author": "kallerna",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "victoria": {
+    "title": {
+      "zh": "维多利亚的卑诗省议会大厦",
+      "en": "British Columbia Parliament Buildings, Victoria"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:British_Columbia_Parliament_Buildings_illuminated_at_dusk.jpg",
+    "author": "Dllu",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "xian": {
+    "title": {
+      "zh": "西安城墙",
+      "en": "Xi’an City Wall"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Xi%27an_-_City_wall_-_014.jpg",
+    "author": "Maros M r a z ( Maros )",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/"
+  }
+}

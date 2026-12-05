@@ -20,8 +20,8 @@
 | OpenFreeMap 矢量瓦片 | Web 地球近景图层 | 浏览时按需请求 |
 | `apps/web/public/city-boundaries` | 以地点 ID 映射的城市高亮数据 | 保留 GeoJSON 及来源信息 |
 | 城市肖像 `apps/web/public/city-locals/v1` | 城市演示当地人的头像与卡片图片 | 保留，每座已配置城市 5 张 WebP |
-| 地点原图与 `scripts/assets/generate-place-thumbnails.mjs` | `apps/web/src/assets/place-thumbnails` | 保留缩略图及国家索引供前端打包 |
-| `apps/api/assets/photos/countries` 与 `country-covers.json` | 国家详情 JPEG 和双语署名 | 保留原许可，随 API 镜像发布 |
+| 地点原图与 `scripts/assets/generate-place-thumbnails.mjs` | `apps/web/src/assets/place-thumbnails` | 保留缩略图、国家索引和 `city-covers` 搜索缩略图供前端打包 |
+| `apps/api/assets/photos/{countries,cities}` 与对应封面清单 | 国家和城市 JPEG、双语署名 | 保留原许可，随 API 镜像发布 |
 | 应用源码 | `apps/*/dist`、原生 `build` | 忽略 |
 | 验收脚本 | `artifacts`、测试报告 | 忽略 |
 | uv / npm / 浏览器工具 | `.venv`、`node_modules`、`.playwright-browsers` | 忽略 |
@@ -32,12 +32,14 @@
 
 `uv run yotrip clean --dry-run` 显示清理列表，`uv run yotrip clean` 仅删除允许列表中的可再生成内容。工具不会跟随路径跳出仓库删除外部目录。报告、依赖缓存和持久化数据不在默认清理范围内。
 
-同步地球构建产物时会清理目标目录里已被替换的地球入口、地图细节模块和瓦片解析脚本。部署环境的发布目录由部署脚本管理。当前共享环境使用 `yotrip_postgres-data` 持久化。其他主机尚未迁移的改名前环境仍可使用其原卷。仓库通过迁移与种子脚本初始化数据库，构建和发布均复用持久卷。迁移从 `001` 开始依次执行。城市介绍迁移 `005` 由程序执行，其余迁移使用 `apps/api/migrations` 中的 SQL。现行迁移链包括社区权限、群聊、分页、重试去重、行程修订、举报与认证一致性，以及城市演示角色的显示文案、公开内容翻译缓存和演示手记正文修订。
+同步地球构建产物时会清理目标目录里已被替换的地球入口、地图细节模块和瓦片解析脚本。部署环境的发布目录由部署脚本管理。当前共享环境使用 `yotrip_postgres-data` 持久化。其他主机尚未迁移的改名前环境仍可使用其原卷。仓库通过迁移与种子脚本初始化数据库，构建和发布均复用持久卷。迁移从 `001` 开始依次执行，脚本和数据输入见 `apps/api/src/migrate.ts` 与 `apps/api/migrations`。现行迁移链包括社区权限、群聊、分页、重试去重、行程修订、举报与认证一致性，以及城市演示角色的显示文案、公开内容翻译缓存和演示手记正文修订。
 
 迁移 `016` 添加评论点赞，`017` 添加个人签名和向导认证资料，`018` 按账号保存会话列表偏好。网页会将仍有效的旧版浏览器偏好上传一次，已保存的服务器偏好优先。个人主页的手记和城市足迹统计读取发布记录，无需另行维护统计库。
 
 国家目录的中英文介绍来自 `apps/api/src/country-copy.ts`。迁移 `019` 一次性更新现有目录中匹配的国家介绍，保留地点的图片、坐标、别名及城市资料。新建环境初始化目录时也使用这份文案。
 
-国家详情接口为默认目录项选用专属封面。后台上传的封面优先，城市图片和搜索缩略图用各自的素材。摄影署名随详情响应提供，也汇总到 `/api/v1/photo-credits`。
+国家详情和城市目录为默认目录项选用专属封面。后台上传的封面优先，旧版媒体链接继续为既有手记和套餐供图。国家详情响应提供署名，所有照片的署名汇总到 `/api/v1/photo-credits`。
+
+城市介绍来自 `apps/api/src/city-copy.ts`。迁移 `020` 将与旧种子文案一致或仍为空白的语言字段更新到当前版本，已自定义的字段按语言保留。查询城市列表和详情时，默认种子图片自动映射到该城市的新封面。
 
 过往设计稿和发布记录可通过 Git 历史查阅。当前操作方式以根 README 为准，验收命令集中在 [测试指南](../testing/README.md)。

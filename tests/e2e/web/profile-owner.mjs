@@ -60,7 +60,7 @@ try{
    await page.locator('.bottom-nav button[data-tab="profile"]').click();
    await editMode.waitFor();
    const overview=page.locator('.owner-overview');
-   const editControls=overview.locator('.owner-details-edit,.owner-avatar-edit,.owner-completion,.life-puzzle-hit,.photo-wall-manage,.owner-hobby-add');
+   const editControls=overview.locator('.owner-details-edit,.owner-avatar-edit,.owner-completion,.life-puzzle-hit,.photo-wall-manage,.profile-hobby-card-edit');
    check(await overview.getAttribute('data-mode')==='preview'&&await editControls.count()===0,
     `${width}/${state}: profile opens in preview without editing prompts`);
    if(state==='empty'){

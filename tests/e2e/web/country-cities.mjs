@@ -7,16 +7,31 @@ const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188',out=resolve('arti
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
 const checks=[],errors=[];const check=(value,label)=>{assert(value,label);checks.push(label);};
 const country={id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'},lat:46,lng:2,image:'/api/v1/fixture/france.svg',description:{zh:'法国的旅行，从城市街巷开始。\n\n留一点时间，发现日常的风景。',en:'Discover the streets of France.\n\nLeave time for everyday life.'}};
+const imageCredit={title:{zh:'圣米歇尔山',en:'Mont-Saint-Michel'},author:'Photo fixture',source:'https://example.com/photo',license:'CC BY 4.0',licenseUrl:'https://creativecommons.org/licenses/by/4.0'};
 const cities=[['paris','巴黎','Paris'],['lyon','里昂','Lyon'],['nice','尼斯','Nice']].map(([id,zh,en])=>({...country,id:`city-${id}`,kind:'city',parentId:country.id,name:{zh,en},image:`/api/v1/fixture/${id}.svg`,description:{zh:`在${zh}的街头，发现建筑、美食与当地人的日常。`,en:`Discover architecture, food and everyday life in ${en}.`}}));
 let currentPage;
 try{
  for(const width of [390,1280]){
   let mode='many',fail=false,cityRequests=0;
+  const savedIds=new Set(['city-paris']);
+  const user={id:'city-browser-fixture',name:'城市测试',verified:true,role:'user',cityIds:[],tags:[]};
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:true,locale:'zh-CN'});
-  await context.addInitScript(()=>localStorage.setItem('ourworld.locale','zh'));
+  await context.addInitScript(user=>{
+   localStorage.setItem('ourworld.locale','zh');
+   sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));
+  },user);
+  await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body>Globe<script>window.__commands=[];window.YoTripGlobe={ready:true,receive:command=>window.__commands.push(command)};addEventListener("message",e=>{if(e.data?.bridgeVersion===1)window.__commands.push(e.data)});setTimeout(()=>parent.postMessage({bridgeVersion:1,event:"rendererReady",data:{texturesReady:true}},location.origin),30)</script>'}));
   await context.route('**/api/v1/**',route=>{
    const url=new URL(route.request().url()),path=url.pathname;
+   if(path==='/api/v1/me')return route.fulfill({json:user});
+   if(path==='/api/v1/favorites')return route.fulfill({json:{items:cities.filter(city=>savedIds.has(city.id))}});
+   if(path.startsWith('/api/v1/favorites/')){
+    const cityId=path.split('/').at(-1);
+    if(route.request().method()==='PUT')savedIds.add(cityId);
+    if(route.request().method()==='DELETE')savedIds.delete(cityId);
+    return route.fulfill({json:{ok:true}});
+   }
    if(path.startsWith('/api/v1/fixture/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500"><rect width="700" height="500" fill="#294969"/><circle cx="500" cy="130" r="70" fill="#dfb76a"/><path d="M0 400V200H80V300H160V160H240V230H320V90H350V230H400V300H480V250H600V180H700V500H0" fill="#172840"/></svg>'});
    if(path.startsWith('/api/v1/users/'))return route.fulfill({status:404,json:{message:'No demo fixture'}});
    if(path==='/api/v1/places'){
@@ -25,6 +40,7 @@ try{
    }
    if(path.startsWith('/api/v1/places/')){
     const place=[country,...cities].find(place=>path.endsWith('/'+place.id))||country;
+    if(place.kind==='country')return route.fulfill({json:{...place,imageCredit}});
     const description=place.id==='city-lyon'?{...place.description,zh:(place.description.zh+'\n\n').repeat(24)}:place.description;
     return route.fulfill({json:{...place,description}});
    }
@@ -32,8 +48,10 @@ try{
   });
   const page=await context.newPage();currentPage=page;page.on('pageerror',error=>errors.push(error.message));await page.goto(base);
   const frame=page.frameLocator('.globe-frame');await frame.locator('body').waitFor();
-  const openCountry=async()=>{await frame.locator('body').evaluate((_,place)=>parent.postMessage({bridgeVersion:1,event:'placeSelected',data:{place}},location.origin),country);await page.getByRole('dialog',{name:'法国',exact:true}).waitFor();};
+  const chooseOnGlobe=place=>frame.locator('body').evaluate((_,place)=>parent.postMessage({bridgeVersion:1,event:'placeSelected',data:{place}},location.origin),place);
+  const openCountry=async()=>{await chooseOnGlobe(country);await page.getByRole('dialog',{name:'法国',exact:true}).waitFor();};
   const cards=()=>page.getByRole('dialog',{name:'浏览城市',exact:true});
+  const activeCard=()=>cards().locator('.country-city-card.is-active');
   const position=async index=>page.waitForFunction(value=>{
    const track=document.querySelector('.country-city-track'),card=track?.children[value-1];if(!track||!card)return false;
    const bounds=track.getBoundingClientRect(),city=card.getBoundingClientRect();
@@ -45,6 +63,8 @@ try{
   check(await page.locator('.home-search').isHidden(),`${width}: the home search outline is hidden behind country information`);
   check(await modal.locator('.modal-footer').getByRole('button').count()===1,`${width}: country information has one footer action`);
   check(await modal.getByRole('button',{name:'切换语言'}).count()===0,`${width}: country information uses the interface language`);
+  await modal.getByRole('img',{name:imageCredit.title.zh}).waitFor();
+  check(await modal.getByRole('link').count()===0&&await modal.getByText(imageCredit.author,{exact:false}).count()===0,`${width}: photo credits stay out of the country dialog`);
   check(await modal.locator('.place-detail-description>p').count()===2&&await modal.locator('.place-result').count()===0,`${width}: modal shows country paragraphs without a city list`);
   check(cityRequests===0,`${width}: cities load only after entering the browser`);
   await modal.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().waitFor();await cards().locator('.country-city-card').first().waitFor();
@@ -57,15 +77,47 @@ try{
   await cards().locator('.country-city-track').focus();await page.keyboard.press('ArrowRight');await position(3);
   check(await cards().getByRole('button',{name:'下一座城市',exact:true}).isDisabled(),`${width}: keyboard navigation reaches the last card without wrapping`);
   await page.keyboard.press('ArrowLeft');await position(2);
-  const browserLayout=()=>page.locator('.country-city-track').evaluate(track=>{
-   const card=track.querySelector('.is-active');
-   return {track:track.getBoundingClientRect().toJSON(),card:card.getBoundingClientRect().toJSON(),left:track.scrollLeft};
+  await activeCard().evaluate(card=>Promise.all(card.getAnimations().map(animation=>animation.finished)));
+  const actions=activeCard().locator('.country-city-actions').getByRole('button');
+  const tools=activeCard().getByRole('group',{name:'地图与收藏',exact:true});
+  assert.deepEqual(await actions.allTextContents(),['寻觅当地人','城市手记']);
+  assert.deepEqual(await tools.getByRole('button').allTextContents(),['','']);
+  check(await actions.evaluateAll(([first,second])=>first.offsetTop===second.offsetTop&&first.offsetWidth===second.offsetWidth),`${width}: the two main actions share one equal-width row`);
+  await activeCard().getByRole('heading',{name:'里昂',exact:true}).click();
+  check(await cards().isVisible()&&await page.getByRole('dialog',{name:'里昂',exact:true}).count()===0,`${width}: tapping the city name leaves the carousel open`);
+  await tools.getByRole('button',{name:'收藏城市',pressed:false}).click();
+  await tools.getByRole('button',{name:'取消收藏',pressed:true}).waitFor();
+  check(savedIds.has('city-lyon')&&savedIds.has('city-paris'),`${width}: saving the active city preserves other favorites`);
+  const peopleRequest=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/v1/cities/city-lyon/people-feed');
+  await activeCard().getByRole('button',{name:'寻觅当地人',exact:true}).click();
+  await peopleRequest;
+  const people=page.locator('.people-overlay');
+  check(await people.getByRole('heading',{name:'里昂',exact:true}).isVisible(),`${width}: people open directly for the active city`);
+  await people.getByRole('button',{name:'返回',exact:true}).click();await position(2);
+  const storiesRequest=page.waitForRequest(request=>{
+   const url=new URL(request.url());
+   return url.pathname==='/api/v1/posts'&&url.searchParams.get('cityId')==='city-lyon';
   });
-  await page.locator('.country-city-card.is-active').evaluate(card=>Promise.all(card.getAnimations().map(animation=>animation.finished)));
-  const beforeDetails=await browserLayout();
-  await cards().locator('.country-city-card.is-active').getByRole('button',{name:'查看城市',exact:true}).click();
-  const city=page.getByRole('dialog',{name:'里昂',exact:true});await city.waitFor();check(await city.getByRole('button',{name:'寻觅当地人',exact:true}).isVisible(),`${width}: viewing a card opens the existing city details`);
-  assert.deepEqual(await browserLayout(),beforeDetails,`${width}: the carousel keeps its layout behind city details`);
+  await activeCard().getByRole('button',{name:'城市手记',exact:true}).click();
+  await storiesRequest;
+  const stories=page.locator('.stories-page');
+  check(await stories.getByRole('heading',{name:'里昂城市手记',exact:true}).isVisible(),`${width}: stories open directly for the active city`);
+  await stories.getByRole('button',{name:'返回',exact:true}).click();await position(2);
+  await tools.getByRole('button',{name:'取消收藏',pressed:true}).click();
+  await tools.getByRole('button',{name:'收藏城市',pressed:false}).waitFor();
+  check(!savedIds.has('city-lyon')&&savedIds.has('city-paris'),`${width}: removing one favorite leaves the current card and other favorites intact`);
+  await tools.getByRole('button',{name:'在地图上查看',exact:true}).click();
+  await cards().waitFor({state:'hidden'});
+  await page.waitForFunction(()=>{
+   const commands=document.querySelector('.globe-frame')?.contentWindow?.__commands;
+   const lastFocus=commands?.filter(command=>command.event==='focusPlace').at(-1);
+   return lastFocus?.data.place.id==='city-lyon'&&lastFocus.data.locateOnly===true;
+  });
+  check(await page.getByRole('dialog').count()===0,`${width}: the map opens at the active city without showing a details overlay`);
+  await chooseOnGlobe(cities[1]);
+  const city=page.getByRole('dialog',{name:'里昂',exact:true});await city.waitFor();check(await city.getByRole('button',{name:'寻觅当地人',exact:true}).isVisible(),`${width}: viewing a city from the map opens the existing city details`);
+  const toolbar=city.locator('.place-detail-toolbar');
+  check(await toolbar.getByRole('button').count()===1&&await toolbar.getByRole('button',{name:'返回地球',exact:true}).isVisible(),`${width}: the city detail toolbar has a single back control`);
   check(await city.getByRole('button',{name:'切换语言'}).count()===0,`${width}: city information uses the interface language`);
   await page.screenshot({path:resolve(out,`city-details-${width}.png`),animations:'disabled'});
   const cityBounds=await city.boundingBox(),appBounds=await page.locator('.mobile-app').boundingBox();
@@ -87,11 +139,10 @@ try{
    assert.deepEqual(await city.locator('.city-actions').boundingBox(),actions,`${width}: scrolling the description leaves actions in place`);
   }
   check(await page.locator('.bottom-nav').isHidden(),`${width}: city details use the navigation area too`);
-  await city.getByRole('button',{name:'返回城市列表',exact:true}).click();await city.waitFor({state:'hidden'});await position(2);
-  assert.deepEqual(await browserLayout(),beforeDetails,`${width}: returning keeps the same carousel frame and scroll position`);
+  await city.getByRole('button',{name:'返回地球',exact:true}).click();await city.waitFor({state:'hidden'});
   check(await page.locator('.bottom-nav').isVisible(),`${width}: returning from full-screen details restores navigation`);
-  check(await cards().isVisible(),`${width}: returning from city details keeps the browser position`);
-  await cards().getByRole('button',{name:'上一座城市',exact:true}).click();await position(1);
+  await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await position(1);
+  await cards().evaluate(panel=>Promise.all(panel.getAnimations().map(animation=>animation.finished)));
   const track=cards().locator('.country-city-track'),box=await track.boundingBox(),cdp=await context.newCDPSession(page);
   const y=box.y+box.height*.3,start=box.x+box.width*.8,end=box.x+box.width*.2;
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:start,y}]});
@@ -107,15 +158,7 @@ try{
    mode=variant==='error'?'many':variant;fail=variant==='error';await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().waitFor();
    if(variant==='single'){
     await cards().locator('.country-city-card').waitFor();check(await cards().getByRole('button',{name:'下一座城市',exact:true}).isDisabled()&&await cards().getByRole('button',{name:'上一座城市',exact:true}).isDisabled(),`${width}: a single city disables both navigation controls`);
-    await cards().getByRole('button',{name:'查看城市',exact:true}).click();
-    const detail=page.getByRole('dialog',{name:'巴黎',exact:true});
-    const footerAtBottom=await detail.locator('.city-actions').evaluate(actions=>{
-     const body=actions.closest('.sheet-body');
-     const availableBottom=body.getBoundingClientRect().bottom-parseFloat(getComputedStyle(body).paddingBottom);
-     return Math.abs(availableBottom-actions.getBoundingClientRect().bottom)<2;
-    });
-    check(footerAtBottom,`${width}: short city descriptions leave the action row at the bottom`);
-    await detail.getByRole('button',{name:'返回城市列表',exact:true}).click();await detail.waitFor({state:'hidden'});
+    check(await activeCard().getByRole('button',{name:'取消收藏',pressed:true}).isVisible(),`${width}: the pre-saved city displays its own bookmark state`);
    }
    if(variant==='empty'){await cards().getByText('这里的城市尚未收录',{exact:true}).waitFor();check(await cards().locator('.country-city-card').count()===0,`${width}: an empty country shows a useful empty state`);}
    if(variant==='error'){await cards().getByRole('alert').waitFor();await cards().getByRole('button',{name:'重试',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();check(await cards().locator('.country-city-card').count()===3,`${width}: failed city loading can be retried`);}

@@ -49,9 +49,8 @@
 .earth-mode .bottom-nav>button:focus-visible{outline:2px solid var(--ow-line);outline-offset:2px}
 .bottom-nav small{display:none}
 .bottom-sheet{max-width:620px;background:var(--ow-surface)}
-.place-detail-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;color:var(--ow-ink)}
+.place-detail-toolbar{display:flex;align-items:center;margin:0 0 16px;color:var(--ow-ink)}
 .place-detail-toolbar>button{display:flex;align-items:center;gap:7px;padding:0;font-size:11px}
-.place-detail-toolbar>span{display:flex;align-items:center;gap:8px}
 .place-detail-cover{height:clamp(180px,27vh,255px);border-radius:21px;margin-bottom:23px;background:var(--ow-raised)}
 .place-detail-cover:after{display:none}
 .place-detail-description{margin:21px 0 24px}

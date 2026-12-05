@@ -1,7 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import Fastify from 'fastify';
 import sharp from 'sharp';
+import {CITY_COPY} from '../src/city-copy.js';
 import {ENRICHED_COUNTRIES} from '../src/enriched-data.js';
 import {portraitFile,photoFile,upgradeSeedPhoto,registerPhotography} from '../src/photography.js';
 import * as shapes from '../src/shapes.js';
@@ -25,10 +28,42 @@ test('new clients receive photos from legacy fixtures without requiring a databa
  assert.equal(shapes.user({...row,avatar:'/media/personal.jpg'}).avatar,'/media/personal.jpg');
  assert.equal(shapes.user({...row,id:'real-user'}).avatar,row.avatar);
  const place={id:'city-paris',kind:'city',image:'/api/v1/seed/city/paris.svg',description:{zh:'用户写下的介绍'}};
- assert.equal(shapes.place(place).image,'/api/v1/seed/city/paris.jpg');assert.equal(shapes.place(place).description.zh,place.description.zh);
+ assert.equal(shapes.place(place).image,'/api/v1/seed/city-cover/paris.jpg');assert.equal(shapes.place(place).description.zh,place.description.zh);
  const hongKong={...place,id:'city-hong-kong',image:'/api/v1/seed/country/china.svg'};
- assert.equal(shapes.place(hongKong).image,'/api/v1/seed/city/hong-kong.jpg','Hong Kong uses its own skyline photo even with the legacy country illustration');
+ assert.equal(shapes.place(hongKong).image,'/api/v1/seed/city-cover/hong-kong.jpg');
  assert.equal(shapes.place({...hongKong,image:'/media/user-hong-kong.jpg'}).image,'/media/user-hong-kong.jpg');
+});
+
+test('every catalogue city has a distinct cover and traceable credit',async()=>{
+ const app=Fastify();registerPhotography(app);
+ const manifest=JSON.parse(await readFile(new URL('../assets/photos/city-covers.json',import.meta.url),'utf8'));
+ const ids=Object.keys(CITY_COPY);
+ assert.deepEqual(Object.keys(manifest).map(slug=>`city-${slug}`).sort(),ids.sort());
+ try{
+  const zh=await app.inject('/api/v1/photo-credits?lang=zh');
+  const en=await app.inject('/api/v1/photo-credits?lang=en');
+  const photos=new Set<string>();
+  for(const id of ids){
+   const slug=id.slice(5),image=`/api/v1/seed/city/${slug}.jpg`;
+   const cover=shapes.place({id,kind:'city',image}).image;
+   assert.equal(cover,`/api/v1/seed/city-cover/${slug}.jpg`);
+   const [current,legacy]=await Promise.all([app.inject(cover),app.inject(image)]);
+   assert.equal(current.statusCode,200,id);
+   assert.equal(legacy.statusCode,200,id);
+   assert.equal(current.headers['content-type'],'image/jpeg',id);
+   assert.ok(!current.rawPayload.equals(legacy.rawPayload),id);
+   const {format,width,height}=await sharp(current.rawPayload).metadata();
+   assert.ok(format==='jpeg'&&width>=900&&width>height,id);
+   photos.add(createHash('sha256').update(current.rawPayload).digest('hex'));
+   const credit=manifest[slug];
+   assert.match(credit.source,/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+   assert.match(credit.licenseUrl,/^https:\/\//);
+   assert.ok(credit.author&&credit.license,id);
+   assert.ok(zh.body.includes(credit.title.zh)&&en.body.includes(credit.title.en),id);
+  }
+  assert.equal(photos.size,ids.length);
+  assert.equal((await app.inject('/api/v1/seed/city-cover/unknown.jpg')).statusCode,404);
+ }finally{await app.close();}
 });
 test('bundled portrait endpoint supplies a decodable JPEG and safe errors',async()=>{
  const app=Fastify();registerPhotography(app);

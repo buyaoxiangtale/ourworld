@@ -62,7 +62,7 @@ uv run yotrip media portraits --manifest /path/to/source-records.json
 ```
 
 照片来源和许可随素材保存。人像处理需要明确提供源记录。
-城市地点照片更新后，运行 `node scripts/assets/generate-place-thumbnails.mjs` 同步 Web 搜索列表缩略图。国家详情封面单独维护，更新时同步修改 `apps/api/assets/photos/countries/<国家标识>.jpg` 和 `apps/api/assets/photos/country-covers.json`，再发布 API。
+城市封面及署名分别存放在 `apps/api/assets/photos/cities` 和 `city-covers.json`。更新后运行 `node scripts/assets/generate-place-thumbnails.mjs` 生成 Web 搜索列表缩略图。国家详情封面用同一目录下的 `countries` 和 `country-covers.json`。发布 API 时会一起打包。
 
 ## 本地前端预览
 

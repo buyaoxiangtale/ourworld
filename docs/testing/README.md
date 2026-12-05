@@ -11,7 +11,7 @@ uv run yotrip check
 
 检查包含四个 TypeScript 工作区的类型、API 单元与集成用例、视觉令牌、主页资源引用、前端发布工具，以及 Python 命令入口和清理边界。API 集成用例需要测试环境中的 PostgreSQL、Redis、文件存储和邮件服务。Python 格式和静态检查由锁定的 Ruff 执行。
 
-国家详情照片的回归检查覆盖 18 个目录项、JPEG 接口、中英文署名和自定义图片。启用完整测试环境后，`uv run yotrip test integration catalog` 可检查在线详情图片、署名和基础演示资料。
+照片回归覆盖 18 张国家详情照片和 66 张城市封面，检查 JPEG 接口、双语署名和自定义图片。城市目录更新还需核对迁移 `020` 是否已执行，以及城市列表和详情是否返回同一张封面。启用完整测试环境后，`uv run yotrip test integration catalog` 可检查在线国家详情图片、署名和基础演示资料。
 
 ## 浏览器回归
 

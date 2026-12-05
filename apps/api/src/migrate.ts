@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { importJournalTranslations } from './journal-translations.js';
 import { pool } from './db.js';
-import { CITY_COPY,UPDATE_CITY_COPY_SQL } from './city-copy.js';
+import { CITY_COPY } from './city-copy.js';
 import { COUNTRY_COPY,UPDATE_COUNTRY_COPY_SQL } from './country-copy.js';
 
 export async function migrate():Promise<void> {
@@ -27,8 +27,10 @@ export async function migrate():Promise<void> {
    await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('004')"); await c.query('COMMIT');
   }
   if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='005'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/005_city_copy.sql',import.meta.url),'utf8');
+   const previousCopy=await readFile(new URL('../migrations/005_city_copy.json',import.meta.url),'utf8');
    await c.query('BEGIN');
-   await c.query(UPDATE_CITY_COPY_SQL,[JSON.stringify(CITY_COPY)]);
+   await c.query(sql,[previousCopy]);
    await c.query("INSERT INTO schema_migrations(version) VALUES('005')");
    await c.query('COMMIT');
   }
@@ -88,6 +90,14 @@ export async function migrate():Promise<void> {
    await c.query('BEGIN');
    await c.query(UPDATE_COUNTRY_COPY_SQL,[JSON.stringify(COUNTRY_COPY)]);
    await c.query("INSERT INTO schema_migrations(version) VALUES('019')");
+   await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='020'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/020_refresh_city_copy.sql',import.meta.url),'utf8');
+   const previousCopy=await readFile(new URL('../migrations/005_city_copy.json',import.meta.url),'utf8');
+   await c.query('BEGIN');
+   await c.query(sql,[previousCopy,JSON.stringify(CITY_COPY)]);
+   await c.query("INSERT INTO schema_migrations(version) VALUES('020')");
    await c.query('COMMIT');
   }
  } catch(error) { await c.query('ROLLBACK').catch(()=>{}); throw error; }

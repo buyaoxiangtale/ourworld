@@ -10,17 +10,10 @@ export function CountryDialog({country,onClose,onBrowse}:{country:Place;onClose:
  const details=useLoad(()=>api<Place>(`/places/${encodeURIComponent(country.id)}`),[country.id]);
  const detail=details.data?.id===country.id?details.data:undefined;
  const current=detail??country;
- const credit=current.imageCredit;
  return <Modal title={current.name[locale]} className="country-info-modal" onClose={onClose} footer={<Button onClick={()=>onBrowse(current)}>{t('浏览城市','Browse cities')}<ArrowRight size={19}/></Button>}>
-  {current.image&&<figure className="country-dialog-photo">
-   <div className="country-dialog-cover">
-    {(detail||details.error)&&<Cover src={current.image} alt={credit?.title[locale]??current.name[locale]}/>}
-   </div>
-   {credit&&<figcaption>
-    <a href={credit.source} target="_blank" rel="noreferrer">{credit.title[locale]} · {credit.author}</a>
-    <a href={credit.licenseUrl} target="_blank" rel="noreferrer">{credit.license}</a>
-   </figcaption>}
-  </figure>}
+  {current.image&&<div className="country-dialog-cover">
+   {(detail||details.error)&&<Cover src={current.image} alt={current.imageCredit?.title[locale]??current.name[locale]}/>}
+  </div>}
   <div className="place-detail-description country-dialog-description">{current.description[locale]?current.description[locale].split(/\n\s*\n/).map((paragraph,index)=><p key={index}>{paragraph}</p>):<p>{t('详细介绍正在整理中。','More information is being prepared.')}</p>}</div>
   <ErrorBox message={details.error} retry={details.reload}/>
  </Modal>;

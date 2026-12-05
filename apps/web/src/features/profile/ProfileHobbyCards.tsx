@@ -1,5 +1,5 @@
 import {useState,type KeyboardEvent} from 'react';
-import {Heart,Pencil,Plus} from 'lucide-react';
+import {Pencil} from 'lucide-react';
 import type {ProfileLayout} from '@yotrip/contracts';
 import {API_BASE} from '../../api';
 import {useApp} from '../../context';
@@ -47,8 +47,7 @@ export function ProfileHobbyCards({userId,tags,layout,onEdit,headingId}:{userId:
  const {photos:savedPhotos,intros}=readHobbyDetails(layout);
  const editButton=onEdit&&<button type="button" className="profile-hobby-card-edit owner-interest-card" onClick={onEdit} aria-label={t('编辑爱好','Edit hobbies')}><Pencil size={17}/></button>;
  return <>
-  {headingId&&<div className="owner-section-heading profile-hobby-heading"><h2 id={headingId}>{t('我的爱好','My hobbies')}</h2>{groups.length>0&&editButton}</div>}
-  {!headingId&&groups.length>0&&editButton}
+  {headingId?<div className="owner-section-heading profile-hobby-heading"><h2 id={headingId}>{t('我的爱好','My hobbies')}</h2>{editButton}</div>:editButton}
   {groups.length>0&&<div className="profile-hobby-cards" role="group" tabIndex={groups.length>2?0:undefined}
    aria-label={t('爱好分类卡片','Hobby category cards')} onKeyDown={event=>scrollBySlide(event,'x')}>
    {groups.map(group=>{
@@ -66,8 +65,5 @@ export function ProfileHobbyCards({userId,tags,layout,onEdit,headingId}:{userId:
     </article>;
    })}
   </div>}
-  {onEdit&&<button type="button" className={groups.length?'profile-hobby-add owner-hobby-add':'profile-empty-action profile-hobby-empty owner-hobby-add owner-interest-card'} onClick={onEdit}>
-   {groups.length?<Plus size={16} aria-hidden="true"/>:<Heart size={24} aria-hidden="true"/>} {t('新增爱好','Add hobbies')}
-  </button>}
  </>;
 }

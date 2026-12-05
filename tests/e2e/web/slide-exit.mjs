@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
-import {browseLocatedCity,openLocatedFixture} from './search-location.mjs';
+import {browseCityCard,openLocatedFixture} from './search-location.mjs';
 
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188',out=resolve('artifacts/slide-exit');await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu']});
@@ -81,8 +81,10 @@ try{
   check(await target.getAttribute('data-previous-editor')===null&&await target.getByRole('textbox',{name:'个人简介',exact:true}).inputValue()===user.bio,`${width}: reopening during exit starts a fresh editor without cancelled input`);await exit(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'reopened editor cancel');
   await page.emulateMedia({reducedMotion:'reduce'});target=await openBio();await target.getByRole('button',{name:'取消',exact:true}).click();await target.waitFor({state:'hidden'});check(await page.locator('[data-slide-exiting]').count()===0,`${width}: reduced motion closes immediately without leaving an overlay`);await page.emulateMedia({reducedMotion:'no-preference'});
   await page.getByRole('button',{name:'地球',exact:true}).click();await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();target=dialog('探索地点');await exit(target,()=>target.getByRole('button',{name:'关闭',exact:true}).click(),'map search close');
-  await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();await openLocatedFixture(page,dialog('探索地点').locator('.place-result').first(),country);await browseLocatedCity(page,'巴黎');target=dialog('巴黎');await exit(target,()=>target.getByRole('button',{name:'返回城市列表',exact:true}).click(),'city sheet close');
-  await dialog('浏览城市').getByRole('button',{name:'查看城市',exact:true}).click();await dialog('巴黎').getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.getByRole('button',{name:'查看主页',exact:true}).click();target=dialog('个人主页');await exit(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),'public profile back');
+  await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();await openLocatedFixture(page,dialog('探索地点').locator('.place-result').first(),city);target=dialog('巴黎');await exit(target,()=>target.getByRole('button',{name:'返回地球',exact:true}).click(),'city sheet close');
+  await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();await openLocatedFixture(page,dialog('探索地点').locator('.place-result').first(),country);
+  const parisCard=await browseCityCard(page,'巴黎');
+  await parisCard.getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.getByRole('button',{name:'查看主页',exact:true}).click();target=dialog('个人主页');await exit(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),'public profile back');
   check(writes.length>=4,`${width}: successful edits submit their data`);await context.close();
  }
  check(errors.length===0,`no browser errors: ${errors.join('; ')}`);await writeFile(resolve(out,'report.json'),JSON.stringify({passed:true,checks,samples},null,2));console.log(`slide-exit: ${checks.length} checks passed`);

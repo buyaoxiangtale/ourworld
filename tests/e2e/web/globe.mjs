@@ -1,6 +1,6 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {browseLocatedCity,openLocatedResult} from './search-location.mjs';
+import {browseCityCard,openLocatedResult} from './search-location.mjs';
 process.env.PLAYWRIGHT_BROWSERS_PATH=resolve('.playwright-browsers');
 const {chromium}=await import('playwright');
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
@@ -108,9 +108,8 @@ try{
  await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家或城市').fill('法国');
  await openLocatedResult(page,page.locator('.place-result').filter({hasText:'法国'}).first(),france);
  assert(await page.getByRole('dialog',{name:'巴黎',exact:true}).count()===0,'search for France opens its country information');
- await browseLocatedCity(page,'巴黎');
- await page.getByRole('button',{name:'寻觅当地人',exact:true}).waitFor();checks.push('Paris details open from the corresponding country');
- await page.getByRole('button',{name:'返回城市列表',exact:true}).click();
+ const parisCard=await browseCityCard(page,'巴黎');
+ await parisCard.getByRole('button',{name:'寻觅当地人',exact:true}).waitFor();checks.push('Paris actions open from the corresponding country');
  await page.getByRole('button',{name:'返回国家信息',exact:true}).click();
  await page.getByRole('dialog',{name:'法国',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
  // Under software rendering every cross-context round-trip can cost seconds: the focus
@@ -138,8 +137,7 @@ try{
  assert(await page.locator('.place-detail-description>p').count()>=2,'country description preserves paragraphs');
  await pause();await page.screenshot({path:resolve(out,'ui-night-earth-country.png'),animations:'disabled'});
  await page.getByRole('button',{name:'浏览城市',exact:true}).click();
- await page.locator('.country-city-card.is-active').getByRole('button',{name:'查看城市',exact:true}).click();
- await page.getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.locator('.person-card.deck-front').waitFor();
+ await page.locator('.country-city-card.is-active').getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.locator('.person-card.deck-front').waitFor();
  const navBand=await page.locator('.bottom-nav').evaluate(el=>getComputedStyle(el).backgroundColor);
  assert(navBand==='rgba(0, 0, 0, 0)','navigation band stays transparent so the floating discs carry the surface');
  assert(await page.locator('.bottom-nav iframe').count()===0,'nav planets share the transparent app surface');

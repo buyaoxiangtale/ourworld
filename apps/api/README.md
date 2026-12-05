@@ -1,6 +1,6 @@
 # YoTrip API
 
-Bundled media uses relative `/api/v1/seed/...` URLs so gateway port changes do not alter stored content. Country detail responses use `/api/v1/seed/country-cover/...` for the bundled landmark photographs and include their source credits. Re-running seed repairs known fixture URLs and preserves custom media. Legacy `/api/v1/assets/...` URLs redirect to the canonical seed resources.
+Bundled media uses relative `/api/v1/seed/...` URLs so gateway port changes do not alter stored content. Country detail responses use `/api/v1/seed/country-cover/...` for bundled landmark photographs and include their source credits. City list and detail responses use `/api/v1/seed/city-cover/...` for the default city photographs. The catalogue preserves custom cover images. Existing sample stories and packages continue to use their original `/api/v1/seed/city/...` URLs. The bilingual credits page at `/api/v1/photo-credits` lists both sets of covers and the other bundled photographs. Re-running seed repairs known fixture URLs and preserves custom media. Legacy `/api/v1/assets/...` URLs redirect to the canonical seed resources.
 
 NestJS hosts the Fastify application, with PostgreSQL as the source of truth. Redis is used for bounded feed snapshots, distributed limits, BullMQ and cross-instance realtime notifications. There is no in-memory replacement for account, message or profile persistence.
 
