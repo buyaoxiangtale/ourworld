@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {access,readFile,readdir} from 'node:fs/promises';
-import {dirname,resolve,sep} from 'node:path';
+import {dirname,resolve} from 'node:path';
 
 const root=resolve(import.meta.dirname,'../..');
 async function documentation(directory){
@@ -9,7 +9,7 @@ async function documentation(directory){
  for(const entry of await readdir(directory,{withFileTypes:true})){
   const file=resolve(directory,entry.name);
   if(entry.isDirectory())files.push(...await documentation(file));
-  else if(entry.name.endsWith('.md')&&(!file.split(sep).includes('archive')||entry.name==='README.md'))files.push(file);
+  else if(entry.name.endsWith('.md'))files.push(file);
  }
  return files;
 }

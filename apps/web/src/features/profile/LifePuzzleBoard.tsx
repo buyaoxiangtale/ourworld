@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState, type RefObject} from 'react';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {useApp} from '../../context';
 import {IconButton} from '../../ui';
@@ -28,17 +28,19 @@ function PuzzleImage({piece, x, y, tileAspect, dragTravel}: {
   preserveAspectRatio={size ? 'none' : 'xMidYMid slice'}/>;
 }
 
-export function LifePuzzleBoard({pieces, selected, select, adjust, visibleColumns = 3, fullBleed = false}: {
+export function LifePuzzleBoard({pieces, selected, select, adjust, visibleColumns = 3, scrollContainer}: {
  pieces: PuzzlePiece[];
  selected?: number;
  select?: (index: number) => void;
  adjust?: (crop: Partial<PuzzleCrop>) => void;
  visibleColumns?: number;
- fullBleed?: boolean;
+ scrollContainer?: RefObject<HTMLDivElement | null>;
 }) {
  const {t} = useApp();
  const seed = useId();
  const viewport = useRef<HTMLDivElement>(null);
+ const scrollTarget = scrollContainer ?? viewport;
+ const fullBleed = Boolean(scrollContainer);
  const travel = useRef(new Map<string, [number, number]>());
  const drag = useRef<{id: number; x: number; y: number; panX: number; panY: number; moved: boolean} | null>(null);
  const hoverX = useRef<number | null>(null);
@@ -54,13 +56,14 @@ export function LifePuzzleBoard({pieces, selected, select, adjust, visibleColumn
  const move = (direction: number) => {
   const element = viewport.current;
   if (!element) return;
-  element.scrollBy({left: direction * element.clientWidth / visible,
+  scrollTarget.current?.scrollBy({left: direction * element.clientWidth / visible,
    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
  };
 
  useEffect(() => {
   const element = viewport.current;
-  if (!element) return;
+  const scroller = scrollTarget.current;
+  if (!element || !scroller) return;
   const measure = () => {
    if (fullBleed) {
     if (element.clientWidth && element.clientHeight)
@@ -72,29 +75,34 @@ export function LifePuzzleBoard({pieces, selected, select, adjust, visibleColumn
   observer.observe(element);
   const wheel = (event: WheelEvent) => {
    if (event.deltaX || !canScroll) return;
-   const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1);
-   const before = element.scrollLeft;
-   element.scrollLeft += delta;
-   if (element.scrollLeft !== before) event.preventDefault();
+   const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientWidth : 1);
+   const before = scroller.scrollLeft;
+   scroller.scrollLeft += delta;
+   if (scroller.scrollLeft !== before) event.preventDefault();
   };
   element.addEventListener('wheel', wheel, {passive: false});
   return () => { observer.disconnect(); element.removeEventListener('wheel', wheel); };
- }, [canScroll, slots, rows, visible, fullBleed]);
+ }, [canScroll, slots, rows, visible, fullBleed, scrollTarget]);
 
  useEffect(() => {
   const element = viewport.current;
-  if (!element || selected === undefined || !canScroll) return;
-  const stride = element.clientWidth / visible, start = Math.floor(selected / 2) * stride;
-  if (element.scrollLeft > start) element.scrollLeft = start;
-  else if (element.scrollLeft + element.clientWidth < start + stride) element.scrollLeft = start + stride - element.clientWidth;
- }, [selected, slots, canScroll, visible]);
+  const scroller = scrollTarget.current;
+  if (!element || !scroller || selected === undefined || !canScroll) return;
+  const stride = element.clientWidth / visible;
+  const boardStart = fullBleed
+   ? element.getBoundingClientRect().left - scroller.getBoundingClientRect().left - scroller.clientLeft + scroller.scrollLeft
+   : 0;
+  const start = boardStart + Math.floor(selected / 2) * stride;
+  if (scroller.scrollLeft > start) scroller.scrollLeft = start;
+  else if (scroller.scrollLeft + scroller.clientWidth < start + stride) scroller.scrollLeft = start + stride - scroller.clientWidth;
+ }, [selected, slots, canScroll, visible, fullBleed, scrollTarget]);
 
  if (!slots) return null;
  const tiles = Array.from({length: slots}, (_, index) => ({piece: pieces[index], index,
   x: Math.floor(index / 2) * tileSize, y: (index % 2) * tileSize, outline: pieceOutline(index, slots)}));
  return <div className="life-puzzle-board" style={fullBleed ? undefined : {width: `min(100%, ${visible * 120}px)`}}>
   <div ref={viewport} className="life-puzzle-viewport" role="group" aria-label={t('生活拼图','Life puzzle')}
-   tabIndex={canScroll ? 0 : undefined} onScroll={fullBleed ? undefined : event=>updatePosition(event.currentTarget)}
+   tabIndex={canScroll && !fullBleed ? 0 : undefined} onScroll={fullBleed ? undefined : event=>updatePosition(event.currentTarget)}
    onKeyDown={event=>{
     if (!canScroll || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();move(event.key === 'ArrowLeft' ? -1 : 1);

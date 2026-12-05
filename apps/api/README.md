@@ -32,7 +32,9 @@ SMTP and model tasks use independent queues and workers: `yotrip-mail` has its o
 
 Seed creates the base catalogue of 50 cities and 200 illustrative attractions, then enriches it with additional countries, cities and demo profiles. It also creates verified development accounts `traveler@yotrip.test`, `local@yotrip.test`, `admin@yotrip.test` plus `load0000@yotrip.test` through `load0999@yotrip.test`. The demo password comes from the local `DEMO_PASSWORD` setting. Seed listings are fictional development examples. `LOAD_SEED=true` additionally inserts 100,000 historical messages in 250 deterministic load conversations. `AUTH_LOGIN_LIMIT` can be temporarily raised for a local load-test profile; its normal default is 60 logins/minute/IP.
 
-Uploads accept verified JPEG, PNG, WebP and verification-only PDF up to 10 MB. Private files have short-lived signed media URLs so native/browser images do not need bearer headers. Profile galleries accept only the owner's public uploads. Verification and private chat files cannot be published as gallery assets.
+Uploads accept verified JPEG, PNG, WebP and verification-only PDF up to 10 MB. Chat media can use short-lived signed URLs. Verification documents require an authenticated applicant or administrator. Guide applications require consent and a licence document. Public profiles show the approved guide status without exposing documents. Profile galleries accept only the owner's public uploads.
+
+Public profiles return the independent signature, guide status and counts of visible stories and their distinct cities. Conversation-list preferences are per account. Removing a row uses the last message sequence, and a newer message restores it. The account's WebSocket sessions receive updates when the preference changes.
 
 ## Verification
 

@@ -75,6 +75,14 @@ export async function migrate():Promise<void> {
    const sql=await readFile(new URL('../migrations/016_comment_likes.sql',import.meta.url),'utf8');
    await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('016')"); await c.query('COMMIT');
   }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='017'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/017_profile_signature_and_guide.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('017')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='018'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/018_conversation_list_preferences.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('018')"); await c.query('COMMIT');
+  }
  } catch(error) { await c.query('ROLLBACK').catch(()=>{}); throw error; }
  finally { await c.query('SELECT pg_advisory_unlock(74821091)').catch(()=>{}); c.release(); }
 }

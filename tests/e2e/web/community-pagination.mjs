@@ -52,7 +52,8 @@ try {
  console.log('PASS community auto-pagination, final page and filtered retry');
 
  const owner=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
- const user={id:'journal-owner',name:'手记作者',avatar:'',bio:'',tags:[],cityIds:[],verified:true,role:'user',accountType:'individual'};
+ const user={id:'journal-owner',name:'手记作者',avatar:'',bio:'喜欢旅行',tags:['摄影'],cityIds:[],verified:true,role:'user',accountType:'individual',rating:4.8};
+ const city={id:'city-beijing',kind:'city',country:'China',name:{zh:'北京',en:'Beijing'}};
  const stories=['我的新手记','我的旧手记'].map((title,i)=>({
   id:'my-story-'+i,userId:user.id,author:user,cityId:'city-beijing',title,body:'旅途中写下的内容。',
   images:[],likes:0,liked:false,createdAt:'2026-12-03T10:00:00Z',editedAt:null
@@ -67,8 +68,18 @@ try {
  await owner.route('**/api/v1/**',route=>{
   const {pathname,searchParams}=new URL(route.request().url());
   if(pathname.endsWith('/me'))return route.fulfill({json:user});
-  if(pathname.endsWith('/users/'+user.id))return route.fulfill({json:{user,layout:null,posts:published,packages:[],places:[],reviews:[]}});
+  if(pathname.endsWith('/users/'+user.id))return route.fulfill({json:{user,layout:null,posts:published,packages:[],places:[],reviews:[],
+   storyStats:{storyCount:published.length,cityCount:published.length?1:0}}});
+  if(pathname.endsWith('/places/'+city.id))return route.fulfill({json:city});
+  if(pathname.endsWith('/places'))return route.fulfill({json:{items:searchParams.get('kind')==='city'?[city]:[]}});
   if(pathname.endsWith('/posts')){
+   if(route.request().method()==='POST'){
+    const {title,body,cityId,images}=route.request().postDataJSON();
+    assert.equal(cityId,city.id);
+    const post={...stories[0],id:'first-story',title,body,cityId,images};
+    published.unshift(post);
+    return route.fulfill({json:post});
+   }
    assert.equal(searchParams.get('userId'),user.id,'the personal journal requests only the signed-in author');
    const cursor=searchParams.get('cursor');cursors.push(cursor);
    return route.fulfill({json:cursor?{items:published.slice(1),nextCursor:null}:
@@ -84,6 +95,20 @@ try {
   return route.fulfill({json:{items:[],nextCursor:null}});
  });
  await owner.goto(process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188');
+ const stats=owner.locator('.profile-journey-stats');
+ await expect(stats.locator('dd')).toHaveText(['1','2','4.8']);
+ assert.ok(await stats.evaluate(el=>el.nextElementSibling?.matches('.owner-about')));
+ const latest=owner.getByRole('region',{name:'最新手记',exact:true});
+ assert.equal(await latest.evaluate(el=>el.previousElementSibling?.querySelector('h2')?.textContent),'我的爱好');
+ const latestCard=latest.getByRole('button');
+ await expect(latestCard).toContainText('北京');
+ await expect(latestCard).toContainText(stories[0].title);
+ const detail=owner.getByRole('dialog',{name:stories[0].title,exact:true});
+ await latestCard.click();
+ await expect(detail.getByRole('button',{name:'编辑手记',exact:true})).toBeVisible();
+ await detail.getByRole('button',{name:'返回',exact:true}).click();
+ await expect(latestCard).toBeFocused();
+ cursors.length=0;
  const openJournal=owner.getByRole('button',{name:'我发布的手记',exact:true});
  await openJournal.scrollIntoViewIfNeeded();
  const profilePanel=owner.locator('.tab-panel:has(>.owner-profile-page)');
@@ -96,7 +121,6 @@ try {
  assert.equal(cursors[0],null);
  assert.deepEqual(cursors.filter(Boolean),[stories[0].id]);
  await journal.getByRole('button',{name:stories[0].title,exact:true}).click();
- const detail=owner.getByRole('dialog',{name:stories[0].title,exact:true});
  await expect(detail.getByRole('button',{name:'编辑手记',exact:true})).toBeVisible();
  await detail.getByRole('button',{name:'返回',exact:true}).click();
  await expect(journal.getByRole('button',{name:stories[1].title,exact:true})).toBeVisible();
@@ -108,12 +132,43 @@ try {
  await journal.getByRole('button',{name:'返回',exact:true}).click();
  await expect(journal).toBeHidden();
  await expect(openJournal).toBeFocused();
+ await expect(stats.locator('dd')).toHaveText(['1','1','4.8']);
+ await expect(latestCard).toContainText(stories[1].title);
  assert.equal(await profilePanel.evaluate(panel=>panel.scrollTop),position,'the profile scroll position survives the separate journal page');
  published=[];
  await openJournal.click();
  await expect(journal.getByText('你还没有发布手记')).toBeVisible();
  await expect(journal.getByRole('button',{name:'写手记',exact:true})).toBeVisible();
- console.log('PASS my published stories, owner filter, pagination, detail, deletion, return and empty state');
+ await journal.getByRole('button',{name:'返回',exact:true}).click();
+ await expect(latest).toHaveCount(0);
+ await owner.getByRole('button',{name:'编辑主页',exact:true}).click();
+ await expect(latest).toContainText('还没有发布手记');
+ await owner.getByRole('button',{name:'完成编辑主页',exact:true}).click();
+ await expect(latest).toHaveCount(0);
+ await expect(stats.locator('dd')).toHaveText(['0','0','4.8']);
+ await owner.getByRole('button',{name:'编辑主页',exact:true}).click();
+ const publish=latest.getByRole('button',{name:'去发布',exact:true});
+ const composer=owner.getByRole('dialog',{name:'写手记',exact:true});
+ await publish.click();
+ await expect(composer).toBeVisible();
+ await expect(journal).toBeHidden();
+ await composer.getByRole('button',{name:'关闭',exact:true}).click();
+ await expect(publish).toBeFocused();
+ await publish.click();
+ await composer.getByRole('textbox',{name:'标题',exact:true}).fill('第一篇手记');
+ await composer.getByRole('textbox',{name:'正文',exact:true}).fill('在北京散步的见闻。');
+ await composer.getByRole('button',{name:/选择城市/}).click();
+ const picker=owner.getByRole('dialog',{name:'选择城市',exact:true});
+ await picker.getByRole('button',{name:/北京/}).click();
+ await picker.getByRole('button',{name:'确认选择',exact:true}).click();
+ await expect(picker).toBeHidden();
+ await composer.getByRole('button',{name:'发布手记',exact:true}).click();
+ await expect(composer).toBeHidden();
+ await expect(openJournal).toBeFocused();
+ await expect(latest.getByRole('button',{name:/第一篇手记/})).toBeVisible();
+ await expect(publish).toHaveCount(0);
+ await expect(stats.locator('dd')).toHaveText(['1','1','4.8']);
+ console.log('PASS personal profile totals and latest story, journal pagination, deletion, and first-story publishing');
 } finally {
  await browser.close();
 }

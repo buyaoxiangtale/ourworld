@@ -20,6 +20,19 @@ export function formatDate(value:string,locale:Locale,now=new Date()){
 
 export const formatDateTime=(value:string,locale:Locale)=>new Date(value).toLocaleString(dateLocales[locale],{dateStyle:'medium',timeStyle:'short'});
 
+export function formatMessageTime(value:string,locale:Locale,now=new Date()){
+ const date=new Date(value);
+ if(!Number.isFinite(date.getTime()))return '';
+ const localDate=date.toDateString();
+ const time=date.toLocaleTimeString(dateLocales[locale],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ if(localDate===now.toDateString())return time;
+ const yesterday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1);
+ if(localDate===yesterday.toDateString())return (locale==='zh'?'昨天 ':'Yesterday ')+time;
+ const day=date.toLocaleDateString(dateLocales[locale],date.getFullYear()===now.getFullYear()
+  ?{month:'short',day:'numeric'}:{dateStyle:'medium'});
+ return day+(locale==='zh'?' ':', ')+time;
+}
+
 export const readLocale=():Locale=>localStorage.getItem('ourworld.locale')==='en'?'en':'zh';
 
 export function countryName(place:Place,catalogue:Place[]|undefined,locale:Locale){

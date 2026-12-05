@@ -94,6 +94,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/conversations/:id/messages','user',r=>s.messages(actor(r),params(r).id,qs(r)));
  add('POST','/conversations/:id/messages','verified',r=>s.sendMessage(actor(r),params(r).id,body(r)),[180,60]);
  add('PUT','/conversations/:id/read','user',r=>s.read(actor(r),params(r).id,body(r)),[300,60]);
+ add('PUT','/conversations/:id/list-state','user',r=>s.setConversationListState(actor(r),params(r).id,body(r)),[180,60]);
  add('GET','/conversations/:id/trips','user',r=>s.trips(actor(r),params(r).id));
  add('POST','/conversations/:id/trips','verified',r=>s.createTrip(actor(r),params(r).id,body(r)),[30,3600]);
  add('PATCH','/trips/:id','verified',r=>s.amendTrip(actor(r),params(r).id,body(r)),[30,3600]);

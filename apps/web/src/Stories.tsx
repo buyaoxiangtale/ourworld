@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal,flushSync} from 'react-dom';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Forward, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Search, Send, Trash2, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Forward, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Plus, Search, Send, Trash2, X } from 'lucide-react';
 import type { Page, Place, Post, PostComment, PostCommentsPage, User } from '@yotrip/contracts';
 import { ApiError, api, send, upload } from './api';
 import { CityPicker } from './CityPicker';
@@ -11,8 +11,8 @@ import { formatDate } from './i18n';
 import { SlidePresence } from './SlidePresence';
 import { StoryText, CommentText } from './features/stories/StoryText';
 import './stories.css';
-type StoriesProps={city?:Place;onClose?:()=>void;userId?:string};
-export function Stories({city,onClose,userId}:StoriesProps){
+type StoriesProps={city?:Place;onClose?:()=>void;userId?:string;initialStory?:Post};
+export function Stories({city,onClose,userId,initialStory}:StoriesProps){
  const {t,user,requireAuth}=useApp();
  const community=!onClose&&!city&&!userId;
  const ownJournal=!!userId&&userId===user?.id;
@@ -36,18 +36,20 @@ export function Stories({city,onClose,userId}:StoriesProps){
     onChange={e=>{setInput(e.target.value);if(!e.target.value.trim())setQuery('');}}/>
    <button type="submit" aria-label={t('搜索','Search')}><Search size={19} aria-hidden="true"/></button>
   </form>}
-  <StoryFeed key={JSON.stringify([query,city?.id,userId])} query={community?query:''} community={community} ownJournal={ownJournal} city={city} userId={userId} revision={revision}/>
+  <StoryFeed key={JSON.stringify([query,city?.id,userId,initialStory?.id])} query={community?query:''} community={community} ownJournal={ownJournal} city={city} userId={userId} revision={revision} initialStory={initialStory} onClose={onClose}/>
   {compose&&<StoryComposer city={city} onClose={()=>setCompose(false)} onDone={()=>{setCompose(false);setRevision(n=>n+1);}}/>}
  </section>;
 }
 
-function StoryFeed({city,userId,community,ownJournal,query,revision}:StoriesProps&{community:boolean;ownJournal:boolean;query:string;revision:number}){
+function StoryFeed({city,userId,community,ownJournal,query,revision,initialStory,onClose}:StoriesProps&{community:boolean;ownJournal:boolean;query:string;revision:number}){
  const [detail,setDetail]=useState<{id:string;post?:Post}|null>(()=>{
+  if(initialStory)return {id:initialStory.id,post:initialStory};
   const id=community&&new URLSearchParams(location.search).get('story');
   return id?{id}:null;
  });
  const closeDetail=()=>{
   setDetail(null);
+  if(initialStory){onClose?.();return;}
   const url=new URL(location.href);
   if(community&&url.searchParams.has('story')){
    url.searchParams.delete('story');
@@ -178,12 +180,15 @@ function StoryFeed({city,userId,community,ownJournal,query,revision}:StoriesProp
 const postPath=(id:string)=>`/posts/${encodeURIComponent(id)}`;
 const isMissing=(error:unknown)=>error instanceof ApiError&&error.status===404;
 const photoLimit=9;
+const storyWritingFields='.story-writing input,.story-writing textarea';
 
-function useStoryKeyboard(active=true){
+function useStoryKeyboard(active=true,composerLayer?:RefObject<HTMLDivElement|null>){
  const {appViewport}=useApp();
  const [keyboardOpen,setKeyboardOpen]=useState(false);
+ const onFinishTyping=useRef<()=>void>(null);
  useLayoutEffect(()=>{
   const shell=appViewport.current?.closest<HTMLElement>('.app-shell');
+  const layer=composerLayer?.current;
   const viewport=window.visualViewport;
   if(!active||!shell||!viewport)return;
   const keyboard=(navigator as Navigator & {virtualKeyboard?:EventTarget & {boundingRect:DOMRectReadOnly}}).virtualKeyboard;
@@ -193,96 +198,159 @@ function useStoryKeyboard(active=true){
   let readerWidth=viewport.width;
   let holdReadingPosition=false;
   let composerHeight:number|undefined;
-  const sync=(settled=false)=>{
+  let fieldHandoffUntil=0;
+  let holdingComposerForHandoff=false;
+  let lastKeyboardOpen:boolean|undefined;
+  const viewportOrigin=()=>{
+   if(!layer)return [Math.max(0,viewport.offsetTop),Math.max(0,viewport.offsetLeft)] as const;
+   // The editor is positioned in the document. Use the visual viewport's
+   // document position even if WebKit reports a stale layout viewport offset.
+   const documentOrigin=document.documentElement.getBoundingClientRect();
+   const layerOrigin=layer.getBoundingClientRect();
+   return [Math.max(0,viewport.pageTop)+documentOrigin.top-layerOrigin.top,
+    Math.max(0,viewport.pageLeft)+documentOrigin.left-layerOrigin.left] as const;
+  };
+  const sync=(viewportSettled=false,[top,left]=viewportOrigin())=>{
    // Normalize pinch zoom. Some keyboards resize both viewports, others only the visual one.
    const height=viewport.height*viewport.scale;
    const field=document.activeElement;
-   const composing=field?.matches('.story-writing input,.story-writing textarea');
+   const composing=field?.matches(storyWritingFields);
    // A comment is written over the current page. Keep its layout through focus
    // and the keyboard's dismissal animation, even on layout-resizing browsers.
    const commenting=field?.matches('.story-comment-composer input')===true;
-   const dismissed=settled&&readerHeight-viewport.height<90;
+   const dismissed=viewportSettled&&readerHeight-viewport.height<90;
    if(viewport.width!==readerWidth||viewport.height>=readerHeight||(!commenting&&(!holdReadingPosition||dismissed))){
     readerHeight=viewport.height;
     readerWidth=viewport.width;
     holdReadingPosition=false;
    }
    if(commenting)holdReadingPosition=true;
-   shell.style.setProperty('--story-reader-height',`${readerHeight}px`);
-   // The document can own focus briefly between the title and body. Keep the
-   // pre-keyboard measurement until the viewport actually expands again.
+   if(!layer)shell.style.setProperty('--story-reader-height',`${readerHeight}px`);
+   // Keep the dock's resting position through the last frames of dismissal,
+   // even if losing focus already made the keyboard count as closed.
    const widthChanged=layoutWidth!==window.innerWidth;
-   if((!composing&&!commenting&&composerHeight===undefined)||widthChanged){
+   const idle=!composing&&!commenting&&composerHeight===undefined;
+   if(widthChanged||(idle&&(!layer||viewportSettled||height>=restingHeight))){
     restingHeight=height;
     layoutWidth=window.innerWidth;
    }
    const occluded=Math.max(restingHeight,window.innerHeight)-height;
    const reportedKeyboard=(keyboard?.boundingRect.height??0)>0;
-   const keyboardVisible=reportedKeyboard||(navigator.maxTouchPoints>0&&occluded>90);
-   // Switching fields can briefly report the full viewport. Restore the photo
-   // and publish controls only after the keyboard has actually settled closed.
-   if(keyboardVisible&&(composing||composerHeight!==undefined))composerHeight=viewport.height;
-   else if(settled||widthChanged)composerHeight=undefined;
-   setKeyboardOpen(composerHeight!==undefined||(commenting&&keyboardVisible));
-   shell.style.setProperty('--story-viewport-height',`${composerHeight??viewport.height}px`);
-   shell.style.setProperty('--story-viewport-width',`${viewport.width}px`);
-   shell.style.setProperty('--story-viewport-top',`${Math.max(0,viewport.offsetTop)}px`);
-   shell.style.setProperty('--story-viewport-left',`${Math.max(0,viewport.offsetLeft)}px`);
+   const visible=reportedKeyboard||(navigator.maxTouchPoints>0&&occluded>90);
+   // Expansion while the editor is blurred is a closing animation. A new
+   // focus event can still start a handoff if the user taps the other field.
+   if(!composing&&composerHeight!==undefined&&visible&&viewport.height>composerHeight)fieldHandoffUntil=0;
+   // Only hold the previous size when moving focus between writing fields.
+   // A native keyboard dismissal can restore the viewport with focus intact.
+   holdingComposerForHandoff=composerHeight!==undefined&&!visible&&!widthChanged&&performance.now()<fieldHandoffUntil;
+   if(visible&&(composing||composerHeight!==undefined))composerHeight=viewport.height;
+   else if(!holdingComposerForHandoff)composerHeight=undefined;
+   // A browser toolbar can leave the restored viewport slightly shorter,
+   // including when iOS closes the keyboard without moving focus.
+   const updateRestingHeight=!!layer&&!visible&&composerHeight===undefined&&height<restingHeight;
+   if(updateRestingHeight&&viewportSettled)restingHeight=height;
+   const keyboardOpen=composerHeight!==undefined||(commenting&&visible);
+   if(keyboardOpen!==lastKeyboardOpen){
+    lastKeyboardOpen=keyboardOpen;
+    setKeyboardOpen(keyboardOpen);
+   }
+   const surface=layer??shell;
+   const availableHeight=composerHeight??viewport.height;
+   surface.style.setProperty('--story-viewport-height',`${availableHeight}px`);
+   surface.style.setProperty('--story-viewport-width',`${viewport.width}px`);
+   surface.style.setProperty('--story-viewport-top',`${top}px`);
+   surface.style.setProperty('--story-viewport-left',`${left}px`);
+   if(layer)layer.style.setProperty('--story-composer-overlap',`${Math.max(0,restingHeight/viewport.scale-availableHeight)}px`);
+   return updateRestingHeight;
   };
-  // Some mobile keyboards finish their animation after the last viewport event.
-  let settled:number|undefined;
-  const measure=()=>{
-   sync();
-   window.clearTimeout(settled);
-   settled=window.setTimeout(()=>sync(true),450);
+  let settleTimer:number|undefined;
+  const measure=(origin?:ReturnType<typeof viewportOrigin>)=>{
+   const shorterRestingViewport=sync(false,origin);
+   window.clearTimeout(settleTimer);
+   if(holdReadingPosition||shorterRestingViewport)settleTimer=window.setTimeout(()=>sync(true),holdReadingPosition?450:160);
   };
   // During native keyboard animations WebKit can change the visible area
   // several frames before delivering its scroll/resize notification.
   let focusFrame=0;
-  const afterFocus=(event:FocusEvent)=>{
+  const followViewport=(measureFirst=false)=>{
    cancelAnimationFrame(focusFrame);
-   if(!(event.target instanceof HTMLElement)||!event.target.matches('.story-comment-field input,.story-writing input,.story-writing textarea')){
-    focusFrame=requestAnimationFrame(measure);
-    return;
-   }
    const until=performance.now()+900;
-   let previousTop=-1,previousHeight=-1;
+   let [previousTop,previousLeft]=viewportOrigin();
+   let previousHeight=viewport.height,previousWidth=viewport.width;
    const follow=(time:number)=>{
-    if(previousTop!==viewport.offsetTop||previousHeight!==viewport.height){
-     previousTop=viewport.offsetTop;
+    const origin=viewportOrigin();
+    if(measureFirst||previousTop!==origin[0]||previousLeft!==origin[1]||
+     previousHeight!==viewport.height||previousWidth!==viewport.width||
+     (holdingComposerForHandoff&&time>=fieldHandoffUntil)){
+     measureFirst=false;
+     [previousTop,previousLeft]=origin;
      previousHeight=viewport.height;
-     measure();
+     previousWidth=viewport.width;
+     measure(origin);
     }
     if(time<until)focusFrame=requestAnimationFrame(follow);
    };
    focusFrame=requestAnimationFrame(follow);
   };
+  const afterFocus=(event:FocusEvent)=>{
+   const target=event.target;
+   const writingField=target instanceof HTMLElement&&target.matches(storyWritingFields);
+   if(writingField&&composerHeight!==undefined)fieldHandoffUntil=performance.now()+180;
+   if(writingField||(target instanceof HTMLElement&&target.matches('.story-comment-field input'))){
+    followViewport(true);
+   }else{
+    cancelAnimationFrame(focusFrame);
+    focusFrame=requestAnimationFrame(()=>measure());
+   }
+  };
+  const onViewportChange=()=>{
+   measure();
+   if(composerHeight!==undefined||document.activeElement?.closest('.story-writing'))followViewport();
+  };
+  onFinishTyping.current=()=>{
+   fieldHandoffUntil=0;
+   onViewportChange();
+  };
   measure();
-  keyboard?.addEventListener('geometrychange',measure);
-  viewport.addEventListener('resize',measure);
-  viewport.addEventListener('scroll',measure);
-  window.addEventListener('resize',measure);
+  keyboard?.addEventListener('geometrychange',onViewportChange);
+  viewport.addEventListener('resize',onViewportChange);
+  viewport.addEventListener('scroll',onViewportChange);
+  window.addEventListener('resize',onViewportChange);
+  if(layer)window.addEventListener('scroll',onViewportChange);
   shell.addEventListener('focusin',afterFocus);
   shell.addEventListener('focusout',afterFocus);
   return ()=>{
-   window.clearTimeout(settled);
-   keyboard?.removeEventListener('geometrychange',measure);
-   viewport.removeEventListener('resize',measure);
-   viewport.removeEventListener('scroll',measure);
-   window.removeEventListener('resize',measure);
+   onFinishTyping.current=null;
+   window.clearTimeout(settleTimer);
+   keyboard?.removeEventListener('geometrychange',onViewportChange);
+   viewport.removeEventListener('resize',onViewportChange);
+   viewport.removeEventListener('scroll',onViewportChange);
+   window.removeEventListener('resize',onViewportChange);
+   if(layer)window.removeEventListener('scroll',onViewportChange);
    cancelAnimationFrame(focusFrame);
    shell.removeEventListener('focusin',afterFocus);
    shell.removeEventListener('focusout',afterFocus);
-   shell.style.removeProperty('--story-reader-height');
-   for(const name of ['height','width','top','left'])shell.style.removeProperty('--story-viewport-'+name);
+   const surface=layer??shell;
+   surface.style.removeProperty(layer?'--story-composer-overlap':'--story-reader-height');
+   for(const name of ['height','width','top','left'])surface.style.removeProperty('--story-viewport-'+name);
   };
- },[appViewport,active]);
- return keyboardOpen;
+ },[appViewport,active,composerLayer]);
+ return {keyboardOpen,onFinishTyping};
 }
 
 export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post;onClose:()=>void;onDone:(saved:Post)=>void}){
  const {t,locale,appViewport}=useApp();
- const keyboardOpen=useStoryKeyboard();
+ const composerLayer=useRef<HTMLDivElement>(null),publishDock=useRef<HTMLDivElement>(null);
+ const {keyboardOpen,onFinishTyping}=useStoryKeyboard(true,composerLayer);
+ useLayoutEffect(()=>{
+  const layer=composerLayer.current,footer=publishDock.current?.parentElement;
+  if(!layer||!footer)return;
+  const measure=()=>layer.style.setProperty('--story-publish-height',`${footer.getBoundingClientRect().height}px`);
+  measure();
+  const observer=new ResizeObserver(measure);
+  observer.observe(footer,{box:'border-box'});
+  return ()=>observer.disconnect();
+ },[]);
  const [writingField,setWritingField]=useState<'title'|'body'>('title');
  const writing=useRef<HTMLDivElement>(null);
  const cityFieldId=useId();
@@ -292,7 +360,7 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
  const savedCity=useLoad(async()=>post?.cityId?api<Place>(`/places/${encodeURIComponent(post.cityId)}`):undefined,[post?.cityId]);
  const currentCity=pickedCity??fixedCity??savedCity.data;
  const cityId=currentCity?.id??'';
- const cityValue=currentCity?.name[locale]??(post&&savedCity.loading?t('正在加载城市…','Loading city…'):t('选择城市','Choose a city'));
+ const cityValue=currentCity?.name[locale]??(post&&savedCity.loading?t('正在加载城市…','Loading city…'):t('选择城市','Choose city'));
  const [title,setTitle]=useState(post?.title??''),[body,setBody]=useState(post?.body??'');
  const [images,setImages]=useState<string[]>(post?.images??[]);
  const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState('');
@@ -354,7 +422,7 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
   finally{uploadBatch.current=null;if(!batch.signal.aborted)setUploading(false);}
  };
  const cityControl=<div className="story-city-field">
-  <MapPin size={19} aria-hidden="true"/>
+  <span className="story-city-icon"><MapPin size={17} aria-hidden="true"/></span>
   <div><span id={cityFieldId}>{t('关于哪个城市','Story location')}</span>
    {fixedCity?<strong className="story-city-value">{cityValue}</strong>:<button type="button" className="story-city-value"
     aria-haspopup="dialog" aria-labelledby={`${cityFieldId} ${cityFieldId}-value`} disabled={busy} onClick={()=>setChoosingCity(true)}>
@@ -362,50 +430,49 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
    </button>}
   </div>
  </div>;
- const footer=<>{cityControl}<Button type="button" busy={busy} disabled={uploading||!cityId||!title.trim()||!body.trim()} onClick={()=>void submit()}>
-  {post?t('保存修改','Save changes'):t('发布手记','Publish story')}<ArrowRight size={17} aria-hidden="true"/>
- </Button></>;
+ const footer=<div className="story-publish-dock" ref={publishDock} inert={keyboardOpen}>
+  <section className="story-editor-photos" aria-label={t('手记照片','Story photos')}>
+   {images.length>0&&<div className="story-editor-photo-heading"><span>{t('手记照片','Story photos')}</span><span>{images.length} / {photoLimit}</span></div>}
+   <div className="story-photo-strip" ref={photoStrip} aria-busy={uploading}>
+    {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-thumb">
+     <Cover src={src} alt={t(`照片 ${index+1}`,`Photo ${index+1}`)}/>
+     <button className="story-remove-photo" type="button" disabled={busy||uploading} aria-label={t(`移除照片 ${index+1}`,`Remove photo ${index+1}`)} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}><X size={15}/></button>
+     {index===0?<span className="story-cover-label">{t('封面','Cover')}</span>:<button type="button" className="story-set-cover" disabled={busy||uploading} aria-label={t(`将照片 ${index+1} 设为封面`,`Use photo ${index+1} as cover`)} onClick={()=>setImages(current=>[current[index],...current.filter((_,i)=>i!==index)])}>{t('设为封面','Set cover')}</button>}
+    </div>)}
+    {images.length<photoLimit&&<button type="button" className="story-add-photo" disabled={busy||uploading} onClick={()=>fileInput.current?.click()}>
+     <span className="story-add-icon" aria-hidden="true"><ImagePlus size={19}/></span>
+     <span className="story-add-photo-label">{uploading?t('上传中…','Uploading…'):t('添加照片','Add photos')}{images.length===0&&<small>{t('最多 9 张，首张为封面','Up to 9. First photo is the cover.')}</small>}</span>
+     {images.length===0&&!uploading&&<Plus className="story-add-photo-plus" size={17} aria-hidden="true"/>}
+    </button>}
+   </div>
+   <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy||uploading||images.length>=photoLimit} onChange={addPhotos}/>
+  </section>
+  <div className="story-publish-actions">{cityControl}<Button type="button" busy={busy} disabled={uploading||!cityId||!title.trim()||!body.trim()} onClick={()=>void submit()}>
+   {post?t('保存修改','Save changes'):t('发布手记','Publish')}<ArrowRight size={16} aria-hidden="true"/>
+  </Button></div>
+ </div>;
  const editorTitle=post?t('编辑手记','Edit story'):t('写手记','Write a story');
  const finishTyping=()=>{
   const field=document.activeElement;
   if(field instanceof HTMLElement&&writing.current?.contains(field))field.blur();
+  onFinishTyping.current?.();
  };
- const focusTappedField=(event:React.PointerEvent<HTMLDivElement>)=>{
-  const field=event.target;
-  if(event.pointerType!=='touch'||!event.isPrimary||
-     !(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement)||
-     field===document.activeElement)return;
-  // Transfer focus in the tap gesture before WebKit's default tap-to-reveal.
-  // The native click still places the caret at the tapped character.
-  field.focus({preventScroll:true});
- };
- return createPortal(<div className="story-window story-composer-layer" data-writing={keyboardOpen||undefined}><Modal title={editorTitle}
-  heading={keyboardOpen?<h2 className="story-writing-heading"><PenLine size={16} aria-hidden="true"/>{editorTitle}</h2>:undefined}
+ return createPortal(<div ref={composerLayer} className="story-window story-composer-layer" data-writing={keyboardOpen||undefined}>
+ <div className="story-composer-viewport"><Modal title={editorTitle}
+  heading={<h2 className="story-writing-heading"><span><PenLine size={16} aria-hidden="true"/></span>{editorTitle}</h2>}
   headerAction={keyboardOpen?<button type="button" className="story-finish-typing" aria-label={t('收起键盘','Dismiss keyboard')}
-   onMouseDown={e=>e.preventDefault()} onClick={finishTyping}><Check size={15} aria-hidden="true"/>{t('完成','Done')}</button>:undefined} onClose={requestClose} inert={confirmDiscard||choosingCity} className="story-composer-modal" footer={keyboardOpen?undefined:footer}>
+   onMouseDown={e=>e.preventDefault()} onClick={finishTyping}><Check size={15} aria-hidden="true"/>{t('完成','Done')}</button>:undefined} onClose={requestClose} inert={confirmDiscard||choosingCity} className="story-composer-modal" footer={footer}>
   <div className="story-editor">
-   <section className="story-editor-photos" aria-label={t('手记照片','Story photos')}>
-    {images.length>0&&<div className="story-editor-photo-heading"><span>{t('手记照片','Story photos')}</span><span>{images.length} / {photoLimit}</span></div>}
-    <div className="story-photo-strip" ref={photoStrip} aria-busy={uploading}>
-     {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-thumb">
-      <Cover src={src} alt={t(`照片 ${index+1}`,`Photo ${index+1}`)}/>
-      <button className="story-remove-photo" type="button" disabled={busy||uploading} aria-label={t(`移除照片 ${index+1}`,`Remove photo ${index+1}`)} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}><X size={14}/></button>
-      {index===0?<span className="story-cover-label">{t('封面','Cover')}</span>:<button type="button" className="story-set-cover" disabled={busy||uploading} aria-label={t(`将照片 ${index+1} 设为封面`,`Use photo ${index+1} as cover`)} onClick={()=>setImages(current=>[current[index],...current.filter((_,i)=>i!==index)])}>{t('设为封面','Set cover')}</button>}
-     </div>)}
-     {images.length<photoLimit&&<button type="button" className="story-add-photo" disabled={busy||uploading} onClick={()=>fileInput.current?.click()}>
-      <span className="story-add-icon" aria-hidden="true"><ImagePlus size={26}/></span>
-      <span>{uploading?t('上传中…','Uploading…'):t('添加照片','Add photos')}{images.length===0&&<small>{t('选填 · 最多 9 张，首张为封面','Optional · Up to 9 photos, first is the cover')}</small>}</span>
-     </button>}
-    </div>
-    <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy||uploading||images.length>=photoLimit} onChange={addPhotos}/>
-   </section>
-   <div className="story-writing" ref={writing} onPointerUpCapture={focusTappedField}>
-    <input className="story-title-input" aria-label={t('标题','Title')} onFocus={()=>setWritingField('title')} placeholder={keyboardOpen?t('手记标题','Story title'):t('给手记起个标题','Give your story a title')}
+   <div className="story-writing" ref={writing}>
+    <input className="story-title-input" aria-label={t('标题','Title')} onFocus={()=>setWritingField('title')} placeholder={t('给手记起个标题','Give your story a title')}
      value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} disabled={busy} required/>
-    <textarea aria-label={t('正文','Story')} onFocus={()=>setWritingField('body')} placeholder={t('写下旅途中想记住的事…','What do you want to remember about this trip?')}
-     value={body} onChange={e=>setBody(e.target.value)} rows={6} maxLength={15000} disabled={busy} required/>
-    {keyboardOpen&&<div className="story-writing-count"><span>{writingField==='title'?t('标题','Title'):t('正文','Story')}</span>
-     {writingField==='title'?title.length:body.length} / {writingField==='title'?'160':'15,000'}</div>}
+    <div className="story-writing-body">
+     <textarea aria-label={t('正文','Story')} onFocus={()=>setWritingField('body')}
+      placeholder={t('写下旅途中想记住的事…','What do you want to remember about this trip?')}
+      value={body} onChange={e=>setBody(e.target.value)} rows={6} maxLength={15000} disabled={busy} required/>
+    </div>
+    <div className="story-writing-count" aria-hidden={!keyboardOpen}><span>{writingField==='title'?t('标题','Title'):t('正文','Story')}</span>
+     {writingField==='title'?title.length:body.length} / {writingField==='title'?'160':'15,000'}</div>
    </div>
    <ErrorBox message={error||(!currentCity?savedCity.error:'')} retry={error?undefined:savedCity.reload}/>
   </div>
@@ -417,7 +484,7 @@ export function StoryComposer({city,post,onClose,onDone}:{city?:Place;post?:Post
   </div>
  </Modal>}
  <SlidePresence>{choosingCity&&<CityPicker mode="single" initialCityId={cityId||post?.cityId||''}
-  onClose={()=>setChoosingCity(false)} onConfirm={place=>{setPickedCity(place);setChoosingCity(false);}}/>}</SlidePresence></div>,appViewport.current??document.body);
+  onClose={()=>setChoosingCity(false)} onConfirm={place=>{setPickedCity(place);setChoosingCity(false);}}/>}</SlidePresence></div></div>,appViewport.current??document.body);
 }
 
 function StoryGallery({images}:{images:string[]}){
@@ -534,7 +601,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const [editing,setEditing]=useState(false),[deleting,setDeleting]=useState<'post'|PostComment|null>(null);
  const [sharing,setSharing]=useState(false);
  const [unavailable,setUnavailable]=useState(false);
- const keyboardOpen=useStoryKeyboard(!editing&&!unavailable&&!details.error);
+ const {keyboardOpen}=useStoryKeyboard(!editing&&!unavailable&&!details.error);
  const commentsHeading=useRef<HTMLHeadingElement>(null);
  const revealSavedComment=useRef(false);
  const showComments=()=>{

@@ -19,6 +19,67 @@
 }
 .profile-credits a:is(:hover,:focus-visible){color:var(--ow-ink)}
 .profile-stories{overscroll-behavior:contain}
+.profile-journey-stats{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ margin:12px 0 20px;
+ padding:8px 0;
+ border:1px solid var(--ow-line);
+ border-radius:16px;
+ background:var(--ow-surface);
+ text-align:center
+}
+.profile-journey-stats>div{
+ display:flex;
+ flex-direction:column-reverse;
+ justify-content:center;
+ gap:3px;
+ padding:0 5px
+}
+.profile-journey-stats>div+div{border-inline-start:1px solid var(--ow-line)}
+.profile-journey-stats dt{color:var(--ow-inkMuted);font-size:11px;line-height:1.3}
+.profile-journey-stats dd{margin:0;color:var(--ow-ink);font-size:18px;line-height:1.1;font-weight:650;font-variant-numeric:tabular-nums}
+.profile-latest-story{
+ display:grid;
+ gap:12px;
+ padding-block:6px
+}
+.profile-latest-story-card{
+ display:grid;
+ grid-template-columns:minmax(70px,33%) minmax(0,1fr) auto;
+ align-items:center;
+ gap:10px;
+ width:100%;
+ min-height:104px;
+ padding:0 12px 0 0;
+ overflow:hidden;
+ border:1px solid var(--ow-line);
+ border-radius:16px;
+ background:var(--ow-surface);
+ color:var(--ow-ink);
+ text-align:start
+}
+.profile-latest-story-card:is(:hover,:focus-visible){border-color:var(--ow-controlOutline);background:var(--ow-raised)}
+.profile-latest-story-card .profile-latest-story-image{display:block;align-self:stretch;width:100%;height:102px;min-height:0;object-fit:cover;border-radius:0}
+.profile-latest-story-card .profile-latest-story-placeholder{display:grid;place-items:center;background:var(--ow-upload);color:var(--ow-accentEnd)}
+.profile-latest-story-copy{display:grid;gap:5px;min-width:0;padding-block:8px}
+.profile-latest-story-copy strong,.profile-latest-story-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-latest-story-copy strong{font-size:15px;font-weight:600}
+.profile-latest-story-copy small,.profile-latest-story-card>svg{color:var(--ow-inkMuted)}
+.profile-latest-story-copy small{font-size:12px;color:var(--ow-inkMuted)}
+.profile-latest-story-empty{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ padding:6px 8px 6px 14px;
+ border:1px solid var(--ow-line);
+ border-radius:14px;
+ background:var(--ow-surface);
+ color:var(--ow-inkMuted);
+ font-size:14px
+}
+body:has(.app-shell) .profile-latest-story-publish.button{flex:none;min-height:44px;padding:6px 12px;gap:6px;font-size:13px;white-space:nowrap}
 .settings-language{display:grid;gap:8px;font-size:14px}
 .settings-language-options{
  display:grid;
@@ -46,18 +107,36 @@
 .settings-language-options>button>svg{position:absolute;inset-inline-end:7px;top:50%;transform:translateY(-50%)}
 body:has(.app-shell) .settings-language-options>button:focus-visible{outline-offset:-3px}
 body:has(.app-shell) .owner-profile-page{padding:0 16px 24px;background:var(--ow-bg);color:var(--ow-ink)}
-.owner-overview{position:relative;padding-top:20px}
-.owner-toolbar{position:sticky;top:12px;z-index:4;display:flex;justify-content:flex-end;gap:8px;height:0;overflow:visible;pointer-events:none}
+.owner-overview{position:relative;padding-top:10px}
+.owner-toolbar{position:sticky;top:10px;z-index:4;display:flex;justify-content:flex-end;gap:8px;min-height:44px;pointer-events:none}
 body:has(.app-shell) .owner-toolbar .icon-button{pointer-events:auto;flex:none;width:44px;height:44px;border:1px solid var(--ow-line);border-radius:50%;background:var(--ow-surface);color:var(--ow-inkMuted)}
 body:has(.app-shell) .owner-toolbar .icon-button.owner-toolbar-edit{background:var(--ow-raised);color:var(--ow-accent)}
 body:has(.app-shell) .owner-toolbar .icon-button:hover{border-color:var(--ow-controlOutline);color:var(--ow-accentHover)}
-.owner-identity{display:flex;align-items:center;gap:16px;min-height:128px;padding:8px 0 22px}
-.owner-avatar{position:relative;flex:none;width:78px;aspect-ratio:1;padding:0;margin:8px 0 4px;border-radius:19px;background:var(--ow-raised)}
+body:has(.app-shell) .owner-overview[data-mode="edit"] .owner-toolbar-edit{border-color:var(--ow-accent);background:var(--ow-accent);color:var(--ow-accentInk)}
+.owner-identity{display:flex;align-items:center;gap:14px;padding:2px 0 12px}
+.owner-avatar{position:relative;flex:none;width:78px;aspect-ratio:1;padding:0;margin:0;border-radius:19px;background:var(--ow-raised)}
 .owner-avatar .cover,.owner-avatar-empty{display:grid;place-items:center;width:100%;height:100%;border-radius:inherit;object-fit:cover}
 .owner-avatar-empty{background:var(--ow-photoMat);color:var(--ow-accentInk);font-size:27px;font-weight:650}
 .owner-avatar-edit{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:26px;height:26px;border:2px solid var(--ow-bg);border-radius:50%;background:var(--ow-accent);color:var(--ow-accentInk)}
-body:has(.app-shell) .profile-identity .profile-portrait.has-avatar{width:96px;height:96px;margin-inline:auto;border-radius:22px}
-body:has(.app-shell) .profile-identity .profile-portrait.has-avatar .cover{object-fit:cover;object-position:center}
+body:has(.app-shell) .compact-profile-identity{display:flex;align-items:center;gap:14px;padding:0 0 12px}
+body:has(.app-shell) .compact-profile-identity .profile-portrait{display:block;flex:none;width:78px;height:78px;margin:0;border-radius:19px}
+body:has(.app-shell) .compact-profile-identity .profile-portrait .cover{object-fit:cover;object-position:center}
+body:has(.app-shell) .compact-profile-identity h2{margin:0;font-size:24px;overflow-wrap:anywhere}
+.profile-identity-copy{display:grid;gap:4px;min-width:0;flex:1}
+body:has(.app-shell) :is(.owner-identity-copy,.profile-identity-copy) .profile-signature{
+ display:-webkit-box;
+ -webkit-box-orient:vertical;
+ -webkit-line-clamp:2;
+ overflow:hidden;
+ overflow-wrap:anywhere;
+ margin:3px 0 0;
+ color:var(--ow-inkMuted);
+ font-size:14px;
+ line-height:1.45
+}
+.profile-guide-badge{display:inline-flex;align-items:center;gap:4px;color:var(--ow-accent);font-size:12px}
+body:has(.app-shell) .guide-verification-consent{display:flex;align-items:flex-start;gap:8px}
+body:has(.app-shell) .guide-verification-consent input{width:18px;height:18px;min-height:0;flex:none;margin:0;accent-color:var(--ow-accent)}
 .profile-avatar-editor.modal{max-width:300px;border-radius:20px}
 .profile-avatar-editor>.modal-header{padding:4px 6px 2px 14px}
 body:has(.app-shell) .profile-avatar-editor .modal-header h2{font-size:18px}
@@ -77,18 +156,29 @@ body:has(.app-shell) .avatar-crop-zoom input[type=range]{width:100%;min-height:4
 .avatar-editor-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 body:has(.app-shell) .avatar-editor-actions .button{min-height:44px;padding:8px;font-size:13px}
 .avatar-editor-actions svg{flex:none}
-.owner-identity-copy{min-width:0;flex:1;padding-top:44px}
-.owner-kicker{display:block;font-size:11px;font-weight:500;color:var(--ow-accentEnd);margin-bottom:4px}
-.owner-name{display:flex;align-items:center;gap:7px;min-width:0}
-body:has(.app-shell) .owner-name h1{font-size:28px;line-height:1.22;letter-spacing:-.04em;font-weight:600;margin:0;overflow-wrap:anywhere}
-.owner-name>svg{flex:none;color:var(--ow-accent)}
-.owner-preview{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--ow-accent);font-size:14px;text-align:left}
+.owner-identity-copy{min-width:0;flex:1}
+body:has(.app-shell) .owner-name h1{font-size:24px;line-height:1.22;letter-spacing:-.04em;font-weight:600;margin:0;overflow-wrap:anywhere}
+.owner-identity-actions{display:flex;align-items:center;flex-wrap:wrap;column-gap:12px}
+.owner-details-edit{padding:0;text-align:left}
+.owner-details-edit svg{flex:none}
+.owner-preview{display:inline-flex;align-items:center;gap:6px;min-height:32px;color:var(--ow-accent);font-size:12px;text-align:left}
 .owner-provider{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ow-focus);margin:0 0 16px}
 .owner-completion{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;padding:10px 14px;margin-bottom:18px;background:var(--ow-surface);border-radius:28px;font-size:14px;font-weight:600;text-align:left}
 .owner-completion>svg:first-child{color:var(--ow-nope);flex:none}
 .owner-completion>span{flex:1}
 .owner-completion>svg:last-child{color:var(--ow-inkMuted);flex:none}
 body:has(.app-shell) .owner-profile-page .profile-chips{gap:8px 6px;margin:0 0 24px}
+body:has(.app-shell) :is(.owner-profile-page,.profile-render) .profile-chips-rail{
+ flex-wrap:nowrap;
+ gap:6px;
+ max-width:100%;
+ margin:0 0 16px;
+ padding:3px 2px;
+ overflow-x:auto;
+ overscroll-behavior-x:contain;
+ scrollbar-width:thin
+}
+body:has(.app-shell) .profile-chips-rail .profile-chip{flex:none;max-width:100%;white-space:nowrap}
 body:has(.app-shell) .owner-profile-page .profile-chip,body:has(.app-shell) .owner-profile-page button.profile-chip.is-empty{position:relative;gap:7px;min-height:40px;max-width:100%;padding:8px 12px;border:0;border-radius:24px;font-size:12px;font-weight:400}
 body:has(.app-shell) .owner-profile-page .profile-chip .red-dot{position:absolute;right:4px;top:0;width:7px;height:7px}
 .owner-section{margin:0 0 26px}
@@ -96,16 +186,16 @@ body:has(.app-shell) .owner-profile-page .profile-chip .red-dot{position:absolut
 body:has(.app-shell) :is(.owner-section-heading,.photo-wall-header) h2{font-size:26px;margin:0}
 body:has(.app-shell) .owner-section-heading h2{font-weight:600;line-height:1.4;letter-spacing:-.035em}
 .owner-section-heading>svg{color:var(--ow-nope)}
-body:has(.app-shell) p.owner-section-hint{font-size:13px;line-height:1.5;margin:4px 10px 14px;color:var(--ow-inkMuted)}
-body:has(.app-shell) p.owner-section-hint.needs-attention{color:var(--ow-nope)}
 .photo-wall{padding:0 6px}
 .photo-wall-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 body:has(.app-shell) .photo-wall-header h2{font-weight:650;line-height:1.3;letter-spacing:-.04em}
-.photo-wall-manage,.photo-wall-slogan{display:flex;align-items:center;gap:7px;color:var(--ow-inkMuted)}
-.photo-wall-manage,.photo-wall-slogan{min-height:44px}
-.photo-wall-manage{flex:none;padding:6px 0 6px 8px;font-size:12px;color:var(--ow-accent)}
+.photo-wall-manage,.photo-wall-slogan,.owner-details-edit{display:flex;align-items:center;gap:7px;min-height:44px;color:var(--ow-inkMuted)}
+.photo-wall-manage,.owner-details-edit{font-size:12px;color:var(--ow-accent)}
+.photo-wall-manage{flex:none;padding:6px 0 6px 8px}
 .photo-wall-slogan{color:var(--ow-inkMuted);margin:1px 0 12px;padding:4px 0;max-width:100%;font-size:14px;line-height:1.55;text-align:left}
 .photo-wall-slogan span{white-space:pre-wrap;overflow-wrap:anywhere}
+body:has(.app-shell) p.photo-wall-slogan{min-height:0;margin:8px 0 12px;padding:0}
+.owner-overview[data-mode="preview"] .photo-wall-grid{margin-top:10px}
 .photo-wall :is(.photo-wall-slogan,.photo-wall-manage) svg{flex:none}
 .photo-wall-slogan.is-empty{color:var(--ow-inkFaint)}
 .photo-wall-grid{--photo-wall-height:clamp(212px,64vw,326px);display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:9px;align-items:start}
@@ -137,9 +227,10 @@ body:has(.app-shell) .photo-wall-header h2{font-weight:650;line-height:1.3;lette
 .profile-empty-action:focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:-2px}
 .photo-wall :is(button,.photo-wall-primary,.photo-wall-secondary):focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:-2px}
 .profile-hobby-heading{justify-content:space-between}
-.profile-hobby-cards{position:relative;display:flex;gap:12px;width:100%;min-width:0;margin:10px 0;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
-.profile-hobby-card{flex:0 0 100%;min-width:0;box-sizing:border-box;align-self:flex-start;padding:8px 8px 12px;border-radius:20px;background:var(--ow-surface);color:var(--ow-ink);scroll-snap-align:start}
-.profile-hobby-media{position:relative;width:100%;aspect-ratio:1.88;overflow:hidden;border-radius:15px;background:var(--ow-upload)}
+.profile-hobby-cards{--hobby-card-gap:10px;position:relative;display:flex;gap:var(--hobby-card-gap);width:100%;min-width:0;margin:10px 0;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.profile-hobby-card{flex:0 0 calc((100% - var(--hobby-card-gap)) / 2);min-width:0;box-sizing:border-box;align-self:flex-start;padding:6px 6px 10px;border-radius:16px;background:var(--ow-surface);color:var(--ow-ink);scroll-snap-align:start}
+.profile-hobby-card:only-child{flex-basis:100%}
+.profile-hobby-media{position:relative;width:100%;aspect-ratio:1;overflow:hidden;border-radius:12px;background:var(--ow-upload)}
 .profile-hobby-card-photos{position:absolute;inset:0;height:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;scrollbar-width:none}
 .profile-hobby-cards::-webkit-scrollbar,.profile-hobby-card-photos::-webkit-scrollbar{display:none}
 .profile-hobby-card-photos img{display:block;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always}
@@ -162,7 +253,7 @@ body:has(.app-shell) .owner-profile-page .profile-management{margin:0;padding:0;
 @media(max-width:360px){.owner-identity{gap:12px}.owner-avatar{width:66px;border-radius:16px}.photo-wall-grid{gap:7px}}
 @media(prefers-reduced-motion:no-preference){.owner-toolbar button{transition:background-color .16s ease}}
 
-body:has(.app-shell) .modal.profile-gallery-editor{background:var(--ow-bg)}
+body:has(.app-shell) .modal:is(.profile-gallery-editor,.profile-hobbies-editor){background:var(--ow-bg)}
 body:has(.app-shell) .profile-gallery-editor .photo-wall-field{display:grid;gap:8px;color:var(--ow-accentEnd);font-size:13px}
 .profile-gallery-editor .profile-card-editor{min-width:0}
 .profile-gallery-editor .photo-wall-field textarea{width:100%;min-width:0;border:1px solid var(--ow-controlOutline);background:var(--ow-raised);color:var(--ow-ink)}
@@ -217,7 +308,7 @@ body:has(.app-shell) .service-cities-search input{min-width:0;flex:1;border:0;ba
 
 .service-cities-search input::-webkit-search-cancel-button{appearance:none;-webkit-appearance:none}
 
-.life-puzzle-layout{display:grid;grid-template-columns:minmax(0,1fr) 39%;margin-top:12px;border:1px solid var(--ow-line);border-radius:22px;overflow:hidden;background:var(--ow-surface)}
+.life-puzzle-layout{display:grid;grid-template-columns:minmax(0,1fr) 39%;margin-top:12px;border:1px solid var(--ow-line);border-radius:22px;overflow:auto hidden;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:var(--ow-line) transparent;background:var(--ow-surface)}
 .life-puzzle-bio,.life-puzzle-gallery{min-width:0;min-height:0}
 .life-puzzle-bio{contain:size;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:clamp(10px,3vw,14px);background:radial-gradient(circle,var(--ow-line) 1px,transparent 1px) 0 0 / 13px 13px,var(--ow-surface)}
 .life-puzzle-bio.has-bio-background{background:var(--ow-surface)}
@@ -232,10 +323,10 @@ body:has(.app-shell) .life-puzzle-layout h3{margin:0;font-size:clamp(14px,4vw,20
 body:has(.app-shell) .life-puzzle-bio p{min-height:0;margin:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--ow-line) transparent;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ow-ink)}
 .life-puzzle-gallery{container-type:inline-size;border-inline-start:1px solid var(--ow-line);background:var(--ow-raised)}
 .life-puzzle-gallery .life-puzzle-svg{height:200cqw}
-.life-puzzle-gallery .life-puzzle-viewport{overflow-x:auto;overflow-y:hidden;border-radius:0}
+.life-puzzle-gallery .life-puzzle-viewport{overflow:visible;border-radius:0}
 .life-puzzle-board{width:100%;min-width:0;margin-inline:auto}
 .life-puzzle-viewport{overflow:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:var(--ow-line) transparent;border-radius:10px}
-.life-puzzle-gallery .life-puzzle-viewport:focus-visible{outline-offset:-2px}
+.life-puzzle-layout:focus-visible{outline-offset:-2px}
 .life-puzzle-svg{display:block;height:auto;user-select:none}
 .life-puzzle-fill{fill:var(--ow-upload)}
 .life-puzzle-plus{fill:var(--ow-accent);font-size:66px;font-weight:400}
@@ -245,18 +336,22 @@ body:has(.app-shell) .life-puzzle-bio p{min-height:0;margin:0;overflow:auto;scro
 .life-puzzle-hit:focus-visible{stroke:var(--ow-inkMuted);stroke-width:8;outline:none}
 .life-puzzle-navigation{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .life-puzzle-navigation .icon-button{width:28px;height:30px;padding:0;color:var(--ow-accent)}
-.life-puzzle-edit.button{flex:none;min-height:34px;padding:5px 12px;border-radius:20px;color:var(--ow-accent);font-size:12px;white-space:nowrap}
-.life-puzzle-editor{display:grid;gap:12px;margin-top:10px;padding:14px;border:1px solid var(--ow-line);border-radius:16px;background:var(--ow-surface)}
-.life-puzzle-editor header,.life-puzzle-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.life-puzzle-editor{display:grid;gap:4px;margin-top:6px;padding:8px 10px;border:1px solid var(--ow-line);border-radius:16px;background:var(--ow-surface)}
+.life-puzzle-editor header,.life-puzzle-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px}
 .life-puzzle-editor header span{font-size:12px;color:var(--ow-inkMuted)}
-.life-puzzle-controls{display:grid;gap:4px;min-width:0;margin:0;padding:0;border:0}
+.life-puzzle-controls{display:grid;min-width:0;margin:0;padding:0;border:0}
 .life-puzzle-controls label{display:grid;grid-template-columns:6em minmax(0,1fr) 3em;align-items:center;gap:8px;font-size:12px}
-body:has(.app-shell) .life-puzzle-controls input[type=range]{height:34px;padding:0;border:0;background:transparent;accent-color:var(--ow-accent)}
-.life-puzzle-story summary{color:var(--ow-accentEnd);font-size:13px;cursor:pointer}
-.life-puzzle-story label{display:grid;gap:5px;margin-top:9px;font-size:12px}
-.life-puzzle-actions .button{min-height:38px;padding:7px 10px}
+body:has(.app-shell) .life-puzzle-controls input[type=range]{min-height:32px;height:32px;padding:0;border:0;background:transparent;accent-color:var(--ow-accent)}
+.life-puzzle-story summary{min-height:26px;padding-block:3px;color:var(--ow-accentEnd);font-size:13px;cursor:pointer}
+.life-puzzle-story label{display:grid;gap:3px;margin-top:5px;font-size:12px}
+body:has(.app-shell) .life-puzzle-editor .button{min-height:38px;padding:5px 10px;font-size:12px}
+.life-puzzle-edit.button{flex:none;white-space:nowrap}
 .life-puzzle-actions .ghost{color:var(--ow-danger)}
 @media(max-width:360px){.life-puzzle-bio{padding:10px}.life-puzzle-layout{grid-template-columns:minmax(0,1fr) 38%}}
+.life-puzzle-layout[data-columns="1"]{grid-template-columns:minmax(0,1fr)}
+.life-puzzle-layout[data-columns="1"] .life-puzzle-bio{contain:none;min-height:100px}
+.life-puzzle-layout[data-columns="1"] .life-puzzle-gallery{border-inline-start:0}
+.life-puzzle-layout[data-columns="1"] .life-puzzle-svg{height:clamp(188px,64vw,280px)}
 .profile-photo-story{margin:0;display:flex;flex-direction:column;gap:14px}
 .profile-photo-story>.cover{width:100%;max-height:420px;object-fit:cover;border-radius:16px}
 .profile-photo-story>figcaption{font-size:16px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -340,29 +435,21 @@ body:has(.app-shell) .profile-rate-bounds input{width:100%;min-height:56px;font-
   padding-block-start:max(20px,env(safe-area-inset-top,0px))
  }
  .profile-page .modal:has(input:not([type=file]),textarea){max-height:100%}
- .profile-page .modal-body,.profile-about-editor-body,.profile-hobbies-scroll{overflow-anchor:none}
- .profile-hobbies-scroll{container-type:size}
- :root[data-soft-keyboard] .profile-hobby-intro-field textarea{max-height:max(56px,100cqh)}
+ .profile-page .modal-body,.profile-about-editor-body{overflow-anchor:none}
+ :root[data-soft-keyboard] .profile-hobby-intro-field textarea{max-height:max(56px,calc(var(--app-height,100dvh) - 140px))}
  :root[data-soft-keyboard] .mobile-app:has(>.tab-panel:not([style*="none"]) .life-puzzle-story[open])>.bottom-nav{display:none}
  :root[data-soft-keyboard] .mobile-app>.tab-panel:not([style*="none"]):has(.life-puzzle-story[open]){height:100%;overflow-anchor:none}
 }
 @media(max-width:599px){.profile-card-sheet{height:calc(100% - max(48px,env(safe-area-inset-top,0px)))}}
-.profile-hobbies-header{flex:none;padding:16px 16px 0}
-.profile-hobbies-controls{display:flex;align-items:center;justify-content:space-between;margin:0 0 24px}
-body:has(.app-shell) .profile-hobbies-controls .icon-button{width:46px;height:46px;border:1px solid var(--ow-line);border-radius:50%;background:var(--ow-surface);color:var(--ow-ink)}
-body:has(.app-shell) .profile-hobbies-controls .profile-hobbies-save{background:var(--ow-accent);color:var(--ow-accentInk);border-color:transparent}
-body:has(.app-shell) .profile-hobbies-controls .profile-hobbies-save:disabled{background:var(--ow-surface);color:var(--ow-inkFaint);opacity:1}
-.profile-hobbies-title{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
-body:has(.app-shell) .profile-hobbies-title h2{margin:0;font-size:32px;line-height:1.35;font-weight:500;letter-spacing:-.04em}
-.profile-hobbies-title>span{flex:none;font-size:15px;font-variant-numeric:tabular-nums;color:var(--ow-accentEnd)}
-body:has(.app-shell) .profile-hobbies-header>p{margin:16px 0 14px;font-size:14px;line-height:1.65;color:var(--ow-inkMuted)}
-.profile-hobbies-search{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 12px;border:1px solid var(--ow-controlOutline);border-radius:30px;background:var(--ow-surface);color:var(--ow-inkMuted)}
+.profile-hobbies-editor>.modal-body{min-height:0}
+.profile-hobbies-editor>.modal-footer{display:grid;flex:none;padding:10px 20px 16px;border-top:1px solid var(--ow-line)}
+.profile-hobbies-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.profile-hobbies-count{flex:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ow-accentEnd)}
+.profile-hobbies-search{display:flex;align-items:center;flex:1;min-width:0;gap:9px;min-height:46px;padding:0 12px;border:1px solid var(--ow-controlOutline);border-radius:30px;background:var(--ow-surface);color:var(--ow-inkMuted)}
 body:has(.app-shell) .profile-hobbies-search input{flex:1;min-width:0;width:0;min-height:44px;padding:8px 0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ow-ink);font-size:16px;outline:none}
 body:has(.app-shell) .profile-hobbies-search input::placeholder{color:var(--ow-inkFaint)}
 .profile-hobbies-search input::-webkit-search-cancel-button{appearance:none}
 body:has(.app-shell) .profile-hobbies-search .icon-button{min-width:32px;min-height:32px;padding:4px;color:var(--ow-inkMuted)}
-.profile-hobbies-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:24px 12px calc(32px + env(safe-area-inset-bottom,0px));scrollbar-width:none}
-.profile-hobbies-scroll::-webkit-scrollbar{display:none}
 .profile-hobby-category{margin:0 0 16px;padding:18px 14px 12px;border:1px solid var(--ow-line);border-radius:22px;background:var(--ow-surface)}
 .profile-hobby-category:last-child{margin-bottom:0}
 body:has(.app-shell) .profile-hobby-category h3{margin:0 0 16px;font-size:18px;line-height:1.5;font-weight:500;letter-spacing:0}
@@ -375,7 +462,7 @@ body:has(.app-shell) .profile-hobby-category h3{margin:0 0 16px;font-size:18px;l
 .profile-hobby-pills>button[aria-checked=true]:disabled{opacity:1;border-color:var(--ow-line)}
 .profile-hobby-more{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;padding:12px 0;margin-top:14px;color:var(--ow-accentEnd);font-size:13px}
 .profile-hobby-more>span{flex:1;height:1px;background:var(--ow-line)}
-.profile-hobbies-scroll>.error-box{margin:0 0 20px}
+.profile-hobbies-editor .error-box{margin:0 0 16px}
 .profile-hobby-image-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px;padding:13px 14px;border:1px solid var(--ow-line);border-radius:16px;background:var(--ow-surface);color:var(--ow-ink);font-size:14px}
 body:has(.app-shell) .profile-hobby-image-heading{margin:0;font-size:14px;font-weight:600;color:var(--ow-accentEnd);letter-spacing:0}
 .profile-hobby-image-choices{position:relative;display:flex;gap:6px;min-width:0;padding:4px;overflow-x:auto;overscroll-behavior-x:contain;border-radius:14px;background:var(--ow-bg);scrollbar-width:thin;scrollbar-color:var(--ow-controlOutline) transparent}
@@ -398,9 +485,8 @@ body:has(.app-shell) .profile-hobby-image-choices button[aria-pressed="true"]:fo
 .profile-hobby-intro-field textarea{width:100%;box-sizing:border-box;resize:vertical;background:var(--ow-raised);color:var(--ow-ink)}
 
 
-body:has(.app-shell) .profile-hobbies-sheet .error-box{background:color-mix(in srgb,var(--ow-danger) 16%,var(--ow-surface));color:var(--ow-danger)}
-body:has(.app-shell) .profile-hobbies-sheet .empty{color:var(--ow-ink)}
-body:has(.app-shell) .profile-hobbies-sheet .empty p{color:var(--ow-inkMuted)}
+body:has(.app-shell) .profile-hobbies-editor .empty{color:var(--ow-ink)}
+body:has(.app-shell) .profile-hobbies-editor .empty p{color:var(--ow-inkMuted)}
 
 /* Personal-profile overlays: pages slide, compact dialogs fade. */
 @keyframes profilePageSlideIn{from{translate:0 100%}to{translate:0 0}}
@@ -415,7 +501,7 @@ body:has(.app-shell) .profile-hobbies-sheet .empty p{color:var(--ow-inkMuted)}
 .profile-photo-dots>button>span{display:block;width:6px;height:6px;border-radius:6px;background:var(--ow-inkFaint)}
 .profile-photo-dots>button[aria-current=true]>span{width:17px;background:var(--ow-accent)}
 
-body:has(.app-shell) :is(.profile-about-save,.profile-hobbies-save):hover:not(:disabled){background:var(--ow-accentHover)}
+body:has(.app-shell) .profile-about-save:hover:not(:disabled){background:var(--ow-accentHover)}
 /* A profile field has one focus indicator, on the control or on its visible wrapper. */
 body:has(.app-shell) :where(.profile-page [role="dialog"],.profile-card-sheet,.life-puzzle-story) :is(
  input:not([type="file"],[type="range"],[type="checkbox"],[type="radio"]),textarea,select

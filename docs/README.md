@@ -13,4 +13,3 @@
 | 测试、集成及压测 | [测试指南](testing/README.md) |
 | 各端验收范围 | [验收清单](testing/validation.md) |
 | 图像来源与署名 | [地球素材](assets/earth.md) |
-| 历史视觉及改版记录 | [归档](archive/README.md) |

@@ -19,6 +19,7 @@ uv run yotrip check
 uv run yotrip browsers
 uv run yotrip test web auth-session
 uv run yotrip test web profile-owner
+uv run yotrip test web profile-guide
 uv run yotrip test web profile-items
 uv run yotrip test web profile-hobbies
 uv run yotrip test web profile-package-cities
@@ -42,6 +43,8 @@ uv run yotrip test web locale
 ```
 
 `profile-*` 和 `slide-exit` 使用接口夹具；`globe-country-dialog` 使用两次触摸的桥接夹具，验证国家信息不会被后续兼容点击误关，并检查正常点击与键盘关闭。`country-cities` 验证国家弹窗到城市卡片的导航、触摸横滑、鼠标拖动、方向键切换、返回位置保留，以及空数据、单城市和失败重试。`globe-recovery` 使用真实 WebGL 与接口夹具，模拟上下文丢失、返回页面、静止画面缩放和恢复超时。`globe` 使用真实地点 API；`globe-boundaries` 使用本地网页构建预览和真实地点 API。`frontend-updates`、`globe-boundaries` 和 `all` 会先自动构建当前源码，保证清理过产物后仍可执行。`people-cards`、`experience-ui`、`swipe-physics`、`nav-layout`、`email-links`、`frontend-updates` 保留独立回归入口。
+
+`profile-guide` 使用测试资料验证签名编辑、认证入口、同意后上传和访客徽章。API 集成测试在隔离数据库验证证件访问权限、审核状态迁移、手记统计和会话偏好。跨设备验收可分别用两个浏览器会话登录同一测试账号，确认手动未读、打开后清除标记、移除后双方列表行为和新消息恢复。
 
 `uv run yotrip test web all` 顺序运行全部网页脚本，其中含真实服务脚本，应使用开发或测试环境。
 

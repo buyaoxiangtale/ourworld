@@ -10,10 +10,11 @@ export function ProfilePhotoWall({layout, photos, onOpenPhoto, onEdit}: {
  layout: ProfileLayout | null;
  photos: string[];
  onOpenPhoto: (index: number) => void;
- onEdit: (target?: PhotoWallEditTarget) => void;
+ onEdit?: (target?: PhotoWallEditTarget) => void;
 }) {
  const {t} = useApp();
  const {slogan, captions, featuredPhotos} = readPhotoWall(layout);
+ if (!onEdit && !photos.length && !slogan) return null;
  const primary: {url: string; index: number}[] = [];
  const secondary: typeof primary = [];
  photos.forEach((url, index) => {
@@ -38,15 +39,15 @@ export function ProfilePhotoWall({layout, photos, onOpenPhoto, onEdit}: {
  return <section className="owner-section photo-wall" aria-labelledby="owner-photos-title">
   <div className="photo-wall-header">
    <h2 id="owner-photos-title">{t('我的足迹', 'My footprints')}</h2>
-   <button type="button" className="photo-wall-manage" onClick={() => onEdit()}>
+   {onEdit&&<button type="button" className="photo-wall-manage" onClick={() => onEdit()}>
     <Pencil size={14} aria-hidden="true" />{t('编辑照片墙', 'Edit photo wall')}
-   </button>
+   </button>}
   </div>
-  <button type="button" className={slogan ? 'photo-wall-slogan' : 'photo-wall-slogan is-empty'}
+  {onEdit?<button type="button" className={slogan ? 'photo-wall-slogan' : 'photo-wall-slogan is-empty'}
    onClick={() => onEdit('slogan')} aria-label={t('编辑照片墙标语', 'Edit photo wall slogan')}>
    <span>{slogan || t('用一句话介绍你的照片墙', 'Introduce your photo wall in one line')}</span>
    <Pencil size={14} aria-hidden="true" />
-  </button>
+  </button>:slogan&&<p className="photo-wall-slogan"><span>{slogan}</span></p>}
   {photos.length ? <div className={`photo-wall-grid${primary.length === 1 && secondary.length > 0 ? ' is-aligned' : ''}`}>
    {primary.length > 0 && <div className={`photo-wall-column photo-wall-primary${primary.length === 1 ? ' is-single' : ''}`}
     role="region" tabIndex={primary.length > 1 ? 0 : undefined} aria-label={t('主照片','Main photos')}>
@@ -56,7 +57,7 @@ export function ProfilePhotoWall({layout, photos, onOpenPhoto, onEdit}: {
     tabIndex={secondary.length > 1 ? 0 : undefined} aria-label={t('普通照片','Other photos')}>
     {secondary.map(photoCard)}
    </div>}
-  </div> : <button type="button" className="photo-wall-upload profile-empty-action" onClick={() => onEdit()}>
+  </div> : onEdit&&<button type="button" className="photo-wall-upload profile-empty-action" onClick={() => onEdit()}>
    <ImagePlus size={24} aria-hidden="true" />{t('添加照片', 'Add photos')}
   </button>}
  </section>;

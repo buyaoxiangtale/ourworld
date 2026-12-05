@@ -13,9 +13,10 @@ const object=(properties,required=[])=>({type:'object',properties,...(required.l
 const array=items=>({type:'array',items});
 const localized=object({zh:string,en:string},['zh','en']);
 const storyText=object({title:string,body:string},['title','body']);
+const listState={lastSequence:{type:'integer',minimum:0},listState:{enum:['default','unread',null]}};
 const schemas={
  Error:object({code:string,message:string,requestId:string},['code','message']),
- User:object({id,name:string,avatar:string,bio:string,bioTranslations:object({zh:string,en:string}),verified:{type:'boolean'},providerStatus:{enum:['none','pending','approved','rejected']},role:{enum:['user','admin']},accountType:{enum:['individual','agency']},priceRange:object({min:{type:'number',minimum:0,maximum:1000000},max:{type:'number',minimum:0,maximum:1000000},currency:{enum:['USD','CNY','EUR','GBP','JPY']},unit:{enum:['hour','half-day','day','experience']}},['min','max','currency','unit']),experienceYears:{type:'integer',minimum:0,maximum:90},languages:array({type:'string',maxLength:30}),school:{type:'string',maxLength:120},educationLevel:{enum:['high-school','vocational','associate','bachelor','master','doctorate','other']},tags:array(string),cityIds:array(id),quote:string},['id','name','avatar','bio','verified','providerStatus','role','accountType','tags','cityIds']),
+ User:object({id,name:string,avatar:string,bio:string,signature:{type:'string',maxLength:100},guideVerified:{type:'boolean'},bioTranslations:object({zh:string,en:string}),verified:{type:'boolean'},providerStatus:{enum:['none','pending','approved','rejected']},role:{enum:['user','admin']},accountType:{enum:['individual','agency']},priceRange:object({min:{type:'number',minimum:0,maximum:1000000},max:{type:'number',minimum:0,maximum:1000000},currency:{enum:['USD','CNY','EUR','GBP','JPY']},unit:{enum:['hour','half-day','day','experience']}},['min','max','currency','unit']),experienceYears:{type:'integer',minimum:0,maximum:90},languages:array({type:'string',maxLength:30}),school:{type:'string',maxLength:120},educationLevel:{enum:['high-school','vocational','associate','bachelor','master','doctorate','other']},tags:array(string),cityIds:array(id),quote:string},['id','name','avatar','bio','verified','providerStatus','role','accountType','tags','cityIds']),
  Post:object({id,userId:id,author:ref('User'),cityId:id,title:string,body:string,images:array(string),likes:{type:'integer',minimum:0},liked:{type:'boolean'},createdAt:date,editedAt:{type:['string','null'],format:'date-time'},translations:object({zh:storyText,en:storyText})},['id','userId','cityId','title','body','images','likes','createdAt']),
  PostComment:object({id,body:string,author:ref('User'),createdAt:date,editedAt:{type:['string','null'],format:'date-time'},likes:{type:'integer',minimum:0},liked:{type:'boolean'}},['id','body','createdAt','likes','liked']),
  Place:object({id,kind:{enum:['country','city','attraction']},parentId:id,country:string,name:localized,lat:{type:'number',minimum:-90,maximum:90},lng:{type:'number',minimum:-180,maximum:180},description:localized,image:string,aliases:array(string)},['id','kind','country','name','lat','lng','description','image']),
@@ -23,9 +24,9 @@ const schemas={
  ProfileLayout:object({schemaVersion:{const:1},theme:{enum:['ocean','forest','nocturne']},accent:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},blocks:array(ref('ProfileBlock'))},['schemaVersion','theme','accent','blocks']),
  ProfileDraft:object({revision:{type:'integer'},layout:ref('ProfileLayout'),publishedRevision:{type:['integer','null']}},['revision','layout','publishedRevision']),
  LayoutJob:object({id,status:{enum:['queued','running','validating','ready','failed','cancelled']},baseRevision:{type:'integer'},layout:ref('ProfileLayout'),error:string},['id','status','baseRevision']),
- GroupConversation:object({id,kind:{const:'group'},title:string,lastMessage:string,isNew:{type:'boolean'},unread:{type:'integer'},createdAt:date,updatedAt:date},['id','kind','title','unread','createdAt','updatedAt']),
+ GroupConversation:object({id,kind:{const:'group'},title:string,lastMessage:string,...listState,isNew:{type:'boolean'},unread:{type:'integer'},createdAt:date,updatedAt:date},['id','kind','title','unread','createdAt','updatedAt']),
  ConversationMember:object({id,name:string,avatar:string},['id','name','avatar']),
- Conversation:object({id,peer:ref('User'),cityId:id,lastMessage:string,isNew:{type:'boolean'},unread:{type:'integer'},createdAt:date,updatedAt:date},['id','peer','unread','createdAt','updatedAt']),
+ Conversation:object({id,peer:ref('User'),cityId:id,lastMessage:string,...listState,isNew:{type:'boolean'},unread:{type:'integer'},createdAt:date,updatedAt:date},['id','peer','unread','createdAt','updatedAt']),
  Message:object({id,conversationId:id,senderId:id,senderName:string,clientMessageId:id,sequence:{type:'integer'},type:{enum:['text','image','contact','place','package','trip']},body:string,data:object({}),createdAt:date},['id','conversationId','senderId','clientMessageId','sequence','type','body','createdAt']),
  Trip:object({id,proposalVersion:{type:'integer',minimum:1},conversationId:id,creatorId:id,peerId:id,cityId:id,title:string,endAt:date,status:{enum:['proposed','active','reviewable','cancelled']},frozen:{type:'boolean'},confirmations:array(id),openedBy:{enum:['scheduled','mutual','admin']}},['id','conversationId','creatorId','peerId','cityId','title','endAt','status','frozen','confirmations']),
  Session:object({accessToken:string,refreshToken:string,user:ref('User')},['accessToken','refreshToken','user'])
@@ -38,7 +39,7 @@ const bodies={
  'POST /auth/verify':object({token:string},['token']),
  'POST /auth/forgot':object({email:{type:'string',format:'email'}},['email']),
  'POST /auth/reset':object({token:string,password:{type:'string',minLength:8}},['token','password']),
- 'PATCH /me':object({name:string,bio:string,tags:array({type:'string',maxLength:40}),cityIds:array(id),quote:{type:'string',maxLength:100},avatar:string,socialLinks:array(object({label:string,url:string},['label','url'])),accountType:{enum:['individual','agency']},priceRange:schemas.User.properties.priceRange,experienceYears:{type:['integer','null'],minimum:0,maximum:90},languages:array({type:'string',maxLength:30}),school:{type:['string','null'],maxLength:120},educationLevel:{enum:['high-school','vocational','associate','bachelor','master','doctorate','other',null]}}),
+ 'PATCH /me':object({name:string,bio:string,signature:{type:'string',maxLength:100},tags:array({type:'string',maxLength:40}),cityIds:array(id),quote:{type:'string',maxLength:100},avatar:string,socialLinks:array(object({label:string,url:string},['label','url'])),accountType:{enum:['individual','agency']},priceRange:schemas.User.properties.priceRange,experienceYears:{type:['integer','null'],minimum:0,maximum:90},languages:array({type:'string',maxLength:30}),school:{type:['string','null'],maxLength:120},educationLevel:{enum:['high-school','vocational','associate','bachelor','master','doctorate','other',null]}}),
  'PUT /profile/draft':object({revision:{type:'integer'},layout:ref('ProfileLayout')},['revision','layout']),
  'POST /profile/publish':object({revision:{type:'integer'}},['revision']),
  'POST /profile/restore':object({revision:{type:'integer'}},['revision']),
@@ -48,6 +49,11 @@ const bodies={
  'POST /conversations/direct':object({userId:id,cityId:id},['userId']),
  'POST /conversations/:id/messages':object({clientMessageId:id,type:{enum:['text','image','contact','place','package']},body:string,data:object({})},['clientMessageId','type','body']),
  'PUT /conversations/:id/read':object({sequence:{type:'integer',minimum:0}},['sequence']),
+ 'PUT /conversations/:id/list-state':{oneOf:[
+  object({state:{const:'default'}},['state']),
+  object({state:{const:'unread'},onlyIfUnset:{type:'boolean'}},['state']),
+  object({state:{const:'removed'},sequence:{type:'integer',minimum:0},onlyIfUnset:{type:'boolean'}},['state','sequence']),
+ ]},
  'POST /conversations/:id/trips':object({cityId:id,title:string,endAt:date,requestId},['cityId','title','endAt']),
  'PATCH /trips/:id':object({title:string,endAt:date,expectedVersion:{type:'integer',minimum:1}},['endAt']),
  'POST /trips/:id/accept':object({expectedEndAt:date,expectedVersion:{type:'integer',minimum:1}}),
@@ -57,7 +63,7 @@ const bodies={
  'POST /posts':object({cityId:id,title:string,body:string,images:array(string),requestId},['cityId','title','body']),
  'PATCH /posts/:id':{...object({cityId:id,title:{type:'string',maxLength:160},body:{type:'string',maxLength:15000},images:{...array(string),maxItems:9}}),minProperties:1,additionalProperties:false},
  'POST /posts/:id/comments':object({body:string,requestId},['body']),
- 'POST /verification':object({kind:{enum:['professional','experience','agency']},name:string,description:string,fileIds:array(id)},['kind','name','description','fileIds']),
+ 'POST /verification':object({kind:{enum:['professional','experience','agency','guide']},name:string,description:string,fileIds:array(id),guideDocuments:object({licenseId:id,identityId:id},['licenseId']),consent:{type:'boolean'}},['kind','name','description']),
  'POST /admin/places':ref('Place'),
  'PATCH /admin/places/:id':object(schemas.Place.properties)
 };
@@ -73,8 +79,13 @@ for(const [method,path]of routes){
  if(['/admin/reports','/admin/verifications'].includes(path))operation.responses['200'].content['application/json'].schema=object({items:array(object({})),nextCursor:{type:['string','null']}},['items','nextCursor']);
  if(path==='/admin/reports/:id/media')operation.responses['200']={description:'Private reported image',content:{'image/*':{schema:{type:'string',format:'binary'}}}};
  if(path==='/places'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('Place')),nextOffset:{type:['integer','null'],minimum:0}},['items','nextOffset']);
+ if(path==='/users/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({
+  user:{allOf:[ref('User'),object({rating:{type:'number',minimum:1,maximum:5}})]},
+  layout:{oneOf:[ref('ProfileLayout'),{type:'null'}]},packages:array(object({})),posts:array(ref('Post')),reviews:array(object({})),places:array(ref('Place')),
+  storyStats:object({storyCount:{type:'integer',minimum:0,description:'All visible published stories by the profile owner'},cityCount:{type:'integer',minimum:0,description:'Distinct cities across those stories'}},['storyCount','cityCount']),
+ },['user','layout','packages','posts','reviews','places','storyStats']);
  if(path==='/blocks/:userId'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({blockedByMe:{type:'boolean'}},['blockedByMe']);
- if(path==='/conversations'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array({oneOf:[ref('Conversation'),ref('GroupConversation')]}),groupsEnabled:{const:true},nextCursor:{type:['string','null']}},['items']);
+ if(path==='/conversations'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array({oneOf:[ref('Conversation'),ref('GroupConversation')]}),groupsEnabled:{const:true},listStateSync:{const:true},nextCursor:{type:['string','null']}},['items']);
  if(path==='/conversations/group'&&method==='POST')operation.responses['200'].content['application/json'].schema=ref('GroupConversation');
  if(['/conversations/group/contacts','/conversations/:id/members'].includes(path)&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('ConversationMember'))},['items']);
  if(path==='/posts'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('Post')),nextCursor:{type:['string','null']}},['items','nextCursor']);

@@ -8,7 +8,7 @@ import type {Translate} from './i18n';
 import { useApp } from './context';
 import { errorMessage, newClientRequestId, useCreationRequests, useLoad, useRealtime } from './hooks';
 import { Avatar, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from './ui';
-import { formatDate, formatDateTime } from './i18n';
+import { formatDate, formatDateTime, formatMessageTime } from './i18n';
 import { CityPicker } from './CityPicker';
 import { SlidePresence } from './SlidePresence';
 import { ReportDialog } from './Stories';
@@ -20,18 +20,20 @@ import {useCityLocalProfileText} from './features/profile/useCityLocalProfileTex
 type ChatConversation=Conversation|GroupConversation;
 const isGroup=(conversation:ChatConversation):conversation is GroupConversation=>'kind' in conversation&&conversation.kind==='group';
 const conversationName=(conversation:ChatConversation)=>isGroup(conversation)?conversation.title:conversation.peer.name;
-type ConversationPage=Page<ChatConversation>&{groupsEnabled?:boolean};
+type ConversationPage=Page<ChatConversation>&{groupsEnabled?:boolean;listStateSync?:boolean};
 const loadConversationPage=(cursor:string|null,signal?:AbortSignal)=>
  api<ConversationPage>('/conversations?includeGroups=true'+(cursor?'&cursor='+encodeURIComponent(cursor):''),{signal});
 
 export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
- const {t,locale,user,openAuth,requireAuth}=useApp();
+ const {t,locale,user,openAuth,requireAuth,toast}=useApp();
  const [selected,setSelected]=useState<ChatConversation|null>(null),[creating,setCreating]=useState(false);
  const [requestedPages,setRequestedPages]=useState(1);
  const [input,setInput]=useState(''),[query,setQuery]=useState('');
  const [actionsId,setActionsId]=useState<string|null>(null);
  const [removing,setRemoving]=useState<ChatConversation|null>(null);
+ const [savingRemoval,setSavingRemoval]=useState(false);
  const [preferences,setPreferences]=useState<Map<string,ConversationListState|undefined>>(()=>new Map());
+ const migratingPreferences=useRef(new Set<string>());
  const searchInput=useRef<HTMLInputElement>(null),results=useRef<HTMLDivElement>(null),composing=useRef(false);
  const searching=!!query;
  const openedHere=useRef(new Set<string>());
@@ -41,6 +43,8 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   try{return localStorage.getItem(openedKey(item.id))===null;}catch{return true;}
  };
  const preference=(id:string)=>preferences.has(id)?preferences.get(id):user?readConversationListState(user.id,id):undefined;
+ const itemPreference=(item:ChatConversation)=>item.listState==='unread'?'unread' as const:
+  item.listState==='default'?undefined:preference(item.id);
  const setPreference=(id:string,state?:ConversationListState)=>{
   if(!user)return;
   saveConversationListState(user.id,id,state);
@@ -73,7 +77,7 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   return()=>document.removeEventListener('pointerdown',outside,true);
  },[actionsId,removing]);
  const openThread=(item:ChatConversation)=>{
-  if(preference(item.id)!==undefined)setPreference(item.id);
+  if(itemPreference(item)!==undefined)void saveListState(item,'default');
   setActionsId(null);
   if(item.isNew??!item.lastMessage){
    openedHere.current.add(item.id);
@@ -86,16 +90,33 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  const list=useLoad(async()=>{
   if(!user)return {items:[],groupsEnabled:false,nextCursor:null};
   const items=new Map<string,ChatConversation>();
-  let cursor:string|null=null,groupsEnabled=false;
+  let cursor:string|null=null,groupsEnabled=false,listStateSync=false;
   for(let page=0;page<requestedPages;page++){
    const result:ConversationPage=await loadConversationPage(cursor);
    for(const item of result.items)if(!items.has(item.id))items.set(item.id,item);
    groupsEnabled=result.groupsEnabled===true;
+   listStateSync=result.listStateSync===true;
    cursor=result.nextCursor??null;
    if(!cursor)break;
   }
-  return {items:[...items.values()],groupsEnabled,nextCursor:cursor};
+  return {items:[...items.values()],groupsEnabled,listStateSync,nextCursor:cursor};
  },[user?.id,requestedPages]);
+ async function saveListState(item:ChatConversation,state:'default'|'unread'|'removed'){
+  if(!list.data?.listStateSync){
+   setPreference(item.id,state==='removed'?{removedAt:item.updatedAt}:state==='unread'?state:undefined);
+   return true;
+  }
+  try{
+   await send(`/conversations/${encodeURIComponent(item.id)}/list-state`,
+    state==='removed'?{state,sequence:item.lastSequence}:{state},'PUT');
+   setPreference(item.id);
+   list.reload();
+   return true;
+  }catch(e){
+   toast(errorMessage(e),'error');
+   return false;
+  }
+ }
  const searchBase=list.data;
  const [remaining,setRemaining]=useState<{base:typeof searchBase;items:ChatConversation[];error?:string}>();
  const [searchRetry,setSearchRetry]=useState(0);
@@ -128,6 +149,24 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   if(results.current)results.current.scrollTop=0;
   setActionsId(null);
  },[query]);
+ useEffect(()=>{
+  if(!user||!list.data?.listStateSync)return;
+  const items=new Map([...(remaining?.items??[]),...list.data.items].map(item=>[item.id,item]));
+  const uploads=[];
+  for(const item of items.values()){
+   if(item.listState!==null||migratingPreferences.current.has(item.id))continue;
+   const old=readConversationListState(user.id,item.id);
+   const state=old==='unread'?{state:'unread'}:
+    old&&'removedAt' in old&&item.lastSequence!==undefined&&Date.parse(item.updatedAt)<=Date.parse(old.removedAt)
+     ?{state:'removed',sequence:item.lastSequence}:null;
+   if(!state)continue;
+   migratingPreferences.current.add(item.id);
+   uploads.push(send(`/conversations/${encodeURIComponent(item.id)}/list-state`,{...state,onlyIfUnset:true},'PUT')
+    .then(()=>{setPreference(item.id);return true;},()=>false)
+    .finally(()=>migratingPreferences.current.delete(item.id)));
+  }
+  if(uploads.length)void Promise.all(uploads).then(results=>{if(results.some(Boolean))list.reload();});
+ },[user?.id,list.data,remaining]);
  const closeThread=()=>{setSelected(null);list.reload();};
  useEffect(()=>{if(active){onListSeen();list.reload();}else{setActionsId(null);setRemoving(null);}},[active]);
  useRealtime(e=>{
@@ -140,7 +179,7 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
    for(const [id,message] of outbox)if(message.conversationId===e.data.conversationId)outbox.delete(id);
    setSelected(current=>current&&isGroup(current)&&current.id===e.data.conversationId?null:current);
   }
-  if(e.event==='group.left'||!selected&&['conversation.created','message.created','conversation.read','auth.ready','group.created','group.message.created','group.read'].includes(e.event))list.reload();
+  if(e.event==='group.left'||!selected&&['conversation.created','conversation.list-state','message.created','conversation.read','auth.ready','group.created','group.message.created','group.read'].includes(e.event))list.reload();
  });
  if(!user)return <section className="paper-page"><PageHeader title={t('聊天','Conversations')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
  if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} onBack={closeThread}/>;
@@ -154,7 +193,7 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   : pages;
  const items=candidates
   .filter(item=>{
-   const state=preference(item.id);
+   const state=itemPreference(item);
    if(state&&state!=='unread'){
     const updatedAt=Date.parse(item.updatedAt);
     if('removedAt' in state&&updatedAt<=Date.parse(state.removedAt))return false;
@@ -187,10 +226,10 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   <ErrorBox message={list.error} retry={list.reload}/>
   <ErrorBox message={searchError??''} retry={()=>setSearchRetry(n=>n+1)}/>
   {list.loading&&!list.data?<Loading/>:items.length?<div className="conversation-list">{items.map(item=>{
-   const group=isGroup(item),name=conversationName(item),fresh=isNew(item),marked=preference(item.id)==='unread';
+   const group=isGroup(item),name=conversationName(item),fresh=isNew(item),marked=itemPreference(item)==='unread';
    return <ConversationSwipeRow key={item.id} open={actionsId===item.id} onReveal={()=>setActionsId(item.id)}
     onClose={()=>setActionsId(null)} onOpen={()=>openThread(item)}
-    onUnread={()=>{setPreference(item.id,'unread');setActionsId(null);}}
+    onUnread={()=>{setActionsId(null);void saveListState(item,'unread');}}
     onRemove={()=>setRemoving(item)}>
     <div className="conversation-avatar">{group?<GroupAvatar/>:<Avatar src={item.peer.avatar} name={name} size="large"/>}{(fresh||marked||item.unread>0)&&<span className="unread-dot" role="img" aria-label={marked?t('未读消息','Unread messages'):fresh?t('新对话','New conversation'):t('未读消息','Unread messages')}/>}</div>
     <div className="conversation-summary"><h3><strong>{name}</strong><time dateTime={item.updatedAt}>{formatDate(item.updatedAt,locale)}</time></h3>
@@ -206,17 +245,21 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   </div>
   {removing&&<Modal className="conversation-delete-modal" title={deleteTitle} headerAction={false}
    heading={<div className="conversation-delete-heading"><span aria-hidden="true"><Trash2 size={19}/></span><h2>{deleteTitle}</h2></div>}
-   onClose={()=>setRemoving(null)} footer={
+   onClose={()=>{if(!savingRemoval)setRemoving(null);}} footer={
     <div className="conversation-delete-actions">
-     <Button kind="secondary" onClick={()=>setRemoving(null)}>{t('取消','Cancel')}</Button>
-     <Button kind="danger" onClick={()=>{
-      setPreference(removing.id,{removedAt:removing.updatedAt});
-      setRemoving(null);setActionsId(null);
+     <Button kind="secondary" disabled={savingRemoval} onClick={()=>setRemoving(null)}>{t('取消','Cancel')}</Button>
+     <Button kind="danger" busy={savingRemoval} onClick={async()=>{
+      setSavingRemoval(true);
+      try{
+       if(await saveListState(removing,'removed')){setRemoving(null);setActionsId(null);}
+      }finally{setSavingRemoval(false);}
      }}>{t('确认删除','Confirm deletion')}</Button>
     </div>
    }>
-   <p><strong>{conversationName(removing)}</strong>{t(' 将从当前浏览器的对话列表中移除。收到新消息后会重新出现。',
-    ' will be removed from the conversation list in this browser. It will reappear when a new message arrives.')}</p>
+   <p><strong>{conversationName(removing)}</strong>{list.data?.listStateSync?t(' 将从你各设备的会话列表中移除。收到新消息后会重新出现。',
+    ' will be removed from your conversation list across devices. It will reappear when a new message arrives.'):
+    t(' 将从当前浏览器的对话列表中移除。收到新消息后会重新出现。',
+     ' will be removed from the conversation list in this browser. It will reappear when a new message arrives.')}</p>
   </Modal>}
   {creating&&<CreateGroup onClose={()=>setCreating(false)} onCreated={group=>{setCreating(false);openThread(group);list.reload();}}/>}
  </section>;
@@ -421,7 +464,7 @@ function MessageTime({at,previous}:{at:string;previous?:string}){
   const last=new Date(previous);
   if(date.toDateString()===last.toDateString()&&Math.abs(date.getTime()-last.getTime())<5*60_000)return null;
  }
- return <time className="chat-time-divider" dateTime={at}>{formatDate(at,locale)}</time>;
+ return <time className="chat-time-divider" dateTime={at}>{formatMessageTime(at,locale)}</time>;
 }
 
 function ChatProfileAvatar({userId,src,name,size}:{userId:string;src?:string;name:string;size?:'large'}){

@@ -20,7 +20,7 @@ try{
   const context=await browser.newContext({viewport:{width,height:844},locale:'zh-CN',hasTouch:true});
   await context.addInitScript(user=>{
    sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));localStorage.setItem('ourworld.locale','zh');
-   window.__sheetAnimations=[];document.addEventListener('animationstart',event=>{if(event.target.matches('.profile-card-sheet'))window.__sheetAnimations.push({name:event.animationName,label:event.target.getAttribute('aria-label'),top:event.target.getBoundingClientRect().top,duration:getComputedStyle(event.target).animationDuration});});
+   window.__editorAnimations=[];document.addEventListener('animationstart',event=>{if(event.target.matches('.profile-hobbies-editor,.profile-card-sheet'))window.__editorAnimations.push({name:event.animationName,label:event.target.getAttribute('aria-label'),top:event.target.getBoundingClientRect().top,duration:getComputedStyle(event.target).animationDuration});});
   },user);
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html></html>'}));await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
   await context.route('**/api/v1/**',route=>{
@@ -52,16 +52,24 @@ try{
    return route.fulfill({json});
   });
   const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',error=>errors.push(error.message));await page.goto(base);await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   const open=async()=>{await page.getByRole('button',{name:'新增爱好',exact:true}).click();const dialog=page.getByRole('dialog',{name:'我的爱好',exact:true});await dialog.waitFor();return dialog;};
-  const waitForEntrance=async dialog=>{await page.waitForFunction(()=>document.querySelector('.profile-card-sheet')?.getAnimations().every(animation=>animation.playState==='finished'));check(await page.evaluate(()=>{const animation=window.__sheetAnimations.at(-1);return animation.name==='profileCardSheetEnter'&&parseFloat(animation.duration)>=.3;}),`${width}: editor plays the slide-up entry animation`);const bounds=await dialog.boundingBox();check(bounds.y>=0&&bounds.y<84&&bounds.y+bounds.height<=845,`${width}: slide animation settles fully inside the viewport`);};
+  const waitForEntrance=dialog=>dialog.evaluate(element=>Promise.allSettled(element.getAnimations().map(animation=>animation.finished)));
   let dialog=await open();await waitForEntrance(dialog);
+  check(await page.evaluate(()=>window.__editorAnimations.at(-1)?.name==='profileDialogFadeIn'),`${width}: hobby editor opens as a profile dialog`);
+  check(await dialog.evaluate(element=>{
+   const box=element.getBoundingClientRect(),style=getComputedStyle(element),body=element.querySelector('.modal-body');
+   return box.top>0&&box.bottom<innerHeight&&box.left>0&&box.right<innerWidth&&
+    [style.borderTopLeftRadius,style.borderTopRightRadius,style.borderBottomLeftRadius,style.borderBottomRightRadius].every(radius=>parseFloat(radius)>0)&&
+    body.scrollHeight>body.clientHeight&&getComputedStyle(body).overflowY==='auto';
+  }),`${width}: all four corners fit on screen and only the body scrolls`);
   check(await dialog.getByRole('searchbox',{name:'搜索爱好',exact:true}).count()===1&&await dialog.getByRole('heading',{name:'价值公益',exact:true}).count()===1&&await dialog.getByRole('heading',{name:'健康生活',exact:true}).count()===1,`${width}: hobby picker has a search field and reference categories`);
   check(await dialog.getByLabel('已选爱好数量',{exact:true}).innerText()==='4/10',`${width}: existing hobbies are counted and retained`);
   check(await dialog.getByRole('checkbox',{name:'摄影',exact:true}).getAttribute('aria-checked')==='true'&&await dialog.getByRole('checkbox',{name:'旧爱好',exact:true}).getAttribute('aria-checked')==='true',`${width}: catalog aliases and older custom hobbies are selected`);
   check(await dialog.getByRole('checkbox',{name:'志愿服务',exact:true}).count()===0,`${width}: categories initially show a preview`);
   await dialog.getByRole('button',{name:'显示更多 价值公益',exact:true}).click();await dialog.getByRole('checkbox',{name:'志愿服务',exact:true}).waitFor();
   check(await dialog.getByRole('button',{name:'收起 价值公益',exact:true}).getAttribute('aria-expanded')==='true',`${width}: Show more expands a category`);
-  const beforeTyping=await page.evaluate(()=>window.__sheetAnimations.length);const search=dialog.getByRole('searchbox');await search.fill('Photography');
+  const beforeTyping=await page.evaluate(()=>window.__editorAnimations.length);const search=dialog.getByRole('searchbox');await search.fill('Photography');
   check(await search.evaluate(field=>{
    const wrapper=getComputedStyle(field.parentElement);
    return getComputedStyle(field).outlineStyle==='none'&&wrapper.borderTopColor==='rgba(0, 0, 0, 0)'&&wrapper.outlineWidth==='2px';
@@ -69,7 +77,7 @@ try{
   check(await dialog.getByRole('checkbox').count()===1,`${width}: English hobby search finds the matching Chinese chip`);await dialog.getByRole('checkbox',{name:'摄影',exact:true}).click();await search.fill('City walks');
   check(await dialog.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}: searching keeps other selected hobbies`);
   await search.fill('not-a-hobby');await dialog.getByText('未找到爱好',{exact:true}).waitFor();
-  check(await page.evaluate(()=>window.__sheetAnimations.length)===beforeTyping,`${width}: searching does not replay the entry animation`);
+  check(await page.evaluate(()=>window.__editorAnimations.length)===beforeTyping,`${width}: searching does not replay the entry animation`);
   await dialog.getByRole('button',{name:'取消',exact:true}).click();await dialog.waitFor({state:'hidden'});
   check(patches.length===0&&user.tags.includes('摄影 Photography'),`${width}: cancel preserves the original saved hobbies`);
   dialog=await open();while(await dialog.locator('[role=checkbox][aria-checked=true]').count())await dialog.locator('[role=checkbox][aria-checked=true]').first().click();
@@ -86,6 +94,7 @@ try{
   check((await page.locator('[data-hobby-category="values"] .profile-hobby-card-tags li').allTextContents()).join('、')==='社会性发展、平等、政治、行动主义、人权、心理健康意识',`${width}: saved hobbies in the same category have separate tags on one card`);
   check(user.tags.length===10&&Object.keys(patches.at(-1)).join(',')==='tags'&&user.name==='爱好测试'&&user.bio==='喜欢散步和摄影。',`${width}: hobby save updates only tags and refreshes the profile`);
   await page.getByRole('button',{name:'编辑个人简介',exact:true}).click();const bio=page.getByRole('dialog',{name:'编辑个人简介',exact:true});await bio.waitFor();await waitForEntrance(bio);
+  check(await page.evaluate(()=>window.__editorAnimations.at(-1)?.name==='profileCardSheetEnter'),`${width}: biography retains the slide-up animation`);
   const bioField=bio.getByRole('textbox',{name:'个人简介',exact:true});await bioField.focus();
   check(await bioField.evaluate(field=>{
    const wrapper=getComputedStyle(field.parentElement);
@@ -93,14 +102,28 @@ try{
   }),`${width}: biography focuses the outer field without a second ring`);
   check(await bio.getByRole('textbox',{name:'个人简介',exact:true}).inputValue()===user.bio,`${width}: biography retains its text inside the animated sheet`);await bio.getByRole('button',{name:'取消',exact:true}).click();
   await page.emulateMedia({reducedMotion:'reduce'});dialog=await open();
-  check(await dialog.evaluate(element=>getComputedStyle(element).animationName)==='none',`${width}: reduced-motion preference disables the slide animation`);await dialog.getByRole('button',{name:'取消',exact:true}).click();
+  check(await dialog.evaluate(element=>getComputedStyle(element).animationName)==='none',`${width}: reduced-motion preference disables the dialog animation`);await dialog.getByRole('button',{name:'取消',exact:true}).click();
   user.tags=['政治','平等','社会性发展','咖啡','摄影 Photography','旧爱好'];await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   const cards=page.locator('.profile-hobby-cards'),values=cards.locator('[data-hobby-category="values"]');await values.scrollIntoViewIfNeeded();
   check(await cards.locator('[data-hobby-category]').count()===4&&(await values.locator('.profile-hobby-card-tags li').allTextContents()).join('、')==='政治、平等、社会性发展',`${width}: three related interests share a card while different categories stay separate`);
   check(await cards.locator('.owner-hobby-add').count()===0&&await page.locator('.owner-hobby-add').count()===1,`${width}: add-hobbies sits outside the carousel`);
   check(await cards.locator('[data-hobby-category="arts"] .profile-hobby-card-tags li').innerText()==='摄影'&&await cards.locator('[data-hobby-category="other"] .profile-hobby-card-tags li').innerText()==='旧爱好',`${width}: homepage localizes aliases and preserves custom hobbies`);
   check(await values.locator('.profile-hobby-card-emojis>span').count()===3&&await page.locator('.profile-hobby-heading .profile-hobby-card-edit').count()===1,`${width}: no-photo cards preserve Emoji and the section offers editing`);
-  check(await cards.evaluate(element=>{const children=[...element.children].map(child=>child.getBoundingClientRect());const style=getComputedStyle(element);return style.overflowX==='auto'&&style.scrollbarWidth==='none'&&element.scrollWidth>element.clientWidth&&children.every(child=>Math.abs(child.top-children[0].top)<1&&Math.abs(child.width-element.clientWidth)<1);}),`${width}: carousel shows one full-width card per snap without a scrollbar`);
+  check(await cards.evaluate(element=>{
+   const children=[...element.children].map(child=>child.getBoundingClientRect());
+   const style=getComputedStyle(element),cardWidth=(element.clientWidth-parseFloat(style.columnGap))/2;
+   const media=[...element.querySelectorAll('.profile-hobby-media')].map(child=>child.getBoundingClientRect());
+   return style.overflowX==='auto'&&style.scrollbarWidth==='none'&&element.scrollWidth>element.clientWidth&&
+    children.every(child=>Math.abs(child.top-children[0].top)<1&&Math.abs(child.width-cardWidth)<1)&&
+    media.every(image=>Math.abs(image.width-image.height)<1);
+  }),`${width}: two cards with square media fill each row and scroll horizontally`);
+  await cards.evaluate(element=>{element.scrollLeft=0;});
+  await cards.press('ArrowRight');
+  await page.waitForFunction(()=>{
+   const element=document.querySelector('.profile-hobby-cards');
+   return Math.abs(element.scrollLeft-element.children[1].offsetLeft)<1;
+  });
   if(width===390)await page.screenshot({path:resolve(out,'homepage-grouped-hobbies.png'),animations:'disabled'});
   dialog=await open();check(await dialog.getByLabel('已选爱好数量',{exact:true}).innerText()==='6/10',`${width}: grouped card opens the existing picker with all saved selections`);await dialog.getByRole('button',{name:'取消',exact:true}).click();
   check(user.tags.join('|')==='政治|平等|社会性发展|咖啡|摄影 Photography|旧爱好',`${width}: displaying grouped hobbies never rewrites saved tags`);
@@ -146,6 +169,7 @@ try{
    await dialog.getByRole('button',{name:'保存爱好',exact:true}).click();
    await dialog.waitFor({state:'hidden'});
    await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();
+   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
    const arts=cards.locator('[data-hobby-category="arts"]');
    const gallery=arts.locator('.profile-hobby-card-photos');
    const image=gallery.getByRole('img',{name:'摄影',exact:true}).first();
@@ -155,13 +179,13 @@ try{
    await page.waitForFunction(()=>document.querySelector('[data-hobby-category="arts"] img')?.naturalWidth>0);
    check(await image.evaluate(el=>{
     const box=el.getBoundingClientRect(), frame=el.parentElement.getBoundingClientRect();
-    return getComputedStyle(el).objectFit==='cover'&&Math.abs(box.width-frame.width)<1&&Math.abs(box.height-frame.height)<1&&Math.abs(frame.width/frame.height-1.88)<.03;
-   }),'uploaded photos cover a stable landscape frame');
+    return getComputedStyle(el).objectFit==='cover'&&Math.abs(box.width-frame.width)<1&&Math.abs(box.height-frame.height)<1&&Math.abs(frame.width-frame.height)<1;
+   }),'uploaded photos cover a stable square frame');
    check(await arts.locator('.profile-hobby-card-intro').evaluate(el=>{
     const tag=el.parentElement.querySelector('li:last-child').getBoundingClientRect();
-    const intro=el.getBoundingClientRect();
-    return intro.left>tag.right&&intro.top<tag.bottom&&getComputedStyle(el).whiteSpace==='normal';
-   }),'the introduction starts beside the last hobby tag and collapses line breaks');
+    const intro=el.getBoundingClientRect(),card=el.closest('article').getBoundingClientRect();
+    return (intro.left>=tag.right||intro.top>=tag.bottom)&&intro.right<=card.right&&getComputedStyle(el).whiteSpace==='normal';
+   }),'the introduction fits beside or below the hobby tags and collapses line breaks');
    check(await arts.locator('.profile-hobby-card-intro').evaluate(el=>getComputedStyle(el).webkitLineClamp==='2'&&el.scrollHeight>el.clientHeight),'long introductions are clipped at two lines');
    check(await gallery.locator('img').count()===3&&await arts.locator('.profile-hobby-photo-position>span').count()===3,'all uploaded photos and position markers survive reload');
    if(preview)await page.screenshot({path:preview,animations:'disabled'});
@@ -214,6 +238,7 @@ try{
    await arts.locator('.profile-hobby-card-emojis').waitFor();
    check(await arts.locator('img').count()===0,'removing all photos restores the default Emoji');
    user.tags=[];await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
    const emptyHobbies=page.getByRole('button',{name:'新增爱好',exact:true});
    check(await emptyHobbies.evaluate(button=>{
     const photos=document.querySelector('.photo-wall-upload');
@@ -234,7 +259,10 @@ try{
    await page.locator('.profile-hobby-card').waitFor();
    check(await page.locator('.profile-hobby-empty').count()===0&&await emptyHobbies.count()===1,
     'saving the first hobby replaces the empty card with the compact add control');
-   user.tags=Array.from({length:12},(_,index)=>`原有爱好 ${index+1}`);await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();dialog=await open();
+   check(await cards.evaluate(element=>element.clientWidth===element.scrollWidth&&element.children.length===1),
+    'a single square hobby uses the whole row');
+   user.tags=Array.from({length:12},(_,index)=>`原有爱好 ${index+1}`);await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();dialog=await open();
    check(await dialog.getByLabel('已选爱好数量',{exact:true}).innerText()==='12/10'&&await dialog.getByRole('button',{name:'保存爱好',exact:true}).isDisabled(),`legacy profiles with more than ten hobbies are preserved and can be reduced explicitly`);
    await dialog.locator('[role=checkbox][aria-checked=true]').first().click();await dialog.locator('[role=checkbox][aria-checked=true]').first().click();check(await dialog.getByRole('button',{name:'保存爱好',exact:true}).isEnabled(),'legacy selections can be reduced to the new limit without truncation');await dialog.getByRole('button',{name:'取消',exact:true}).click();
    check(user.tags.length===12,'cancelling an over-limit edit preserves all original hobbies');

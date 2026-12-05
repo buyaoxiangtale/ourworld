@@ -49,7 +49,7 @@ export function ProfileHobbyCards({userId,tags,layout,onEdit,headingId}:{userId:
  return <>
   {headingId&&<div className="owner-section-heading profile-hobby-heading"><h2 id={headingId}>{t('我的爱好','My hobbies')}</h2>{groups.length>0&&editButton}</div>}
   {!headingId&&groups.length>0&&editButton}
-  {groups.length>0&&<div className="profile-hobby-cards" role="group" tabIndex={groups.length>1?0:undefined}
+  {groups.length>0&&<div className="profile-hobby-cards" role="group" tabIndex={groups.length>2?0:undefined}
    aria-label={t('爱好分类卡片','Hobby category cards')} onKeyDown={event=>scrollBySlide(event,'x')}>
    {groups.map(group=>{
     const photos=[...new Map(group.items.flatMap(({value})=>

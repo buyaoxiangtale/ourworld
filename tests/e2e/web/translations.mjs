@@ -55,7 +55,7 @@ try {
  await reader.locator('.modal-header .story-author').click();
  await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
  await profile.getByRole('button',{name:'翻译成中文'}).click();await expect(profile.locator('.block-intro p')).toHaveText('我喜欢画桥。');
- await expect(profile.locator('.identity-badges')).not.toContainText('演示账号');
+ await expect(profile.getByText('演示账号',{exact:true})).toHaveCount(0);
  await profile.getByRole('button',{name:'查看原文'}).click();await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
  assert.equal(external,1);
  // A known identical translation should have no control or empty action row on first render.

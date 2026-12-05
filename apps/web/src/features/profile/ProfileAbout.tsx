@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref} from 'react';
 import {ImagePlus, Pencil, Trash2} from 'lucide-react';
 import type {BioBackground, ProfileDraft, ProfileLayout} from '@yotrip/contracts';
 import {api, send, upload} from '../../api';
@@ -12,11 +12,17 @@ export function BioBackgroundImage({background}: {background: BioBackground}) {
  return <img className="profile-bio-background" src={background.image} alt="" style={{opacity:background.opacity/100}}/>;
 }
 
-export function ProfileAbout({bio, bioBackground, layout, onEditBio, onPublished}: {
+export interface ProfileAboutEditor {
+ finish: () => Promise<boolean>;
+}
+
+export function ProfileAbout({bio, bioBackground, layout, ref, onEditBio, onBusyChange, onPublished}: {
  bio: string;
  bioBackground?: BioBackground;
  layout: ProfileLayout | null;
- onEditBio: () => void;
+ ref: Ref<ProfileAboutEditor>;
+ onEditBio?: () => void;
+ onBusyChange: (busy: boolean) => void;
  onPublished: () => void;
 }) {
  const {t} = useApp();
@@ -32,15 +38,32 @@ export function ProfileAbout({bio, bioBackground, layout, onEditBio, onPublished
  const [status, setStatus] = useState('');
  const draft = useRef<ProfileDraft | null>(null);
  const draftRequest = useRef<Promise<ProfileDraft> | null>(null);
+ const editor = useRef<HTMLDivElement>(null);
+ const puzzleScroll = useRef<HTMLDivElement>(null);
  const input = useRef<HTMLInputElement>(null);
  const target = useRef<number | null>(null);
- const pieces = working ?? readLifePuzzle(layout);
+ const pieces = (onEditBio && working) || readLifePuzzle(layout);
  const piece = pieces[selected];
  const busy = loading || uploading || saving;
 
  useEffect(() => {
   if (!editing) setWorking(null);
  }, [layout]);
+ useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
+
+ useLayoutEffect(() => {
+  if (!editing) return;
+  const controls = editor.current;
+  const preview = puzzleScroll.current;
+  const scroller = controls?.closest<HTMLElement>('.tab-panel');
+  if (!controls || !preview || !scroller) return;
+  const viewport = scroller.getBoundingClientRect();
+  const nextTop = preview.getBoundingClientRect().top - viewport.top - 6;
+  const nextBottom = controls.getBoundingClientRect().bottom - viewport.bottom + 6;
+  // Move only on entry. Keep the preview visible while the user adjusts a slider.
+  const shift = Math.min(nextTop, Math.max(0, nextBottom));
+  if (shift) scroller.scrollBy({top: shift, behavior: 'instant'});
+ }, [editing]);
 
  const loadDraft = () => {
   draft.current = null;
@@ -107,15 +130,16 @@ export function ProfileAbout({bio, bioBackground, layout, onEditBio, onPublished
  };
  const save = async (done = false) => {
   const previous = draft.current;
-  if (!previous || busy) return;
+  if (busy) return false;
   if (!dirty) {
-   if (done) {setEditing(false);setStatus('');}
-   return;
+   if (done) {setEditing(false);setWorking(null);setError('');setStatus('');}
+   return true;
   }
+  if (!previous) return false;
   const next = writeLifePuzzle(previous.layout,pieces);
   if (!next) {
    setError(t('拼图已超出主页容量，请删减照片或配文后重试。','The puzzle exceeds the profile capacity. Remove some photos or captions and try again.'));
-   return;
+   return false;
   }
   setSaving(true);setError('');
   try {
@@ -126,8 +150,10 @@ export function ProfileAbout({bio, bioBackground, layout, onEditBio, onPublished
    setStatus(t('拼图已保存','Puzzle saved'));
    if (done) setEditing(false);
    onPublished();
+   return true;
   } catch (e) {
    setError(errorMessage(e));
+   return false;
   } finally {
    setSaving(false);
   }
@@ -138,35 +164,47 @@ export function ProfileAbout({bio, bioBackground, layout, onEditBio, onPublished
   return ()=>window.clearTimeout(timer);
  }, [editing,dirty,busy,typing,error,working]);
 
+ useImperativeHandle(ref, () => ({
+  finish: async () => {
+   if (!editing) return true;
+   const saved = await save(true);
+   if (!saved) editor.current?.focus();
+   return saved;
+  },
+ }));
+
+ const showBio = Boolean(onEditBio || bio.trim() || bioBackground);
+ const showPuzzle = Boolean(onEditBio || pieces.length);
+ if (!showBio && !showPuzzle) return null;
+
  return <section className="owner-section owner-about" aria-labelledby="owner-about-title">
   <header className="owner-section-heading">
    <h2 id="owner-about-title">{t('关于我','About me')}</h2>
   </header>
-  <div className="life-puzzle-layout">
-   <article className={`life-puzzle-bio${bioBackground?' has-bio-background':''}`}>
+  <div className="life-puzzle-layout" data-columns={showBio && showPuzzle ? 2 : 1} ref={puzzleScroll} role="group"
+   aria-labelledby="owner-about-title" tabIndex={pieces.length+Number(Boolean(onEditBio))>2 ? 0 : undefined}>
+   {showBio&&<article className={`life-puzzle-bio${bioBackground?' has-bio-background':''}`}>
     {bioBackground&&<BioBackgroundImage background={bioBackground}/>}
     <div className="life-puzzle-bio-heading">
      <h3>{t('简介','Bio')}</h3>
-     <IconButton label={t('编辑个人简介','Edit bio')} onClick={onEditBio}><Pencil size={16}/></IconButton>
+     {onEditBio&&<IconButton label={t('编辑个人简介','Edit bio')} onClick={onEditBio}><Pencil size={16}/></IconButton>}
     </div>
-    <p tabIndex={0}>{bio.trim() || t('介绍一下自己','Share a little about yourself')}</p>
-   </article>
-   <div className="life-puzzle-gallery">
-    <LifePuzzleBoard pieces={pieces} selected={editing ? selected : undefined} select={select} adjust={editing ? adjust : undefined} visibleColumns={1} fullBleed/>
-   </div>
+    {(bio.trim()||onEditBio)&&<p tabIndex={0}>{bio.trim() || t('介绍一下自己','Share a little about yourself')}</p>}
+   </article>}
+   {showPuzzle&&<div className="life-puzzle-gallery">
+    <LifePuzzleBoard pieces={pieces} selected={editing ? selected : undefined} select={onEditBio ? select : undefined}
+     adjust={editing ? adjust : undefined} visibleColumns={1} scrollContainer={puzzleScroll}/>
+   </div>}
   </div>
-  <input ref={input} className="life-puzzle-file" type="file" accept="image/*" hidden aria-label={t('选择拼图照片','Choose a puzzle photo')}
+  {onEditBio&&<input ref={input} className="life-puzzle-file" type="file" accept="image/*" hidden aria-label={t('选择拼图照片','Choose a puzzle photo')}
    onChange={event=>{
     const file=event.target.files?.[0];event.target.value='';
     if(file)void uploadPhoto(file);
-   }}/>
-  {editing && <div className="life-puzzle-editor">
+   }}/>}
+  {editing && <div className="life-puzzle-editor" ref={editor} tabIndex={-1}>
    <header><strong>{t(`第 ${Math.floor(selected / 2)+1} 列 · 第 ${selected % 2+1} 块`,`Column ${Math.floor(selected / 2)+1} · Piece ${selected % 2+1}`)}</strong>
     <span role="status">{loading?t('正在读取…','Loading…'):uploading?t('正在上传…','Uploading…'):saving?t('正在保存…','Saving…'):status}</span>
-    <Button type="button" kind="secondary" className="life-puzzle-edit" busy={saving} disabled={loading||uploading} onClick={()=>{
-     if (!draft.current) {setEditing(false);setError('');}
-     else void save(true);
-    }}>{t('完成编辑','Done')}</Button>
+    <Button type="button" kind="secondary" className="life-puzzle-edit" busy={saving} disabled={loading||uploading} onClick={()=>void save(true)}>{t('完成编辑','Done')}</Button>
    </header>
    <fieldset className="life-puzzle-controls" disabled={busy||!piece}>
     <label>{t('缩放','Zoom')}<input type="range" min="100" max="300" value={Math.round((piece?.zoom??1)*100)}

@@ -32,6 +32,7 @@ try{
   });
   user.school='原有学校';user.educationLevel='master';
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));await page.goto(base);await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   await page.getByRole('button',{name:'编辑 学校与学历',exact:true}).click();const education=page.getByRole('dialog',{name:'学校与学历',exact:true});
   for(const name of ['学校','学历']){
    const field=education.getByLabel(name,{exact:true});
@@ -50,7 +51,7 @@ try{
   await search.fill('Shanghai');await picker.getByRole('checkbox',{name:'上海 · 中国',exact:true}).click();await search.fill('Paris');check(await picker.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}: changing search keeps selections`);
   if(width===390)await page.screenshot({path:resolve(out,'cities-search.png'),animations:'disabled'});
   const previousPatches=patches.length;await picker.getByRole('button',{name:'返回',exact:true}).click();check(patches.length===previousPatches&&!user.cityIds.includes('city-shanghai'),`${width}: back cancels unsaved city changes`);
-  await page.locator('.owner-toolbar button').first().click();const details=page.getByRole('dialog',{name:'让别人认识你',exact:true});await details.getByLabel('名字',{exact:true}).fill('尚未保存的名字');check(await details.locator('.city-checkboxes').count()===0,`${width}: city checkboxes are removed from personal details`);
+  await page.getByRole('button',{name:'编辑我的基本信息',exact:true}).click();const details=page.getByRole('dialog',{name:'让别人认识你',exact:true});await details.getByLabel('名字',{exact:true}).fill('尚未保存的名字');check(await details.locator('.city-checkboxes').count()===0,`${width}: city checkboxes are removed from personal details`);
   await details.getByRole('button',{name:/服务城市/}).click();await picker.getByText('全部 270 座城市',{exact:true}).waitFor();await picker.getByRole('searchbox').fill('上海');await picker.getByRole('checkbox',{name:'上海 · 中国',exact:true}).click();failSave=true;await picker.getByRole('button',{name:'保存所选城市（2）',exact:true}).click();await picker.getByRole('alert').waitFor();check(await picker.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}: save failure retains selected cities`);
   await picker.getByRole('button',{name:'保存所选城市（2）',exact:true}).click();await picker.waitFor({state:'hidden'});check(user.cityIds.includes('city-shanghai')&&user.cityIds.includes('city-paris'),`${width}: independent city page saves multiple cities`);check(Object.keys(patches.at(-1)).join(',')==='cityIds',`${width}: city save only changes cityIds`);check(await details.getByLabel('名字',{exact:true}).inputValue()==='尚未保存的名字',`${width}: returning from the city page preserves unsaved details`);
   await details.getByRole('button',{name:'保存资料',exact:true}).click();await details.waitFor({state:'hidden'});check(!Object.hasOwn(patches.at(-1),'cityIds')&&user.cityIds.includes('city-shanghai'),`${width}: saving other details does not overwrite service cities`);

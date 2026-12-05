@@ -48,6 +48,30 @@ func displayActivityDate(_ value: String, locale: String, now: Date = Date()) ->
     formatter.dateStyle = .medium
     return formatter.string(from: date)
 }
+func displayMessageTime(_ value: String, locale: String, now: Date = Date()) -> String {
+    guard let date = parseISODate(value) else { return "" }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.dateFormat = "HH:mm"
+    let time = formatter.string(from: date)
+    if calendar.isDate(date, inSameDayAs: now) { return time }
+    if let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)),
+       calendar.isDate(date, inSameDayAs: yesterday) {
+        return (locale == "zh" ? "昨天 " : "Yesterday ") + time
+    }
+    formatter.locale = Locale(identifier: locale == "zh" ? "zh_CN" : "en_GB")
+    if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+        formatter.setLocalizedDateFormatFromTemplate("MMMd")
+    } else {
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+    }
+    return formatter.string(from: date) + (locale == "zh" ? " " : ", ") + time
+}
 extension Dictionary where Key == String, Value == Any {
     func str(_ key: String, _ fallback: String = "") -> String { self[key] as? String ?? fallback }
     func obj(_ key: String) -> JSON { self[key] as? JSON ?? [:] }

@@ -32,6 +32,7 @@ try{
    return route.fulfill({json});
   });
   const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',error=>errors.push(error.message));await page.goto(base);await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   const dialog=name=>page.getByRole('dialog',{name,exact:true});
   const exit=async(target,action,label,settle=true)=>{
    await target.waitFor();if(settle)await target.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
@@ -55,8 +56,12 @@ try{
   target=await openBio();await target.getByRole('textbox',{name:'个人简介',exact:true}).fill('更新后的个人简介');failBio=true;await target.getByRole('button',{name:'保存',exact:true}).click();await target.getByRole('alert').waitFor();
   check(await target.getAttribute('data-slide-exiting')===null&&user.bio==='原有个人简介',`${width}: failed saves keep the editor open`);
   await exit(target,()=>target.getByRole('button',{name:'保存',exact:true}).click(),'bio save');check(user.bio==='更新后的个人简介',`${width}: saved bio survives the exit`);
-  await page.locator('.owner-interest-card').first().click();target=dialog('我的爱好');await exit(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'hobbies cancel');
-  await page.locator('.owner-interest-card').first().click();target=dialog('我的爱好');await exit(target,()=>target.getByRole('button',{name:'保存爱好',exact:true}).click(),'hobbies save');
+  for(const action of ['取消','保存爱好']){
+   await page.locator('.owner-interest-card').first().click();target=dialog('我的爱好');
+   await target.getByRole('button',{name:action,exact:true}).click();
+   await target.waitFor({state:'hidden'});
+   check(await page.locator('[data-slide-exiting]').count()===0,`${width}: hobby modal closes after ${action} without a sliding overlay`);
+  }
   for(const [trigger,title,save] of [['编辑 服务城市','服务城市','保存所选城市（1）'],['编辑 语言','服务语言','保存所选语言（1）']]){
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);
    if(title==='服务城市'){

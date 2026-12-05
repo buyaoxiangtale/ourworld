@@ -29,7 +29,7 @@ export async function limit(key:string,max:number,seconds:number):Promise<void> 
 
 export function mediaUrl(id:string,purpose='public'):string {
  const base=publicMediaUrl(id);
- if(purpose==='public') return base;
+ if(purpose==='public'||purpose==='verification') return base;
  const expires=Math.floor(Date.now()/1000)+900;
  const sig=createHmac('sha256',requireSecret()).update(`${id}:${expires}`).digest('base64url');
  return `${base}?expires=${expires}&sig=${sig}`;
@@ -53,7 +53,7 @@ export async function uploadFile(actor:Row,bytes:Buffer,mime:string,purpose:stri
 export async function readMedia(id:string,actor:Row|undefined,q:Record<string,unknown>):Promise<{body:any;mime:string;private:boolean}> {
  const file=await one('SELECT * FROM files WHERE id=$1',[id]);assert(file,404,'NOT_FOUND','File not found');
  const privileged=actor&&(actor.id===file.user_id||(actor.role==='admin'&&file.purpose==='verification'));
- assert(file.purpose==='public'||privileged||validMediaSignature(id,q.expires,q.sig),403,'FORBIDDEN','Private file access denied');
+ assert(file.purpose==='public'||privileged||(file.purpose==='chat'&&validMediaSignature(id,q.expires,q.sig)),403,'FORBIDDEN','Private file access denied');
  return streamMedia(file,file.purpose!=='public');
 }
 export async function readReportedMedia(reportId:string){

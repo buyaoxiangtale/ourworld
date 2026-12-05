@@ -19,6 +19,7 @@ try{
    const json=path.startsWith('/users/')?{user,layout,posts:[],packages:[],reviews:[],places:[]}:path==='/profile/draft'?{revision:1,publishedRevision:1,layout}:path==='/me'?user:{items:[]};return route.fulfill({json});
   });
   const page=await context.newPage();page.setDefaultTimeout(10000);await page.goto(base);await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   const editable='textarea,input:not([type]),input[type=text],input[type=number],input[type=url],input[type=search]';
   const screenTop=dialog=>dialog.evaluate(element=>Math.round(element.getBoundingClientRect().top-visualViewport.offsetTop));
   const checkKeyboard=async(dialog,fields=dialog.locator(editable))=>{
@@ -44,7 +45,7 @@ try{
     assert(await field.evaluate(element=>parseFloat(getComputedStyle(element).fontSize)>=16),'text inputs do not trigger native focus zoom');
     await expect.poll(()=>field.evaluate(element=>{
      const rect=element.getBoundingClientRect();
-     const scroller=element.closest('.modal-body,.profile-about-editor-body,.profile-hobbies-scroll')??element.closest('.life-puzzle-story')?.closest('.tab-panel');
+     const scroller=element.closest('.modal-body,.profile-about-editor-body')??element.closest('.life-puzzle-story')?.closest('.tab-panel');
      const area=scroller?.getBoundingClientRect();
      const top=Math.max(visualViewport.offsetTop,area?.top??0);
      const bottom=Math.min(visualViewport.offsetTop+visualViewport.height,area?.bottom??Infinity);
@@ -92,7 +93,7 @@ try{
    check(Math.abs((await page.locator('.tab-panel:has(.owner-profile-page)').evaluate(element=>element.scrollTop))-before)<2,`${width}/${title}: closing restores focus without moving the profile`);
   }
   if(width===390){
-   await page.getByRole('button',{name:'编辑个人资料',exact:true}).click();
+   await page.getByRole('button',{name:'编辑我的基本信息',exact:true}).click();
    const details=page.getByRole('dialog',{name:'让别人认识你',exact:true});
    await details.waitFor();
    await details.getByRole('button',{name:'添加链接',exact:true}).click();

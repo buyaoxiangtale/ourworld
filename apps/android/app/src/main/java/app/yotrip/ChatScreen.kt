@@ -48,6 +48,26 @@ private fun activityTime(value: String, locale: String): String = runCatching {
     }
 }.getOrDefault("")
 
+private fun messageTime(value: String, locale: String): String = runCatching {
+    val zone = ZoneId.systemDefault()
+    val date = Instant.parse(value).atZone(zone)
+    val today = Instant.now().atZone(zone).toLocalDate()
+    val language = if (locale == "zh") Locale.SIMPLIFIED_CHINESE else Locale.UK
+    val time = date.format(DateTimeFormatter.ofPattern("HH:mm", language))
+    when (date.toLocalDate()) {
+        today -> time
+        today.minusDays(1) -> (if (locale == "zh") "昨天 " else "Yesterday ") + time
+        else -> {
+            val dayFormat = if (date.year == today.year) {
+                DateTimeFormatter.ofPattern(if (locale == "zh") "M月d日" else "d MMM", language)
+            } else {
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(language)
+            }
+            date.format(dayFormat) + (if (locale == "zh") " " else ", ") + time
+        }
+    }
+}.getOrDefault("")
+
 @Composable fun TravelConversations(vm:WorldModel){
     Column(Modifier.fillMaxSize().starlight()){
         Text(vm.t("对话","Conversations"),fontSize=26.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(20.dp))
@@ -138,7 +158,7 @@ private fun activityTime(value: String, locale: String): String = runCatching {
                                     else->Text(m.s("body"),color=color,fontSize=16.sp)
                                 }
                                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
-                                    Text(activityTime(m.s("createdAt"),vm.locale),fontSize=12.sp,color=color.copy(alpha=.75f))
+                                    Text(messageTime(m.s("createdAt"),vm.locale),fontSize=12.sp,color=color.copy(alpha=.75f))
                                     if(mine)when(m.s("delivery")){
                                         "sending"->Text(vm.t("发送中","Sending"),fontSize=12.sp,color=color.copy(alpha=.8f))
                                         "failed"->TextButton(onClick={vm.retryMessage(m)}){Text(vm.t("重试","Retry"),color=color,fontSize=12.sp)}

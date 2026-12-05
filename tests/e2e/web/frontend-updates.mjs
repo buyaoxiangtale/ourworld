@@ -20,9 +20,12 @@ try{
  const poll=async()=>{const response=page.waitForResponse(r=>r.url().endsWith('/frontend-version.json'));await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await response;await page.waitForTimeout(100);};
  const initial=loads;await poll();check(loads===initial,'an unchanged version does not reload');
  unavailable=true;version='new';await poll();check(loads===initial,'a failed version request leaves the current app running');unavailable=false;
- await page.getByRole('button',{name:'编辑个人资料',exact:true}).click();await page.getByLabel('名字',{exact:true}).fill('尚未保存的名字');await poll();
+ await page.getByRole('button',{name:'编辑主页',exact:true}).click();
+ await page.getByRole('button',{name:'编辑我的基本信息',exact:true}).click();await page.getByLabel('名字',{exact:true}).fill('尚未保存的名字');await poll();
  check(loads===initial,'automatic reload waits while a profile dialog is open');check(await page.getByLabel('名字',{exact:true}).inputValue()==='尚未保存的名字','unsaved profile input is retained');
  await page.getByRole('button',{name:'关闭',exact:true}).click();
+ await poll();check(loads===initial,'automatic reload waits while the profile is in edit mode');
+ await page.getByRole('button',{name:'完成编辑主页',exact:true}).click();
  const reload=page.waitForEvent('domcontentloaded');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await reload;await page.locator('.owner-name').waitFor();
  check(loads===initial+1,'a new version reloads after editing is finished');
  check(await page.locator('.bottom-nav button[data-tab="profile"]').evaluate(el=>el.classList.contains('active')),'the selected profile tab is restored after automatic reload');

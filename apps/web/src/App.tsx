@@ -55,7 +55,7 @@ export function App(){
   const keepProfileFieldVisible=()=>{
    const field=document.activeElement;
    if(!field||!isProfileField(field)||!root.hasAttribute('data-soft-keyboard'))return;
-   const scroller=field.closest('.modal-body,.profile-about-editor-body,.profile-hobbies-scroll')??
+   const scroller=field.closest('.modal-body,.profile-about-editor-body')??
     field.closest('.life-puzzle-story')?.closest('.tab-panel');
    if(!scroller)return;
    const box=field.getBoundingClientRect(),area=scroller.getBoundingClientRect();
@@ -130,7 +130,7 @@ export function App(){
   <div className="tab-panel earth-panel" style={{display:tab==='earth'?'block':'none'}}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>
   {tab==='community'&&<div className="tab-panel"><Suspense fallback={<Loading/>}><Stories/></Suspense></div>}
   {visited.chat&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Suspense fallback={<Loading/>}><Chat key={getSession()?.clientId||'guest'} active={tab==='chat'} onListSeen={()=>setNewConversation(false)}/></Suspense></div>}
-  {visited.profile&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Suspense fallback={<Loading/>}><Profile key={getSession()?.clientId||'guest'}/></Suspense></div>}
+  {visited.profile&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Suspense fallback={<Loading/>}><Profile key={getSession()?.clientId||'guest'} active={tab==='profile'}/></Suspense></div>}
   <nav className="bottom-nav" aria-label={t('主导航','Main navigation')}>
     <button aria-label={t('地球','Explore')} aria-current={tab==='earth'?'page':undefined} data-tab="earth" className={tab==='earth'?'active':''} onClick={()=>{setNotification(null);activateTab('earth');}}>
       <span className="nav-planet" aria-hidden="true"><NavEarth animated={navAnimated} active={tab==='earth'}/></span>

@@ -792,6 +792,10 @@
                   "bio": {
                     "type": "string"
                   },
+                  "signature": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
                   "tags": {
                     "type": "array",
                     "items": {
@@ -1420,7 +1424,89 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "user": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/User"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "rating": {
+                              "type": "number",
+                              "minimum": 1,
+                              "maximum": 5
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "layout": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ProfileLayout"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "packages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    },
+                    "posts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Post"
+                      }
+                    },
+                    "reviews": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    },
+                    "places": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Place"
+                      }
+                    },
+                    "storyStats": {
+                      "type": "object",
+                      "properties": {
+                        "storyCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "All visible published stories by the profile owner"
+                        },
+                        "cityCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Distinct cities across those stories"
+                        }
+                      },
+                      "required": [
+                        "storyCount",
+                        "cityCount"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "layout",
+                    "packages",
+                    "posts",
+                    "reviews",
+                    "places",
+                    "storyStats"
+                  ]
                 }
               }
             }
@@ -2459,7 +2545,8 @@
                     "enum": [
                       "professional",
                       "experience",
-                      "agency"
+                      "agency",
+                      "guide"
                     ]
                   },
                   "name": {
@@ -2474,13 +2561,31 @@
                       "type": "string",
                       "description": "Opaque resource identifier"
                     }
+                  },
+                  "guideDocuments": {
+                    "type": "object",
+                    "properties": {
+                      "licenseId": {
+                        "type": "string",
+                        "description": "Opaque resource identifier"
+                      },
+                      "identityId": {
+                        "type": "string",
+                        "description": "Opaque resource identifier"
+                      }
+                    },
+                    "required": [
+                      "licenseId"
+                    ]
+                  },
+                  "consent": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "kind",
                   "name",
-                  "description",
-                  "fileIds"
+                  "description"
                 ]
               }
             }
@@ -3847,6 +3952,9 @@
                     "groupsEnabled": {
                       "const": true
                     },
+                    "listStateSync": {
+                      "const": true
+                    },
                     "nextCursor": {
                       "type": [
                         "string",
@@ -4465,6 +4573,126 @@
                 },
                 "required": [
                   "sequence"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conversations/{id}/list-state": {
+      "put": {
+        "operationId": "PUT_conversations_id_list_state",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "PUT /conversations/:id/list-state",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "const": "default"
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "const": "unread"
+                      },
+                      "onlyIfUnset": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "const": "removed"
+                      },
+                      "sequence": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "onlyIfUnset": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sequence"
+                    ]
+                  }
                 ]
               }
             }
@@ -6515,6 +6743,13 @@
           "bio": {
             "type": "string"
           },
+          "signature": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "guideVerified": {
+            "type": "boolean"
+          },
           "bioTranslations": {
             "type": "object",
             "properties": {
@@ -7034,6 +7269,17 @@
           "lastMessage": {
             "type": "string"
           },
+          "lastSequence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "listState": {
+            "enum": [
+              "default",
+              "unread",
+              null
+            ]
+          },
           "isNew": {
             "type": "boolean"
           },
@@ -7094,6 +7340,17 @@
           },
           "lastMessage": {
             "type": "string"
+          },
+          "lastSequence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "listState": {
+            "enum": [
+              "default",
+              "unread",
+              null
+            ]
           },
           "isNew": {
             "type": "boolean"

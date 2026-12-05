@@ -273,16 +273,35 @@ test('registration is immediately usable, refresh rotation and password reset wo
  assert.equal((await request('POST','/auth/login',undefined,{email,password:original})).statusCode,401);
  assert.equal((await request('POST','/auth/login',undefined,{email,password:changed})).statusCode,200);
 });
-test('S3 uploads enforce file purpose and short-lived private download signatures',async()=>{
+test('guide documents require owner or reviewer access and approval controls the public badge',async()=>{
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSfcAAAAASUVORK5CYII=','base64');
  const upload=async(purpose:string)=>{
   const boundary=`yotrip-${randomUUID()}`;
   const payload=Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="purpose"\r\n\r\n${purpose}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="pixel.png"\r\nContent-Type: image/png\r\n\r\n`),png,Buffer.from(`\r\n--${boundary}--\r\n`)]);
   const response=await instance.server.inject({method:'POST',url:'/api/v1/uploads',headers:{authorization:`Bearer ${tokenA}`,'content-type':`multipart/form-data; boundary=${boundary}`},payload});assert.equal(response.statusCode,200,response.body);return response.json();
  };
- const privateFile=await upload('verification');assert(privateFile.url.includes('sig='));
- const address=new URL(privateFile.url);const signed=await instance.server.inject({method:'GET',url:address.pathname+address.search});assert.equal(signed.statusCode,200,signed.body);assert.equal(signed.headers['cache-control'],'private, no-store');
- assert.equal((await request('GET',`/media/${privateFile.id}`)).statusCode,403);
+ const privateFile=await upload('verification');
+ const privatePath=`/media/${privateFile.id}`;
+ assert.equal(new URL(privateFile.url).search,'');
+ assert.equal((await request('GET',privatePath)).statusCode,403);
+ assert.equal((await request('GET',privatePath,tokenB)).statusCode,403);
+ const reviewedFile=await request('GET',privatePath,tokenAdmin);
+ assert.equal(reviewedFile.statusCode,200);
+ assert.equal(reviewedFile.headers['cache-control'],'private, no-store');
+ assert.equal((await request('GET',privatePath,tokenA)).statusCode,200);
+ const application={kind:'guide',name:'Guide fixture',description:'Guide verification test',guideDocuments:{licenseId:privateFile.id},consent:true};
+ assert.equal((await request('POST','/verification',tokenA,{...application,consent:false})).statusCode,400);
+ const submitted=await request('POST','/verification',tokenA,application);assert.equal(submitted.statusCode,200);
+ assert.equal((await request('GET','/users/'+a)).json().user.guideVerified,false);
+ assert.equal((await request('POST','/admin/verifications/'+submitted.json().id+'/decision',tokenAdmin,{status:'approved'})).statusCode,200);
+ const published=(await request('GET','/users/'+a)).json();
+ assert.equal(published.user.guideVerified,true);
+ assert.equal(JSON.stringify(published).includes(privateFile.id),false);
+ const chatFile=await upload('chat');assert(chatFile.url.includes('sig='));
+ const address=new URL(chatFile.url);
+ const signed=await request('GET',`/media/${chatFile.id}${address.search}`);
+ assert.equal(signed.statusCode,200);
+ assert.equal(signed.headers['cache-control'],'private, no-store');
  assert.equal((await request('POST',`/conversations/${conversationId}/messages`,tokenA,{clientMessageId:randomUUID(),type:'image',body:privateFile.url,data:{fileId:privateFile.id}})).statusCode,400);
  const publicFile=await upload('public');assert(!publicFile.url.includes('sig='));assert.equal((await request('GET',`/media/${publicFile.id}`)).statusCode,200);
  const d=(await request('GET','/profile/draft',tokenA)).json();const layout={...DEFAULT_LAYOUT,blocks:[{id:'own-image',type:'gallery',span:2,size:'expanded',refs:[publicFile.url]}]};
@@ -421,6 +440,27 @@ test('community author controls and block visibility agree across accounts',asyn
  assert.equal((await request('POST','/admin'+path+'/action',tokenAdmin,{action:'restore',reason:'Regression test'})).statusCode,404);
 });
 
+test('profile story totals cover all visible pages and count each city once',async()=>{
+ const owner=prefix+'-journal';
+ all.push(owner);
+ await query('INSERT INTO users(id,email,password_hash,name) VALUES($1,$2,$3,$4)',[owner,owner+'@example.test','unused-fixture','Journal fixture']);
+ await query(`INSERT INTO posts(id,user_id,city_id,title,body,hidden,deleted_at,created_at)
+  SELECT $1||'-story-'||n,$1,CASE WHEN n<=12 THEN 'city-paris' WHEN n<=22 THEN 'city-london' ELSE 'city-tokyo' END,
+   'Travel story','Profile count fixture',n=23,CASE WHEN n=24 THEN now() END,now()-n*interval '1 minute'
+  FROM generate_series(1,24) n`,[owner]);
+ const path='/users/'+owner;
+ const profile=(await request('GET',path)).json();
+ assert.deepEqual(profile.storyStats,{storyCount:22,cityCount:2});
+ assert.equal(profile.posts.length,20);
+ assert.equal(profile.posts[0].id,owner+'-story-1');
+ assert.equal((await request('PUT','/blocks/'+owner,tokenB)).statusCode,200);
+ try{
+  const blocked=(await request('GET',path,tokenB)).json();
+  assert.deepEqual(blocked.storyStats,{storyCount:0,cityCount:0});
+  assert.deepEqual(blocked.posts,[]);
+ }finally{await request('DELETE','/blocks/'+owner,tokenB);}
+});
+
 test('groups require private contacts and restrict history and sends to current members',async()=>{
  const direct=await request('POST','/conversations/direct',tokenA,{userId:c,cityId:'city-paris'});
  assert.equal(direct.statusCode,200);
@@ -449,6 +489,10 @@ test('groups require private contacts and restrict history and sends to current 
  assert.equal((await request('PUT',path+'/read',tokenB,{sequence:sent.json().sequence})).statusCode,200);
  assert.equal(await unread(tokenB),0);
  assert.equal(await unread(tokenC),1);
+ assert.equal((await request('PUT',path+'/list-state',tokenB,{state:'removed',sequence:sent.json().sequence})).statusCode,200);
+ assert.equal(await unread(tokenB),undefined);
+ assert.equal(await unread(tokenC),1);
+ assert.equal((await request('GET',path+'/messages',tokenB)).json().items.length,1);
  assert.equal((await request('GET',path+'/messages',tokenAdmin)).statusCode,404);
  assert.equal((await request('POST',path+'/messages',tokenAdmin,message)).statusCode,404);
  assert.equal((await request('POST',path+'/messages',tokenB,{...message,type:'image'})).statusCode,400);
@@ -456,6 +500,45 @@ test('groups require private contacts and restrict history and sends to current 
  assert.equal((await request('DELETE',path+'/members/me',tokenC)).statusCode,200);
  assert.equal((await request('GET',path+'/messages',tokenC)).statusCode,404);
  assert.equal((await request('PUT',path+'/read',tokenC,{sequence:1})).statusCode,404);
+ assert.equal((await request('PUT',path+'/list-state',tokenC,{state:'unread'})).statusCode,404);
  assert.equal((await request('POST',path+'/messages',tokenB,{...message,body:'Group continues'})).statusCode,200);
+ assert.equal(await unread(tokenB),0);
  assert.equal((await request('GET',path+'/messages?after=1',tokenA)).json().items[0].senderName,b);
+});
+
+test('conversation list preferences are private, preserve read positions, and do not hide newer messages',async()=>{
+ const result=await request('POST','/conversations/direct',tokenA,{userId:c,cityId:'city-paris'});
+ assert.equal(result.statusCode,200);
+ const {id}=result.json();
+ const path='/conversations/'+id;
+ const state=(token:string,body:unknown)=>request('PUT',path+'/list-state',token,body);
+ const listed=async(token:string)=>(await request('GET','/conversations?includeGroups=true',token)).json().items.find((item:any)=>item.id===id);
+ const sendMessage=(body:string)=>request('POST',path+'/messages',tokenC,{clientMessageId:randomUUID(),type:'text',body});
+ const message=await sendMessage('Read and mark unread');
+ assert.equal(message.statusCode,200);
+ const sequence=message.json().sequence;
+ assert.equal((await request('PUT',path+'/read',tokenA,{sequence})).statusCode,200);
+ assert.equal((await state(tokenAdmin,{state:'unread'})).statusCode,404);
+ assert.equal((await state(tokenA,{state:'unread'})).statusCode,200);
+ assert.equal((await listed(tokenA)).listState,'unread');
+ assert.equal((await listed(tokenA)).unread,0);
+ assert.equal((await listed(tokenC)).listState,null);
+ assert.equal((await request('GET',path+'/messages',tokenC)).json().peerReadSequence,sequence);
+ assert.equal((await state(tokenA,{state:'default'})).statusCode,200);
+ assert.equal((await state(tokenA,{state:'unread',onlyIfUnset:true})).statusCode,200);
+ assert.equal((await listed(tokenA)).listState,'default');
+ assert.equal((await state(tokenA,{state:'removed',sequence:sequence+1})).statusCode,400);
+ assert.equal((await state(tokenA,{state:'removed',sequence})).statusCode,200);
+ assert.equal(await listed(tokenA),undefined);
+ assert.ok(await listed(tokenC));
+ assert.equal((await request('GET',path+'/messages',tokenA)).json().items.at(-1).body,'Read and mark unread');
+ assert.equal((await sendMessage('Restore the conversation')).statusCode,200);
+ assert.equal((await state(tokenA,{state:'removed',sequence})).statusCode,200);
+ const restored=await listed(tokenA);
+ assert.equal(restored.unread,1);
+ assert.equal(restored.listState,'default');
+ assert.equal((await state(tokenA,{state:'removed',sequence:restored.lastSequence})).statusCode,200);
+ assert.equal(await listed(tokenA),undefined);
+ assert.equal((await request('POST','/conversations/direct',tokenA,{userId:c})).json().id,id);
+ assert.equal((await listed(tokenA)).listState,'default');
 });

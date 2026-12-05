@@ -8,7 +8,7 @@ body:has(.app-shell) :is(h1,h2,h3){font-family:Manrope,"Noto Sans SC",sans-serif
 body:has(.app-shell) :is(p){font-size:16px;line-height:1.65}
 body:has(.app-shell) :is(.eyebrow){font-size:12px;letter-spacing:0;text-transform:none;color:var(--ow-accentEnd)}
 body:has(.app-shell) :is(.page-header .eyebrow,.person-photo-name .eyebrow,.profile-management>.eyebrow){display:none}/* taste-skill-ignore: removes ornamental labels */
-body:has(.app-shell) :is(.muted,.micro-note,.page-lede){font-size:14px;color:var(--ow-inkMuted);letter-spacing:0;line-height:1.55}
+body:has(.app-shell) :is(.muted,.micro-note){font-size:14px;color:var(--ow-inkMuted);letter-spacing:0;line-height:1.55}
 body:has(.app-shell) :is(.button){min-height:48px;border-radius:24px;padding:12px 20px;font-size:14px;font-weight:600;box-shadow:none!important;transform:none!important}
 body:has(.app-shell) :is(.button.primary){background:var(--ow-accent);color:var(--ow-accentInk)}
 body:has(.app-shell) :is(.button.primary:hover:not(:disabled)){background:var(--ow-accentHover)}
@@ -75,7 +75,6 @@ body:has(.app-shell) :is(.cover,.avatar){background:var(--ow-raised)}
 body:has(.app-shell) :is(.no-image,.avatar.placeholder){background:var(--ow-raised);color:var(--ow-inkMuted)}
 body:has(.app-shell) :is(.profile-render){background:var(--ow-bg);color:var(--ow-ink);--profile-accent:var(--ow-accent)}
 body:has(.app-shell) :is(.profile-identity){text-align:left;padding:0 20px 24px;position:relative;background:transparent;border-radius:0}
-body:has(.app-shell) :is(.profile-orbit){display:none}
 body:has(.app-shell) :is(.profile-portrait){height:320px;overflow:hidden;border-radius:24px;margin-bottom:20px;background:var(--ow-raised)}
 body:has(.app-shell) :is(.profile-portrait .cover){height:100%;width:100%;object-position:50% 35%}
 body:has(.app-shell) :is(.profile-identity h2){font-size:30px;line-height:1.2;margin:0 0 12px;font-weight:600}
@@ -100,7 +99,7 @@ body:has(.app-shell) :is(.message.mine .message-bubble,.message-row.own .message
 body:has(.app-shell) :is(.composer){background:var(--ow-bg);border:0;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 body:has(.app-shell) :is(.composer textarea){background:var(--ow-raised);border-radius:24px;font-size:16px}
 body:has(.app-shell) :is(.send-button){background:var(--ow-accent);color:var(--ow-accentInk);min-width:44px;min-height:44px}
-body:has(.app-shell) :is(.contact-card,.trip-card,.package-card,.notice){background:var(--ow-raised);color:var(--ow-ink);border:0;box-shadow:none;border-radius:16px}
+body:has(.app-shell) :is(.contact-card,.trip-card,.notice){background:var(--ow-raised);color:var(--ow-ink);border:0;box-shadow:none;border-radius:16px}
 body:has(.app-shell) :is(.notice,.error-box){font-size:14px;line-height:1.5}
 body:has(.app-shell) :is(.city-title-row h2){font-size:30px;font-weight:600;line-height:1.2}
 body:has(.app-shell) :is(.city-title-row .eyebrow){display:block;font-size:14px;letter-spacing:0;text-transform:none;color:var(--ow-inkMuted)}
@@ -141,9 +140,6 @@ body:has(.app-shell) .profile-identity>p{opacity:1}
 .mobile-app .person-card{max-height:none}
 .mobile-app .person-photo{max-height:none}
 body:has(.app-shell) .identity-badges span{font-size:12px;color:var(--ow-inkMuted);line-height:1.5}
-body:has(.app-shell) :is(.profile-meta){font-size:14px;color:var(--ow-inkMuted);margin:0 0 10px}
-body:has(.app-shell) :is(.profile-price){font-size:16px;margin:0 0 14px}
-body:has(.app-shell) .identity-badge-agency{font-size:12px;padding:6px 12px;gap:6px}
 body:has(.app-shell) .message-composer{background:var(--ow-bg);border:0}
 body:has(.app-shell) .message-composer>input{font-size:16px;background:var(--ow-raised);border-radius:24px;min-height:48px}
 body:has(.app-shell) .message-composer>.icon-button{background:var(--ow-raised);color:var(--ow-ink);min-width:44px;min-height:44px}
@@ -152,7 +148,6 @@ body:has(.app-shell) .toast svg{color:var(--ow-ink)}
 .toast[role="alert"] svg,body:has(.app-shell) .toast[role="alert"] svg{color:var(--ow-danger)}
 
 body:has(.app-shell) small{font-size:12px;line-height:1.5}
-body:has(.app-shell) :is(.package-preview,.service-preview,.post-preview) small{font-size:12px}
 .mobile-app .home-search span:first-of-type{font-size:14px;color:var(--ow-inkMuted)}
 .mobile-app .home-search svg{color:var(--ow-inkMuted)}
 body:has(.app-shell) .demo-profile-section{border:0}

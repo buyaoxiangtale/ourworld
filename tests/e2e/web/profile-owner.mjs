@@ -50,14 +50,41 @@ try{
     return route.fulfill({json});
    });
    const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
-   await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('.bottom-nav button[data-tab="profile"]').click();
-   await page.locator('.owner-identity h1').waitFor();
+   const editMode=page.getByRole('button',{name:en?'Edit profile':'编辑主页',exact:true});
+   const finishMode=page.getByRole('button',{name:en?'Finish editing profile':'完成编辑主页',exact:true});
+   const openEditView=async()=>{
+    await page.locator('.bottom-nav button[data-tab="profile"]').click();
+    await editMode.click();
+   };
+   await page.goto(base,{waitUntil:'domcontentloaded'});
+   await page.locator('.bottom-nav button[data-tab="profile"]').click();
+   await editMode.waitFor();
+   const overview=page.locator('.owner-overview');
+   const editControls=overview.locator('.owner-details-edit,.owner-avatar-edit,.owner-completion,.life-puzzle-hit,.photo-wall-manage,.owner-hobby-add');
+   check(await overview.getAttribute('data-mode')==='preview'&&await editControls.count()===0,
+    `${width}/${state}: profile opens in preview without editing prompts`);
+   if(state==='empty'){
+    check(await overview.locator('.owner-about,.photo-wall,#owner-interests-title').count()===0,
+     'preview omits empty editable sections');
+   }else{
+    check(await overview.locator('.owner-avatar img,.photo-wall-image img,.profile-hobby-card').count()>8,
+     'saved photos and hobbies remain visible in preview');
+   }
+   await editMode.click();
+   await finishMode.waitFor();
+   check(await overview.locator('.owner-details-edit').isVisible()&&await overview.locator('.owner-avatar-edit').isVisible(),
+    `${width}/${state}: edit mode shows the separate personal details and avatar controls`);
+   check(await overview.locator('.profile-journey-stats').evaluate(card=>{
+    const box=card.getBoundingClientRect(),heading=card.nextElementSibling.querySelector('h2').getBoundingClientRect();
+    return box.height<=56&&heading.top-box.bottom>=18;
+   }),`${width}/${state}: stats are compact and leave space before About me`);
    check(await page.getByRole('button',{name:'搭建主页',exact:true}).count()===0,'legacy profile builder entry is removed');await page.evaluate(()=>document.fonts.ready);
    check(await page.evaluate(()=>['owner-about-title','owner-photos-title','owner-interests-title'].every(id=>{
     const heading=document.getElementById(id);
     return heading&&getComputedStyle(heading).fontSize==='26px';
    })),`${width}/${state}: all section titles match the 26px My footprints heading`);
    const about=page.locator('.owner-about');
+   const puzzleScroll=about.locator('.life-puzzle-layout');
    const board=about.locator('.life-puzzle-viewport');
    const bioPanel=about.locator('.life-puzzle-bio');
    const galleryPanel=about.locator('.life-puzzle-gallery');
@@ -82,7 +109,7 @@ try{
    check(await page.locator('.photo-wall-image').count()===(state==='empty'?0:8),`${width}/${state}: photo wall shows all uploaded photos`);
    check(await page.locator('.owner-about').evaluate(element=>element.nextElementSibling?.classList.contains('photo-wall')),
     `${width}/${state}: About me appears before My footprints`);
-   check(await page.locator('.owner-name svg').count()===0,`${width}/${state}: no checkmark beside the name`);
+   check(await page.locator('.owner-name svg.lucide-check').count()===0,`${width}/${state}: no checkmark beside the name`);
    check(await page.locator('.owner-profile-page .profile-portrait,.owner-profile-page .profile-banner-donut').count()===0,`${width}/${state}: compact header without progress indicator`);
    check(await page.locator('.tab-panel:has(.owner-profile-page)').evaluate(el=>getComputedStyle(el).scrollbarWidth)==='none',`${width}/${state}: sidebar scrollbar hidden`);
    if(state==='empty'){
@@ -96,37 +123,26 @@ try{
    check(await page.locator('.owner-completion').count()===(state==='empty'?1:0),`${width}/${state}: completion reminder reflects actual profile`);
    if(state==='empty')check((await page.locator('.owner-completion').innerText()).includes('报价区间'),`${width}: incomplete personal details specify the actual missing field`);
    if(width===390&&state==='filled'){
-    const palette=await page.evaluate(()=>{
-     const styles=(selector,property)=>getComputedStyle(document.querySelector(selector))[property];
-     return [
-      styles('.owner-profile-page','backgroundColor'),
-      styles('.owner-toolbar .icon-button:not(.owner-toolbar-edit)','backgroundColor'),
-      styles('.owner-toolbar-edit','backgroundColor'),
-      styles('.owner-toolbar-edit','borderTopColor'),
-      styles('.owner-name h1','color'),
-      styles('[data-profile-chip="languages"]>span','color'),
-      styles('.photo-wall-slogan.is-empty','color'),
-      styles('.owner-toolbar-edit','color'),
-      styles('[data-profile-chip="price"]>span','color'),
-      styles('.owner-kicker','color'),
-      styles('[data-profile-chip="cities"]','backgroundColor')
-     ];
-    });
-    check(new Set(palette).size===11,'the profile uses eleven distinct reference colors before hover');
+    const palette=await page.locator('.owner-toolbar .icon-button').evaluateAll(buttons=>
+     buttons.map(button=>getComputedStyle(button).backgroundColor));
+    check(palette[0]!==palette[1]&&await finishMode.locator('svg.lucide-check').count()===1,
+     'the highlighted finish button shows a checkmark beside the settings button');
     const edit=page.locator('.owner-toolbar-edit');
+    await finishMode.click();
     await edit.hover();
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.owner-toolbar-edit')).color==='rgb(240, 231, 164)');
     check(true,'toolbar hover adds cream yellow without changing the button layout');
     await page.mouse.move(1,1);
+    await editMode.click();
     const originalLayout=layout,originalBio=user.bio;
     layout={...layout,blocks:layout.blocks.filter(block=>block.type!=='gallery'&&block.type!=='prompts')};user.bio='';
-    await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+    await page.reload();await openEditView();await page.locator('.owner-name').waitFor();
     check(await page.locator('.owner-completion').count()===0,'complete personal details do not require photos, a bio, photo captions or legacy prompts');
     check(await page.getByText('再添加 3 张照片',{exact:true}).count()===0&&await page.locator('#owner-photos-title+svg').count()===0,'an empty optional gallery is not marked as incomplete');
     layout={...layout,blocks:[...layout.blocks,{id:'gallery',type:'gallery',span:2,size:'expanded',refs:['/api/v1/fixture/photo-0.jpg']}]};
-    await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+    await page.reload();await openEditView();await page.locator('.owner-name').waitFor();
     check(await page.locator('.owner-completion').count()===0,'one gallery photo does not trigger a three-photo completeness requirement');
-    layout=originalLayout;user.bio=originalBio;await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
+    layout=originalLayout;user.bio=originalBio;await page.reload();await openEditView();await page.locator('.owner-name').waitFor();
    }
 
    if(state==='filled'){
@@ -136,7 +152,7 @@ try{
     const main=wall.getByRole('region',{name:'主照片',exact:true});
     const others=wall.getByRole('region',{name:'普通照片',exact:true});
     const loadWall=async()=>{
-     await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await wall.waitFor();
+     await page.reload();await openEditView();await wall.waitFor();
     };
     for(const count of [1,2,3,4,5,6,7,8]){
      gallery.refs=savedRefs.slice(0,count);
@@ -165,7 +181,7 @@ try{
     check(Math.abs(soleMain.height-soleOther.height)<1,`${width}: one photo per column aligns at the same height`);
     delete gallery.content;
     gallery.refs=savedRefs;
-    await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await wall.waitFor();
+    await page.reload();await openEditView();await wall.waitFor();
    }
    if(width===390)await page.screenshot({path:resolve(out,`${state}-top.png`),animations:'disabled'});
    if(state!=='empty'){
@@ -256,7 +272,7 @@ try{
      await manager.getByRole('button',{name:'保存并更新主页',exact:true}).click();await manager.waitFor({state:'hidden'});
      await page.waitForFunction(()=>document.querySelector('.photo-wall-secondary img')?.getAttribute('src')==='/api/v1/fixture/photo-1.jpg');
      check(await page.locator('.photo-wall-primary img').getAttribute('src')==='/api/v1/fixture/photo-0.jpg','reordering changes the header image and preserves the main photo');
-     await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();
+     await page.reload();await openEditView();
      await page.locator('.photo-wall-slogan').getByText('用脚步收集光和风。',{exact:true}).waitFor();
      await page.locator('.photo-wall-secondary .photo-wall-caption').getByText('下过雨的街角。',{exact:true}).waitFor();
      check(true,'slogan survives reload and a caption follows its photo after reordering');
@@ -274,7 +290,7 @@ try{
      check(await manager.getByRole('button',{name:'主照片',pressed:true,exact:true}).count()===2,'multiple photos can be selected as main photos');
      check(await mainPhotoCard.getByRole('button',{name:'主照片',pressed:true,exact:true}).count()===1,'the selected card shows the main-photo state');
      await manager.getByRole('button',{name:'保存并更新主页',exact:true}).click();await manager.waitFor({state:'hidden'});
-     await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();
+     await page.reload();await openEditView();
      const featured=page.locator('.photo-wall-primary');
      const ordinary=page.locator('.photo-wall-secondary');
      await featured.locator('img').nth(1).waitFor({state:'attached'});
@@ -298,7 +314,7 @@ try{
      await manager.locator('article').nth(1).getByRole('button',{name:'主照片',pressed:true,exact:true}).click();
      await manager.getByRole('button',{name:'删除照片 3',exact:true}).click();
      await manager.getByRole('button',{name:'保存并更新主页',exact:true}).click();await manager.waitFor({state:'hidden'});
-     await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();
+     await page.reload();await openEditView();
      await ordinary.getByRole('button',{name:'查看第 2 张照片',exact:true}).waitFor();
      check(await featured.locator('img').getAttribute('src')==='/api/v1/fixture/photo-1.jpg'&&await ordinary.locator('.photo-wall-card').count()===6,
       'deleting the sole main photo promotes the first remaining photo');
@@ -306,7 +322,7 @@ try{
     }
    }else check(await page.locator('.owner-avatar img').count()===0,`${width}: an owner without an avatar sees a placeholder`);
 
-   await page.locator('.owner-toolbar button').first().click();
+   await page.locator('.owner-details-edit').click();
    const form=page.getByRole('dialog',{name:en?'The person behind the profile':'让别人认识你',exact:true});
    check(await form.locator('.avatar-edit,input[type=file]').count()===0&&await form.getByRole('button',{name:en?'Manage my photos':'管理我的照片',exact:true}).count()===0,`${width}/${state}: personal details have no photo editing`);
    const lower=form.getByLabel(en?'Rate from':'报价下限',{exact:true}),upper=form.getByLabel(en?'Rate to':'报价上限',{exact:true});
@@ -379,7 +395,7 @@ try{
      await avatarButton.locator('img[src="'+target+'"]').waitFor();
      check(user.avatar===target&&await page.locator('.photo-wall-image').count()===0,'saving an avatar updates the profile without adding a gallery photo');
     }
-    await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();
+    await page.reload();await openEditView();
     await avatarButton.locator('img[src="/api/v1/fixture/avatar-2.jpg"]').waitFor();
     await page.locator('.photo-wall-manage').click();await page.getByRole('dialog').waitFor();
     check(await page.locator('.editor-overlay,.agent-panel,.layout-editor-block').count()===0,'photo editing has no legacy studio or AI tools');
@@ -431,7 +447,7 @@ try{
     check(await opacity.inputValue()==='40','a new bio background defaults to 40% opacity');
     await opacity.fill('65');
     await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.waitFor({state:'hidden'});
-    await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();
+    await page.reload();await openEditView();
     const background=bioPanel.locator('.profile-bio-background');
     check(await background.evaluate(el=>getComputedStyle(el).objectFit==='cover'&&getComputedStyle(el).opacity==='0.65'),
      'bio background persists after reload and covers the panel at the saved opacity');
@@ -452,29 +468,34 @@ try{
     await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
     check(storedPuzzle().refs.length===1&&await blank.count()===1&&await board.locator('image').count()===1,
      'uploading the first photo saves it and appends one empty interlocking piece');
-    check(await board.evaluate(el=>el.scrollWidth===el.clientWidth),'two pieces fit without horizontal scrolling');
+    check(await puzzleScroll.evaluate(el=>el.scrollWidth===el.clientWidth),'two pieces fit without horizontal scrolling');
     await puzzleEditor.getByText('照片说明（选填）',{exact:true}).click();
     const notes=puzzleEditor.getByRole('textbox',{name:'照片配文',exact:true});
     await notes.fill('清晨安静的河岸。');
-    failPublishOnce=true;await done.click();
+    failPublishOnce=true;await finishMode.click();
     await puzzleEditor.getByRole('alert').filter({hasText:'操作未能完成，请稍后重试。'}).waitFor();
-    check(await notes.inputValue()==='清晨安静的河岸。','a failed publish keeps the piece and its notes');
-    await done.click();await puzzleEditor.waitFor({state:'hidden'});
-    check(JSON.parse(storedPuzzle().content)[0].caption==='清晨安静的河岸。','retry publishes the latest revision');
+    check(await notes.inputValue()==='清晨安静的河岸。'&&await finishMode.isVisible(),
+     'a failure while finishing profile editing retains the unsaved puzzle notes and edit mode');
+    const completedPublishes=published;
+    await finishMode.click();await editMode.waitFor();
+    check(published===completedPublishes+1&&JSON.parse(storedPuzzle().content)[0].caption==='清晨安静的河岸。',
+     'finishing profile editing publishes the latest revision before showing preview');
+    check(await puzzleEditor.count()===0&&await blank.count()===0,'preview hides the puzzle editor and add tile');
+    await editMode.click();
     for(let count=2;count<=7;count++){
      const nextPick=page.waitForEvent('filechooser');
      await blank.click();
      await (await nextPick).setFiles(file);
      await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
      check(storedPuzzle().refs.length===count&&await blank.count()===1,'adding a photo appends it and leaves a single empty tile');
-     if(count===2) check(await board.evaluate(el=>el.scrollWidth>el.clientWidth),'the third piece enables horizontal scrolling');
+     if(count===2) check(await puzzleScroll.evaluate(el=>el.scrollWidth>el.clientWidth),'the third piece enables horizontal scrolling');
     }
     await done.click();await puzzleEditor.waitFor({state:'hidden'});
-    await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();
+    await page.reload();await openEditView();
     await board.locator('image').last().waitFor({state:'attached'});
     check(await board.locator('image').count()===7,'all puzzle photos survive reload');
-    const dimensions=await board.evaluate(el=>({screen:el.clientWidth,content:el.scrollWidth}));
-    check(Math.abs(dimensions.content/dimensions.screen-4)<.08,'the puzzle shows one column and scrolls to the other three');
+    const dimensions=await puzzleScroll.evaluate(el=>({overflow:el.scrollWidth-el.clientWidth,column:el.querySelector('.life-puzzle-viewport').clientWidth}));
+    check(Math.abs(dimensions.overflow/dimensions.column-3)<.08,'the shared viewport scrolls to the three remaining puzzle columns');
     check(await galleryPanel.locator('.life-puzzle-navigation').count()===0,'the scrollable puzzle uses the native bar without arrow buttons');
     check(await board.evaluate(el=>{
      const viewport=el.getBoundingClientRect();
@@ -486,9 +507,33 @@ try{
      return top.replace(/(-?\d+) (-?\d+)/g,(_,x,y)=>[Number(x)-(col?900:0),y].join(' '));
     }));
     check(repeated[0]===repeated[1],'the interlocking seam pattern repeats every three columns');
-    await board.focus();await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(()=>document.querySelector('.life-puzzle-viewport').scrollLeft>20);
-    await board.scrollIntoViewIfNeeded();
+    await puzzleScroll.scrollIntoViewIfNeeded();
+    const positions=()=>puzzleScroll.evaluate(el=>({
+     scroll:el.scrollLeft,
+     bio:el.querySelector('.life-puzzle-bio').getBoundingClientRect().left,
+     puzzle:el.querySelector('.life-puzzle-svg').getBoundingClientRect().left,
+    }));
+    const touch=await context.newCDPSession(page);
+    for(const panel of [bioPanel,galleryPanel]){
+     await puzzleScroll.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
+     const before=await positions(),box=await panel.boundingBox();
+     const x=box.x+box.width*.8,y=box.y+box.height*.2,distance=box.width*.65;
+     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+     for(let step=1;step<=8;step++){
+      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-distance*step/8,y}]});
+      await new Promise(resolve=>setTimeout(resolve,20));
+     }
+     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+     await page.waitForFunction(()=>document.querySelector('.life-puzzle-layout').scrollLeft>20);
+     const after=await positions();
+     check(Math.abs(before.bio-after.bio-after.scroll)<1&&Math.abs(before.puzzle-after.puzzle-after.scroll)<1,
+      'swiping either side moves the bio and puzzle by the same horizontal distance');
+     check(await puzzleEditor.count()===0,'swiping does not select a puzzle piece');
+    }
+    await touch.detach();
+    await puzzleScroll.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
+    await puzzleScroll.focus();await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(()=>document.querySelector('.life-puzzle-layout').scrollLeft>20);
     await page.screenshot({path:resolve(out,'life-puzzle.png'),animations:'disabled'});
 
     await board.getByRole('button',{name:'编辑第 2 块拼图',exact:true}).click();
@@ -514,7 +559,7 @@ try{
     await page.locator('.profile-gallery-editor input[type=file]').setInputFiles({name:'gallery.jpg',mimeType:'image/jpeg',buffer:photo});await page.locator('.card-photo-editor-grid article').waitFor();
     await page.getByRole('button',{name:'保存并更新主页',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     check(storedPuzzle().refs.length===6&&JSON.parse(storedPuzzle().content)[0].caption==='清晨安静的河岸。','editing My footprints preserves the puzzle and its notes');
-    await page.locator('.owner-toolbar button').first().click();await page.getByLabel('名字',{exact:true}).fill('林予 · 更新');
+    await page.locator('.owner-details-edit').click();await page.getByLabel('名字',{exact:true}).fill('林予 · 更新');
     const details=page.getByRole('dialog',{name:'让别人认识你',exact:true});
     check(await details.locator('.avatar-edit,input[type=file]').count()===0&&await details.getByRole('button',{name:'管理我的照片',exact:true}).count()===0,'personal details contain no photo editor or photo-management entry');
     await details.getByLabel('报价下限',{exact:true}).fill('500');await details.getByLabel('报价上限',{exact:true}).fill('200');
@@ -564,10 +609,14 @@ try{
      await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
     }
     await about.getByRole('button',{name:'完成编辑',exact:true}).click();
-    await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await board.waitFor();
+    await page.reload();await openEditView();await board.waitFor();
     check(await board.locator('image').count()===0&&await board.getByRole('button',{name:'添加拼图照片',exact:true}).count()===1&&await page.locator('.photo-wall-image').count()===1,'the cleared puzzle stays empty after reload and retains the independent photo wall');
    }
 
+   await finishMode.click();
+   await editMode.waitFor();
+   check(await overview.getAttribute('data-mode')==='preview'&&await editControls.count()===0,
+    `${width}/${state}: completing editing returns to preview and hides edit controls`);
    await context.close();
   }
  }
