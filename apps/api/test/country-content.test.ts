@@ -25,7 +25,18 @@ test('every city has distinct and substantive Chinese and English descriptions',
 test('18 country descriptions and landmark illustrations match the catalog without generic templates',()=>{
  assert.equal(ENRICHED_COUNTRIES.length,18);assert.deepEqual(new Set(ENRICHED_COUNTRIES.map(c=>c.slug)),new Set(Object.keys(COUNTRY_COPY)));assert.deepEqual(new Set(COUNTRY_ART_IDS),new Set(Object.keys(COUNTRY_COPY)));
  assert.equal(new Set(ENRICHED_COUNTRIES.map(c=>c.description.zh)).size,18);assert.equal(new Set(ENRICHED_COUNTRIES.map(c=>c.description.en)).size,18);
- for(const country of ENRICHED_COUNTRIES){assert(country.description.zh.length>180);assert(country.description.en.split(/\s+/).length>55);assert(country.description.zh.split('\n\n').length>=4);assert(country.description.en.includes('not a photograph'));assert.match(country.image,/^\/api\/v1\/seed\/country\/[a-z-]+\.svg$/);assert(countryArtwork(country.slug));}
+ for(const country of ENRICHED_COUNTRIES){
+  const copy=COUNTRY_COPY[country.slug];
+  assert(copy.zh.length>180,country.id+' needs substantial Chinese copy');
+  assert(copy.en.split(/\s+/).length>80,country.id+' needs substantial English copy');
+  for(const locale of ['zh','en'] as const){
+   assert.equal(copy[locale].split('\n\n').length,3);
+   assert.equal(country.description[locale].split('\n\n').slice(0,-1).join('\n\n'),copy[locale]);
+  }
+  assert(country.description.en.endsWith('not a photograph.'));
+  assert.match(country.image,/^\/api\/v1\/seed\/country\/[a-z-]+\.svg$/);
+  assert(countryArtwork(country.slug));
+ }
  assert.equal(countryArtwork('__proto__'),undefined);assert.equal(countryArtwork('constructor'),undefined);
 });
 test('all country SVG/PNG routes render distinct offline 1000x650 artwork',async()=>{

@@ -1,76 +1,228 @@
-// Original, evergreen destination introductions. No live entry rules, prices or schedules.
-// Country artwork is illustrative; these descriptions are independent of that artwork.
+// Chinese and English reading copy for the countries in the place catalogue.
 export const COUNTRY_COPY: Record<string, { zh: string; en: string }> = {
- france: {
-  zh: '法国的旅行不只在巴黎。塞纳河畔的博物馆、里昂的街巷、普罗旺斯的村庄与地中海沿岸，呈现出不同的建筑、饮食与生活节奏。城市之间的差异，值得留出时间慢慢认识。\n\n巴黎适合从艺术和街区漫步开始；里昂可以围绕市集与餐桌展开；尼斯、马赛和波尔多则提供海港、沿岸或城市日常的另一种视角。同一座城市里，河岸、居民区和老城也各有故事。\n\n想认识当地人，可以从建筑摄影、面包店、旧书店或一条步行路线聊起。先告诉对方你更喜欢艺术、美食还是安静的小街，再一起商量见面地点和停留节奏。',
-  en: 'France stretches beyond Paris: riverside museums, the streets of Lyon, villages in Provence and the Mediterranean coast offer different ways to experience its architecture, food and everyday life. Each region has a distinct rhythm.\n\nBegin with art and neighbourhood walks in Paris, markets and food in Lyon, or the waterfronts and local streets of Nice, Marseille and Bordeaux. Even within one city, the riverbank and residential quarters tell different stories.\n\nA conversation about photography, a bakery, a bookshop or a walking route can be a good starting point with a local. Share your interests before agreeing on the meeting point and pace.'
- },
- japan: {
-  zh: '日本将大都市、山间小镇、寺社与海岸串联在一起。东京的街区各有性格，京都保留着许多传统建筑与庭园，大阪的城市生活与餐饮文化又是另一种节奏。自然景观也会随地区和季节改变。\n\n从札幌的城市与北海道风景，到福冈的街头饮食，再到关西的古都与商店街，可以围绕一两个城市展开，不必把所有目的地挤进同一次旅行。日常街巷往往也能留下印象。\n\n与当地人聊聊咖啡、建筑、摄影或喜欢的街区，能够找到更个人化的路线。想进入寺社、参加活动或拍摄人物时，先沟通场所要求与对方意愿，让相遇更自然。',
-  en: 'Japan connects large cities with mountain towns, shrines, temples and coastal landscapes. Tokyo has many distinct neighbourhoods; Kyoto offers traditional buildings and gardens; Osaka brings a different urban and food culture. Landscapes vary across regions and seasons.\n\nSapporo, Fukuoka and the cities of Kansai offer different starting points. Exploring one or two places in depth leaves room for shopping streets, quiet lanes and ordinary moments beyond the familiar landmarks.\n\nAsk a local about coffee, architecture, photography or a favourite neighbourhood. Share the kind of walk you enjoy, and discuss venue rules and permission before photographing people or joining an activity.'
- },
- china: {
-  zh: '中国的地域尺度很大，城市与自然景观具有鲜明差异。北京的历史街区、上海的江岸与近代建筑、成都的街头生活、杭州的湖畔，以及西安的古城，都能展开不同的旅行主题。\n\n可以围绕一座城市的街区、博物馆、茶馆或市集慢慢走，也可以先选定建筑、地方饮食或摄影等兴趣，再寻找熟悉这些内容的当地人。不同地区的语言和饮食习惯同样值得了解。\n\n比起一口气罗列许多景点，更适合先说明希望体验怎样的一天：想走多远、想看什么、是否需要放慢节奏。把这些偏好放在聊天里，会更容易找到合拍的同行方式。',
-  en: 'China spans many landscapes and urban cultures. Beijing’s historic neighbourhoods, Shanghai’s waterfront and architecture, Chengdu’s street life, Hangzhou’s lakeside setting and Xi’an’s old city offer very different themes.\n\nExplore a city through its museums, markets, teahouses and neighbourhood streets, or start with an interest such as architecture, regional food or photography. Local languages and food traditions also vary from place to place.\n\nRather than collecting a long list of sights, describe the day you would like: how much walking you enjoy, what catches your attention and when you prefer to slow down. These preferences help a conversation become a shared plan.'
- },
- usa: {
-  zh: '美国的城市体验与自然景观跨度很大。纽约的街区与博物馆、旧金山的海湾与坡道、洛杉矶的多元社区、芝加哥的建筑和西雅图的咖啡文化，分别呈现不同的城市性格。\n\n一座城市里也有许多旅行尺度：可以围绕一个街区步行、在美术馆停留，或以音乐、电影和地方饮食为线索认识当地生活。城市之间距离较远，先明确想深入的区域，会更容易安排内容。\n\n向当地人介绍你的兴趣和可接受的移动方式，尤其是想步行、使用公共交通还是另作安排。聊聊他们熟悉的社区，比只问热门打卡点更容易开始一段具体的交流。',
-  en: 'The United States offers a wide range of city cultures and landscapes. New York’s neighbourhoods and museums, San Francisco’s bay and hills, Los Angeles’s varied communities, Chicago’s architecture and Seattle’s coffee culture each provide a different perspective.\n\nYou can explore at the scale of a neighbourhood, spend time with art, or follow an interest in music, film or regional food. Distances between cities are substantial, so choosing a region helps keep the experience focused.\n\nTell a local what interests you and how you prefer to get around. A conversation about a neighbourhood they know well can lead to a more specific shared plan than a list of famous sights.'
- },
- uk: {
-  zh: '英国的城市把历史建筑、博物馆、公园和当代文化放在相邻的街区中。伦敦的多样社区、爱丁堡的老城与起伏地形、巴斯的建筑、牛津的学术氛围和布里斯托的创意生活，各有自己的观察角度。\n\n可以从一条河、一片街区或一个博物馆开始，也可以围绕文学、音乐、建筑和地方市集展开。与其把不同城市当作相同的打卡清单，不如留意它们在街道尺度和日常生活上的差别。\n\n如果想找人带你走一段路，可以先聊喜欢的书、建筑或音乐，再说明步行时长与节奏。对公共空间和居民区保持体谅，也有助于更轻松地认识当地。',
-  en: 'Cities across the United Kingdom place historic buildings, museums, parks and contemporary culture close together. London’s varied communities, Edinburgh’s old streets and hills, Bath’s architecture, Oxford’s academic setting and Bristol’s creative life offer different perspectives.\n\nStart with a river, a neighbourhood or a museum, or follow an interest in literature, music, buildings or markets. The differences between cities are part of the experience rather than interchangeable stops on a checklist.\n\nA favourite book, building or musician can begin a conversation with a local. Explain your preferred walking time and pace, and be considerate when exploring residential streets.'
- },
- italy: {
-  zh: '意大利的城市常把古代遗迹、教堂、广场与当代生活交织在一起。罗马的历史层次、佛罗伦萨的艺术、威尼斯的水城空间、米兰的设计和那不勒斯的街头文化，适合从不同兴趣进入。\n\n旅行也可以从一杯咖啡、一处市集或一段街巷开始。建筑与餐桌上的地方差异很明显，北部城市、内陆小城和南部海岸并不是同一种体验。给一个街区多留些时间，往往更容易看见日常。\n\n可以告诉当地人你偏爱艺术、建筑、食物还是摄影，请对方介绍熟悉的区域。进入宗教场所或拍摄室内空间前先了解要求，路线与活动内容再通过聊天共同确定。',
-  en: 'Italian cities weave ancient remains, churches and public squares into contemporary life. Rome’s layers of history, Florence’s art, Venice’s waterways, Milan’s design and Naples’s street culture invite different interests.\n\nA coffee, a market or a neighbourhood walk can be as useful a starting point as a landmark. Regional differences shape both architecture and food, so northern cities, inland towns and southern coastlines offer distinct experiences. Leave time to notice ordinary life.\n\nTell a local whether you enjoy art, buildings, food or photography, and ask about an area they know. Discuss expectations before entering religious or indoor spaces, then agree on the route together.'
- },
- spain: {
-  zh: '西班牙的城市、海岸与内陆地区展现出多样的文化。马德里的博物馆和广场、巴塞罗那的建筑与街区、塞维利亚的庭院、瓦伦西亚的城市空间和格拉纳达的历史景观，可以形成不同的旅行线索。\n\n除了著名建筑，也可以观察街头生活、市集、地方餐饮和社区活动。不同地区有各自的语言与传统，不必用一个印象概括整片土地。把一段时间留给步行和停留，会更容易理解差异。\n\n与当地人交流时，可以先从艺术、建筑、街区或食物切入。说明想要热闹还是安静的路线，以及步行和休息的偏好，再一起选择适合的地点。',
-  en: 'Spain brings together cities, coastlines and inland regions with distinct cultures. Madrid’s museums and squares, Barcelona’s architecture and neighbourhoods, Seville’s courtyards, Valencia’s urban spaces and Granada’s historic setting offer different themes.\n\nBeyond major buildings, there are markets, regional food and neighbourhood life to explore. Languages and traditions differ between regions, so one image cannot describe the whole country. Time spent walking and pausing helps reveal those differences.\n\nBegin a conversation with a local through art, architecture, a neighbourhood or food. Explain whether you prefer a lively or quiet route and how much walking and rest you would enjoy before choosing places together.'
- },
  australia: {
-  zh: '澳大利亚把城市生活与海岸、森林和内陆景观连接在一起。悉尼的海港、墨尔本的街巷与咖啡、布里斯班的河岸、珀斯的西海岸视角和阿德莱德的城市文化，都适合展开一段独立的旅程。\n\n这里的地域跨度很大，城市漫步与自然探索需要不同的节奏。可以先聚焦一座城市和周边，再决定是否加入更远的目的地。原住民文化也是理解这片土地的重要部分，应从尊重与倾听开始。\n\n想认识当地人，可以聊海边散步、城市摄影、咖啡或艺术。说明你对户外活动的经验与偏好，先商量具体范围；城市的一段日常路线同样可以成为难忘的相遇。',
-  en: 'Australia connects city life with coastlines, forests and inland landscapes. Sydney’s harbour, Melbourne’s lanes and coffee culture, Brisbane’s riverfront, Perth’s west-coast outlook and Adelaide’s urban culture each support a different journey.\n\nThe country covers large distances, and a city walk differs from exploring its natural surroundings. Begin with one city and its region before adding faraway destinations. Aboriginal and Torres Strait Islander cultures are important to understanding the country and call for respectful listening.\n\nTalk with a local about coastal walks, photography, coffee or art. Share your outdoor experience and agree on the scope of an activity before making plans.'
- },
- thailand: {
-  zh: '泰国的城市、山地与海岸各有不同节奏。曼谷的河道和街头生活、清迈的老城与手作、普吉和甲米的海岸景观，以及华欣的海边日常，可以从城市文化或自然风景两条线索展开。\n\n市集、地方饮食、寺院建筑与社区生活，都是认识当地的入口。比起一次走遍许多地方，围绕一座城市或一片海岸慢慢探索，可以留出更多观察和交流的时间。不同地区的文化也不完全相同。\n\n与当地人聊天时，可以说明想体验市集、摄影、手作还是轻松步行。参访寺院和拍摄人物前先了解场所习惯与对方意愿，具体活动与见面安排在交流后共同确定。',
-  en: 'Thailand’s cities, mountains and coastlines have different rhythms. Bangkok’s waterways and street life, Chiang Mai’s old city and crafts, the coasts of Phuket and Krabi, and Hua Hin’s seaside setting offer several ways to begin.\n\nMarkets, regional food, temple architecture and neighbourhood life can open up a place. Exploring one city or stretch of coast leaves time for conversation and observation rather than rushing between many stops. Local cultures also differ across regions.\n\nTell a local whether markets, photography, crafts or an easy walk interest you. Discuss venue customs and permission before visiting religious spaces or photographing people, then agree on the details together.'
- },
- canada: {
-  zh: '加拿大的城市与山林、湖泊和海岸相互连接。温哥华的海湾与山景、多伦多的多元街区、蒙特利尔的文化生活、魁北克城的历史街道和维多利亚的海港，呈现出不同的城市面貌。\n\n英语和法语构成许多旅行者最先接触的语言环境，地方社区与原住民文化又带来更丰富的视角。城市之间距离较远，围绕一个地区展开，比把整片国土当作短途路线更容易留出体验时间。\n\n可以从咖啡、城市摄影、建筑或一段海边与湖畔步行聊起。向当地人说明想看城市日常还是周边自然，再根据双方熟悉的区域与移动方式共同安排。',
-  en: 'Canada links cities with forests, lakes, mountains and coastlines. Vancouver’s waterfront and mountain setting, Toronto’s varied neighbourhoods, Montreal’s cultural life, Quebec City’s historic streets and Victoria’s harbour offer different urban experiences.\n\nEnglish and French are part of the language landscape many visitors first encounter, alongside diverse communities and Indigenous cultures. Distances between cities are large, so focusing on a region creates more time to explore.\n\nCoffee, photography, architecture or a waterfront walk can start a conversation. Tell a local whether you want everyday city life or nearby nature, then discuss the area and ways of getting around that suit you both.'
- },
- germany: {
-  zh: '德国的城市把历史街区、现代设计、博物馆与公共绿地放在一起。柏林的文化与城市记忆、慕尼黑的广场和博物馆、汉堡的港口，为建筑、艺术和街头观察提供不同的起点。\n\n城市之外还有森林、河谷与小城景观，但不必把旅程安排成不断移动的清单。留在一个区域，看看市场、公园和居民街道，也能理解当地人的生活方式。不同地区的建筑和餐饮各有特色。\n\n如果想认识当地人，可以先聊感兴趣的建筑、设计、音乐或步行路线。说明喜欢怎样的节奏，以及希望深入哪个街区，再一起选择适合交流和停留的地方。',
-  en: 'German cities combine historic streets, contemporary design, museums and public green spaces. Berlin’s culture and urban memory, Munich’s squares and museums, and Hamburg’s harbour offer different starting points for architecture, art and street observation.\n\nForests, river valleys and smaller towns extend beyond the cities, but a trip need not become a continuous list of transfers. Time in markets, parks and residential streets can reveal regional differences in buildings, food and everyday life.\n\nShare an interest in architecture, design, music or walking with a local. Explain your preferred pace and the neighbourhood you would like to understand, then choose places to explore together.'
- },
- 'south-korea': {
-  zh: '韩国的城市生活把宫阙、传统街巷、当代设计与餐饮文化连接在一起。首尔可以从不同街区的建筑、书店和咖啡空间进入，釜山则以港口、海岸和城市坡地呈现另一种面貌。\n\n除了熟悉的流行文化，也可以把注意力放在市集、手作、展览与普通社区。城市漫步和海边停留适合不同节奏，选择一两个主题展开，往往比集中奔赴许多地点更从容。\n\n向当地人介绍你对摄影、设计、饮食或海岸步行的兴趣，再商量路线和交流语言。想拍摄人物或进入安静的社区空间时，先征得同意，让彼此都能自在地参与。',
-  en: 'South Korea connects palace grounds and older streets with contemporary design and food culture. Seoul can be explored through neighbourhood architecture, bookshops and cafés, while Busan offers a different setting of harbour, coast and hillside streets.\n\nBeyond familiar popular culture, there are markets, crafts, exhibitions and everyday communities to notice. A city walk and time by the sea call for different rhythms; choosing a few interests leaves more room for both.\n\nTell a local about photography, design, food or coastal walking, and agree on the route and language of conversation. Ask permission before photographing people or entering quiet community spaces.'
- },
- singapore: {
-  zh: '新加坡将花园、海湾建筑与多元街区放在紧密相连的城市空间中。滨海湾的城市天际线、牛车水、甘榜格南和小印度，可以从建筑、饮食和社区生活等不同角度认识。\n\n除了地标，熟食中心、社区街道、博物馆与城市绿地也是旅行的一部分。不同文化在同一座城市交汇，走出一条主干道，可能就会遇见风格不同的店铺、语言与食物。\n\n可以与当地人聊一份熟悉的早餐、一处建筑细节或喜欢的散步线路。提前说明饮食偏好、步行节奏和感兴趣的街区，便能把紧凑的城市探索变成更具体的交流。',
-  en: 'Singapore brings gardens, waterfront architecture and varied neighbourhoods into a closely connected city. Marina Bay’s skyline, Chinatown, Kampong Gelam and Little India offer different perspectives on buildings, food and community life.\n\nLandmarks are only one part of the experience. Hawker centres, residential streets, museums and green spaces also reveal the city. Moving between neighbourhoods brings changes in shopfronts, languages and food traditions.\n\nAsk a local about a familiar breakfast, an architectural detail or a favourite walk. Share your food preferences, walking pace and neighbourhood interests so that a compact urban visit can become a more personal conversation.'
- },
- 'new-zealand': {
-  zh: '新西兰的北岛与南岛展现出海岸、火山地貌、湖泊与山地等不同景观。奥克兰的海港与城市街区、皇后镇的湖山环境，提供了城市生活与自然观察的两种起点。\n\n毛利文化是理解这片土地的重要部分，适合从尊重当地讲述与学习地名开始。城市周边散步与更深入的户外行程需要不同准备，不必把所有自然体验压缩进同一段旅程。\n\n与当地人沟通时，可以先说明对城市摄影、湖畔漫步或自然观察的兴趣，以及个人户外经验。共同确认活动范围和节奏，让行程围绕双方熟悉且适合的内容展开。',
-  en: 'New Zealand’s North and South Islands offer coastlines, volcanic landscapes, lakes and mountains. Auckland’s harbour and neighbourhoods and Queenstown’s lakeside mountain setting provide different starting points for city life and observing nature.\n\nMāori culture is central to understanding the country. Listening respectfully to local stories and learning place names can be part of that understanding. A short walk near a city and a more demanding outdoor journey require different preparation.\n\nShare your interest in photography, a lakeside walk or nature, together with your outdoor experience. Agree on an activity’s scope and pace rather than trying to fit every landscape into one visit.'
+  zh: `悉尼适合沿海港认识澳大利亚东岸的城市生活。从环形码头望向歌剧院和海港大桥，再顺着海湾走进岩石区，可以把水岸风景与城市早期街道连在一起。布里斯班则沿河展开，南岸的绿地和文化场馆让河景融入日常。
+
+墨尔本可以从市中心的小巷、咖啡馆和有顶拱廊逛起。阿德莱德的中央市场与周边街区适合用饮食认识南澳，珀斯的天鹅河和印度洋海滩则给西岸旅行提供了两种截然不同的水景。
+
+海岸城市之间相距很远。选一座城市作起点，再把周边的海滩、步道或市场编进行程，更容易体验各地不同的生活方式。`,
+  en: `Start on the east coast with Sydney Harbour. Circular Quay brings the Opera House and the Harbour Bridge into the same view, and the waterfront leads into the older streets of The Rocks. Brisbane has a different relationship with water. Its South Bank brings riverside parkland and cultural venues into the life of the city.
+
+In Melbourne, the central laneways and covered arcades make a good introduction to the city's cafés and shopfronts. Adelaide Central Market puts South Australian food at the centre of a visit. In Perth, the Swan River and the Indian Ocean beaches offer two quite different waterfronts.
+
+The distances between these cities shape the trip. Use one city as a base and give its nearby markets, beaches or walking routes time of their own.`,
  },
  brazil: {
-  zh: '巴西的海岸、城市与自然区域具有很强的地域差异。里约热内卢的山海轮廓、圣保罗的艺术与多元街区，让人从不同角度认识城市生活；音乐、地方饮食和公共空间也都是交流的入口。\n\n可以把旅行聚焦在一个城市的海边步行、街区建筑、博物馆或市集，而不是用单一的海滩印象概括整个国家。不同地区的文化和景观，需要各自留出观察与了解的时间。\n\n认识当地人时，可以先聊你喜欢的音乐、摄影题材或城市活动，再共同确定具体区域与见面方式。路线、交通和活动细节可以随着交流逐步确定，给彼此留出认识和安排的空间。',
-  en: 'Brazil’s coastlines, cities and natural regions differ greatly. Rio de Janeiro’s mountain-and-sea setting and São Paulo’s art and varied neighbourhoods offer distinct perspectives on urban life. Music, regional food and public spaces can also begin a conversation.\n\nFocus on a city’s waterfront, neighbourhood architecture, museums or markets instead of reducing the whole country to one beach image. Different regions deserve their own time for observation and understanding.\n\nTell a local about the music, photography or urban activities you enjoy, then agree on the area and meeting arrangements. Routes, transportation and activity details can be worked out together as the conversation develops.'
+  zh: `在里约热内卢，花岗岩山峰、海湾和城市街道靠得很近。博塔弗戈湾望得见糖面包山，伊帕内玛的海滨步道更适合观察人们怎样使用海边。想读懂城市的另一面，也可以从海滩回到老城区，从广场、街角和近水街道看里约的城市历史。
+
+圣保罗的景观更多由街道、场馆和社区构成。保利斯塔大道可以作为看展和理解城市尺度的起点，利贝尔达迪街区则能从商铺和食物看到不同移民社群留下的痕迹。
+
+想把海边和城市散步放在一起，可以从里约开始。对展览、饮食和街区变化感兴趣，可以把更多时间留给圣保罗。`,
+  en: `In Rio de Janeiro, granite peaks, a bay and busy city streets sit close together. Botafogo Bay looks toward Sugarloaf Mountain, while the promenade at Ipanema is a place to see how the waterfront fits into daily life. For a different view of Rio, leave the beach for the older centre and look at how its squares and streets meet the water.
+
+São Paulo is a trip built around streets, cultural venues and neighbourhoods. Paulista Avenue makes a good starting point for galleries and for getting a sense of the city's scale. The shops and food of Liberdade show how immigrant communities have shaped a neighbourhood.
+
+Choose Rio as a base for a trip that mixes city walks with time by the sea. Give São Paulo more time if exhibitions, food and urban neighbourhoods are your main interests.`,
+ },
+ canada: {
+  zh: `加拿大西岸的城市常能在一段步行里遇见海湾与山景。温哥华可以沿斯坦利公园的海堤看海港和天际线；从维多利亚的内港向周围街区散步，城市与海洋的关系又显得更紧密。
+
+多伦多的安大略湖岸和肯辛顿市场，分别适合看水边开阔的城市空间与社区饮食。沿圣劳伦斯河向东，蒙特利尔的老港和街区生活、魁北克城老城的上下城地形，则给法语地区的旅行带来两种不同尺度。
+
+西岸城市适合围绕海港展开，东部可以沿湖岸或河流选点。同一趟行程若跨越东西两岸，值得分别安排停留时间。`,
+  en: `On Canada's west coast, mountain views and the sea can share a single city walk. Follow Vancouver's seawall around Stanley Park for views of the harbour and the skyline. From Victoria's Inner Harbour, it takes only a short walk to see how closely the surrounding streets are tied to the water.
+
+In Toronto, the Lake Ontario waterfront gives you an open view of the city, while Kensington Market offers a closer look at neighbourhood food and shops. Farther east along the St. Lawrence, Montréal's Old Port and streets and the upper and lower sections of Old Québec give two different introductions to French-speaking Canada.
+
+Build a western trip around the harbours or pick a stretch of lakeshore and river in the east. A journey across both coasts calls for time in each region.`,
+ },
+ china: {
+  zh: `从北京的中轴线走进胡同，能看到宫城、公共空间和居民街巷怎样相邻。西安可以沿城墙理解老城的尺度，也可以把城外的秦始皇陵兵马俑留作单独的一站。这两座城市把不同年代的历史留在了街道和地名里。
+
+上海的外滩和黄浦江对岸把不同时期的建筑放进同一视野。杭州换了一种节奏，沿西湖的堤岸和山脚散步，城市、湖水和园林彼此相接。成都则适合从茶馆和市集入手，感受一座内陆城市如何在公共空间里消磨时间。
+
+香港的维多利亚港把两岸的街市、山坡和渡轮联系起来。按历史、建筑、湖岸或饮食挑选感兴趣的城市，比用同一条路线概括各地更有收获。`,
+  en: `Step off Beijing's central axis into the hutongs to see how the former imperial city, public spaces and residential lanes meet. In Xi'an, the city wall gives the old centre a visible scale. Set aside a separate outing for the Terracotta Army outside the city. The streets and place names of both cities carry traces of different periods.
+
+Shanghai's Bund and the far bank of the Huangpu show buildings from different eras across the same stretch of water. Hangzhou offers a change of pace. Along West Lake, causeways and foothills bring gardens, water and the city together. In Chengdu, teahouses and markets offer an everyday view of an inland city.
+
+In Hong Kong, Victoria Harbour links markets, hillsides and ferries on either shore. Choose a city or region through the history, architecture, waterfront or food you most want to explore.`,
  },
  egypt: {
-  zh: '埃及的旅行可以从尼罗河沿岸的城市、古代遗址与当代街头生活共同展开。开罗把博物馆、历史街区与大城市日常放在一起，卢克索则为理解古代遗址与河流景观提供另一种视角。\n\n不必只把注意力放在远处的纪念性建筑，也可以观察街区里的手作、市集与建筑细节。古代遗产和今天的生活属于不同层次，听当地人讲述，有助于把看见的空间与人的经历连接起来。\n\n如果想寻找同行者，可以说明对历史、摄影还是城市漫步更感兴趣。进入遗址、宗教场所或拍摄人物前，先了解现场要求并沟通意愿，再商量路线与停留时间。',
-  en: 'Egypt can be explored through Nile-side cities, ancient sites and contemporary street life. Cairo connects museums and historic quarters with the routines of a large city; Luxor offers another perspective on ancient places and the river landscape.\n\nMonumental buildings are not the only subject. Crafts, markets and architectural details also invite attention. Ancient heritage and life today are different layers, and a local’s story can connect a place with personal experience.\n\nExplain whether history, photography or a city walk interests you. Discuss site requirements and permission before entering religious spaces or photographing people, then agree on a route and time together.'
+  zh: `开罗适合从尼罗河两岸的城市生活看起。向西到吉萨，可以把金字塔群单独留作一站；留在市中心或老城，又会遇到公寓街道、市集和历史建筑。安排开罗时，给古迹和城市本身分别留出时间。
+
+沿尼罗河往南，卢克索的遗址分布在两岸。东岸有卡纳克和卢克索神庙，西岸有帝王谷及其他葬祭遗址。以河为线索分开看两岸，可以更清楚地理解古代城市如何安排祭祀和墓葬空间。
+
+从开罗到卢克索，旅行的尺度会从大城市转到一段河谷。对古埃及历史感兴趣，可以把博物馆里的器物和遗址里的建筑细节对应起来。`,
+  en: `Begin in Cairo with the city as it lives on both sides of the Nile. Giza, to the west, deserves time of its own for the pyramids. Back in the centre and the old quarters, apartment streets, markets and historic buildings give a different picture of the area. Make time for both the monuments and the city around them.
+
+Farther south in Luxor, the sites sit on both banks of the river. Karnak and Luxor Temple are on the east bank, while the Valley of the Kings and other funerary sites are on the west. Visiting by bank makes it easier to understand how ritual and burial grounds were arranged.
+
+Cairo and Luxor bring you from the scale of a large city to that of a river valley. To follow ancient Egyptian history across the two, look for connections between objects in museums and details still visible in the buildings.`,
  },
- 'south-africa': {
-  zh: '南非将海岸、山地、城市艺术与多元社区连接在一起。开普敦的山海地形、约翰内斯堡的城市记忆与当代创作，提供了不同的观察入口。自然景观之外，人的生活与讲述同样重要。\n\n可以围绕建筑、博物馆、摄影或一段城市步行认识一个地区，不必用同一种印象理解整片土地。不同社区的历史与文化值得认真倾听，进入居民生活空间时，应尊重对方的选择与边界。\n\n向当地人说明想了解的主题、偏好的移动方式和活动范围，再一起确定具体地点。对一座城市的理解，既可以来自景观，也可以来自一段有准备、彼此尊重的交流。',
-  en: 'South Africa connects coastlines and mountains with urban art and varied communities. Cape Town’s mountain-and-sea geography and Johannesburg’s urban memory and contemporary creativity offer different starting points. People’s lives and stories matter alongside the landscapes.\n\nArchitecture, museums, photography or a city walk can help you understand a region without treating the whole country as one experience. Listen carefully to different communities and respect people’s boundaries in residential spaces.\n\nShare the themes you want to explore, how you prefer to move around and the scope of the activity. Understanding a city can come from both its setting and a thoughtful, mutually respectful conversation.'
+ france: {
+  zh: `巴黎可以从塞纳河两岸认识。岛屿、桥梁、书摊和博物馆沿水展开，从一个地标走到下一个地标的路上，居民街巷往往比景点清单更能说明城市的尺度。里昂同样从河流入手，在罗讷河和索恩河之间看看市场、广场与旧城。
+
+再向南，马赛老港以码头和山坡组织街景，尼斯的海滨与老城则适合用步行串起来。若想把行程转向大西洋一侧，可以到波尔多，沿加龙河看港口留下的城市格局。
+
+法国的几座城市各有自己的食物和公共空间。爱逛博物馆可从巴黎起步，想追踪市场和饮食可以选里昂，喜欢海港风景则可以在南边多留几天。`,
+  en: `Read Paris from the banks of the Seine. The islands, bridges, booksellers and museums share the waterfront, and the streets between landmarks show the city on a more everyday scale. Rivers are also a useful way into Lyon. Explore the markets, squares and older streets around the Rhône and the Saône.
+
+Farther south, Marseille's Old Port puts quays and hillsides at the centre of the view. Nice is easy to read on foot between the seafront and the old town. On the Atlantic side of the country, Bordeaux's Garonne waterfront shows the layout that grew around the port.
+
+Each of these cities has its own food and public spaces. Start in Paris for museums, spend time in Lyon for markets and meals, or stay longer on the southern coast for its harbour towns and waterfronts.`,
+ },
+ germany: {
+  zh: `柏林可以从城市记忆出发。沿施普雷河看博物馆建筑，再到柏林墙相关遗址，能把城市里不同时期的变化放进同一天的步行。若想看看当代社区的另一面，可以把克罗伊茨贝格的市场、临街小店和运河安排成一段单独的路线。
+
+慕尼黑的老城以玛利亚广场为中心，步行便能从市政建筑走到粮食市场。往伊萨尔河方向走，城市景观从广场变成河边绿地。博物馆和街区也很适合分开各留半天。
+
+对现代历史和多元街区有兴趣，可以多留时间给柏林。想把老城、市场和绿地放在一起，慕尼黑会是更集中的起点。`,
+  en: `Berlin is a place to start with urban memory. Walk along the Spree to see the museum buildings, then look for a site linked to the Berlin Wall to bring several periods of change into view. Set aside a separate route through Kreuzberg's markets, shopfronts and canals for a look at contemporary neighbourhood life.
+
+Munich's old centre is organised around Marienplatz. From the civic buildings, walk to the Viktualienmarkt for a different view of the centre. Head toward the Isar and the squares give way to riverside green space. A museum visit and a neighbourhood walk can each fill a half day.
+
+Spend longer in Berlin if recent history and varied neighbourhoods are your focus. Munich offers a compact starting point for an old town, a market and time outdoors.`,
+ },
+ italy: {
+  zh: `在罗马，古代遗址、喷泉、教堂与仍在使用的街道并排出现。可以把古罗马广场和斗兽场放在一条线上，再留一个下午，在台伯河两岸的街区各走一段。佛罗伦萨的老城更紧凑，越过阿尔诺河的老桥，还能从奥尔特拉诺工坊看艺术传统怎样留在日常中。
+
+威尼斯适合沿运河记住方向，把圣马可一带与住宅区分开散步。米兰可以围绕设计和建筑看城，那不勒斯则适合从老城巷道走向海湾，顺路认识当地的餐桌。
+
+对古迹和艺术有兴趣，可以把罗马、佛罗伦萨当作两个重点。若更想看城市与水的关系，威尼斯与那不勒斯提供了运河和海湾两种线索。`,
+  en: `In Rome, ancient sites, fountains, churches and everyday streets sit side by side. Pair the Roman Forum with the Colosseum, then leave another afternoon for neighbourhoods on either side of the Tiber. Florence's centre is more compact. Cross the Arno on the Ponte Vecchio and the workshops of Oltrarno bring the city's art traditions into everyday view.
+
+In Venice, the canals are a way to learn the city's layout. Give the area around St Mark's and the more residential streets walks of their own. Milan lends itself to a visit built around design and architecture. In Naples, take the narrow streets of the old centre toward the bay and make time to eat along the way.
+
+Rome and Florence are strong starting points for history and art. Venice and Naples offer quite different ways to see a city shaped by water.`,
+ },
+ japan: {
+  zh: `东京可以按街区来走。浅草的寺院与商店街适合接触老东京，新宿与涩谷则让车站周围的密集街景成为旅行的一部分。关西的节奏不同，京都可沿鸭川走向寺社和庭园，大阪则可以从市场、小店和商店街去认识。
+
+札幌的宽街、城市公园与周边山地，给北海道旅行提供了起点。去日本西南部，可以从福冈的博多街区和河边屋台了解当地饮食。南北的城市景观和天气各有差别，安排时间时可以先确定主要地区。
+
+想看街巷和城市文化，可以在东京选几个相邻街区。想把寺院、庭园与饮食放进同一趟旅行，京都和大阪是两种互补的选择。`,
+  en: `See Tokyo neighbourhood by neighbourhood. Asakusa's temple precinct and shopping streets lead into an older part of the city. In Shinjuku and Shibuya, the density of the streets around the railway stations becomes part of the experience. In Kansai, follow Kyoto's Kamo River toward temples and gardens, or explore Osaka through markets, small restaurants and shopping arcades.
+
+Sapporo's broad streets, parks and surrounding hills make it a useful base for Hokkaido. In the southwest, Fukuoka's Hakata neighbourhood and riverside food stalls provide an introduction to local cooking. The cities and their weather feel different from north to south, so start with a region.
+
+Stay in neighbouring districts for a closer look at urban Tokyo. For a trip built around gardens, temples and food, give Kyoto and Osaka different roles in the same itinerary.`,
+ },
+ 'new-zealand': {
+  zh: `北岛的奥克兰围绕海港展开。沿怀特玛塔港的码头走一段，再登上伊甸山，能把帆船、城区和火山口放进同一段行程。想认识当地的毛利历史，可以从地名和博物馆的讲述慢慢读起。
+
+南岛的皇后镇靠着瓦卡蒂普湖，晴天能隔水看见卓越山脉。皇后镇花园的湖边步道适合留给一段轻松散步。若把行程延伸到山路或湖区之外，要另留时间应对天气与路程变化。
+
+奥克兰给人的是海港城市和火山地貌，皇后镇更适合围绕山和湖来安排。分别以一座城市为据点，会比不停换住处更容易看清两岛的差异。`,
+  en: `On the North Island, Auckland spreads around its harbours. Walk the wharves of Waitematā Harbour and climb Maungawhau / Mount Eden for a day that takes in sailboats, city streets and a volcanic crater. Place names and museum accounts are good starting points for learning about local Māori history.
+
+On the South Island, Queenstown sits beside Lake Wakatipu, across the water from the Remarkables. The path round Queenstown Gardens makes a gentle lakeside walk. Leave extra time for weather and distances if you go beyond town into the mountains or farther around the lake.
+
+Auckland brings together a harbour city and volcanic terrain. Queenstown makes a good base for a visit organised around lake and mountain scenery. Staying in one place in each region gives you time to see the differences between the islands.`,
  },
  portugal: {
-  zh: '葡萄牙的城市沿着海岸与河谷展开，街巷、瓷砖立面和公共广场构成鲜明的城市印象。里斯本的坡道与河岸、波尔图的杜罗河景观，适合用步行、建筑和摄影慢慢认识。\n\n除了地标，也可以留意市场、书店、咖啡馆与普通街道。大西洋沿岸与内陆地区有不同风貌，不必把每个目的地都安排成匆忙的停靠点。给一个街区多一点时间，常能发现更个人化的细节。\n\n可以与当地人聊建筑、手作、街头摄影或喜欢的食物，再说明步行距离与休息偏好。尤其在起伏明显的街区，提前沟通节奏，会让一起探索的过程更自在。',
-  en: 'Portugal’s cities connect Atlantic coastlines and river valleys with distinctive streets, tiled façades and public squares. Lisbon’s hills and waterfront and Porto’s Douro setting lend themselves to walking, architecture and photography.\n\nMarkets, bookshops, cafés and ordinary streets add another layer beyond the landmarks. Coastal and inland regions have different characters, and time spent in one neighbourhood can reveal details that a hurried stop misses.\n\nTalk with a local about buildings, crafts, street photography or food, then explain your preferred walking distance and breaks. Discussing the pace is particularly useful in hilly neighbourhoods and helps make exploration comfortable for both of you.'
- }
+  zh: `里斯本从塔霍河边向山坡上铺开。把河岸、商业广场和阿尔法玛的坡巷串起来，可以看到同一座城怎样从开阔的水边变成窄街和观景台。另一段行程可沿河走到贝伦，看航海历史怎样留在岸边的建筑里。
+
+波尔图的老城从杜罗河北岸向上延伸。站在里贝拉望向对岸的加亚新城，再过桥换一个角度，河谷和房屋的高差会显得格外清楚。走进老城街道，留意车站、教堂和普通建筑上的瓷砖，它们把地方图案留在了街景中。
+
+两座城市都适合走走停停。里斯本可把河边和山坡分两段，波尔图可把两岸分开走，给上坡和观景留出时间。`,
+  en: `Lisbon climbs from the Tagus. Link the waterfront and Praça do Comércio with the steep lanes of Alfama to see the city change from open river space to narrow streets and viewpoints. Save another stretch of river for Belém, where the buildings along the bank give a view of Portugal's maritime history.
+
+Porto's old town climbs from the north bank of the Douro. Look toward Vila Nova de Gaia from Ribeira, then cross the bridge for a view of the houses rising above the river. In the older streets, watch for tiles on railway stations, churches and ordinary buildings. Their patterns are part of the cityscape.
+
+Both cities reward walking in stages. Divide a Lisbon visit between the river and the hills. In Porto, give each bank a walk, with time left for the slopes and the views.`,
+ },
+ singapore: {
+  zh: `滨海湾可以作为认识新加坡的起点。沿水边看天际线，再走向滨海湾花园，能把高楼、花园和步行空间放在一起观察。换到新加坡河边，桥梁和河岸街区提供了另一条容易辨认的散步线索。
+
+从牛车水的店屋走到甘榜格南，再到小印度，不同街区的宗教建筑、店铺和饮食变化很直观。到熟食中心坐一会儿，是从一顿饭认识这座城市的方式。若想了解街景之外的历史，还可以用博物馆或市政区的老建筑补上一段。
+
+行程可以按主题分开。给海湾和花园留一段开阔的步行，再选一个社区慢慢逛，把用餐和看街景安排在一起。`,
+  en: `Start with Marina Bay. Follow the water for the skyline and continue toward Gardens by the Bay to see how towers, gardens and public walking space fit together. Along the Singapore River, the bridges and riverside districts offer another way to follow the city on foot.
+
+Go from the shophouses of Chinatown to Kampong Gelam and Little India, and the places of worship, shops and food change from one district to the next. A meal at a hawker centre offers another way into the city. For its history beyond the street, spend time in a museum or among the older civic buildings.
+
+Give the bay and gardens a walk of their own, then choose one neighbourhood where you can take your time, stop for a meal and notice the buildings around you.`,
+ },
+ 'south-africa': {
+  zh: `在开普敦，从海港望向城区，桌山就立在城区背后。沿海滨散步时，可以一并看见码头、城市建筑和山体。再走进博卡普，看坡地街道和彩色房屋，就能从居民区的尺度认识这座城。
+
+约翰内斯堡在内陆，有另一条理解城市的线索。宪法山的旧监狱和宪法法院，能帮助读者理解南非近代历史的转折。再到纽敦一带的剧院与文化场所，便能把历史与城市今天的表达放在一起看。
+
+想以海岸、山地和街区为主，可以从开普敦开始。若想沿着近代历史、城市变迁与当代艺术展开，就给约翰内斯堡单独留几天。`,
+  en: `In Cape Town, the harbour helps you read the landscape. Table Mountain is visible from the water and gives the city a point of reference. In Bo-Kaap, the sloping streets and painted houses show a more local scale behind the views of the waterfront and the mountain.
+
+Inland Johannesburg offers a different route into the country. The former prison and the Constitutional Court at Constitution Hill help explain a turning point in South Africa's recent history. The theatres and cultural spaces of Newtown bring contemporary voices into the same visit.
+
+Start in Cape Town for a trip shaped by coast, mountains and neighbourhood walks. Give Johannesburg time of its own if recent history, urban change and contemporary culture are the focus.`,
+ },
+ 'south-korea': {
+  zh: `在首尔，可以从景福宫走向周围的传统街巷，再沿清溪川看一条水道如何穿过现代市中心。到了弘大一带，音乐、独立小店和展演空间又呈现出另一面。宫殿、居住街区与年轻人的聚集地，适合分几段认识。
+
+釜山的街道顺着港口和山坡延伸。扎嘎其市场适合从渔港与饮食认识老城，海云台一带则可以把时间留给沙滩和海边。把市场和海滨分开走，更能体会釜山的港城尺度。
+
+若想深入宫阙、设计和当代文化，可以在首尔多住几天。更喜欢海港、鱼市和海边步行，就让釜山成为一段独立行程。`,
+  en: `In Seoul, walk out from Gyeongbokgung into the older streets, then follow Cheonggyecheon to see a waterway run through the modern centre. Around Hongdae, music, independent shops and performance spaces show another side of the city. The palaces, residential streets and creative districts are worth visiting in separate stretches.
+
+Busan's streets follow the harbour and the hillsides. Jagalchi Market gives a view of the older city through its fishing port and cooking. Haeundae is for time on the beach and by the sea. Give the market and the coast separate outings to get a sense of the scale of this port city.
+
+Stay longer in Seoul for palaces, design and contemporary culture. Plan a separate stay in Busan for harbours, seafood markets and coastal walks.`,
+ },
+ spain: {
+  zh: `马德里可以从普拉多博物馆和丽池公园入手，让看画与城市散步接在一起。巴塞罗那则适合在扩展区看街道格局与高迪建筑，再到老城走一段窄巷。瓦伦西亚的旧河道绿地，将老城与当代建筑之间的路变成了一段容易展开的城市步行。
+
+到了安达卢西亚，塞维利亚适合沿瓜达尔基维尔河看两岸街区，格拉纳达则可把阿尔罕布拉宫和阿尔拜辛的坡道分开看。庭院、街巷和山势给两座城市带来不同的空间感。
+
+对绘画或建筑感兴趣，可从马德里和巴塞罗那选重点。想多看庭院、河岸和老城街道，可以把行程集中在南部。`,
+  en: `In Madrid, pair the Prado with a walk in El Retiro Park. In Barcelona, start with the street grid of the Eixample and Gaudí's buildings, then change scale in the lanes of the old city. Valencia's park in the former Turia riverbed links the historic centre with a more contemporary part of the city on foot.
+
+In Andalusia, walk the Guadalquivir in Seville to see the districts on both banks. In Granada, give the Alhambra and the slopes of the Albaicín separate visits. Courtyards, lanes and the surrounding terrain give the two cities very different spatial characters.
+
+Choose Madrid or Barcelona if painting or architecture is the focus. A trip centred on the south gives you more room for courtyards, riverside walks and older neighbourhoods.`,
+ },
+ thailand: {
+  zh: `在曼谷，湄南河能把寺院、码头和街区串在一条线上。沿河走走，再进市集或找一处熟食摊坐下来，可以在宏大的建筑和日常街景之间换个视角。北部的清迈则以护城河内的旧城为起点，寺院与城外山地离得很近。
+
+南边的普吉和甲米同临安达曼海。普吉可把老城骑楼街道与海边分开看，甲米适合围绕石灰岩山体和海岸安排时间。华欣面向泰国湾，可以把海滩和海边小城的日常放在同一天。
+
+先选城市文化、山地或者海岸作为主线。想看市场和寺院可从曼谷、清迈挑一站，想住在海边则比较普吉、甲米和华欣的出行方式与风景。`,
+  en: `In Bangkok, the Chao Phraya links temples, piers and neighbourhoods. Follow the river for a stretch, then stop at a market or a food stall for an everyday counterpoint to the larger buildings. In northern Chiang Mai, start inside the moat of the old city, with temple grounds and mountain scenery close to each other.
+
+Phuket and Krabi look onto the Andaman Sea. Give Phuket's old-town shophouses and its beaches separate outings. In Krabi, the limestone cliffs and coast can anchor a visit. Hua Hin, on the Gulf of Thailand, offers a day that mixes beach time with the streets of a coastal town.
+
+Choose a trip around city life, hills or the coast. Pick Bangkok or Chiang Mai for markets and temples, and compare the landscapes and ways of getting around when choosing a seaside base.`,
+ },
+ uk: {
+  zh: `伦敦可以沿泰晤士河选一段走，从桥上看两岸，再把时间留给一座博物馆或一个街区。牛津的学院与图书馆适合放在同一段老城步行中，巴斯则可以从罗马浴场走到乔治时代的街道，比较两个时期留下的城市尺度。
+
+布里斯托的浮港把旧码头和新的文化空间连起来，到克利夫顿高处又能俯瞰峡谷。往苏格兰走，爱丁堡以老城的坡道和新城整齐的街格形成对照，同一天里就能看到两种规划方式。
+
+第一次来，可在伦敦选一个河岸或社区作为起点。若更想看学院、建筑或港口，再分别从牛津、巴斯、布里斯托和爱丁堡挑选下一站。`,
+  en: `In London, choose a stretch of the Thames. Look at both banks from a bridge and then give a museum or a neighbourhood time of its own. Oxford's colleges and libraries fit into an old-town walk. In Bath, go from the Roman Baths to the Georgian streets and compare what two periods left on the city's layout.
+
+Bristol's Floating Harbour links former docks with cultural venues. From Clifton, there is another view down into the gorge. In Scotland, Edinburgh's sloping Old Town and the orderly street grid of the New Town put two approaches to city planning within walking distance.
+
+For a first visit to London, begin with one riverbank or neighbourhood. Choose your next stop in Oxford, Bath, Bristol or Edinburgh through the colleges, buildings or harbour landscapes you would like to see.`,
+ },
+ usa: {
+  zh: `纽约可以从一座桥、一个公园或相邻的街区开始，把过河与步行结合起来。芝加哥适合沿河观察高楼如何排列，再走到密歇根湖岸看城市边缘。两座城市都能用建筑理解城市，但水岸给它们留下了不同的街景。
+
+西海岸又是另一种尺度。旧金山的坡道和海湾很适合分区步行；洛杉矶的街区距离更远，可以按电影、艺术或饮食挑一片区域。西雅图则可以从派克市场走向海湾，在同一条路线里遇见市场、码头与天际线。
+
+美国的跨城距离往往会改变一趟旅行的节奏。选定一个城市群或主题，再决定要不要加入另一座城市，会给每个街区留下更多时间。`,
+  en: `In New York, start with a bridge, a park or two neighbouring districts and use a river crossing to connect them. In Chicago, follow the river to see how the high-rises line up, then walk to Lake Michigan for a view of the city's edge. Both cities can be read through architecture, but water gives them different street patterns.
+
+The West Coast changes the scale. San Francisco's hills and bay are well suited to walking a district at a time. In Los Angeles, distances between neighbourhoods are greater, so pick an area around film, art or food. In Seattle, a walk from Pike Place Market toward the waterfront brings the market, piers and skyline together.
+
+Travel between American cities can take up a large part of a visit. Choose a region or theme first and give the neighbourhoods you visit time of their own.`,
+ },
 };
+
+export const UPDATE_COUNTRY_COPY_SQL = `
+ UPDATE places AS place
+ SET description = place.description || copy.description
+ FROM jsonb_each($1::jsonb) AS copy(slug, description)
+ WHERE place.kind = 'country'
+   AND place.id = 'country-' || copy.slug
+   AND place.description IS DISTINCT FROM (place.description || copy.description)
+`;
