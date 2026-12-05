@@ -86,3 +86,16 @@ export function localSetting(cityId:string,index:number){
   default:throw new RangeError('Unknown city local persona');
  }
 }
+
+export function cityLocalSignature(city:{id:string;country:string;name:Localized},index:number):string {
+ const [walk,market,park]=settings[city.id]??[city.name,city.name,city.name];
+ const signatures=[
+  place(`把${walk.zh}的门窗画进口袋本。`,`A pocket sketchbook for the doorways of ${walk.en}.`),
+  place(`我的美食地图从${market.zh}开始。`,`My food map starts at ${market.en}.`),
+  place(`在${walk.zh}等一道好光。`,`Waiting for the right light around ${walk.en}.`),
+  place(`带一本书去${walk.zh}散步。`,`Taking a book for a walk around ${walk.en}.`),
+  place(`把${park.zh}的树影留在速写本里。`,`Sketching trees and passing shadows at ${park.en}.`),
+ ];
+ const signature=signatures[index];
+ return city.country==='China'&&city.id!=='city-hong-kong'?signature.zh:signature.en;
+}

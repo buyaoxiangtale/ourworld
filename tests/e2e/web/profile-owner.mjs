@@ -19,7 +19,7 @@ try{
  for(const width of (process.env.PROFILE_TEST_WIDTH?[Number(process.env.PROFILE_TEST_WIDTH)]:[360,390,430])){
   for(const state of (process.env.PROFILE_TEST_STATE?[process.env.PROFILE_TEST_STATE]:['empty','filled','long-name'])){
    const en=state==='long-name';
-   const user={id:'owner-fixture',name:en?'Alexandria · A very long traveller name':'林予',avatar:state==='empty'?'':'/api/v1/fixture/avatar.jpg',bio:state==='empty'?'':'用步行认识一座城市，喜欢街头摄影与安静的咖啡馆。',verified:true,providerStatus:'approved',accountType:'individual',role:'user',tags:state==='empty'?[]:['城市漫步','摄影','咖啡'],cityIds:['city-paris'],priceRange:state==='empty'?undefined:{min:80,max:120,currency:'USD',unit:'day'},experienceYears:3,languages:['中文','English','地方话']};
+   const user={id:'owner-fixture',name:en?'Alexandria · A very long traveller name':'林予',avatar:state==='empty'?'':'/api/v1/fixture/avatar.jpg',bio:state==='empty'?'':'用步行认识一座城市，喜欢街头摄影与安静的咖啡馆。',verified:true,providerStatus:'approved',accountType:'guide',role:'user',tags:state==='empty'?[]:['城市漫步','摄影','咖啡'],cityIds:['city-paris'],priceRange:state==='empty'?undefined:{min:80,max:120,currency:'USD',unit:'day'},experienceYears:3,languages:['中文','English','地方话']};
    if(en)user.bio=user.bio.repeat(12);
    let layout={schemaVersion:1,theme:'nocturne',accent:'#DBB473',blocks:state==='empty'?[]:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded',refs:Array.from({length:8},(_,i)=>`/api/v1/fixture/photo-${i}.jpg`)},{id:'photo-caption',type:'gallery',span:2,size:'expanded',title:'这张照片背后的故事',content:'旅途中，一次慢下来的清晨。',refs:['/api/v1/fixture/caption-only.jpg']},{id:'prompts',type:'prompts',span:2,size:'compact',prompts:[{question:'我最喜欢的城市角落',answer:'清晨的河边。'},{question:'一起去做什么',answer:'步行、拍照，喝一杯咖啡。'}]}]};
    let revision=1,published=0,uploads=0,avatarUploads=0,failPublishOnce=false,failBioOnce=false,failLanguageOnce=false;const patches=[];
@@ -52,6 +52,7 @@ try{
    const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
    const editMode=page.getByRole('button',{name:en?'Edit profile':'编辑主页',exact:true});
    const finishMode=page.getByRole('button',{name:en?'Finish editing profile':'完成编辑主页',exact:true});
+   const firstWallPhoto=page.locator('.photo-wall').getByRole('button',{name:en?'View photo 1':'查看第 1 张照片',exact:true});
    const openEditView=async()=>{
     await page.locator('.bottom-nav button[data-tab="profile"]').click();
     await editMode.click();
@@ -60,9 +61,12 @@ try{
    await page.locator('.bottom-nav button[data-tab="profile"]').click();
    await editMode.waitFor();
    const overview=page.locator('.owner-overview');
-   const editControls=overview.locator('.owner-details-edit,.owner-avatar-edit,.owner-completion,.life-puzzle-hit,.photo-wall-manage,.profile-hobby-card-edit');
+   const editControls=overview.locator('.owner-field-trigger,.owner-avatar-edit,.life-puzzle-hit,.photo-wall-manage,.profile-hobby-card-edit');
    check(await overview.getAttribute('data-mode')==='preview'&&await editControls.count()===0,
     `${width}/${state}: profile opens in preview without editing prompts`);
+   check(await overview.locator('.profile-signature').count()===0,'an empty signature is hidden in the owner preview');
+   check(await overview.locator('.owner-identity').getByRole('button').count()===0,'the profile header has no photo shortcut in preview');
+   check(await overview.getByText(en?'Photo notes':'照片说明',{exact:true}).count()===0,'legacy photo captions have no separate preview section');
    if(state==='empty'){
     check(await overview.locator('.owner-about,.photo-wall,#owner-interests-title').count()===0,
      'preview omits empty editable sections');
@@ -72,7 +76,8 @@ try{
    }
    await editMode.click();
    await finishMode.waitFor();
-   check(await overview.locator('.owner-details-edit').isVisible()&&await overview.locator('.owner-avatar-edit').isVisible(),
+   check(await overview.locator('.owner-identity button:not(.profile-guide-badge)').count()===3,'the editing header offers avatar, nickname and signature actions');
+   check(await overview.getByRole('button',{name:en?'Edit nickname':'编辑昵称',exact:true}).isVisible()&&await overview.locator('.owner-avatar-edit').isVisible(),
     `${width}/${state}: edit mode shows the separate personal details and avatar controls`);
    check(await overview.locator('.profile-journey-stats').evaluate(card=>{
     const box=card.getBoundingClientRect(),heading=card.nextElementSibling.querySelector('h2').getBoundingClientRect();
@@ -120,8 +125,8 @@ try{
      await bioPanel.getByText(user.bio,{exact:true}).count()===1,'legacy photos and the bio appear in the new layout');
    }
    check(await page.locator('.owner-profile-page').evaluate(el=>el.scrollWidth<=el.clientWidth),`${width}/${state}: profile has no horizontal overflow`);
-   check(await page.locator('.owner-completion').count()===(state==='empty'?1:0),`${width}/${state}: completion reminder reflects actual profile`);
-   if(state==='empty')check((await page.locator('.owner-completion').innerText()).includes('报价区间'),`${width}: incomplete personal details specify the actual missing field`);
+   check(await overview.locator('[data-profile-chip="price"].is-empty').count()===(state==='empty'?1:0),
+    `${width}/${state}: an unset rate is an editable placeholder`);
    if(width===390&&state==='filled'){
     const palette=await page.locator('.owner-toolbar .icon-button').evaluateAll(buttons=>
      buttons.map(button=>getComputedStyle(button).backgroundColor));
@@ -187,7 +192,7 @@ try{
    if(state!=='empty'){
     const expected=layout.blocks.find(b=>b.id==='gallery').refs[0];
     check(await page.locator('.owner-avatar img').getAttribute('src')===user.avatar&&await page.locator('.photo-wall-image img').first().getAttribute('src')===expected,`${width}/${state}: the independent avatar displays and the photo wall retains the first image`);
-    await page.locator('.owner-preview').click();const viewer=page.locator('.profile-photo-viewer');await viewer.waitFor();
+    await firstWallPhoto.click();const viewer=page.locator('.profile-photo-viewer');await viewer.waitFor();
     await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();
     check(await viewer.locator('.profile-photo-viewer-slide').count()===8,`${width}/${state}: viewer contains every gallery photo without story or caption photos`);
     check(await viewer.locator('.profile-photo-viewer-slide').first().evaluate(element=>{const card=element.getBoundingClientRect(),track=element.parentElement.getBoundingClientRect();return card.width<track.width*.9&&parseFloat(getComputedStyle(element).borderRadius)>20;}),`${width}/${state}: photo preview uses rounded cards narrower than the viewport`);
@@ -196,22 +201,22 @@ try{
     await viewer.locator('.profile-photo-next').click();await viewer.locator('.profile-photo-position').getByText('3 / 8',{exact:true}).waitFor();
     await viewer.locator('.profile-photo-previous').click();await viewer.locator('.profile-photo-position').getByText('2 / 8',{exact:true}).waitFor();
     await page.keyboard.press('Escape');await viewer.waitFor({state:'hidden'});
-    check(await page.locator('.owner-preview').evaluate(el=>el===document.activeElement),`${width}/${state}: closing the viewer restores focus to the photo`);
+    check(await firstWallPhoto.evaluate(el=>el===document.activeElement),`${width}/${state}: closing the viewer restores focus to the photo`);
     await page.getByRole('button',{name:en?'View photo 6':'查看第 6 张照片',exact:true}).click();await viewer.locator('.profile-photo-position').getByText('6 / 8',{exact:true}).waitFor();
     await viewer.locator('.profile-photo-next').click();await viewer.locator('.profile-photo-position').getByText('7 / 8',{exact:true}).waitFor();
     await viewer.locator('.profile-photo-next').click();await viewer.locator('.profile-photo-position').getByText('8 / 8',{exact:true}).waitFor();
     check(await viewer.locator('.profile-photo-next').isDisabled(),`${width}/${state}: final photo has no next action`);
     await page.waitForFunction(()=>{const track=document.querySelector('.profile-photo-viewer-track'),card=track.lastElementChild.getBoundingClientRect(),box=track.getBoundingClientRect();return Math.abs(card.left+card.width/2-box.left-box.width/2)<2;});
     check(true,`${width}/${state}: the last card can be centered`);await page.keyboard.press('Escape');
-    await page.locator('.owner-preview').click();await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();
-    check(true,`${width}/${state}: reopening the header always starts with the first photo`);
+    await firstWallPhoto.click();await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();
+    check(true,`${width}/${state}: reopening the first wall photo starts at the first image`);
     if(width===390&&state==='filled'){
      const track=viewer.locator('.profile-photo-viewer-track');await viewer.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished.catch(()=>{}))));const box=await track.boundingBox();const cdp=await context.newCDPSession(page);const y=box.y+box.height*.4;
      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width*.85,y}]});
      for(let step=1;step<=8;step++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:box.x+box.width*(.85-.7*step/8),y}]});
      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
      await viewer.locator('.profile-photo-position').getByText('2 / 8',{exact:true}).waitFor();check(true,'touch swipe moves to the next photo');
-     await page.keyboard.press('Escape');await page.locator('.owner-preview').click();await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();await viewer.locator('.profile-photo-next').click();await page.waitForFunction(()=>{const el=document.querySelector('.profile-photo-viewer-track');const card=el.children[1].getBoundingClientRect(),track=el.getBoundingClientRect();return Math.abs(card.left+card.width/2-track.left-track.width/2)<2;});
+     await page.keyboard.press('Escape');await firstWallPhoto.click();await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();await viewer.locator('.profile-photo-next').click();await page.waitForFunction(()=>{const el=document.querySelector('.profile-photo-viewer-track');const card=el.children[1].getBoundingClientRect(),track=el.getBoundingClientRect();return Math.abs(card.left+card.width/2-track.left-track.width/2)<2;});
      await page.mouse.move(box.x+box.width*.2,y);await page.mouse.down();await page.mouse.move(box.x+box.width*.9,y,{steps:12});await page.mouse.up();
      await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();check(true,'mouse drag moves back to the previous photo');
      await page.waitForFunction(()=>document.querySelector('.profile-photo-viewer-track')?.scrollLeft<2);check(await viewer.locator('.profile-photo-viewer-slide img').first().evaluate(el=>getComputedStyle(el).backgroundColor)==='rgba(0, 0, 0, 0)','photo letterboxing uses the viewer background');await page.screenshot({path:resolve(out,'photo-viewer.png'),animations:'disabled'});
@@ -302,6 +307,7 @@ try{
      check(await board.locator('image').last().getAttribute('href')==='/api/v1/fixture/photo-0.jpg','the original About photo still follows the chosen main photo before puzzle editing');
      await board.getByRole('button',{name:'编辑第 1 块拼图',exact:true}).click();
      await about.getByText('照片说明（选填）',{exact:true}).click();
+     check(await about.locator('.life-puzzle-editor').getByRole('textbox').count()===1,'photo notes offer only a caption field even for legacy photos with a title');
      check(await about.getByRole('textbox',{name:'照片配文'}).inputValue()===layout.blocks.find(isStory).content,'the legacy story caption is still editable in its puzzle piece');
      await about.getByRole('button',{name:'完成编辑',exact:true}).click();
      await about.locator('.life-puzzle-editor').waitFor({state:'hidden'});
@@ -322,20 +328,32 @@ try{
     }
    }else check(await page.locator('.owner-avatar img').count()===0,`${width}: an owner without an avatar sees a placeholder`);
 
-   await page.locator('.owner-details-edit').click();
-   const form=page.getByRole('dialog',{name:en?'The person behind the profile':'让别人认识你',exact:true});
-   check(await form.locator('.avatar-edit,input[type=file]').count()===0&&await form.getByRole('button',{name:en?'Manage my photos':'管理我的照片',exact:true}).count()===0,`${width}/${state}: personal details have no photo editing`);
-   const lower=form.getByLabel(en?'Rate from':'报价下限',{exact:true}),upper=form.getByLabel(en?'Rate to':'报价上限',{exact:true});
-   const lowerBox=await lower.boundingBox(),upperBox=await upper.boundingBox(),bounds=await form.locator('.profile-rate-bounds').boundingBox();
-   check(lowerBox.width>=bounds.width*.9&&upperBox.width>=bounds.width*.9&&upperBox.y>lowerBox.y,`${width}/${state}: rate bounds use full-width separate rows`);
-   if(state==='empty'){
-    check(await lower.inputValue()===''&&await upper.inputValue()==='',`${width}: unset rates have no example default amounts`);
-    check(await form.getByLabel('币种',{exact:true}).inputValue()===''&&await form.getByLabel('计价单位',{exact:true}).inputValue()==='',`${width}: unset rates do not assume a currency or unit`);
-    check(await lower.getAttribute('placeholder')==='填写最低报价'&&await upper.getAttribute('placeholder')==='填写最高报价',`${width}: rate placeholders are instructions rather than sample prices`);
-    if(width===390){await form.locator('.profile-rate-fields').scrollIntoViewIfNeeded();await page.screenshot({path:resolve(out,'rate-defaults.png'),animations:'disabled'});}
-   }else check(await lower.inputValue()==='80'&&await upper.inputValue()==='120'&&await form.getByLabel(en?'Currency':'币种',{exact:true}).inputValue()==='USD',`${width}/${state}: saved rates and currency are prefilled accurately`);
-   check(await form.getByRole('checkbox').count()===0,`${width}/${state}: language choices are moved off the personal details form`);
-   await form.getByRole('button',{name:en?/^Service languages/:/^服务语言/}).click();
+   const rates=page.getByRole('dialog',{name:en?'Rates':'报价区间',exact:true});
+   const openRates=()=>overview.locator('button[data-profile-chip="price"]').click();
+   const openBound=async bound=>{
+    const title=bound==='min'?(en?'Rate from':'报价下限'):(en?'Rate to':'报价上限');
+    await rates.getByRole('button',{name:title,exact:true}).click();
+    const dialog=page.getByRole('dialog',{name:title,exact:true});
+    return {dialog,input:dialog.getByRole('spinbutton',{name:title,exact:true})};
+   };
+   const setBound=async(bound,value)=>{
+    const {dialog,input}=await openBound(bound);
+    await input.fill(value);
+    await dialog.getByRole('button',{name:en?'Done':'确定',exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
+   };
+   const closeRates=()=>rates.getByRole('button',{name:en?'Close':'关闭',exact:true}).click();
+   await openRates();
+   for(const [bound,initial] of [['min','80'],['max','120']]){
+    const {dialog,input}=await openBound(bound);
+    check(await input.inputValue()===(state==='empty'?'':initial),'each rate bound opens a separate editor with its saved or empty value');
+    await dialog.getByRole('button',{name:en?'Close':'关闭',exact:true}).click();
+    await dialog.waitFor({state:'hidden'});
+   }
+   check(await rates.getByLabel(en?'Currency':'币种',{exact:true}).inputValue()===(state==='empty'?'':'USD'),
+    'currency is prefilled only for saved rates');
+   await closeRates();
+   await overview.locator('button[data-profile-chip="languages"]').click();
    const languageGroup=page.getByRole('dialog',{name:en?'Service languages':'服务语言',exact:true});await languageGroup.waitFor();
    check(await languageGroup.getByRole('searchbox').count()===1&&await languageGroup.getByRole('checkbox').count()>=20,`${width}/${state}: service languages have an independent searchable page`);
    check(await languageGroup.getByRole('checkbox',{name:en?'Mandarin Chinese':'中文（普通话）',exact:true}).getAttribute('aria-checked')==='true'&&await languageGroup.getByRole('checkbox',{name:'地方话',exact:true}).getAttribute('aria-checked')==='true',`${width}/${state}: existing language aliases and unlisted languages remain selected`);
@@ -348,7 +366,7 @@ try{
    await search.fill('not-a-language');await languageGroup.getByText(en?'No languages found':'未找到语言',{exact:true}).waitFor();
    await search.fill('Japanese');check(await languageGroup.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}/${state}: changing search preserves selected languages`);
    const beforeCancel=patches.length;await languageGroup.getByRole('button',{name:en?'Back':'返回',exact:true}).click();await languageGroup.waitFor({state:'hidden'});
-   await form.getByRole('button',{name:en?'Close':'关闭',exact:true}).click();check(patches.length===beforeCancel,`${width}/${state}: cancelling language edits sends no changes`);
+   check(patches.length===beforeCancel,`${width}/${state}: cancelling language edits sends no changes`);
    const panel=page.locator('.tab-panel:has(.owner-profile-page)');await panel.evaluate(el=>el.scrollTop=900);
    check(await panel.evaluate(el=>el.scrollTop)>0,`${width}/${state}: profile still scrolls`);
    const settings=await page.locator('.owner-toolbar button').last().boundingBox();const nav=await page.locator('.bottom-nav').boundingBox();
@@ -356,7 +374,8 @@ try{
    if(width===390){await page.locator('#owner-about-title').scrollIntoViewIfNeeded();await page.screenshot({path:resolve(out,`${state}-cards.png`),animations:'disabled'});}
    await page.locator('.owner-toolbar button').last().click();await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:en?'Close':'关闭',exact:true}).click();
    if(width===390&&state==='empty'){
-    const avatarButton=page.locator('.owner-avatar');
+    const avatarFrame=page.locator('.owner-avatar');
+    const avatarButton=page.locator('.owner-avatar-trigger');
     check(await avatarButton.evaluate(el=>el.offsetWidth===el.offsetHeight&&parseFloat(getComputedStyle(el).borderRadius)>0),'avatar button is a rounded square');
     for(const uploadNumber of [1,2]){
      await avatarButton.click();
@@ -392,11 +411,11 @@ try{
      await avatarEditor.getByRole('button',{name:'保存头像',exact:true}).click();
      await avatarEditor.waitFor({state:'hidden'});
      const target='/api/v1/fixture/avatar-'+uploadNumber+'.jpg';
-     await avatarButton.locator('img[src="'+target+'"]').waitFor();
+     await avatarFrame.locator('img[src="'+target+'"]').waitFor();
      check(user.avatar===target&&await page.locator('.photo-wall-image').count()===0,'saving an avatar updates the profile without adding a gallery photo');
     }
     await page.reload();await openEditView();
-    await avatarButton.locator('img[src="/api/v1/fixture/avatar-2.jpg"]').waitFor();
+    await avatarFrame.locator('img[src="/api/v1/fixture/avatar-2.jpg"]').waitFor();
     await page.locator('.photo-wall-manage').click();await page.getByRole('dialog').waitFor();
     check(await page.locator('.editor-overlay,.agent-panel,.layout-editor-block').count()===0,'photo editing has no legacy studio or AI tools');
     await page.getByRole('dialog',{name:'我的照片',exact:true}).getByText('添加照片',{exact:true}).waitFor();
@@ -409,7 +428,7 @@ try{
     await page.waitForFunction(()=>document.querySelector('.photo-wall-primary img')?.getAttribute('src')==='/api/v1/fixture/upload-1.jpg');
     check(await page.locator('.photo-wall-caption').count()===0,'uploads can be published without an introduction');
 
-    await page.locator('.owner-preview').click();let photosDialog=page.locator('.profile-photo-viewer');await photosDialog.locator('.profile-photo-position').getByText('1 / 1',{exact:true}).waitFor();
+    await firstWallPhoto.click();let photosDialog=page.locator('.profile-photo-viewer');await photosDialog.locator('.profile-photo-position').getByText('1 / 1',{exact:true}).waitFor();
     check(await photosDialog.locator('.profile-photo-next,.profile-photo-previous').count()===0,'a single photo has no redundant navigation controls');await page.keyboard.press('Escape');
     await photosDialog.waitFor({state:'hidden'});
 
@@ -488,7 +507,14 @@ try{
      await (await nextPick).setFiles(file);
      await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
      check(storedPuzzle().refs.length===count&&await blank.count()===1,'adding a photo appends it and leaves a single empty tile');
-     if(count===2) check(await puzzleScroll.evaluate(el=>el.scrollWidth>el.clientWidth),'the third piece enables horizontal scrolling');
+     if(count===2){
+      await page.waitForFunction(()=>{
+       const viewport=document.querySelector('.life-puzzle-layout');
+       const column=viewport?.querySelector('.life-puzzle-viewport');
+       return column?.clientWidth>0&&Math.abs(viewport.scrollLeft-column.clientWidth)<=2;
+      },null,{timeout:3000});
+      check(await puzzleScroll.evaluate(el=>el.scrollWidth>el.clientWidth),'the second photo scrolls the shared viewport by one puzzle column');
+     }
     }
     await done.click();await puzzleEditor.waitFor({state:'hidden'});
     await page.reload();await openEditView();
@@ -526,7 +552,8 @@ try{
      await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
      await page.waitForFunction(()=>document.querySelector('.life-puzzle-layout').scrollLeft>20);
      const after=await positions();
-     check(Math.abs(before.bio-after.bio-after.scroll)<1&&Math.abs(before.puzzle-after.puzzle-after.scroll)<1,
+     const scrollDelta=after.scroll-before.scroll;
+     check(Math.abs(before.bio-after.bio-scrollDelta)<1&&Math.abs(before.puzzle-after.puzzle-scrollDelta)<1,
       'swiping either side moves the bio and puzzle by the same horizontal distance');
      check(await puzzleEditor.count()===0,'swiping does not select a puzzle piece');
     }
@@ -559,33 +586,34 @@ try{
     await page.locator('.profile-gallery-editor input[type=file]').setInputFiles({name:'gallery.jpg',mimeType:'image/jpeg',buffer:photo});await page.locator('.card-photo-editor-grid article').waitFor();
     await page.getByRole('button',{name:'保存并更新主页',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     check(storedPuzzle().refs.length===6&&JSON.parse(storedPuzzle().content)[0].caption==='清晨安静的河岸。','editing My footprints preserves the puzzle and its notes');
-    await page.locator('.owner-details-edit').click();await page.getByLabel('名字',{exact:true}).fill('林予 · 更新');
-    const details=page.getByRole('dialog',{name:'让别人认识你',exact:true});
-    check(await details.locator('.avatar-edit,input[type=file]').count()===0&&await details.getByRole('button',{name:'管理我的照片',exact:true}).count()===0,'personal details contain no photo editor or photo-management entry');
-    await details.getByLabel('报价下限',{exact:true}).fill('500');await details.getByLabel('报价上限',{exact:true}).fill('200');
-    check(await details.getByRole('button',{name:'保存资料',exact:true}).isDisabled(),'rate validation rejects an upper rate below the lower');
-    await details.getByLabel('报价下限',{exact:true}).fill('0');await details.getByLabel('报价上限',{exact:true}).fill('1000000');
-    await details.locator('.profile-rate-fields').scrollIntoViewIfNeeded();await page.screenshot({path:resolve(out,'details-rates.png'),animations:'disabled'});
-    check(await details.getByRole('button',{name:'保存资料',exact:true}).isDisabled(),'entering rates requires explicitly choosing the currency and unit');
-    await details.getByLabel('币种',{exact:true}).selectOption('CNY');await details.getByLabel('计价单位',{exact:true}).selectOption('day');
-    await details.getByRole('button',{name:/^服务语言/}).click();const languages=page.getByRole('dialog',{name:'服务语言',exact:true});await languages.waitFor();
+    await overview.getByRole('button',{name:'编辑昵称',exact:true}).click();
+    const nickname=page.getByRole('dialog',{name:'昵称',exact:true});
+    await nickname.getByLabel('昵称',{exact:true}).fill('林予 · 更新');
+    await nickname.getByRole('button',{name:'保存',exact:true}).click();
+    await nickname.waitFor({state:'hidden'});
+    check(JSON.stringify(patches.at(-1))===JSON.stringify({name:'林予 · 更新'}),'the nickname editor saves only the nickname');
+    await openRates();
+    const saveRate=rates.getByRole('button',{name:'保存',exact:true});
+    await setBound('min','500');await setBound('max','200');
+    check(await saveRate.isDisabled(),'rate validation rejects an upper rate below the lower');
+    await setBound('min','0');await setBound('max','1000000');
+    check(await saveRate.isDisabled(),'entering rates requires explicitly choosing the currency and unit');
+    await rates.getByLabel('币种',{exact:true}).selectOption('CNY');await rates.getByLabel('计价单位',{exact:true}).selectOption('day');
+    await saveRate.click();await rates.waitFor({state:'hidden'});
+    check(Object.keys(patches.at(-1)).join(',')==='priceRange','the rate editor saves the complete range in a single patch');
+    await overview.locator('button[data-profile-chip="languages"]').click();const languages=page.getByRole('dialog',{name:'服务语言',exact:true});await languages.waitFor();
     while(await languages.locator('[role=checkbox][aria-checked=true]').count()<12)await languages.locator('[role=checkbox][aria-checked=false]:not([disabled])').first().click();
     check(await languages.locator('[role=checkbox][aria-checked=false]:not([disabled])').count()===0,'language options enforce the API limit of twelve selected languages');
     while(await languages.locator('[role=checkbox][aria-checked=true]').count())await languages.locator('[role=checkbox][aria-checked=true]').first().click();
     for(const name of ['中文（普通话）','英语','粤语','日语','地方话'])await languages.getByRole('checkbox',{name,exact:true}).click();
     await languages.getByRole('searchbox').fill('Cantonese');await page.screenshot({path:resolve(out,'details-languages.png'),animations:'disabled'});
-    failLanguageOnce=true;await languages.getByRole('button',{name:'保存所选语言（5）',exact:true}).click();await languages.getByRole('alert').waitFor();
+    failLanguageOnce=true;await languages.getByRole('button',{name:'保存',exact:true}).click();await languages.getByRole('alert').waitFor();
     check(await languages.getByRole('checkbox').getAttribute('aria-checked')==='true','language save failure retains selections and search');
-    await languages.getByRole('button',{name:'保存所选语言（5）',exact:true}).click();await languages.waitFor({state:'hidden'});
+    await languages.getByRole('button',{name:'保存',exact:true}).click();await languages.waitFor({state:'hidden'});
     check(Object.keys(patches.at(-1)).join(',')==='languages','the language page saves only service languages');
-    check(await details.getByLabel('名字',{exact:true}).inputValue()==='林予 · 更新'&&await details.getByLabel('报价下限',{exact:true}).inputValue()==='0','returning from language selection preserves other unsaved personal details');
-    await page.getByRole('button',{name:'保存资料',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.querySelector('.owner-name h1')?.textContent==='林予 · 更新');
     check(await page.locator('.owner-name h1').innerText()==='林予 · 更新','personal-details entry saves and refreshes the profile name');
-    check(!Object.hasOwn(patches.at(-1),'avatar'),'saving personal details cannot overwrite the profile avatar');
     check(user.priceRange.min===0&&user.priceRange.max===1000000&&user.priceRange.currency==='CNY','zero rates and the explicitly chosen currency are saved accurately');
-    check(await page.locator('.owner-completion').count()===0,'saving a valid price range clears the personal details reminder even with one photo');
-    check(!Object.hasOwn(patches.at(-1),'languages'),'saving personal details cannot overwrite separately saved languages');
     check(JSON.stringify(user.languages.slice().sort())===JSON.stringify(['中文 Chinese','English','粤语 Cantonese','日本語','地方话'].sort()),'selected service languages persist without typed comma-separated text');
     await page.getByRole('button',{name:'编辑 语言',exact:true}).click();const savedLanguages=page.getByRole('dialog',{name:'服务语言',exact:true});
     check(await savedLanguages.locator('[role=checkbox][aria-checked=true]').count()===5,'saved language selections are restored through the direct profile language entry');await savedLanguages.getByRole('button',{name:'返回',exact:true}).click();
@@ -594,11 +622,11 @@ try{
    await panel.evaluate(el=>el.scrollTop=0);
    const galleryPhotos=layout.blocks.filter(b=>b.type==='gallery'&&!isStory(b)&&!b.id.startsWith('life-puzzle')).flatMap(b=>b.refs||[]);
    if(galleryPhotos.length){
-    await page.locator('.owner-preview').click();const preview=page.locator('.profile-photo-viewer');await preview.waitFor();
-    check(await page.locator('.public-profile-shell').count()===0,`${width}/${state}: Preview opens photos directly`);
-    check(await preview.locator('.profile-photo-viewer-slide').count()===galleryPhotos.length&&await preview.locator('.profile-photo-viewer-slide img').first().getAttribute('src')===galleryPhotos[0],`${width}/${state}: Preview uses the same photo order and first image`);
+    await firstWallPhoto.click();const preview=page.locator('.profile-photo-viewer');await preview.waitFor();
+    check(await page.locator('.public-profile-shell').count()===0,`${width}/${state}: a wall photo opens the viewer directly`);
+    check(await preview.locator('.profile-photo-viewer-slide').count()===galleryPhotos.length&&await preview.locator('.profile-photo-viewer-slide img').first().getAttribute('src')===galleryPhotos[0],`${width}/${state}: the viewer uses the wall photo order and first image`);
     await page.keyboard.press('Escape');await preview.waitFor({state:'hidden'});
-   }else check(await page.locator('.owner-preview').isDisabled(),`${width}: empty photo previews are disabled`);
+   }else check(await firstWallPhoto.count()===0,`${width}: an empty wall has no viewable photo`);
    if(width===390&&state==='empty'){
     const editButton=()=>board.getByRole('button',{name:'编辑第 1 块拼图',exact:true});
     await editButton().click();

@@ -10,7 +10,7 @@ const cities=[city('city-paris','巴黎','Paris','France',['city of light']),cit
 const countries=[{id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'}},{id:'country-china',kind:'country',country:'China',name:{zh:'中国',en:'China'}},{id:'country-brazil',kind:'country',country:'Brazil',name:{zh:'巴西',en:'Brazil'}}];
 try{
  for(const width of [360,390,430]){
-  const user={id:'package-city-fixture',name:'套餐城市测试',avatar:'',bio:'',verified:true,providerStatus:'approved',accountType:'individual',role:'user',tags:[],cityIds:['city-paris']};
+  const user={id:'package-city-fixture',name:'套餐城市测试',avatar:'',bio:'',verified:true,providerStatus:'approved',accountType:'guide',role:'user',tags:[],cityIds:['city-paris']};
   const packages=[{id:'package-fixture',userId:user.id,title:'原有套餐',description:'原有服务内容',cityIds:['city-shanghai'],price:'80',currency:'CNY',unit:'day',image:'',status:'draft'}];
   const writes=[],profileWrites=[],offsets=[];let failSave=false;
   const context=await browser.newContext({viewport:{width,height:844},locale:'zh-CN',hasTouch:true});
@@ -31,6 +31,7 @@ try{
   const editor=page.getByRole('dialog',{name:'服务详情',exact:true});await editor.waitFor();check(await editor.locator('.city-checkboxes').count()===0,`${width}: inline package city checkboxes are removed`);
   await editor.getByLabel('名称',{exact:true}).fill(`未保存的套餐 ${width}`);await editor.getByLabel('服务内容',{exact:true}).fill('已修改但尚未保存的内容');await editor.getByLabel('报价',{exact:true}).fill('120');
   await editor.getByRole('button',{name:'选择服务城市',exact:true}).click();const picker=page.getByRole('dialog',{name:'服务城市',exact:true});await picker.getByText('全部 270 座城市',{exact:true}).waitFor();
+  check(await picker.getByRole('button',{name:'清空资料',exact:true}).count()===0,`${width}: package city selection requires at least one city`);
   check(offsets.includes(250)&&await picker.getByRole('checkbox').count()===270,`${width}: package picker loads every catalogue page`);
   check(await picker.getByRole('checkbox',{name:'上海 · 中国',exact:true}).getAttribute('aria-checked')==='true'&&await picker.getByRole('checkbox',{name:'巴黎 · 法国',exact:true}).getAttribute('aria-checked')==='false',`${width}: package cities are preselected independently of profile cities`);
   const search=picker.getByRole('searchbox');await search.fill('HK');await picker.getByRole('checkbox',{name:'香港 · 中国',exact:true}).click();
@@ -47,7 +48,7 @@ try{
   await picker.getByRole('button',{name:'确定所选城市（3）',exact:true}).click();await picker.waitFor({state:'hidden'});
   const summary=editor.getByRole('button',{name:'选择服务城市',exact:true});await summary.getByText(/香港/).waitFor();check((await summary.innerText()).includes('收录城市 265'),`${width}: confirmed cities appear in the package summary beyond the first catalogue page`);
   check(writes.length===0&&profileWrites.length===0,`${width}: confirming cities only updates the package draft`);
-  failSave=true;await editor.getByRole('button',{name:'保存服务',exact:true}).click();await editor.getByRole('alert').filter({hasText:'套餐暂时无法保存'}).waitFor();check((await summary.innerText()).includes('香港')&&await editor.getByLabel('名称',{exact:true}).inputValue()===`未保存的套餐 ${width}`,`${width}: save failure preserves cities and other package inputs`);
+  failSave=true;await editor.getByRole('button',{name:'保存服务',exact:true}).click();await editor.getByRole('alert').filter({hasText:'操作未能完成，请稍后重试。'}).waitFor();check((await summary.innerText()).includes('香港')&&await editor.getByLabel('名称',{exact:true}).inputValue()===`未保存的套餐 ${width}`,`${width}: save failure preserves cities and other package inputs`);
   await editor.getByRole('button',{name:'保存服务',exact:true}).click();await editor.waitFor({state:'hidden'});
   check(JSON.stringify(packages[0].cityIds.slice().sort())===JSON.stringify(['city-hong-kong','city-shanghai','city-fixture-265'].sort())&&packages[0].title===`未保存的套餐 ${width}`,`${width}: saving the package submits its selected cities`);
   check(user.cityIds.join(',')==='city-paris'&&profileWrites.length===0,`${width}: package city selection never changes personal service cities`);

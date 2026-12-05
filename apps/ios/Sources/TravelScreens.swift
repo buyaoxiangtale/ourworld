@@ -89,9 +89,40 @@ func travelSwipeDirection(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ veloci
         .onDisappear { operation?.cancel(); motion.stop() }
     }
     private func personCard(_ person: JSON, height: CGFloat, front: Bool) -> some View {
-        Photo(url: person.str("avatar"), height: height, cornerRadius: 24)
+        let type = person.str("accountType")
+        let demo = type == "demo" || ["demo-", "load-", "city-local-"].contains { person.str("id").hasPrefix($0) }
+        let guide = type == "guide" || person.flag("guideVerified")
+        let serviceApproved = person.str("providerStatus") == "approved" && (demo || type == "agency" || guide)
+        let showRating = person.has("rating") && (serviceApproved || type != "agency")
+        let showPrice = serviceApproved && person.has("priceRange")
+        let badge: String?
+        if demo {
+            badge = s.t("演示账号", "Demo account")
+        } else if serviceApproved {
+            badge = type == "agency" ? s.t("认证旅行社", "Certified agency") : s.t("专业向导", "Professional guide")
+        } else {
+            badge = nil
+        }
+        return Photo(url: person.str("avatar"), height: height, cornerRadius: 24)
             .overlay { LinearGradient(colors: [.clear, .clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom).clipShape(RoundedRectangle(cornerRadius: 24)) }
-            .overlay(alignment: .bottomLeading) { if front { VStack(alignment: .leading, spacing: 8) { Text(person.str("name")).font(ourFont(32)).fontWeight(.semibold).lineLimit(2); Text(person.str("id").hasPrefix("demo-") || person.str("id").hasPrefix("load-") ? s.t("AI 演示人物", "AI demo profile") : person.str("accountType") == "agency" ? person.str("providerStatus") == "approved" ? s.t("认证旅行社", "Certified agency") : s.t("旅行社认证审核中", "Agency certification pending") : person.str("providerStatus") == "approved" ? s.t("个人导游", "Personal guide") : s.t("认识当地人", "Meet a local")).font(ourFont(12)); if person.has("rating") || person.has("priceRange") { Text([person.has("rating") ? "\u{2605} \(travelNumber(person.dbl("rating")))" : "", person.has("priceRange") ? travelPriceRange(person.obj("priceRange"), s.locale) : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(ourFont(14)).fontWeight(.semibold) }; if !person.strings("tags").isEmpty { Text(person.strings("tags").prefix(2).joined(separator: " · ")).font(ourFont(14)) } }.foregroundStyle(.white).padding(.leading, 20).padding(.trailing, 68).padding(.bottom, 24) } }
+            .overlay(alignment: .bottomLeading) {
+                if front {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(person.str("name")).font(ourFont(32)).fontWeight(.semibold).lineLimit(2)
+                        if let badge { Text(badge).font(ourFont(12)) }
+                        if showRating || showPrice {
+                            let details = [
+                                showRating ? "★ \(travelNumber(person.dbl("rating")))" : "",
+                                showPrice ? travelPriceRange(person.obj("priceRange"), s.locale) : "",
+                            ].filter { !$0.isEmpty }
+                            Text(details.joined(separator: " · ")).font(ourFont(14)).fontWeight(.semibold)
+                        }
+                        if !person.strings("tags").isEmpty {
+                            Text(person.strings("tags").prefix(2).joined(separator: " · ")).font(ourFont(14))
+                        }
+                    }.foregroundStyle(.white).padding(.leading, 20).padding(.trailing, 68).padding(.bottom, 24)
+                }
+            }
             .overlay(alignment: .bottomTrailing) { if front { Button { s.openProfile(person.str("id")) } label: { Image(systemName: "info.circle").font(.system(size: 24)).foregroundStyle(.white).frame(width: 48, height: 48) }.buttonStyle(.plain).accessibilityLabel(s.t("查看主页", "View profile")).padding(.trailing, 12).padding(.bottom, 16) } }
             .overlay(alignment: motion.x > 0 ? .topLeading : .topTrailing) { if front && abs(motion.x) > 8 { Text(motion.x > 0 ? s.t("聊一聊", "LET'S TALK") : s.t("略过", "PASS")).font(ourFont(22)).fontWeight(.semibold).foregroundStyle(motion.x > 0 ? OWVisual.like : OWVisual.nope).padding(12).background(.white).clipShape(RoundedRectangle(cornerRadius: 12)).opacity(min(1, abs(motion.x) / 80)).padding(20) } }
     }
@@ -118,6 +149,21 @@ func travelSwipeDirection(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ veloci
         motion.fly(to: CGFloat(direction) * width * 1.45, duration: duration)
         operation = Task { let request = Task { direction < 0 ? true : await s.connectForSwipe(person) }; try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000)); guard !Task.isCancelled else { request.cancel(); return }; let success = await request.value; guard !Task.isCancelled, generation == s.feedGeneration else { return }; if success { s.advancePerson(person.str("id"), generation: generation); motion.reset() } else { motion.spring() }; locked = false }
     }
+}
+
+let profileGenders = ["male", "female", "other"]
+func profileGenderLabel(_ value: String, _ locale: String) -> String {
+    switch value {
+    case "male": return locale == "zh" ? "男" : "Male"
+    case "female": return locale == "zh" ? "女" : "Female"
+    case "other": return locale == "zh" ? "其他" : "Other"
+    default: return ""
+    }
+}
+
+func canOfferServices(_ user: JSON) -> Bool {
+    user.str("providerStatus") == "approved" && (["guide", "agency", "demo"].contains(user.str("accountType")) || user.flag("guideVerified") ||
+        ["city-local-", "demo-", "load-"].contains { user.str("id").hasPrefix($0) })
 }
 
 func travelPriceRange(_ range: JSON, _ locale: String) -> String {
@@ -159,6 +205,7 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
     @State private var bannerDismissed = false
     var body: some View {
         let user = s.profile.obj("user")
+        let service = canOfferServices(user)
         let owner = false // This is the visitor preview; owner editing has a separate view.
         let remaining = remainingProfileLayout(s.profile.obj("layout"))
         VStack(spacing: 0) {
@@ -168,8 +215,8 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(user.str("name")).font(ourFont(32)).fontWeight(.semibold)
                     headerBadges(user)
-                    if user.has("rating") || user.has("experienceYears") || !user.strings("languages").isEmpty { Text([user.has("rating") ? "\u{2605} \(travelNumber(user.dbl("rating")))" : "", user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs") : "", user.strings("languages").prefix(3).joined(separator: " / ")].filter { !$0.isEmpty }.joined(separator: " · ")).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted) }
-                    if user.has("priceRange") { Text(travelPriceRange(user.obj("priceRange"), s.locale)).font(ourFont(16)).fontWeight(.semibold).foregroundStyle(OWVisual.accent) }
+                    if user.has("rating") || (service && user.has("experienceYears")) || !user.strings("languages").isEmpty { Text([user.has("rating") ? "\u{2605} \(travelNumber(user.dbl("rating")))" : "", service && user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs") : "", user.strings("languages").prefix(3).joined(separator: " / ")].filter { !$0.isEmpty }.joined(separator: " · ")).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted) }
+                    if service && user.has("priceRange") { Text(travelPriceRange(user.obj("priceRange"), s.locale)).font(ourFont(16)).fontWeight(.semibold).foregroundStyle(OWVisual.accent) }
                 }
                 if owner, !bannerDismissed, completeness(user) < 100 { completenessBanner(user) }
                 infoChips(user, owner: owner)
@@ -185,9 +232,17 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
     }
     private func headerBadges(_ user: JSON) -> some View {
         HStack(spacing: 8) {
-            if user.str("id").hasPrefix("demo-") || user.str("id").hasPrefix("load-") { profileBadge(s.t("AI 演示人物", "AI demo profile"), system: "sparkles", color: OWVisual.inkMuted) }
-            if user.str("accountType") == "agency" { profileBadge(user.str("providerStatus") == "approved" ? s.t("认证旅行社", "Certified agency") : s.t("旅行社认证审核中", "Agency certification pending"), system: "trophy", color: OWVisual.focus) }
-            else if user.str("providerStatus") == "approved" { profileBadge(s.t("个人导游", "Personal guide"), system: "checkmark.seal", color: OWVisual.accent) }
+            let type = user.str("accountType")
+            let approved = user.str("providerStatus") == "approved"
+            if type == "demo" || ["demo-", "load-", "city-local-"].contains(where: { user.str("id").hasPrefix($0) }) {
+                profileBadge(s.t("演示账号", "Demo account"), system: "sparkles", color: OWVisual.inkMuted)
+            } else if approved && type == "agency" {
+                profileBadge(s.t("认证旅行社", "Certified agency"), system: "trophy", color: OWVisual.focus)
+            } else if approved && (type == "guide" || user.flag("guideVerified")) {
+                profileBadge(s.t("专业向导", "Professional guide"), system: "checkmark.seal", color: OWVisual.accent)
+            } else {
+                profileBadge(s.t("旅行者", "Traveller"), system: "person", color: OWVisual.inkMuted)
+            }
         }
     }
     private func profileBadge(_ text: String, system: String, color: Color) -> some View {
@@ -195,14 +250,14 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
     }
     private func completeness(_ user: JSON) -> Int {
         var missing = 0
-        if !user.has("priceRange") { missing += 30 }
+        if canOfferServices(user) && !user.has("priceRange") { missing += 30 }
         if profilePhotoURLs(s.profile).count < 3 { missing += 30 }
         if profilePromptEntries(s.profile).isEmpty { missing += 25 }
         if user.str("bio").isEmpty { missing += 15 }
         return 100 - missing
     }
     private func completenessBanner(_ user: JSON) -> some View {
-        let pills = [(s.t("未填报价", "No price range"), !user.has("priceRange")), (s.t("照片少于 3 张", "Under 3 photos"), profilePhotoURLs(s.profile).count < 3), (s.t("无旅行问答", "No travel Q&A"), profilePromptEntries(s.profile).isEmpty), (s.t("未填简介", "No bio yet"), user.str("bio").isEmpty)].filter { $0.1 }
+        let pills = [(s.t("未填报价", "No price range"), canOfferServices(user) && !user.has("priceRange")), (s.t("照片少于 3 张", "Under 3 photos"), profilePhotoURLs(s.profile).count < 3), (s.t("无旅行问答", "No travel Q&A"), profilePromptEntries(s.profile).isEmpty), (s.t("未填简介", "No bio yet"), user.str("bio").isEmpty)].filter { $0.1 }
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) { Text(s.t("完善你的主页", "Complete your profile")).font(ourFont(16)).fontWeight(.semibold); Spacer(); Text("\(completeness(user))%").font(ourFont(16)).fontWeight(.semibold).foregroundStyle(OWVisual.accent); Button { bannerDismissed = true } label: { Image(systemName: "xmark").font(ourFont(12)).foregroundStyle(OWVisual.inkMuted).frame(width: 32, height: 32).contentShape(Rectangle()) }.accessibilityLabel(s.t("关闭", "Dismiss")) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), alignment: .leading)], alignment: .leading, spacing: 8) {
@@ -216,10 +271,16 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
         let languages = Array(user.strings("languages").prefix(4))
         let specialties = Array(user.strings("tags").prefix(3))
         var chips: [ProfileChip] = []
+        let gender = profileGenderLabel(user.str("gender"), s.locale)
+        if !gender.isEmpty { chips.append(ProfileChip(value: gender, placeholder: "", redDot: false)) }
         if cities.isEmpty { chips.append(ProfileChip(value: nil, placeholder: s.t("服务城市", "Service cities"), redDot: false)) } else { chips += cities.map { ProfileChip(value: $0, placeholder: "", redDot: false) } }
-        if user.has("experienceYears") { chips.append(ProfileChip(value: s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs experience"), placeholder: "", redDot: false)) } else { chips.append(ProfileChip(value: nil, placeholder: s.t("从业年限", "Years of experience"), redDot: false)) }
+        if canOfferServices(user) {
+            if user.has("experienceYears") { chips.append(ProfileChip(value: s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs experience"), placeholder: "", redDot: false)) } else { chips.append(ProfileChip(value: nil, placeholder: s.t("从业年限", "Years of experience"), redDot: false)) }
+        }
         if languages.isEmpty { chips.append(ProfileChip(value: nil, placeholder: s.t("语言", "Languages"), redDot: false)) } else { chips += languages.map { ProfileChip(value: $0, placeholder: "", redDot: false) } }
-        if user.has("priceRange") { chips.append(ProfileChip(value: travelPriceRange(user.obj("priceRange"), s.locale), placeholder: "", redDot: false)) } else { chips.append(ProfileChip(value: nil, placeholder: s.t("报价区间", "Price range"), redDot: true)) }
+        if canOfferServices(user) {
+            if user.has("priceRange") { chips.append(ProfileChip(value: travelPriceRange(user.obj("priceRange"), s.locale), placeholder: "", redDot: false)) } else { chips.append(ProfileChip(value: nil, placeholder: s.t("报价区间", "Price range"), redDot: true)) }
+        }
         if specialties.isEmpty { chips.append(ProfileChip(value: nil, placeholder: s.t("专长", "Specialties"), redDot: false)) } else { chips += specialties.map { ProfileChip(value: $0, placeholder: "", redDot: false) } }
         let education = profileEducationText(user, s.locale)
         if !education.isEmpty { chips.append(ProfileChip(value: education, placeholder: "", redDot: false)) }
@@ -284,7 +345,7 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), alignment: .leading)], alignment: .leading, spacing: 8) {
             ownerTool(s.t("编辑个人资料", "Edit personal details"), system: "pencil") { s.route = "settings" }
             ownerTool(s.t("设置", "Settings"), system: "gearshape") { s.route = "settings" }
-            ownerTool(s.t("发布服务", "Publish service"), system: "square.and.arrow.up") { s.route = "packages" }
+            if canOfferServices(s.user ?? [:]) { ownerTool(s.t("发布服务", "Publish service"), system: "square.and.arrow.up") { s.route = "packages" } }
             ownerTool(s.t("资料认证", "Verification"), system: "checkmark.seal") { s.route = "verification" }
         }
     }
@@ -361,7 +422,12 @@ extension Dictionary where Key == String, Value == Any { var travelID: String { 
         .onChange(of: photo) { value in guard let value else { return }; panel = ""; s.run { if let raw = try await value.loadTransferable(type: Data.self), let image = UIImage(data: raw), let data = image.jpegData(compressionQuality: 0.85) { let file = try await s.api.upload(data, name: "photo.jpg", mime: "image/jpeg", purpose: "chat"); s.send(file.str("url"), type: "image", data: ["fileId": file.str("id"), "url": file.str("url")]) } } }
     }
     private func introduction(_ peer: JSON) -> some View {
-        VStack(spacing: 16) { Photo(url: peer.str("avatar"), height: 80).frame(width: 80).clipShape(Circle()); Text(s.t("和 \(peer.str("name")) 聊聊这座城市", "Discover the city with \(peer.str("name"))")).font(ourFont(22)).fontWeight(.semibold); Text(peer.str("bio")).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted).lineLimit(3); ForEach([s.t("有什么值得散步的街区？", "Which neighbourhood is great for a walk?"), s.t("第一次来，你推荐从哪里开始？", "Where would you recommend starting on a first visit?")], id: \.self) { prompt in Button { text = prompt } label: { Text(prompt).font(ourFont(14)).foregroundStyle(OWVisual.bg).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 16).background(.white).clipShape(RoundedRectangle(cornerRadius: 16)) } } }.multilineTextAlignment(.center).padding(.vertical, 32).frame(maxWidth: .infinity)
+        VStack(spacing: 16) {
+            Photo(url: peer.str("avatar"), height: 80).frame(width: 80).clipShape(Circle())
+            Text(s.t("和 \(peer.str("name")) 聊聊这座城市", "Discover the city with \(peer.str("name"))"))
+                .font(ourFont(22)).fontWeight(.semibold)
+            Text(peer.str("bio")).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted).lineLimit(3)
+        }.multilineTextAlignment(.center).padding(.vertical, 32).frame(maxWidth: .infinity)
     }
     private func bubble(_ message: JSON) -> some View {
         let mine = message.str("senderId") == s.user?.str("id")
@@ -374,14 +440,14 @@ extension Dictionary where Key == String, Value == Any { var travelID: String { 
             case "place", "package": Text(message.str("type") == "place" ? s.t("分享地点", "Shared place") : s.t("服务体验", "Experience")).font(ourFont(12)); Text(message.str("body"))
             default: Text(message.str("body")).textSelection(.enabled)
             }
-            HStack(spacing: 6) { Text(displayMessageTime(message.str("createdAt"), locale: s.locale)).font(ourFont(12)).opacity(0.8); if mine { if message.str("delivery") == "failed" { Button(s.t("重试", "Retry")) { s.retryMessage(message) }.font(ourFont(12)).foregroundStyle(color) } else if message.str("delivery") == "sending" { Text(s.t("发送中", "Sending")).font(ourFont(12)) } else { Image(systemName: message.int("sequence") <= s.peerReadSequence ? "checkmark.circle.fill" : "checkmark").font(.caption).accessibilityLabel(message.int("sequence") <= s.peerReadSequence ? s.t("已读", "Read") : s.t("已发送", "Sent")) } } }
+            HStack(spacing: 6) { Text(displayMessageTime(message.str("createdAt"), locale: s.locale)).font(ourFont(12)).opacity(0.8); if mine { if message.str("delivery") == "failed" { Button(s.t("重试", "Retry")) { s.retryMessage(message) }.font(ourFont(12)).foregroundStyle(color) } else if message.str("delivery") == "sending" { Text(s.t("发送中", "Sending")).font(ourFont(12)) } else { Image(systemName: "checkmark").font(.caption).accessibilityLabel(s.t("已发送", "Sent")) } } }
         }.padding(12).foregroundStyle(color).background(mine ? ink : OWVisual.surface).clipShape(RoundedRectangle(cornerRadius: 20)).contextMenu { if message.str("delivery").isEmpty { Button(s.t("举报消息", "Report message")) { s.report("message", id: message.str("id")) } } }; if !mine { Spacer(minLength: 40) } }
     }
     private var attachmentPanel: some View {
         ScrollView { VStack(alignment: .leading, spacing: 16) {
             Text(s.t("分享旅途中的事", "Share something from your journey")).font(ourFont(22)).fontWeight(.semibold)
             switch panel {
-            case "attachments": PhotosPicker(selection: $photo, matching: .images) { Label(s.t("图片", "Photo"), systemImage: "photo").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }; ForEach([("contact", s.t("联系方式", "Contact details")), ("places", s.t("地点", "Place")), ("packages", s.t("我的服务", "My experiences")), ("trips", s.t("行程与评价", "Trips & reviews"))], id: \.0) { item in Button(item.1) { panel = item.0 }.frame(minHeight: 48) }
+            case "attachments": PhotosPicker(selection: $photo, matching: .images) { Label(s.t("图片", "Photo"), systemImage: "photo").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }; ForEach([("contact", s.t("联系方式", "Contact details")), ("places", s.t("地点", "Place")), ("packages", s.t("我的服务", "My experiences")), ("trips", s.t("行程与评价", "Trips & reviews"))].filter { $0.0 != "packages" || canOfferServices(s.user ?? [:]) }, id: \.0) { item in Button(item.1) { panel = item.0 }.frame(minHeight: 48) }
             case "contact": Input(label: s.t("类型", "Type"), value: $contactLabel); Input(label: s.t("账号或号码", "Handle or number"), value: $contactValue); Action(s.t("发送到当前对话", "Send to this chat"), disabled: contactValue.isEmpty) { s.send(contactValue, type: "contact", data: ["label": contactLabel, "value": contactValue]); contactValue = ""; panel = "" }
             case "places": ForEach(s.places.filter { $0.str("kind") != "country" }, id: \.travelID) { place in Button(place.localized("name", s.locale)) { s.send(place.localized("name", s.locale), type: "place", data: ["placeId": place.str("id")]); panel = "" }.frame(minHeight: 48) }
             case "packages": if !panelError.isEmpty { Text(panelError) }; if packages.isEmpty { Text(s.t("你还没有已发布的服务。", "You have no published experiences.")) }; ForEach(packages, id: \.travelID) { item in Button(item.str("title")) { s.send(item.str("title"), type: "package", data: ["packageId": item.str("id")]); panel = "" }.frame(minHeight: 48) }

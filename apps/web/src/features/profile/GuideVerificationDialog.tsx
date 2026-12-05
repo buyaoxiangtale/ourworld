@@ -5,14 +5,13 @@ import {errorMessage,useLoad} from '../../hooks';
 import {Button,ErrorBox,Modal} from '../../ui';
 import type {User} from '@yotrip/contracts';
 
-export function GuideVerificationDialog({user,eligible,onClose,onSubmitted}:{
+export function GuideVerificationDialog({user,onClose,onSubmitted}:{
  user:User;
- eligible:boolean;
  onClose:()=>void;
  onSubmitted:()=>void;
 }){
  const {t,refreshUser,toast}=useApp();
- const available=eligible&&user.guideVerified!==undefined&&window.isSecureContext;
+ const available=user.guideVerified!==undefined&&window.isSecureContext;
  const current=useLoad(()=>available?api<{kind:string;status:string;reason?:string}|null>('/verification'):Promise.resolve(null),[available]);
  const [name,setName]=useState(user.name);
  const [description,setDescription]=useState('');
@@ -26,7 +25,7 @@ export function GuideVerificationDialog({user,eligible,onClose,onSubmitted}:{
  const submitting=useRef(false);
  const application=current.data?.kind==='guide'?current.data:null;
  const pending=submitted||application?.status==='pending';
- const approved=user.guideVerified||application?.status==='approved';
+ const approved=user.accountType==='guide'||user.guideVerified;
  const uploadDocument=async(file:File)=>{
   const previous=submittedFiles.current.get(file);
   if(previous)return previous;
@@ -51,9 +50,8 @@ export function GuideVerificationDialog({user,eligible,onClose,onSubmitted}:{
   }catch(cause){setError(errorMessage(cause));}
   finally{submitting.current=false;setBusy(false);}
  };
- return <Modal title={t('认证向导','Guide verification')} onClose={()=>{if(!busy)onClose();}}>
-  {!eligible?<p className="muted">{t('已保存为「个人」类型的账号可以申请向导认证。旅行社请在「身份与服务审核」提交资质。','Guide verification is for accounts saved as Individual. Travel agencies can submit credentials under Identity & service review.')}</p>:
-   !available?<p className="muted">{window.isSecureContext?t('向导认证暂未开放。','Guide verification is not available yet.'):
+ return <Modal profileEditor title={t('认证向导','Guide verification')} onClose={()=>{if(!busy)onClose();}}>
+  {!available?<p className="muted">{window.isSecureContext?t('向导认证暂未开放。','Guide verification is not available yet.'):
    t('请通过 HTTPS 访问后再提交证件。','Open this site over HTTPS to submit documents.')}</p>:<>
    {approved&&<p className="notice">{t('向导认证已通过','Guide verification approved')}</p>}
    {!approved&&pending&&<p className="notice">{t('资质材料正在人工审核','Your documents are under manual review')}</p>}

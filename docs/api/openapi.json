@@ -796,6 +796,14 @@
                     "type": "string",
                     "maxLength": 100
                   },
+                  "gender": {
+                    "enum": [
+                      "male",
+                      "female",
+                      "other",
+                      null
+                    ]
+                  },
                   "tags": {
                     "type": "array",
                     "items": {
@@ -834,12 +842,6 @@
                         "url"
                       ]
                     }
-                  },
-                  "accountType": {
-                    "enum": [
-                      "individual",
-                      "agency"
-                    ]
                   },
                   "priceRange": {
                     "type": "object",
@@ -2590,53 +2592,75 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "enum": [
-                      "professional",
-                      "experience",
-                      "agency",
-                      "guide"
-                    ]
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "description": {
-                    "type": "string"
-                  },
-                  "fileIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "description": "Opaque resource identifier"
-                    }
-                  },
-                  "guideDocuments": {
+                "oneOf": [
+                  {
                     "type": "object",
                     "properties": {
-                      "licenseId": {
-                        "type": "string",
-                        "description": "Opaque resource identifier"
+                      "kind": {
+                        "const": "guide"
                       },
-                      "identityId": {
-                        "type": "string",
-                        "description": "Opaque resource identifier"
+                      "name": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "guideDocuments": {
+                        "type": "object",
+                        "properties": {
+                          "licenseId": {
+                            "type": "string",
+                            "description": "Opaque resource identifier"
+                          },
+                          "identityId": {
+                            "type": "string",
+                            "description": "Opaque resource identifier"
+                          }
+                        },
+                        "required": [
+                          "licenseId"
+                        ]
+                      },
+                      "consent": {
+                        "const": true
                       }
                     },
                     "required": [
-                      "licenseId"
+                      "kind",
+                      "name",
+                      "description",
+                      "guideDocuments",
+                      "consent"
                     ]
                   },
-                  "consent": {
-                    "type": "boolean"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "agency"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "fileIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "description": "Opaque resource identifier"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name",
+                      "description",
+                      "fileIds"
+                    ]
                   }
-                },
-                "required": [
-                  "kind",
-                  "name",
-                  "description"
                 ]
               }
             }
@@ -6807,6 +6831,13 @@
             "type": "string",
             "maxLength": 100
           },
+          "gender": {
+            "enum": [
+              "male",
+              "female",
+              "other"
+            ]
+          },
           "guideVerified": {
             "type": "boolean"
           },
@@ -6841,8 +6872,11 @@
           "accountType": {
             "enum": [
               "individual",
-              "agency"
-            ]
+              "guide",
+              "agency",
+              "demo"
+            ],
+            "readOnly": true
           },
           "priceRange": {
             "type": "object",

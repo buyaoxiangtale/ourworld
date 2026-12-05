@@ -5,6 +5,7 @@ import {geoContains} from 'd3-geo';
 import detail from 'world-atlas/countries-50m.json' with {type:'json'};
 import {atlas, atlasOutlines, atlasCountries, countries, mergeTerritories} from '../../packages/globe/src/atlas.ts';
 import {countryCenter} from '../../packages/globe/src/country-center.ts';
+import {countryFitAltitude} from '../../packages/globe/src/country-framing.ts';
 
 function segments({coordinates}){
  return new Set(coordinates.flatMap(line=>line.slice(1).map((point,i)=>
@@ -41,4 +42,22 @@ test('outlying territories do not pull country labels away from the largest land
  const [usLng,usLat]=countryCenter(usa.geometry);
  assert.ok(frLng>0&&frLng<5&&frLat>44&&frLat<48,'France is centered on its European mainland');
  assert.ok(usLng>-105&&usLng<-95&&usLat>37&&usLat<43,'United States is centered on its contiguous states');
+});
+
+test('country framing fits the land to the viewport, including across the date line',()=>{
+ const portrait={width:390,height:844,fov:50};
+ const landscape={width:844,height:390,fov:50};
+ const fit=(name,viewport=portrait)=>{
+  const {geometry}=countries.features.find(feature=>feature.properties.name===name);
+  const altitude=countryFitAltitude(geometry,countryCenter(geometry),viewport);
+  assert.ok(Number.isFinite(altitude)&&altitude>0,name);
+  return altitude;
+ };
+ const sizes=['Russia','China','France','Germany','Belgium','Luxembourg'].map(name=>fit(name));
+ assert.deepEqual(sizes,[...sizes].sort((a,b)=>b-a));
+ assert.equal(new Set(sizes).size,sizes.length,'different land extents require different zoom levels');
+ assert.ok(fit('China')>fit('China',landscape),'a narrower screen needs a wider view of China');
+ assert.ok(fit('Fiji')<fit('France'),'islands on both sides of ±180° fit a close view');
+ assert.ok(fit('France')<fit('Japan'),'distant French territories do not force a wide view');
+ assert.ok(fit('Chile')>fit('Germany'),'elongated north–south boundaries still need vertical space');
 });

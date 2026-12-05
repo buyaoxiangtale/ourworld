@@ -9,9 +9,13 @@ test('activity timestamps show complete minutes and hours',()=>{
  assert.equal(formatDate(at(9,30),'en',now),'1 hour ago');
  assert.equal(formatDate(at(9,31),'zh',now),'59分钟前');
  assert.equal(formatDate(at(10,15),'zh',now),'15分钟前');
+ assert.equal(formatDate(at(10,29),'zh',now),'1分钟前');
  assert.equal(formatDate(at(10,29),'en',now),'1 minute ago');
- assert.equal(formatDate(new Date(2026,11,4,10,29,59).toISOString(),'zh',now),'0分钟前');
- assert.equal(formatDate(at(10,31),'en',now),'0 minutes ago');
+ const withinOneMinute=new Date(now.getTime()-59_999).toISOString();
+ assert.equal(formatDate(withinOneMinute,'zh',now),'刚刚');
+ assert.equal(formatDate(withinOneMinute,'en',now),'Just now');
+ assert.equal(formatDate(now.toISOString(),'zh',now),'刚刚');
+ assert.equal(formatDate(at(10,31),'en',now),'Just now');
 });
 
 test('activity timestamps count full 24-hour periods and switch to dates after eight',()=>{

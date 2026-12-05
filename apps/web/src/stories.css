@@ -1,6 +1,8 @@
 .stories-page { --story-gutter: 12px; }
 .stories-page > .page-header { padding: 16px 18px 8px; }
 .stories-page .page-header .button { min-height: 42px; padding: 8px 15px; }
+.story-location { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--ow-inkMuted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.story-location svg { flex: none; }
 .story-feed { margin: 9px var(--story-gutter) 0; padding-bottom: 20px; }
 .story-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 9px; align-items: start; }
 .story-grid.story-masonry { grid-auto-rows: 4px; row-gap: 0; }
@@ -129,6 +131,7 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
 .story-photo-track {
   display: flex;
   width: 100%;
+  aspect-ratio: 16 / 9;
   max-height: 55dvh;
   overflow: auto hidden;
   overscroll-behavior-x: contain;
@@ -249,6 +252,7 @@ body:has(.app-shell) .story-composer-layer .story-composer-modal {
   position: relative;
   container-type: size;
   --story-viewport-inset: clamp(18px, 6.5vw, 32px);
+  --story-dock-spacing: clamp(0px, calc((100lvh - 440px) * .05), 12px);
   background: radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--ow-accent) 5%,transparent),transparent 58%) 0 0 / 100% 320px no-repeat, var(--ow-bg);
 }
 body:has(.app-shell) .story-composer-modal > .modal-header {
@@ -336,7 +340,10 @@ body:has(.app-shell) .story-writing input::placeholder { color: var(--ow-inkMute
 body:has(.app-shell) .story-writing textarea::placeholder { color: var(--ow-inkFaint); }
 .story-editor-photo-heading { display: flex; justify-content: space-between; padding: 2px 2px 8px; font-size: 12px; font-weight: 600; }
 .story-editor-photo-heading span:last-child { color: var(--ow-inkMuted); font-weight: 400; font-variant-numeric: tabular-nums; }
-.story-editor-photos { min-width: 0; padding: 10px 12px 8px; }
+.story-editor-photos {
+  min-width: 0;
+  padding: calc(10px + var(--story-dock-spacing) / 4) 12px calc(8px + var(--story-dock-spacing) / 4);
+}
 .story-photo-strip {
   display: flex;
   gap: 7px;
@@ -374,7 +381,7 @@ body:has(.app-shell) .story-writing textarea::placeholder { color: var(--ow-inkF
   flex-direction: row;
   justify-content: flex-start;
   gap: 10px;
-  min-height: 51px;
+  min-height: calc(51px + var(--story-dock-spacing));
   aspect-ratio: auto;
   padding: 3px 5px 3px 2px;
   border: 0;
@@ -405,15 +412,16 @@ body:has(.app-shell) .story-composer-modal > .modal-footer {
   background: var(--ow-surface);
 }
 .story-publish-actions {
+  --story-action-height: calc(44px + var(--story-dock-spacing) / 2);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-inline: 12px;
-  padding-block: 8px;
+  padding-block: calc(8px + var(--story-dock-spacing) / 4);
   border-top: 1px solid color-mix(in srgb,var(--ow-line) 65%,var(--ow-surface));
 }
-.story-city-field { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; position: relative; }
+.story-city-field { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--story-action-height); position: relative; }
 .story-city-icon { display: grid; flex: none; place-items: center; width: 29px; height: 33px; color: var(--ow-accentEnd); }
 .story-city-field > div { min-width: 0; }
 .story-city-field > div > span { display: block; font-size: 11px; color: var(--ow-inkMuted); }
@@ -423,7 +431,7 @@ button.story-city-value::after { content: ""; position: absolute; inset: 0; }
 .story-city-value svg { flex: none; }
 body:has(.app-shell) .story-publish-actions > .button {
   flex: none;
-  min-height: 44px;
+  min-height: var(--story-action-height);
   padding: 9px 12px;
   gap: 6px;
   border-radius: 12px;
@@ -441,6 +449,8 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
   overflow-wrap: anywhere;
 }
 .story-window { position: absolute; inset: 0; z-index: 100; }
+.profile-story-window { position: fixed; max-width: 540px; margin-inline: auto; z-index: 111; }
+.profile-story-window > .modal-backdrop:has(> .story-detail-modal) { animation: none; }
 .story-window > .modal-backdrop, .story-composer-viewport > .modal-backdrop { position: absolute; }
 .story-composer-viewport { position: absolute; inset: 0; }
 .mobile-app:has(> .story-window) > .tab-panel { overflow: hidden; overscroll-behavior: none; }
@@ -464,6 +474,11 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
   .story-reader-layer {
     --comment-keyboard-overlap: max(0px, calc(var(--story-reader-height, 100dvh) - var(--story-viewport-height, 100dvh)));
     background: var(--ow-bg);
+  }
+  .profile-story-window.story-reader-layer {
+    inset: var(--story-viewport-top,0px) 0 auto var(--story-viewport-left,0px);
+    width: var(--story-viewport-width,100%);
+    height: var(--story-reader-height,100dvh);
   }
   /* iOS may expose the area below the visual viewport through its keyboard toolbar. */
   .story-reader-layer > .modal-backdrop {

@@ -4,10 +4,11 @@ import { createMapOutlines } from './map-outlines';
 import {geoEquirectangular,geoPath} from 'd3-geo';
 import {CanvasTexture} from 'three';
 
+const topology=mergeTerritories(source);
+export const detailCountries=atlasCountries(topology);
+
 export function createMapDetail(radius:number) {
-  const topology=mergeTerritories(source);
-  const countries=atlasCountries(topology);
-  return {outlines:createMapOutlines(topology,radius),countries};
+  return {outlines:createMapOutlines(topology,radius),countries:detailCountries};
 }
 
 export function createLandMask(countries:ReturnType<typeof atlasCountries>){

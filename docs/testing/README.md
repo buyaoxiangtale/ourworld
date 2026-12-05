@@ -9,7 +9,7 @@ uv run yotrip setup
 uv run yotrip check
 ```
 
-检查包含四个 TypeScript 工作区的类型、API 单元与集成用例、视觉令牌、主页资源引用、前端发布工具，以及 Python 命令入口和清理边界。API 集成用例需要测试环境中的 PostgreSQL、Redis、文件存储和邮件服务。Python 格式和静态检查由锁定的 Ruff 执行。
+检查包含四个 TypeScript 工作区的类型、API 单元与集成用例、视觉令牌、前端发布工具，以及 Python 命令入口和清理边界。API 集成用例需要测试环境中的 PostgreSQL、Redis、文件存储和邮件服务。Python 格式和静态检查由锁定的 Ruff 执行。
 
 照片回归覆盖 18 张国家详情照片和 66 张城市封面，检查 JPEG 接口、双语署名和自定义图片。城市目录更新还需核对迁移 `020` 是否已执行，以及城市列表和详情是否返回同一张封面。启用完整测试环境后，`uv run yotrip test integration catalog` 可检查在线国家详情图片、署名和基础演示资料。
 
@@ -21,12 +21,14 @@ uv run yotrip check
 uv run yotrip browsers
 uv run yotrip test web auth-session
 uv run yotrip test web profile-owner
+uv run yotrip test web profile-public
 uv run yotrip test web profile-guide
 uv run yotrip test web profile-items
 uv run yotrip test web profile-hobbies
 uv run yotrip test web profile-package-cities
 uv run yotrip test web profile-sheet-position
 uv run yotrip test web slide-exit
+uv run yotrip test web navigation-transitions
 uv run yotrip test web globe
 uv run yotrip test web globe-country-dialog
 uv run yotrip test web country-cities
@@ -46,15 +48,19 @@ uv run yotrip test web locale
 
 `profile-*` 和 `slide-exit` 使用接口夹具；`globe-country-dialog` 使用两次触摸的桥接夹具，验证国家信息不会被后续兼容点击误关，并检查正常点击与键盘关闭。`country-cities` 验证国家弹窗到城市卡片的导航、触摸横滑、鼠标拖动、方向键切换、返回位置保留，以及空数据、单城市和失败重试。`globe-recovery` 使用真实 WebGL 与接口夹具，模拟上下文丢失、返回页面、静止画面缩放和恢复超时。`globe` 使用真实地点 API；`globe-boundaries` 使用本地网页构建预览和真实地点 API。`frontend-updates`、`globe-boundaries` 和 `all` 会先自动构建当前源码，保证清理过产物后仍可执行。`people-cards`、`experience-ui`、`swipe-physics`、`nav-layout`、`email-links`、`frontend-updates` 保留独立回归入口。
 
-`profile-guide` 使用测试资料验证签名编辑、认证入口、同意后上传和访客徽章。API 集成测试在隔离数据库验证证件访问权限、审核状态迁移、手记统计和会话偏好。跨设备验收可分别用两个浏览器会话登录同一测试账号，确认手动未读、打开后清除标记、移除后双方列表行为和新消息恢复。
+`profile-public` 检查旧账号、演示账号、空签名和有无手记的访客主页。
+
+`profile-guide` 使用测试资料验证签名编辑、认证入口、同意后上传和访客徽章。`profile-sheet-position` 模拟键盘缩放和视口偏移，检查签名、报价、从业年限等输入面板的位置、主页滚动位置和独立保存。API 集成测试在隔离数据库验证证件访问权限、审核状态、公开服务字段、手记统计和会话偏好。跨设备验收可分别用两个浏览器会话登录同一测试账号，确认手动未读、打开后清除标记、移除后双方列表行为和新消息恢复。
 
 `uv run yotrip test web all` 顺序运行全部网页脚本，其中含真实服务脚本，应使用开发或测试环境。
+
+`navigation-transitions` 延迟页面模块、手记详情和封面图片，检查首屏交接、快速切换、返回后的滚动位置，以及城市详情是否复用已加载数据。直接运行脚本时可设置 `YOTRIP_BROWSER=webkit` 复测。
 
 `globe-search` 验证搜索结果自动分页、请求过期、国家和城市定位、景点结果排除，以及城市边界和定位标记。`people-cards` 检查鼠标和触屏滑动、方向图标、降低动态效果、建聊后主页状态和下一轮推荐。`chat-keyboard` 检查会话跨页搜索、移除后从搜索打开历史、左滑操作、私聊菜单、消息头像入口及发送，并模拟键盘开合检查阅读位置。`story-albums` 使用接口夹具检查图集、手记发布、标题与正文双向切换时的视口稳定，以及评论发布、点赞和删除。`story-timezones` 在上海与洛杉矶验证跨午夜、满 24 小时、夏令时、本地日期和中英文切换。`community-pagination` 检查自动加载、末页和失败重试。`translations` 检查手记和评论的同语言翻译入口、预存译文及评论按需翻译。
 
 `globe-map-loading` 使用真实 WebGL 和受控的瓦片响应，验证首屏先加载轻量影像预览、首帧显示后再加载高清影像和地形、总览默认隐藏地名、中心瓦片先显示、返回区域复用已解码瓦片，以及刷新后在瓦片源响应前从 IndexedDB 复用缓存的解析结果。手机测试还检查固定双指手势的放大幅度、拖动期间保留细节、首都和其他城市按倍率分层显示、后台瓦片解析、近景第 10 级瓦片、切换时保留地名和画布像素预算。缩小时检查远离中心的可见瓦片先就绪，再切换到更广的视野。
 
-同一测试还验证锁定国家及近景瓦片的本地化地名。`locale` 检查中英切换、首选语言持久化、搜索、城市详情、API 错误、邮箱页面，以及从「我的」页打开中英文素材署名。`node --test tests/unit/city-tile.test.mjs` 检查瓦片解码保留陆地公园、过滤海洋保护区、按层级读取行政边界，以及沿瓦片边缘裁切陆地填色。
+同一测试还验证锁定国家及近景瓦片的本地化地名。`locale` 检查中英切换、首选语言持久化、搜索、城市详情、API 错误、邮箱页面，以及从「我的」进入设置、逐级打开和返回中英文素材署名页。`node --test tests/unit/city-tile.test.mjs` 检查瓦片解码保留陆地公园、过滤海洋保护区、按层级读取行政边界，以及沿瓦片边缘裁切陆地填色。
 
 `globe-shanghai-focus` 在移动视口延迟真实上海行政边界的响应，检查先居中、后高亮。还验证点击行政范围、解除锁定后再次聚焦、二次点选打开详情、地图地名和圆点样式一致，以及点击杭州的范围或地名只解除原锁定。
 

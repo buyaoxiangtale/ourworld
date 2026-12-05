@@ -1,3 +1,4 @@
+import { detectAll } from 'tinyld/light';
 import type { Locale } from './index.js';
 
 type StoryText = { title: string; body: string };
@@ -7,6 +8,34 @@ export type TranslationIssue = 'network' | 'quota' | 'timeout' | 'service';
 export class TranslationError extends Error {
   readonly issue: TranslationIssue;
   constructor(issue: TranslationIssue) { super(issue); this.issue = issue; }
+}
+
+export function textNeedsTranslation(source: string, locale: Locale) {
+  const text = source.replace(/(?:https?:\/\/|www\.)\S+/gi, '')
+    .replace(/[\p{Variation_Selector}\u20E3]/gu, '')
+    .replace(/[^\p{L}\p{M}'’]+/gu, ' ').trim();
+  const letters = text.replace(/[^\p{L}]/gu, '');
+  if (!letters) return false;
+
+  if (locale === 'zh' && /^[\p{Script=Han}\p{Script=Latin}]+$/u.test(letters)) {
+    const han = text.replace(/[^\p{Script=Han}]+/gu, ' ').trim();
+    const hanCount = [...han.replaceAll(' ', '')].length;
+    // Foreign names and transit codes can skew the ranking of Chinese text.
+    // Check the Han text on its own to retain translations for recognizable Japanese.
+    if (hanCount * 2 >= [...letters].length) return detectAll(han)[0]?.lang === 'ja';
+  }
+
+  if (locale === 'en') {
+    if (!/^\p{Script=Latin}+$/u.test(letters)) return true;
+    // Common short reactions can be too short for language detection.
+    if (/^(?:amazing|awesome|beautiful|cool|great|hello|hey|hi|nice|thanks|wonderful|wow|looks great|nice photo|so beautiful)$/i.test(text)) return false;
+  }
+  const [best, next] = detectAll(text);
+  return best?.lang !== locale || best.accuracy <= (next?.accuracy ?? 0) * 1.2;
+}
+
+export function storyNeedsTranslation(story: StoryText, locale: Locale) {
+  return textNeedsTranslation(story.title + '\n' + story.body, locale);
 }
 
 function journalProse(body: string) {
@@ -77,6 +106,7 @@ export async function translateText(text: string, locale: Locale, signal: AbortS
 }
 
 export async function translateStory(story: StoryText, locale: Locale, signal: AbortSignal, seeded: boolean, part = translateChunk): Promise<StoryText> {
+  if (!seeded && !storyNeedsTranslation(story, locale)) return { title: story.title, body: story.body };
   const body = seeded ? journalProse(story.body) : story.body;
   const title = await translateText(story.title, locale, signal, part);
   return { title, body: await translateText(body, locale, signal, part) };

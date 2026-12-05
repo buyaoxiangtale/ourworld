@@ -18,7 +18,7 @@ async function request(method:string,url:string,token?:string,payload?:any):Prom
 before(async()=>{
  await redis.connect().catch((e:any)=>{if(!e.message.includes('already'))throw e;});await initStorage();
  instance=await buildApp();const service=new AppService();const hash=await hashPassword('Integration password 2026!');const tokens=[];
- for(const id of all){const row=(await query('INSERT INTO users(id,email,password_hash,name,verified,role,provider_status,city_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[id,`${id}@yotrip.test`,hash,id,id!==unverified,id===admin?'admin':'user',id===b?'approved':'none',['city-paris']]))[0];tokens.push((await service.tokens(row)).accessToken);await query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[id,JSON.stringify(DEFAULT_LAYOUT)]);}
+ for(const id of all){const row=(await query('INSERT INTO users(id,email,password_hash,name,verified,role,provider_status,account_type,city_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',[id,`${id}@yotrip.test`,hash,id,id!==unverified,id===admin?'admin':'user',id===b?'approved':'none',id===b?'guide':'individual',['city-paris']]))[0];tokens.push((await service.tokens(row)).accessToken);await query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[id,JSON.stringify(DEFAULT_LAYOUT)]);}
  [tokenA,tokenB,tokenC,tokenAdmin,tokenUnverified]=tokens;
  await query('INSERT INTO profile_publications(user_id,revision,layout) VALUES($1,1,$2)',[a,JSON.stringify(DEFAULT_LAYOUT)]);
 });
@@ -41,6 +41,25 @@ test('school and education can be saved, read publicly, cleared and validated in
  const tooLong=await request('PATCH','/me',tokenC,{school:'学'.repeat(121)});assert.equal(tooLong.statusCode,400);
  const retained=await request('GET','/me',tokenC);assert.equal(retained.json().school,'复旦大学');assert.equal(retained.json().educationLevel,'bachelor');
  const cleared=await request('PATCH','/me',tokenC,{school:null,educationLevel:null});assert.equal(cleared.statusCode,200);assert.equal(cleared.json().school,undefined);assert.equal(cleared.json().educationLevel,undefined);
+});
+
+test('gender is optional, public when set, and can be cleared independently',async()=>{
+ const profile=()=>request('GET',`/users/${a}`);
+ assert.equal((await profile()).json().user.gender,undefined);
+ for(const gender of ['female','male','other']){
+  const response=await request('PATCH','/me',tokenA,{gender});
+  assert.equal(response.statusCode,200,response.body);
+  assert.equal(response.json().gender,gender);
+  assert.equal((await profile()).json().user.gender,gender);
+ }
+ assert.equal((await request('PATCH','/me',tokenA,{gender:'invalid'})).statusCode,400);
+ const retained=await request('PATCH','/me',tokenA,{cityIds:['city-paris']});
+ assert.equal(retained.json().gender,'other');
+ const cleared=await request('PATCH','/me',tokenA,{gender:null});
+ assert.equal(cleared.statusCode,200,cleared.body);
+ assert.equal(cleared.json().gender,undefined);
+ assert.deepEqual(cleared.json().cityIds,['city-paris']);
+ assert.equal((await profile()).json().user.gender,undefined);
 });
 
 test('the city catalogue paginates completely and supports bilingual and alias search',async()=>{
@@ -212,7 +231,7 @@ test('bio and photo stories save independently and publish only owned public pho
  const afterRemove=(await request('GET',`/users/${c}`)).json();assert(!afterRemove.layout.blocks.some((block:any)=>block.id===caption.id));assert.deepEqual(afterRemove.layout.blocks.find((block:any)=>block.id===second.id),second);
  const removed=await request('PUT','/profile/draft',tokenC,{revision:removedOne.json().revision,layout:draft.layout});assert.equal(removed.statusCode,200,removed.body);
  assert.equal((await request('POST','/profile/publish',tokenC,{revision:removed.json().revision})).statusCode,200);
- const restored=(await request('GET',`/users/${c}`)).json();assert.deepEqual(restored.layout.blocks,draft.layout.blocks);assert.equal(restored.user.bio,biography);
+ const restored=(await request('GET',`/users/${c}`)).json();assert.deepEqual(restored.layout.blocks,draft.layout.blocks.filter((block:any)=>block.type!=='packages'&&block.type!=='reviews'));assert.equal(restored.user.bio,biography);
 });
 
 test('gallery references cannot expose private verification files or foreign media',async()=>{
@@ -269,7 +288,7 @@ test('an unconfigured model explicitly fails instead of generating a simulated l
 });
 test('registration is immediately usable, refresh rotation and password reset work together',async()=>{
  const email=`${prefix}-registered@yotrip.test`,original='Original password 2026!',changed='Changed password 2026!';
- const registered=await request('POST','/auth/register',undefined,{email,password:original,name:'Email flow test'});assert.equal(registered.statusCode,200,registered.body);const account=registered.json();all.push(account.user.id);assert.equal(account.user.verified,true);
+ const registered=await request('POST','/auth/register',undefined,{email,password:original,name:'Email flow test'});assert.equal(registered.statusCode,200,registered.body);const account=registered.json();all.push(account.user.id);assert.equal(account.user.accountType,'individual');assert.equal(account.user.verified,true);
  const mails=await mailTasks.getJobs(['waiting','active','completed','delayed'],0,200);
  const verification=mails.find(j=>j.data.to===email&&j.data.subject.includes('Verify'));assert(!verification,'No verification email should be queued anymore');
  assert.equal((await request('POST','/auth/verify',undefined,{token:'not-an-issued-token'})).statusCode,400);
@@ -305,6 +324,7 @@ test('guide documents require owner or reviewer access and approval controls the
  assert.equal((await request('POST','/admin/verifications/'+submitted.json().id+'/decision',tokenAdmin,{status:'approved'})).statusCode,200);
  const published=(await request('GET','/users/'+a)).json();
  assert.equal(published.user.guideVerified,true);
+ assert.equal(published.user.accountType,'guide');
  assert.equal(JSON.stringify(published).includes(privateFile.id),false);
  const chatFile=await upload('chat');assert(chatFile.url.includes('sig='));
  const address=new URL(chatFile.url);
@@ -364,8 +384,8 @@ test('accepted trip amendments preserve history and require the other participan
  assert.equal((await request('PATCH',`/trips/${cancelled.id}`,tokenA,{endAt:originalEnd})).statusCode,409);
 });
 test('multi-city coverage remains random and fixed for the whole feed round',async()=>{
- await query("UPDATE users SET provider_status='approved',city_ids=$2 WHERE id=$1",[a,[cityA]]);
- await query("UPDATE users SET provider_status='approved',city_ids=$2 WHERE id=$1",[b,[cityA,cityB]]);
+ await query("UPDATE users SET provider_status='approved',account_type='guide',city_ids=$2 WHERE id=$1",[a,[cityA]]);
+ await query("UPDATE users SET provider_status='approved',account_type='guide',city_ids=$2 WHERE id=$1",[b,[cityA,cityB]]);
  const saved=await request('PATCH','/me',tokenC,{cityIds:[cityB]});
  assert.equal(saved.statusCode,200,saved.body);
  assert.equal(saved.json().providerStatus,'none');
@@ -379,6 +399,12 @@ test('multi-city coverage remains random and fixed for the whole feed round',asy
  const otherCity=await request('GET',`/cities/${cityB}/people-feed`,tokenAdmin);
  assert.equal(otherCity.statusCode,200,otherCity.body);
  assert.deepEqual(new Set(otherCity.json().items.map((p:any)=>p.id)),new Set([b,c]));
+ const individual=otherCity.json().items.find((person:any)=>person.id===c);
+ assert.equal(individual.accountType,'individual');
+ assert.equal(individual.providerStatus,'none');
+ assert.deepEqual(individual.cityIds,[cityB]);
+ for(const key of ['priceRange','quote','experienceYears'])assert.equal(Object.hasOwn(individual,key),false,key);
+ assert.equal(individual.guideVerified,false);
  const removed=await request('PATCH','/me',tokenC,{cityIds:[]});
  assert.equal(removed.statusCode,200,removed.body);
  const refreshed=await request('GET',`/cities/${cityB}/people-feed?feedId=${otherCity.json().feedId}&cursor=0`,tokenAdmin);
@@ -571,4 +597,144 @@ test('conversation list preferences are private, preserve read positions, and do
  assert.equal(await listed(tokenA),undefined);
  assert.equal((await request('POST','/conversations/direct',tokenA,{userId:c})).json().id,id);
  assert.equal((await listed(tokenA)).listState,'default');
+});
+
+test('profile cities and languages are public throughout service review',async()=>{
+ const cityId='city-paris';
+ const priceRange={min:0,max:120.25,currency:'CNY',unit:'day'};
+ const settings={cityIds:[cityId],languages:['English'],experienceYears:0,priceRange,quote:'Includes transport'};
+ const save=async(patch:unknown)=>{
+  const response=await request('PATCH','/me',tokenC,patch);
+  assert.equal(response.statusCode,200,response.body);
+  return response.json();
+ };
+ await save({cityIds:settings.cityIds,languages:settings.languages,signature:'Walking notes'});
+ await query('UPDATE users SET quote=$2,price_range=$3,experience_years=$4 WHERE id=$1',[c,settings.quote,JSON.stringify(priceRange),settings.experienceYears]);
+ for(const patch of [{priceRange}, {quote:'Changed'}, {experienceYears:3}, {priceRange:null,name:'Rejected batch'}]){
+  const denied=await request('PATCH','/me',tokenC,patch);
+  assert.equal(denied.statusCode,403,denied.body);
+  assert.equal(denied.json().code,'VERIFICATION_REQUIRED');
+ }
+ assert.equal((await request('PATCH','/me',tokenC,{priceRange:{...priceRange,min:200}})).statusCode,400);
+ assert.equal((await request('GET','/me',tokenC)).json().name,c);
+ const personal=await save({name:'Independent edit'});
+ for(const name of ['experienceYears','priceRange','quote'])assert.equal(Object.hasOwn(personal,name),false,name);
+
+ const conversation=(await request('POST','/conversations/direct',tokenB,{userId:c,cityId})).json();
+ const service={title:'City walk',description:'A walk around the old town',cityIds:[cityId],price:'120'};
+ const oldPackage=await one("INSERT INTO packages(user_id,title,description,city_ids,price,status) VALUES($1,$2,$3,$4,$5,'published') RETURNING id",[c,service.title,service.description,service.cityIds,service.price]);
+ assert.ok(oldPackage);
+ const packagePath='/packages/'+oldPackage.id;
+ const messagePath=`/conversations/${conversation.id}/messages`;
+ const packageMessage=(packageId:string)=>({clientMessageId:randomUUID(),type:'package',body:service.title,data:{packageId}});
+ for(const [method,path,body] of [
+  ['POST','/packages',service],['PATCH',packagePath,{price:'10'}],['DELETE',packagePath,undefined],
+  ['POST',messagePath,packageMessage(oldPackage.id)],
+ ] as const){
+  const denied=await request(method,path,tokenC,body);
+  assert.equal(denied.statusCode,403,denied.body);
+  assert.equal(denied.json().code,'VERIFICATION_REQUIRED');
+ }
+ assert.deepEqual((await request('GET','/packages?userId='+c,tokenC)).json().items,[]);
+ assert.deepEqual((await request('GET','/packages?userId='+c)).json().items,[]);
+ const trip=(await request('POST',`/conversations/${conversation.id}/trips`,tokenB,{
+  cityId,title:'Review fixture',endAt:new Date(Date.now()-60_000).toISOString(),
+ })).json();
+ assert.equal((await request('POST',`/trips/${trip.id}/accept`,tokenC)).json().status,'reviewable');
+ const submitted=await request('POST',`/trips/${trip.id}/reviews`,tokenB,{rating:5,body:'A lovely walk'});
+ assert.equal(submitted.statusCode,200,submitted.body);
+ const review=submitted.json();
+ const layout={...DEFAULT_LAYOUT,blocks:[
+  {id:'service-cities',type:'cities',span:2,size:'compact',refs:[cityId]},
+  {id:'received-review',type:'reviews',span:2,size:'compact',refs:[review.id]},
+ ]};
+ await query('INSERT INTO profile_publications(user_id,revision,layout) VALUES($1,1,$2) ON CONFLICT(user_id) DO UPDATE SET layout=excluded.layout',[c,JSON.stringify(layout)]);
+
+ const checkFields=(profile:any,serviceVisible:boolean,ratingVisible:boolean)=>{
+  assert.deepEqual(profile.cityIds,settings.cityIds);
+  assert.deepEqual(profile.languages,settings.languages);
+  for(const key of ['experienceYears','priceRange','quote'] as const){
+   if(serviceVisible)assert.deepEqual(profile[key],settings[key]);
+   else assert.equal(Object.hasOwn(profile,key),false,key);
+  }
+  assert.equal(profile.rating,ratingVisible?5:undefined);
+ };
+ const checkVisibility=async(status:string,accountType='individual')=>{
+  const approved=status==='approved';
+  for(const token of [undefined,tokenA,tokenC]){
+   const response=await request('GET','/users/'+c,token);
+   assert.equal(response.statusCode,200,response.body);
+   const {user,places,reviews,layout}=response.json();
+   const canSee=approved||token===tokenC;
+   assert.equal(user.providerStatus,status);
+   assert.equal(user.signature,'Walking notes');
+   assert.equal(user.guideVerified,accountType==='guide');
+   assert.equal(Object.hasOwn(user,'email'),false);
+   assert.equal(user.accountType,accountType);
+   checkFields(user,approved,canSee||accountType==='individual');
+   assert.deepEqual(places.map((place:any)=>place.id),[cityId]);
+   assert.deepEqual(reviews.map((item:any)=>item.id),canSee?[review.id]:[]);
+   assert.equal(layout.blocks.some((block:any)=>block.type==='reviews'),canSee);
+   assert.ok(layout.blocks.some((block:any)=>block.type==='cities'));
+  }
+  let feed,card;
+  do{
+   const continuation=feed?`?feedId=${feed.feedId}&cursor=${feed.nextCursor}`:'';
+   const response=await request('GET',`/cities/${cityId}/people-feed${continuation}`);
+   assert.equal(response.statusCode,200,response.body);
+   feed=response.json();
+   card=feed.items.find((item:any)=>item.id===c);
+  }while(!card&&feed.nextCursor);
+  assert.ok(card,'city matching is independent of approval');
+  checkFields(card,approved,approved||accountType==='individual');
+ };
+ const documentId=randomUUID();
+ await query("INSERT INTO files(id,user_id,storage_key,mime,size,purpose) VALUES($1,$2,'fixture/qualification','image/png',1,'verification')",[documentId,c]);
+ const candidate={name:'Review fixture',description:'Qualification details'};
+ const apply=async(kind:'guide'|'agency')=>{
+  const evidence=kind==='guide'?{guideDocuments:{licenseId:documentId},consent:true}:{fileIds:[documentId]};
+  const response=await request('POST','/verification',tokenC,{...candidate,kind,...evidence});
+  assert.equal(response.statusCode,200,response.body);
+  return response.json().id;
+ };
+ const decide=async(id:string,status:string)=>(await request('POST',`/admin/verifications/${id}/decision`,tokenAdmin,{status})).statusCode;
+ await checkVisibility('none');
+ for(const accountType of ['guide','agency','demo']){
+  assert.equal((await request('PATCH','/me',tokenC,{accountType})).statusCode,400);
+ }
+ assert.equal((await request('POST','/verification',tokenC,{...candidate,kind:'experience'})).statusCode,400);
+ assert.equal((await request('POST','/verification',tokenC,{...candidate,kind:'agency'})).statusCode,400);
+ const legacy=await one("INSERT INTO verifications(user_id,kind,name,description,file_ids) VALUES($1,'professional',$2,$3,$4) RETURNING id",[c,candidate.name,candidate.description,[documentId]]);
+ assert.equal(await decide(legacy!.id,'approved'),200);
+ await checkVisibility('none');
+ const rejected=await apply('agency');
+ await checkVisibility('pending');
+ assert.equal((await request('PATCH','/me',tokenC,{quote:'While pending'})).statusCode,403);
+ assert.equal(await decide(rejected,'rejected'),200);
+ await checkVisibility('rejected');
+ const superseded=await apply('guide');
+ assert.equal(await decide(await apply('guide'),'approved'),200);
+ assert.equal(await decide(superseded,'approved'),409);
+ await checkVisibility('approved','guide');
+ assert.deepEqual((await save({...settings,experienceYears:1})).priceRange,priceRange);
+ await save({experienceYears:settings.experienceYears});
+ const created=await request('POST','/packages',tokenC,service);
+ assert.equal(created.statusCode,200,created.body);
+ const draftId=created.json().id;
+ assert.equal((await request('POST',messagePath,tokenC,packageMessage(draftId))).statusCode,400);
+ assert.equal((await request('PATCH','/packages/'+draftId,tokenC,{status:'published'})).statusCode,200);
+ assert.equal((await request('POST',messagePath,tokenC,packageMessage(draftId))).statusCode,200);
+ assert.equal((await request('DELETE','/packages/'+draftId,tokenC)).statusCode,200);
+ assert.equal(await decide(await apply('agency'),'rejected'),200);
+ await checkVisibility('approved','guide');
+ const agencyRequest=await apply('agency');
+ await checkVisibility('approved','guide');
+ assert.equal(await decide(agencyRequest,'approved'),200);
+ await checkVisibility('approved','agency');
+ const demoAccount=await one("SELECT id,name,bio,avatar FROM users WHERE id='demo-local'");
+ assert.ok(demoAccount);
+ const demoToken=(await new AppService().tokens(demoAccount)).accessToken;
+ assert.equal((await request('GET','/me',demoToken)).json().accountType,'demo');
+ assert.equal((await request('GET','/users/demo-local')).json().user.guideVerified,false);
+ assert.equal((await request('POST','/verification',demoToken,{...candidate,kind:'agency',fileIds:[documentId]})).statusCode,403);
 });

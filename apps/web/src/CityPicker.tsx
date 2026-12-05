@@ -6,7 +6,7 @@ import {ApiError,api} from './api';
 import {useApp} from './context';
 import {errorMessage,useLoad} from './hooks';
 import {countryName} from './i18n';
-import {Button,Empty,ErrorBox,IconButton,Loading} from './ui';
+import {Button,Empty,ErrorBox,IconButton,Loading,ProfileEditorBackdrop,SaveClearButtons,type SaveClearAction} from './ui';
 import {useDialogFocus} from './useDialogFocus';
 
 type CataloguePage={items:Place[];nextOffset?:number|null};
@@ -26,17 +26,19 @@ const maxCities=50;
 type CityPickerProps={onClose:()=>void;description?:string} & (
  {mode:'single';initialCityId:string;title?:string;confirmText?:(city?:Place)=>string;onConfirm:(city:Place)=>void} |
  {mode?:'multiple';initialCityIds:string[];onConfirm:(cityIds:string[])=>void|Promise<void>;
-  minSelection?:number;confirmText?:(count:number)=>string}
+  minSelection?:number;confirmText?:(count:number)=>string;allowClear?:boolean;centered?:boolean}
 );
 
 export function CityPicker(props:CityPickerProps){
  const {t,locale,appViewport}=useApp();
  const single=props.mode==='single';
+ const centered=!single&&props.centered;
  const title=single?(props.title??t('选择城市','Choose a city')):t('服务城市','Service cities');
  const description=props.description??(single?undefined:t('选择你熟悉、可以提供服务的城市','Choose the cities where you offer your services'));
  const [query,setQuery]=useState('');
  const [selected,setSelected]=useState(()=>new Set(single?[props.initialCityId].filter(Boolean):props.initialCityIds));
- const [busy,setBusy]=useState(false);
+ const [pending,setPending]=useState<SaveClearAction|null>(null);
+ const busy=pending!==null;
  const [error,setError]=useState('');
  const close=()=>{if(!busy)props.onClose();};
  const focus=useDialogFocus(close);
@@ -62,21 +64,23 @@ export function CityPicker(props:CityPickerProps){
  });
  const selectedCity=single?byId.get(selected.values().next().value??''):undefined;
  const canSave=single?!!selectedCity:selected.size>=(props.minSelection??0);
+ const canClear=!single&&props.allowClear&&!(props.minSelection??0);
  const confirmLabel=single?(props.confirmText?.(selectedCity)??t('确认选择','Confirm selection')):
   props.confirmText?.(selected.size)??t(`保存所选城市（${selected.size}）`,`Save selected cities (${selected.size})`);
- const save=async()=>{
-  if(!canSave||busy)return;
+ const save=async(action:SaveClearAction='save')=>{
+  const clear=action==='clear';
+  if(busy||!(clear?canClear:canSave))return;
   if(props.mode==='single'){
    if(selectedCity)props.onConfirm(selectedCity);
    return;
   }
-  setBusy(true);setError('');
-  try{await props.onConfirm([...selected]);}
+  setPending(action);setError('');
+  try{await props.onConfirm(clear?[]:[...selected]);}
   catch(cause){setError(errorMessage(cause));}
-  finally{setBusy(false);}
+  finally{setPending(null);}
  };
 
- return createPortal(<section ref={focus} className="service-cities-page" role="dialog" aria-modal="true" aria-label={title}>
+ const dialog=<section ref={focus} className={`service-cities-page${centered?' profile-editor-picker':''}`} role="dialog" aria-modal="true" aria-label={title}>
   <header className="service-cities-header">
    <IconButton label={t('返回','Back')} disabled={busy} onClick={close}><ArrowLeft size={22}/></IconButton>
    <div><h2>{title}</h2>{description&&<span>{description}</span>}</div>
@@ -113,7 +117,10 @@ export function CityPicker(props:CityPickerProps){
    }):<Empty title={t('未找到城市','No cities found')} description={t('试试城市的中文名、英文名或国家名称。','Try a city name, alias or country.')}/>)}
   </div>
   <footer className="service-cities-footer">
-   <Button busy={busy} disabled={catalogue.loading||!!catalogue.error||!canSave} onClick={()=>void save()}>{confirmLabel}</Button>
+   {canClear?<SaveClearButtons pending={pending} saveDisabled={catalogue.loading||!!catalogue.error||!canSave}
+    onSave={()=>void save()} onClear={()=>void save('clear')}/>:
+    <Button busy={busy} disabled={catalogue.loading||!!catalogue.error||!canSave} onClick={()=>void save()}>{confirmLabel}</Button>}
   </footer>
- </section>,appViewport.current??document.body);
+ </section>;
+ return centered?<ProfileEditorBackdrop onClose={close}>{dialog}</ProfileEditorBackdrop>:createPortal(dialog,appViewport.current??document.body);
 }

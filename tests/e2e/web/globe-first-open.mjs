@@ -60,12 +60,16 @@ try {
 
   await page.clock.fastForward(17_000);
   await page.getByRole('button', { name: '重新加载地球', exact: true }).waitFor();
+  const globeLoading=page.locator('.globe-entrance-loading .earth-spinner');
+  await globeLoading.waitFor();
+  assert.equal(await globeLoading.evaluate(el=>getComputedStyle(el).animationName),'earth-loader-spin');
   assert.equal(globeRequests, 1, 'slow startup keeps the original iframe request');
   assert.equal(attemptedAtlases.size, 0, 'atlases do not compete with the startup downloads');
   assert.equal(await page.locator('.globe-fallback').count(), 0, 'the opening globe remains visible');
 
   globeResponse.resolve();
   await page.locator('.globe-entrance-scene[data-entrance=settled]').waitFor();
+  await globeLoading.waitFor({state:'detached'});
   const communityRequest = page.waitForRequest(request => request.url().endsWith('planet-community.png'));
   await page.locator('[data-tab="community"]').click();
   await communityRequest;

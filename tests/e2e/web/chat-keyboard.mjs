@@ -11,7 +11,7 @@ const item={id:'keyboard-thread',peer,updatedAt:'2026-12-02T00:00:00Z',unread:0}
 const group={id:'keyboard-group',kind:'group',title:'YoTrip 测试群聊',updatedAt:item.updatedAt,unread:0,lastMessage:'群聊消息'};
 const groupMessage={id:'group-message',conversationId:group.id,sequence:1,senderId:member.id,senderName:member.name,
  clientMessageId:'group-message',type:'text',body:group.lastMessage,createdAt:group.updatedAt};
-const groupHistory=Array.from({length:30},(_,i)=>({...groupMessage,id:'group-'+i,clientMessageId:'group-'+i,sequence:i+1}));
+const groupHistory=Array.from({length:40},(_,i)=>({...groupMessage,id:'group-'+i,clientMessageId:'group-'+i,sequence:i+1}));
 
 try{
  for(const width of [320,390,1280]){
@@ -28,7 +28,8 @@ try{
    // Mobile browsers can report a keyboard resize and a later pan as separate events.
    window.setKeyboardViewport=(height,offsetTop,event)=>{
     Object.defineProperties(visualViewport,{
-     height:{configurable:true,value:height},offsetTop:{configurable:true,value:offsetTop}
+     height:{configurable:true,value:height},offsetTop:{configurable:true,value:offsetTop},
+     pageTop:{configurable:true,value:scrollY+offsetTop}
     });
     visualViewport.dispatchEvent(new Event(event));
    };
@@ -38,6 +39,7 @@ try{
   let listedGroup=group;
   let waitForOlderPage;
   let removedDirectOnServer=false;
+  let peerReadSequence=0,readThrough=0;
   await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
   await context.route('**/globe/**',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}));
   await context.route('**/api/v1/**',async r=>{
@@ -65,12 +67,16 @@ try{
     assert.ok(user,'request uses the avatar owner’s user ID');
     json={user,layout:null,places:[],reviews:[],packages:[],posts:[]};
    }
-   if(path.endsWith('/'+group.id+'/messages'))json={items:groupHistory,nextCursor:null};
+   if(path.endsWith('/'+group.id+'/messages')){
+    const before=new URL(r.request().url()).searchParams.get('before');
+    json=before?{items:groupHistory.slice(0,10),nextCursor:null}:{items:groupHistory.slice(10),nextCursor:'11'};
+   }
+   if(path.endsWith('/'+item.id+'/read')&&r.request().method()==='PUT')readThrough=r.request().postDataJSON().sequence;
    if(path.endsWith('/'+item.id+'/messages')){
     if(r.request().method()==='POST'){
      json={...r.request().postDataJSON(),id:'sent',sequence:1,senderId:viewer.id,conversationId:item.id,createdAt:new Date().toISOString()};
      history.push(json);
-    }else json={items:history,nextCursor:null};
+    }else json={items:history,nextCursor:null,peerReadSequence};
    }
    return r.fulfill({json});
   });
@@ -161,6 +167,27 @@ try{
   await expect(picker).toBeHidden();
   const directRow=page.locator('.conversation-row').filter({hasText:peer.name});
   const groupRow=page.locator('.conversation-row').filter({hasText:group.title});
+  const openAtLatest=async(row,sequence)=>{
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   await page.evaluate(sequence=>{
+    window.firstMessageFrame=new Promise(resolve=>{
+     const sample=()=>{
+      const latest=document.querySelector(`[data-message-sequence="${sequence}"]`);
+      const list=latest?.closest('.message-scroll');
+      if(list?.clientHeight)resolve(list.scrollHeight-list.clientHeight-list.scrollTop);
+      else requestAnimationFrame(sample);
+     };
+     requestAnimationFrame(sample);
+    });
+   },sequence);
+   await row.click();
+   const latest=page.locator(`[data-message-sequence="${sequence}"]`);
+   await expect(latest).toBeAttached();
+   assert.ok(await page.evaluate(()=>window.firstMessageFrame)<=1,'the first frame with messages shows the latest message without an animation');
+   await expect(latest).toBeInViewport();
+   await page.emulateMedia({reducedMotion:'reduce'});
+   return latest;
+  };
   const swipeLeft=async row=>{
    await row.scrollIntoViewIfNeeded();
    const rect=await row.boundingBox();
@@ -255,6 +282,9 @@ try{
   };
   await visitProfile(peer.name,page.locator('.chat-introduction').getByRole('button',{name:`查看 ${peer.name} 的主页`}));
   await expect(page.locator('.thread-name')).toHaveText(peer.name);
+  await expect(page.getByRole('button',{name:'有什么值得散步的街区？'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'第一次来，你推荐从哪里开始？'})).toHaveCount(0);
+  await expect(field).toHaveValue('');
   await openComposer();
   await expect(field).toBeFocused();
   if(mobile){
@@ -288,14 +318,27 @@ try{
   await page.evaluate(()=>window.setKeyboardViewport(844,0,'resize'));
   assert.deepEqual(await bounds(),original,'dismissing the keyboard restores the chat frame');
   const sent=page.locator('.message-row.mine');
+  await expect.poll(()=>readThrough).toBe(1);
+  peerReadSequence=1;
+  await page.evaluate(({conversationId,userId})=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{
+   detail:{event:'conversation.read',data:{conversationId,userId,sequence:1}},
+  })),{conversationId:item.id,userId:peer.id});
   await visitProfile(viewer.name,sent.getByRole('button',{name:`查看 ${viewer.name} 的主页`}));
+  await expect(sent.locator('.message-info')).toHaveCount(0);
   await expect(sent).toContainText('第10行');
   await page.locator('.thread-header').getByRole('button',{name:'返回'}).click();
   await expect(directRow.getByRole('img',{name:'未读消息'})).toHaveCount(0);
   await search.fill('群聊');
-  await page.locator('.conversation-row').filter({hasText:group.title}).click();
-  const lastMessage=page.locator('[data-message-sequence="30"]');
-  await expect(lastMessage).toBeInViewport();
+  const lastMessage=await openAtLatest(groupRow,40);
+  const earlierButton=page.getByRole('button',{name:'更早的消息'});
+  const firstRecent=page.locator('[data-message-sequence="11"]');
+  await earlierButton.scrollIntoViewIfNeeded();
+  const recentOffset=()=>firstRecent.evaluate(el=>Math.round(el.getBoundingClientRect().top-el.closest('.message-scroll').getBoundingClientRect().top));
+  const offsetBefore=await recentOffset();
+  await earlierButton.click();
+  await expect(page.locator('[data-message-sequence="1"]')).toBeAttached();
+  await expect.poll(recentOffset).toBe(offsetBefore);
+  await lastMessage.scrollIntoViewIfNeeded();
   if(mobile){
    await page.evaluate(()=>document.fonts.ready);
    await lastMessage.evaluate(el=>{
@@ -375,20 +418,24 @@ try{
   await expect(groupRow).toHaveCount(0);
   listedGroup={...group,updatedAt:'2026-12-03T00:00:00Z',unread:1};
   await page.evaluate(id=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{
-   detail:{event:'group.message.created',data:{conversationId:id,sequence:31}}
+   detail:{event:'group.message.created',data:{conversationId:id,sequence:41}}
   })),group.id);
   await expect(groupRow).toBeVisible();
   await groupRow.click();
   await expect(lastMessage).toBeInViewport();
   removedDirectOnServer=true;
+  history.push(...Array.from({length:30},(_,i)=>({
+   ...history[0],id:`direct-${i}`,senderId:peer.id,clientMessageId:`direct-${i}`,sequence:i+2,body:`私聊消息 ${i+2}`,
+  })));
   await page.reload();
   await expect(groupRow).toBeVisible();
   await expect(directRow).toHaveCount(0);
   await search.fill(peer.name);
   await expect(directRow).toBeVisible();
-  await directRow.click();
+  await openAtLatest(directRow,31);
   await expect(page.locator('.thread-name')).toHaveText(peer.name);
   await expect(page.locator('[data-message-sequence="1"]')).toContainText('第10行');
+  await expect(page.locator('[data-message-sequence="1"] .message-info')).toHaveCount(0);
   await page.locator('.thread-header').getByRole('button',{name:'返回'}).click();
   await page.getByRole('button',{name:'清除搜索'}).click();
   await expect(directRow).toHaveCount(0);

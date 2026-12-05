@@ -88,9 +88,33 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
     @EnvironmentObject var s: WorldStore
     let title: String
     let showBack: Bool
+    let location: String?
     let content: Content
-    init(_ title: String, showBack: Bool = true, @ViewBuilder content: () -> Content) { self.title = title; self.showBack = showBack; self.content = content() }
-    var body: some View { VStack(spacing: 0) { HStack { if showBack { Button(action: s.back) { Image(systemName: "arrow.left").padding(8) } }; Text(title).font(ourFont(25, display: true)); Spacer(); Button(s.locale == "zh" ? "EN" : "中", action: s.language) }.padding(); ScrollView { VStack(alignment: .leading, spacing: 16) { content }.padding(20).frame(maxWidth: .infinity, alignment: .leading) } }.starlight() }
+    init(_ title: String, showBack: Bool = true, location: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title; self.showBack = showBack; self.location = location; self.content = content()
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                if showBack { Button(action: s.back) { Image(systemName: "arrow.left").padding(8) } }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(ourFont(25, display: true))
+                    if let location, !location.isEmpty {
+                        Label(location, systemImage: "mappin.and.ellipse")
+                            .font(.footnote)
+                            .foregroundStyle(OWVisual.inkMuted)
+                    }
+                }
+                Spacer()
+                Button(s.locale == "zh" ? "EN" : "中", action: s.language)
+            }.padding()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { content }
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.starlight()
+    }
 }
 @MainActor struct Action: View { let title: String; var disabled = false; let action: () -> Void; init(_ title: String, disabled: Bool = false, action: @escaping () -> Void) { self.title = title; self.disabled = disabled; self.action = action }; var body: some View { Button(action: action) { Text(title).fontWeight(.semibold).frame(maxWidth: .infinity).padding(15).background(ink).foregroundStyle(paper).clipShape(Capsule()) }.disabled(disabled).opacity(disabled ? 0.5 : 1) } }
 @MainActor struct Input: View { let label: String; @Binding var value: String; var body: some View { TextField(label, text: $value, axis: .vertical).textFieldStyle(.roundedBorder).padding(.vertical, 2) } }
@@ -342,6 +366,7 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var educationLevel = ""
     @State private var citiesOpen = false
     @State private var initialized = false
+    @State private var gender = ""
     @State private var quote = ""
     @State private var years = ""
     @State private var languages = ""
@@ -351,30 +376,41 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var priceUnit = "day"
     @State private var avatar: PhotosPickerItem?
     var body: some View {
+        let service = canOfferServices(s.user ?? [:])
         Page(s.t("设置与资料", "Settings & details")) {
             Photo(url: s.user?.str("avatar") ?? "", height: 160)
             PhotosPicker(selection: $avatar, matching: .images) { Text(s.t("更换头像", "Change portrait")) }
+            Picker(s.t("性别", "Gender"), selection: $gender) {
+                Text(s.t("暂不填写", "Prefer not to say")).tag("")
+                ForEach(profileGenders, id: \.self) { value in Text(profileGenderLabel(value, s.locale)).tag(value) }
+            }
             Input(label: s.t("姓名", "Name"), value: $name)
             Input(label: s.t("个人简介", "Bio"), value: $bio)
             Input(label: s.t("特长，逗号分隔", "Skills, comma separated"), value: $tags)
-            Input(label: s.t("展示报价", "Displayed quote"), value: $quote)
-            Input(label: s.t("从业年限（年）", "Years of experience"), value: $years)
             Input(label: s.t("语言，逗号分隔", "Languages, comma separated"), value: $languages)
-            Input(label: s.t("报价下限", "Price from"), value: $priceMin)
-            Input(label: s.t("报价上限", "Price to"), value: $priceMax)
-            Picker(s.t("币种", "Currency"), selection: $priceCurrency) { ForEach(["USD", "CNY", "EUR", "GBP", "JPY"], id: \.self) { code in Text(code).tag(code) } }
-            Picker(s.t("计价单位", "Unit"), selection: $priceUnit) { Text(s.t("小时", "Hour")).tag("hour"); Text(s.t("半日", "Half-day")).tag("half-day"); Text(s.t("天", "Day")).tag("day"); Text(s.t("次", "Experience")).tag("experience") }.pickerStyle(.segmented)
+            if service {
+                Input(label: s.t("展示报价", "Displayed quote"), value: $quote)
+                Input(label: s.t("从业年限（年）", "Years of experience"), value: $years)
+                Input(label: s.t("报价下限", "Price from"), value: $priceMin)
+                Input(label: s.t("报价上限", "Price to"), value: $priceMax)
+                Picker(s.t("币种", "Currency"), selection: $priceCurrency) { ForEach(["USD", "CNY", "EUR", "GBP", "JPY"], id: \.self) { code in Text(code).tag(code) } }
+                Picker(s.t("计价单位", "Unit"), selection: $priceUnit) { Text(s.t("小时", "Hour")).tag("hour"); Text(s.t("半日", "Half-day")).tag("half-day"); Text(s.t("天", "Day")).tag("day"); Text(s.t("次", "Experience")).tag("experience") }.pickerStyle(.segmented)
+            }
             Input(label: s.t("学校", "School"), value: $school)
             Picker(s.t("学历", "Education level"), selection: $educationLevel) { Text(s.t("暂不填写", "Prefer not to say")).tag(""); ForEach(profileEducationLevels, id: \.self) { level in Text(profileEducationLabel(level, s.locale)).tag(level) } }
             Button { citiesOpen = true } label: { HStack { Label(s.t("服务城市", "Service cities"), systemImage: "mappin.and.ellipse"); Spacer(); Image(systemName: "chevron.right") }.frame(minHeight: 48) }
             Action(s.t("保存资料", "Save details")) {
-                var payload: JSON = ["name": name, "bio": bio, "tags": tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }, "quote": quote]
+                var payload: JSON = ["name": name, "bio": bio, "tags": tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }]
+                if gender != (s.user?.str("gender") ?? "") {
+                    if gender.isEmpty { payload["gender"] = NSNull() } else { payload["gender"] = gender }
+                }
                 payload["school"] = school.trimmingCharacters(in: .whitespacesAndNewlines)
                 if educationLevel.isEmpty { payload["educationLevel"] = NSNull() } else { payload["educationLevel"] = educationLevel }
-                if let value = Int(years), (0...90).contains(value) { payload["experienceYears"] = value }
+                if service { payload["quote"] = quote }
+                if service, let value = Int(years), (0...90).contains(value) { payload["experienceYears"] = value }
                 let languageList = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 if !languageList.isEmpty { payload["languages"] = languageList }
-                if let minimum = Double(priceMin), let maximum = Double(priceMax), minimum >= 0, maximum >= minimum, maximum <= 1_000_000 { payload["priceRange"] = ["min": minimum, "max": maximum, "currency": priceCurrency, "unit": priceUnit] }
+                if service, let minimum = Double(priceMin), let maximum = Double(priceMax), minimum >= 0, maximum >= minimum, maximum <= 1_000_000 { payload["priceRange"] = ["min": minimum, "max": maximum, "currency": priceCurrency, "unit": priceUnit] }
                 s.run {
                     s.user = try await s.api.call("/me", method: "PATCH", body: payload)
                     if let id = s.user?.str("id"), s.profile.obj("user").str("id") == id { s.profile = try await s.api.call("/users/\(id)") }
@@ -387,6 +423,7 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
         }.fullScreenCover(isPresented: $citiesOpen) { ServiceCitiesView(onClose: { citiesOpen = false }).environmentObject(s) }.onAppear {
             guard !initialized else { return }; initialized = true
             name = s.user?.str("name") ?? ""; bio = s.user?.str("bio") ?? ""
+            gender = s.user?.str("gender") ?? ""
             tags = s.user?.strings("tags").joined(separator: ",") ?? ""
             school = currentProfileDetails(s).str("school"); educationLevel = currentProfileDetails(s).str("educationLevel")
             quote = s.user?.str("quote") ?? ""
@@ -477,7 +514,80 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     }
 }
 
-@MainActor struct VerificationView: View { @EnvironmentObject var s: WorldStore; @State private var kind = "experience"; @State private var description = ""; @State private var files: [String] = []; @State private var status: JSON = [:]; @State private var importing = false; var body: some View { Page(s.t("资料认证", "Verification")) { Text(status.str("status") + " " + status.str("reason")); Picker(s.t("材料类型", "Type"), selection: $kind) { Text(s.t("旅行经历", "Experience")).tag("experience"); Text(s.t("专业资质", "Professional")).tag("professional") }.pickerStyle(.segmented); Input(label: s.t("经历或资质说明", "Experience or credentials"), value: $description); Button(s.t("上传审核材料", "Upload documents")) { importing = true }; Text("\(files.count) " + s.t("份材料", "documents")); Action(s.t("提交审核", "Submit for review")) { s.run { status = try await s.api.call("/verification", method: "POST", body: ["kind": kind, "name": s.user?.str("name") ?? "", "description": description, "fileIds": files]) } } }.task { status = (try? await s.api.call("/verification")) ?? [:] }.fileImporter(isPresented: $importing, allowedContentTypes: [.image, .pdf]) { result in guard case .success(let url) = result else { return }; let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }; guard let data = try? Data(contentsOf: url) else { return }; let mime = url.pathExtension.lowercased() == "pdf" ? "application/pdf" : (UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "image/jpeg"); s.run { let file = try await s.api.upload(data, name: url.lastPathComponent, mime: mime, purpose: "verification"); files.append(file.str("id")) } } } }
+@MainActor struct VerificationView: View {
+    @EnvironmentObject var s: WorldStore
+    @State private var kind = "guide"
+    @State private var name = ""
+    @State private var description = ""
+    @State private var files: [String] = []
+    @State private var consent = false
+    @State private var status: JSON = [:]
+    @State private var importing = false
+
+    var body: some View {
+        let guide = kind == "guide"
+        let pending = status.str("kind") == kind && status.str("status") == "pending"
+        let approved = s.user?.str("accountType") == kind
+        let demo = s.user?.str("accountType") == "demo"
+        Page(s.t("资质认证", "Credential verification")) {
+            if demo { Text(s.t("演示账号由平台管理", "Demo accounts are managed by the platform")) }
+            else {
+                Picker(s.t("认证类型", "Credential type"), selection: $kind) {
+                    Text(s.t("专业向导", "Professional guide")).tag("guide")
+                    Text(s.t("旅行社", "Travel agency")).tag("agency")
+                }.pickerStyle(.segmented)
+                if approved {
+                    Text(s.t("资质已通过", "Credentials approved"))
+                } else if pending {
+                    Text(s.t("资质材料正在人工审核", "Your documents are under manual review"))
+                } else {
+                    if status.str("kind") == kind && status.str("status") == "rejected" { Text(status.str("reason")) }
+                    Input(label: guide ? s.t("真实姓名", "Full name") : s.t("旅行社注册名称", "Registered agency name"), value: $name)
+                    Input(label: s.t("资质说明", "Qualifications"), value: $description)
+                    Button(guide ? s.t("上传执业凭证", "Upload guide licence") : s.t("上传旅行社资质", "Upload agency credentials")) {
+                        importing = true
+                    }
+                    Text("\(files.count) " + s.t("份材料", "documents"))
+                    if guide { Toggle(s.t("同意将证件用于人工核验身份及执业资质", "I consent to manual identity and credential checks"), isOn: $consent) }
+                    Action(s.t("提交人工审核", "Submit for manual review")) {
+                        let fullName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let qualifications = description.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !fullName.isEmpty, !qualifications.isEmpty, let credential = files.first, !guide || consent else { return }
+                        var payload: JSON = ["kind": kind, "name": fullName, "description": qualifications]
+                        if guide {
+                            payload["guideDocuments"] = ["licenseId": credential]
+                            payload["consent"] = consent
+                        } else {
+                            payload["fileIds"] = files
+                        }
+                        s.run { status = try await s.api.call("/verification", method: "POST", body: payload) }
+                    }
+                }
+            }
+        }
+        .onChange(of: kind) { _ in files = []; consent = false }
+        .task {
+            if let current = try? await s.api.call("/me") { s.user = current }
+            name = s.user?.str("name") ?? ""
+            status = (try? await s.api.call("/verification")) ?? [:]
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.image, .pdf]) { result in
+            guard case .success(let url) = result else { return }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { return }
+            let mime = url.pathExtension.lowercased() == "pdf" ? "application/pdf" : (UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "image/jpeg")
+            let selectedKind = kind
+            s.run {
+                let file = try await s.api.upload(data, name: url.lastPathComponent, mime: mime, purpose: "verification")
+                if kind == selectedKind {
+                    if selectedKind == "guide" { files = [file.str("id")] }
+                    else { files.append(file.str("id")) }
+                }
+            }
+        }
+    }
+}
 
 @MainActor struct StoriesView: View {
     @EnvironmentObject var s: WorldStore
@@ -492,7 +602,8 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var comments: [JSON] = []
     @State private var comment = ""
     var body: some View {
-        Page(cityScoped ? s.t((s.city?.localized("name", "zh") ?? "") + "城市手记", "City stories") : s.t("社区", "Community"), showBack: cityScoped) {
+        Page(cityScoped ? s.t("城市手记", "City stories") : s.t("社区", "Community"),
+             showBack: cityScoped, location: cityScoped ? s.city?.localized("name", s.locale) : nil) {
             if !cityScoped {
                 Picker(s.t("城市", "City"), selection: $cityId) {
                     Text(s.t("选择城市", "Choose a city")).tag("")

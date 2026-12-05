@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import type { Localized } from '@yotrip/contracts';
 
 export const localPersonas = [
@@ -7,6 +8,11 @@ export const localPersonas = [
  {tags:['书店 · Bookshops','阅读 · Reading'],bio:'我喜欢从书店的本地书架认识一座城。有时夹在书里的一张小地图就够安排半天。',english:'The local shelf in a bookshop is my favourite introduction to a city.',tip:'从一家书店的本地书架开始，选一本城市小册子，沿途找一个读到的地方。',enTip:'Start at a bookshop’s local shelf, pick up a city booklet, and walk to a place you read about.'},
  {tags:['公园 · Parks','写生 · Sketching'],bio:'我随身带一支铅笔。找到一张舒服的长椅，就给眼前的树和来往的人画张速写。',english:'I carry a pencil and look for a quiet bench to sketch trees and passing people.',tip:'找一座离住处近的公园，先走半圈，再留十分钟坐下来写生。',enTip:'Choose a park near where you are staying, walk a short loop, and take ten minutes to sketch.'},
 ] as const;
+
+export function cityLocalIds(cityId:string):string[] {
+ const key=createHash('sha256').update(cityId).digest('hex').slice(0,32);
+ return localPersonas.map((_,index)=>`city-local-${key}-${index+1}`);
+}
 
 // Only these provisioned, non-login identities participate in automatic replies.
 export function localPersonaIndex(id:string):number|null {

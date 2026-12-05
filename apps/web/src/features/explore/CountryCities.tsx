@@ -11,6 +11,8 @@ export type CountryTarget=Pick<Place,'name'>&{id?:string};
 
 interface CountryCitiesProps {
  country:CountryTarget;
+ hidden:boolean;
+ active:boolean;
  initialIndex?:number;
  backLabel?:string;
  favoriteIds:readonly string[];
@@ -24,8 +26,8 @@ interface CountryCitiesProps {
  onSearch:()=>void;
 }
 
-export function CountryCities({country,initialIndex=0,backLabel,favoriteIds,saving,onIndexChange,onClose,onFavorite,onPeople,onStories,onMap,onSearch}:CountryCitiesProps){
- const {locale,t}=useApp(),focus=useDialogFocus(onClose);
+export function CountryCities({country,hidden,active,initialIndex=0,backLabel,favoriteIds,saving,onIndexChange,onClose,onFavorite,onPeople,onStories,onMap,onSearch}:CountryCitiesProps){
+ const {locale,t}=useApp(),focus=useDialogFocus(onClose,active);
  const cities=useLoad(async()=>country.id?(await api<{items:Place[]}>(`/places?kind=city&parentId=${encodeURIComponent(country.id)}`)).items:[],[country.id]);
  const items=cities.data||[],track=useRef<HTMLDivElement>(null),current=useRef(initialIndex);
  const [index,setIndex]=useState(initialIndex),[dragging,setDragging]=useState(false);
@@ -42,12 +44,12 @@ export function CountryCities({country,initialIndex=0,backLabel,favoriteIds,savi
   element.scrollTo({left:Math.max(0,card.offsetLeft+card.offsetWidth/2-element.clientWidth/2),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
  };
  useLayoutEffect(()=>{
-  const element=track.current;if(!element||!items.length)return;
+  const element=track.current;if(!active||!element||!items.length)return;
   const target=Math.max(0,Math.min(current.current,items.length-1));if(target!==current.current){current.current=target;setIndex(target);onIndexChange(target);}go(target,false);
   const observer=new ResizeObserver(()=>go(current.current,false));observer.observe(element);return()=>observer.disconnect();
- },[cities.data]);
+ },[active,cities.data]);
  const finish=()=>{const active=gesture.current;if(!active)return;gesture.current=null;setDragging(false);if(active.dragging)go(nearest());};
- return <section ref={focus} className="country-cities-page" role="dialog" aria-modal="true" aria-label={t('浏览城市','Browse cities')} onKeyDown={event=>{
+ return <section ref={focus} className="country-cities-page" hidden={hidden} inert={!active} role="dialog" aria-modal="true" aria-label={t('浏览城市','Browse cities')} onKeyDown={event=>{
   if((event.target as HTMLElement).closest('[role="dialog"]')!==event.currentTarget)return;
   if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();go(index+(event.key==='ArrowLeft'?-1:1));}
  }}>
@@ -57,7 +59,7 @@ export function CountryCities({country,initialIndex=0,backLabel,favoriteIds,savi
    <IconButton label={t('搜索国家或城市','Search countries or cities')} onClick={onSearch}><Search size={21}/></IconButton>
   </header>
   {cities.loading?<Loading/>:cities.error?<ErrorBox message={cities.error} retry={cities.reload}/>:items.length?<>
-   <div ref={track} className={`country-city-track ${dragging?'is-dragging':''}`} tabIndex={0} aria-label={t('左右滑动浏览城市','Swipe left or right to browse cities')} onScroll={()=>{const next=nearest();if(next!==current.current){current.current=next;setIndex(next);onIndexChange(next);}}}
+   <div ref={track} className={`country-city-track ${dragging?'is-dragging':''}`} tabIndex={0} aria-label={t('左右滑动浏览城市','Swipe left or right to browse cities')} onScroll={()=>{if(!active)return;const next=nearest();if(next!==current.current){current.current=next;setIndex(next);onIndexChange(next);}}}
     onPointerDown={event=>{if(event.pointerType==='touch'||event.button!==0||(event.target as HTMLElement).closest('button,a'))return;gesture.current={id:event.pointerId,x:event.clientX,y:event.clientY,left:event.currentTarget.scrollLeft,dragging:false};}}
     onPointerMove={event=>{const active=gesture.current;if(!active||active.id!==event.pointerId)return;const x=event.clientX-active.x,y=event.clientY-active.y;if(!active.dragging){if(Math.abs(x)<8||Math.abs(x)<=Math.abs(y))return;active.dragging=true;event.currentTarget.setPointerCapture(event.pointerId);setDragging(true);}event.preventDefault();event.currentTarget.scrollLeft=active.left-x;}}
     onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} onDragStart={event=>event.preventDefault()}>

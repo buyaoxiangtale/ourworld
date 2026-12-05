@@ -1,6 +1,7 @@
 /* Deep-sea travel UI. Photography and geographic imagery keep their own colours. */
 /* Globe-screen accents come from the shared --ow-* night tokens. */
 .mobile-app.earth-mode{background:var(--ow-space)}
+.earth-panel[aria-hidden="true"]{position:absolute;inset:0 0 auto;visibility:hidden;pointer-events:none}
 .mobile-app .pure-earth,.mobile-app .pure-earth .earth-stage{background:var(--ow-space)}
 .mobile-app .pure-earth .home-search{display:flex;align-items:center;padding:6px 16px;min-height:58px;border-radius:29px;background:var(--ow-space);color:var(--ow-inkMuted);box-shadow:0 2px 10px rgba(0,0,0,.45)}
 .mobile-app .pure-earth .home-search .home-search-field{display:flex;align-items:center;gap:9px;flex:1;min-width:0;font-size:14px;color:var(--ow-inkMuted)}
@@ -11,7 +12,7 @@
 .mobile-app .bottom-nav>button{display:grid;place-items:center;border-radius:50%;background:transparent;transition:transform .18s ease,opacity .18s ease}
 .mobile-app .bottom-nav>button:active{transform:scale(.94)}
 /* A night overlay owns the screen above the navigation band, so the band follows it. */
-.mobile-app.earth-mode:has(.stories-page){background:var(--ow-bg)}
+.mobile-app.earth-mode:has(>.earth-panel .stories-page){background:var(--ow-bg)}
 .mobile-app.earth-mode .bottom-nav i{background:var(--ow-accent);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
 .is-discovering .home-search{visibility:hidden;pointer-events:none}
 .is-discovering .earth-stage{pointer-events:none}
@@ -103,6 +104,7 @@
   border: 1px solid var(--ow-controlOutline);
   border-radius: 24px;
 }
+.people-feed-panel:empty { display: none; }
 .people-feed-empty-icon {
   display: grid;
   flex: none;
@@ -183,9 +185,6 @@ body:has(.app-shell) .button.primary{background:var(--ow-accent);color:var(--ow-
 .public-profile-scroll{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain;padding-bottom:90px}
 body:has(.app-shell) .public-profile-shell .profile-identity{padding:0 16px 24px}
 body:has(.app-shell) .public-profile-shell .profile-portrait{height:340px;border-radius:24px}
-body:has(.app-shell) .public-profile-shell .profile-block-grid{padding:0 16px;gap:28px 16px}
-body:has(.app-shell) .public-profile-shell .profile-block{background:transparent;padding:0;border-radius:0}
-body:has(.app-shell) .public-profile-shell .profile-block p{font-size:16px;color:var(--ow-ink)}
 .public-profile-shell .public-profile-actions{position:absolute;bottom:0;left:0;right:0;background:var(--ow-bg);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px}
 .public-profile-actions>.button{flex:1}
 .public-profile-chat-status{display:flex;flex:1;min-height:44px;align-items:center;justify-content:center;gap:8px;color:var(--ow-accent);font-weight:600}
@@ -374,8 +373,6 @@ body:has(.app-shell) .mobile-app .message-composer .send-button:disabled{backgro
 .mobile-app .chat-introduction .chat-profile-avatar>.avatar{width:80px;height:80px}
 .mobile-app .chat-introduction h2{font-size:22px;line-height:1.4;margin:0}
 .mobile-app .chat-introduction>p{font-size:14px;color:var(--ow-inkMuted);margin:0;line-height:1.6}
-.mobile-app .chat-prompts{display:grid;gap:10px;width:100%}
-.mobile-app .chat-prompts button{border:1px solid var(--ow-line);border-radius:16px;padding:12px 16px;min-height:48px;text-align:left;font-size:14px;background:var(--ow-raised);color:var(--ow-ink)}
 .chat-attachments{display:grid;gap:12px;padding-bottom:12px}
 .chat-attachments .button{justify-content:flex-start;min-height:52px}
 .latest-messages{align-self:center;position:absolute;bottom:90px;z-index:3;background:var(--ow-raised);color:var(--ow-ink);border:1px solid var(--ow-line);border-radius:24px;padding:12px 20px;font-size:14px}
@@ -400,6 +397,52 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
  :is(html,body):has(.app-shell>.mobile-app>.tab-panel:not([style*="none"]) :is(.chat-thread,.group-picker,.conversation-search:focus-within)){overflow:clip;overscroll-behavior:none}
  :root[data-soft-keyboard] .mobile-app:has(>.tab-panel:not([style*="none"]) .conversation-search:focus-within)>.bottom-nav{display:none}
  :root[data-soft-keyboard] .mobile-app>.tab-panel:has(.conversation-search:focus-within){height:100%}
+}
+@media (max-width:800px), (pointer:coarse) and (max-height:540px){
+ :is(html,body):has(.keyboard-form:not([hidden]),.service-cities-page,.life-puzzle-story[open]){
+  overflow:clip;
+  overscroll-behavior:none;
+ }
+ /* A document-positioned frame avoids WebKit moving a fixed or composited
+    ancestor separately from the keyboard. Layout containment keeps in-app
+    dialogs attached to this frame without applying a transform. */
+ :root:has(.keyboard-form:not([hidden]),.service-cities-page,.life-puzzle-story[open]):not(:has(.story-composer-layer)) .app-shell{
+  position:absolute;
+  top:var(--app-viewport-page-top,0px);
+  height:var(--app-editor-frame-height,var(--app-height,100dvh));
+ }
+ :root:has(.profile-editor-backdrop:not([hidden])) .app-shell{
+  --app-editor-frame-height:var(--app-resting-height,100dvh);
+ }
+ :root:has(.keyboard-form:not([hidden]),.service-cities-page,.life-puzzle-story[open]):not(:has(.story-composer-layer)) .mobile-app{
+  transform:none;
+  contain:layout;
+  overflow:clip;
+ }
+ .keyboard-form:not([hidden]){
+  align-items:flex-start;
+  height:var(--app-height,100dvh);
+  bottom:auto;
+  padding-block-start:max(20px,env(safe-area-inset-top,0px));
+ }
+ .keyboard-form>.modal{max-height:100%}
+ .keyboard-form>.modal>.modal-body{overflow-anchor:none;overscroll-behavior:contain}
+ [data-keyboard-focus-space]::after{
+  content:"";
+  display:block;
+  height:var(--keyboard-focus-space);
+  flex:none;
+  pointer-events:none;
+ }
+ .app-auth-layer:has(>.keyboard-form),#root>.keyboard-form:not([hidden]),.public-profile-shell:has(.keyboard-form){
+  position:absolute;
+  top:var(--app-viewport-page-top,0px);
+  bottom:auto;
+  height:var(--app-height,100dvh);
+ }
+ .public-profile-shell:has(.keyboard-form){contain:layout}
+ .app-auth-layer>.keyboard-form{position:absolute}
+ .profile-story-window .keyboard-form{position:absolute}
 }
 @media(prefers-reduced-motion:reduce){
   .mobile-app .people-deck .deck-front{transform:translate3d(var(--swipe-x),0,0)}

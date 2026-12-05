@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
+import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import { randomUUID, randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -136,21 +136,23 @@ export class AppService {
  }
  async logout(input:unknown):Promise<any> { const b=parse(z.object({refreshToken:text(300)}),input);await transaction(async c=>{const r=(await c.query('UPDATE sessions SET revoked=true WHERE refresh_hash=$1 RETURNING id,user_id',[sha256(b.refreshToken)])).rows[0];if(r)await emit(c,[r.user_id],'session.revoked',{sessionId:r.id});});return {ok:true}; }
  async editMe(actor:Row,input:unknown):Promise<any> {
-  const b=parse(z.object({name:text(80).optional(),bio:z.string().max(5000).optional(),signature:z.string().trim().max(100).optional(),bioBackground:bioBackground.nullable().optional(),tags:z.array(text(40)).max(20).optional(),cityIds:ids.optional(),quote:z.string().max(100).optional(),avatar:url.optional(),socialLinks:z.array(z.object({label:text(50),url:url.refine(Boolean)})).max(10).optional(),accountType:z.enum(['individual','agency']).optional(),priceRange:priceRange.nullable().optional(),experienceYears:z.number().int().min(0).max(90).nullable().optional(),languages:z.array(text(30)).max(12).optional(),school:z.string().trim().max(120).nullable().optional(),educationLevel:z.enum(EDUCATION_LEVELS).nullable().optional()}).strict(),input);
+  const b=parse(z.object({name:text(80).optional(),bio:z.string().max(5000).optional(),signature:z.string().trim().max(100).optional(),gender:z.enum(GENDERS).nullable().optional(),bioBackground:bioBackground.nullable().optional(),tags:z.array(text(40)).max(20).optional(),cityIds:ids.optional(),quote:z.string().max(100).optional(),avatar:url.optional(),socialLinks:z.array(z.object({label:text(50),url:url.refine(Boolean)})).max(10).optional(),priceRange:priceRange.nullable().optional(),experienceYears:z.number().int().min(0).max(90).nullable().optional(),languages:z.array(text(30)).max(12).optional(),school:z.string().trim().max(120).nullable().optional(),educationLevel:z.enum(EDUCATION_LEVELS).nullable().optional()}).strict(),input);
   if(b.cityIds) await this.validCities(b.cityIds);
   const u=await transaction(async c=>{
    const {rows:[saved]}=await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
-   const accountType=saved.account_type||'individual';
-   const typeChanged=b.accountType!==undefined&&b.accountType!==accountType;
-   const current={name:saved.name,bio:saved.bio,signature:saved.signature,tags:saved.tags,cityIds:saved.city_ids,quote:saved.quote,avatar:saved.avatar,socialLinks:saved.social_links,accountType,priceRange:saved.price_range??null,experienceYears:saved.experience_years??null,languages:saved.languages||[],school:saved.school??null,educationLevel:saved.education_level??null,...b};
+   if(b.quote!==undefined||b.priceRange!==undefined||b.experienceYears!==undefined)
+    assert(shapes.canOfferServices(saved),403,'VERIFICATION_REQUIRED','Service approval is required to edit professional details');
+   const current={name:saved.name,bio:saved.bio,signature:saved.signature,gender:saved.gender??null,tags:saved.tags,cityIds:saved.city_ids,quote:saved.quote,avatar:saved.avatar,socialLinks:saved.social_links,priceRange:saved.price_range??null,experienceYears:saved.experience_years??null,languages:saved.languages||[],school:saved.school??null,educationLevel:saved.education_level??null,...b};
    if(b.bioBackground){
     const image=await c.query("SELECT 1 FROM files WHERE id=$1 AND user_id=$2 AND purpose='public' AND mime IN ('image/jpeg','image/png','image/webp')",[b.bioBackground.fileId,actor.id]);
     assert(image.rowCount,400,'INVALID_FILE','Choose one of your uploaded images');
    }
-   const row=(await c.query(`UPDATE users SET name=$2,bio=$3,tags=$4,city_ids=$5,quote=$6,avatar=$7,social_links=$8,account_type=$9,price_range=$10,experience_years=$11,languages=$12,school=$13,education_level=$14,bio_background=CASE WHEN $15 THEN $16::jsonb ELSE bio_background END,signature=$17${typeChanged?",provider_status='none'":''} WHERE id=$1 RETURNING *`,[actor.id,current.name,current.bio,JSON.stringify(current.tags),current.cityIds,current.quote,current.avatar,JSON.stringify(current.socialLinks),current.accountType,current.priceRange?JSON.stringify(current.priceRange):null,current.experienceYears??null,current.languages,current.school||null,current.educationLevel,b.bioBackground!==undefined,b.bioBackground?JSON.stringify(b.bioBackground):null,current.signature])).rows[0];
-   // Either direction of an account-type switch restarts service review, so any
-   // pending application from the previous type must stop being approvable.
-   if(typeChanged)await c.query("UPDATE verifications SET status='rejected',reason='Superseded by an account type change',reviewed_at=now() WHERE user_id=$1 AND status='pending'",[actor.id]);
+   const row=(await c.query(`UPDATE users SET name=$2,bio=$3,tags=$4,city_ids=$5,quote=$6,avatar=$7,social_links=$8,
+    price_range=$9,experience_years=$10,languages=$11,school=$12,education_level=$13,
+    bio_background=CASE WHEN $14 THEN $15::jsonb ELSE bio_background END,signature=$16,gender=$17 WHERE id=$1 RETURNING *`,
+    [actor.id,current.name,current.bio,JSON.stringify(current.tags),current.cityIds,current.quote,current.avatar,JSON.stringify(current.socialLinks),
+     current.priceRange?JSON.stringify(current.priceRange):null,current.experienceYears??null,current.languages,current.school||null,current.educationLevel,
+     b.bioBackground!==undefined,b.bioBackground?JSON.stringify(b.bioBackground):null,current.signature,current.gender])).rows[0];
    return row;
   });
   return shapes.user(u,true);
@@ -238,59 +240,65 @@ export class AppService {
    for(const id of batch){
     offset++;
     const u=byId.get(id);
-    if(u)items.push({...shapes.user(u),rating:u.rating||undefined});
+    if(u)items.push(shapes.user(u));
     if(items.length===10)break;
    }
   }
   return {feedId,items,nextCursor:offset<list.length?String(offset):null,exhausted:offset>=list.length};
  }
  async publicProfile(id:string,viewer?:Row):Promise<any> {
-  const account=await one(`SELECT u.*,u.provider_status='approved' AND u.account_type='individual'
-   AND (SELECT kind='guide' AND status='approved' FROM verifications WHERE user_id=u.id ORDER BY created_at DESC,id DESC LIMIT 1) AS guide_verified,
+  const account=await one(`SELECT u.*,
    $2::text IS NOT NULL AND EXISTS(
     SELECT 1 FROM conversations c WHERE c.kind='direct'
      AND c.user_a=LEAST(u.id,$2::text) AND c.user_b=GREATEST(u.id,$2::text)
    ) AS has_direct_conversation
    FROM users u WHERE u.id=$1 AND u.active=true`,[id,viewer?.id??null]);assert(account,404,'NOT_FOUND','User not found');
+  const ownProfile=viewer?.id===id;
+  const approved=shapes.canOfferServices(account);
+  const canSeeReviews=ownProfile||approved;
+  const canSeeRating=canSeeReviews||account.account_type!=='agency';
   const [publication,packages,posts,reviews,places,ratingRow,storyTotals]=await Promise.all([
    one('SELECT layout FROM profile_publications WHERE user_id=$1',[id]),
-   this.packages(undefined,{userId:id}),
+   approved?this.packages(undefined,{userId:id}):{items:[]},
    this.posts(viewer,{userId:id}),
-   query('SELECT r.*,row_to_json(a) AS author FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.target_id=$1 AND r.hidden=false ORDER BY r.created_at DESC LIMIT 100',[id]),
+   canSeeReviews?query('SELECT r.*,row_to_json(a) AS author FROM reviews r JOIN users a ON a.id=r.author_id WHERE r.target_id=$1 AND r.hidden=false ORDER BY r.created_at DESC LIMIT 100',[id]):[],
    query('SELECT * FROM places WHERE id=ANY($1::text[])',[account.city_ids]),
-   one('SELECT round(avg(rating),1)::float AS rating FROM reviews WHERE target_id=$1 AND hidden=false',[id]),
+   canSeeRating?one('SELECT round(avg(rating),1)::float AS rating FROM reviews WHERE target_id=$1 AND hidden=false',[id]):undefined,
    one(`SELECT count(*)::int AS story_count,count(DISTINCT p.city_id)::int AS city_count
     FROM posts p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 AND ${visiblePost('$2')}`,[id,viewer?.id||'']),
   ]);
-  const rating=ratingRow?.rating??undefined;
   const layout=photographicLayout(publication?.layout??null,account.id) as ProfileLayout|null;
   if(layout){
    const available={posts:new Set<string>(posts.items.map(item=>item.id)),packages:new Set<string>(packages.items.map((item:{id:string})=>item.id)),reviews:new Set<string>(reviews.map(item=>item.id))};
    layout.blocks=layout.blocks.flatMap(block=>{
     const type=block.type;
+    if((type==='reviews'&&!canSeeReviews)||(type==='packages'&&!approved))return [];
     if(!block.refs?.length||(type!=='posts'&&type!=='packages'&&type!=='reviews'))return [block];
     const refs=block.refs.filter(id=>available[type].has(id));
     return refs.length?[{...block,refs}]:[];
    });
   }
-  return {user:{...shapes.user(account),guideVerified:account.guide_verified===true,bioTranslations:account.translations,...(rating!==undefined?{rating}:{})},layout,packages:packages.items,posts:posts.items,
+  return {user:{...shapes.user({...account,rating:ratingRow?.rating},false,ownProfile),bioTranslations:account.translations},layout,packages:packages.items,posts:posts.items,
    ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true}:{}),
    storyStats:{storyCount:storyTotals?.story_count??0,cityCount:storyTotals?.city_count??0},
    reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
  }
  async packages(actor:Row|undefined,q:Record<string,any>):Promise<any> {
   const owner=typeof q.userId==='string'?q.userId:null;const canSeeDraft=actor&&owner===actor.id;
-  const rows=await query("SELECT p.* FROM packages p JOIN users u ON u.id=p.user_id WHERE u.active AND ($1::text IS NULL OR p.user_id=$1) AND ((p.status='published' AND (u.provider_status='approved' OR $2::boolean)) OR ($2::boolean AND p.status='draft')) ORDER BY p.created_at DESC LIMIT 100",[owner,!!canSeeDraft]);return {items:rows.map(shapes.servicePackage)};
+  const rows=await query(`SELECT p.* FROM packages p JOIN users u ON u.id=p.user_id
+   WHERE u.active AND u.provider_status='approved' AND u.account_type IN ('guide','agency','demo')
+    AND ($1::text IS NULL OR p.user_id=$1) AND (p.status='published' OR ($2::boolean AND p.status='draft'))
+   ORDER BY p.created_at DESC LIMIT 100`,[owner,!!canSeeDraft]);return {items:rows.map(shapes.servicePackage)};
  }
  async savePackage(actor:Row,input:unknown,id?:string):Promise<any> {
   const schema=z.object({title:text(160),description:text(15000),cityIds:ids.min(1),price:text(80),currency:z.string().regex(/^[A-Z]{3}$/).default('USD'),unit:text(30).default('day'),image:url.default(''),status:z.enum(['draft','published']).default('draft')});
   return transaction(async c=>{
-   const {rows:[owner]}=await c.query('SELECT provider_status FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   const {rows:[owner]}=await c.query('SELECT account_type,provider_status FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   assert(shapes.canOfferServices(owner),403,'VERIFICATION_REQUIRED','Service approval is required to manage packages');
    const {rows:[existing]}=id?await c.query('SELECT * FROM packages WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,actor.id]):{rows:[]};
    if(id)assert(existing,404,'NOT_FOUND','Package not found');
    const b=parse(schema,existing?{...shapes.servicePackage(existing),...(input as any)}:input);
    await this.validCities(b.cityIds,c);
-   if(b.status==='published')assert(owner.provider_status==='approved',403,'VERIFICATION_REQUIRED','Service approval is required before publishing');
    const values=[actor.id,b.title,b.description,b.cityIds,b.price,b.currency,b.unit,b.image,b.status];
    const {rows:[row]}=id
     ?await c.query('UPDATE packages SET title=$2,description=$3,city_ids=$4,price=$5,currency=$6,unit=$7,image=$8,status=$9 WHERE id=$10 AND user_id=$1 RETURNING *',[...values,id])
@@ -298,11 +306,19 @@ export class AppService {
    return shapes.servicePackage(row);
   });
  }
- async archivePackage(actor:Row,id:string):Promise<any>{const rows=await query("UPDATE packages SET status='archived' WHERE id=$1 AND user_id=$2 RETURNING id",[id,actor.id]);assert(rows.length,404,'NOT_FOUND','Package not found');return {ok:true};}
+ async archivePackage(actor:Row,id:string):Promise<any>{
+  return transaction(async c=>{
+   const {rows:[owner]}=await c.query('SELECT account_type,provider_status FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   assert(shapes.canOfferServices(owner),403,'VERIFICATION_REQUIRED','Service approval is required to manage packages');
+   const {rowCount}=await c.query("UPDATE packages SET status='archived' WHERE id=$1 AND user_id=$2",[id,actor.id]);
+   assert(rowCount,404,'NOT_FOUND','Package not found');
+   return {ok:true};
+  });
+ }
  async verification(actor:Row):Promise<any>{const r=await one('SELECT * FROM verifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[actor.id]);return r?this.verificationShape(r):null;}
  async verificationShape(r:Row):Promise<any>{const files=await query('SELECT id,purpose FROM files WHERE id=ANY($1::text[])',[r.file_ids]);return {id:r.id,userId:r.user_id,kind:r.kind,name:r.name,description:r.description,fileIds:r.file_ids,files:files.map(f=>({id:f.id,url:mediaUrl(f.id,f.purpose)})),...(r.guide_documents?{guideDocuments:r.guide_documents}:{}),status:r.status,reason:r.reason,createdAt:r.created_at.toISOString()};}
  async submitVerification(actor:Row,input:unknown):Promise<any>{
-  const b=parse(z.object({kind:z.enum(['professional','experience','agency','guide']),name:text(100),description:text(10000),fileIds:ids.default([]),guideDocuments:z.object({licenseId:text(120),identityId:text(120).optional()}).optional(),consent:z.boolean().optional()}),input);
+  const b=parse(z.object({kind:z.enum(['agency','guide']),name:text(100),description:text(10000),fileIds:ids.default([]),guideDocuments:z.object({licenseId:text(120),identityId:text(120).optional()}).optional(),consent:z.boolean().optional()}),input);
   const documents=b.kind==='guide'?b.guideDocuments:undefined;
   if(b.kind==='guide'){
    assert(documents,400,'DOCUMENT_REQUIRED','Guide verification needs a guide licence');
@@ -310,17 +326,16 @@ export class AppService {
    assert(documents.licenseId!==documents.identityId,400,'INVALID_FILE','Choose separate files for each document');
   }
   const fileIds=documents?[documents.licenseId,...(documents.identityId?[documents.identityId]:[])]:[...new Set(b.fileIds)];
-  if(b.kind!=='experience')assert(fileIds.length,400,'DOCUMENT_REQUIRED','Professional and agency verification need a document');
+  assert(fileIds.length,400,'DOCUMENT_REQUIRED','Qualification verification needs a document');
   const row=await transaction(async c=>{
    const {rows:[account]}=await c.query('SELECT account_type FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
-   if(account.account_type==='agency')assert(b.kind==='agency',400,'AGENCY_CERTIFICATION_REQUIRED','Agency accounts can only apply for agency certification');
-   else assert(b.kind!=='agency',400,'AGENCY_ACCOUNT_REQUIRED','Switch your account to an agency before applying for agency certification');
+   assert(account.account_type!=='demo',403,'DEMO_CERTIFICATION_DISABLED','Demo accounts cannot apply for certification');
    if(fileIds.length){
     const files=await c.query("SELECT id FROM files WHERE id=ANY($1::text[]) AND user_id=$2 AND purpose='verification'",[fileIds,actor.id]);
     assert(files.rowCount===fileIds.length,400,'INVALID_FILE','Verification files must be your private uploads');
    }
    await c.query("UPDATE verifications SET status='rejected',reason='Superseded by a newer application',reviewed_at=now() WHERE user_id=$1 AND status='pending'",[actor.id]);
-   await c.query("UPDATE users SET provider_status='pending' WHERE id=$1",[actor.id]);
+   await c.query("UPDATE users SET provider_status='pending' WHERE id=$1 AND account_type='individual'",[actor.id]);
    const {rows:[saved]}=await c.query('INSERT INTO verifications(user_id,kind,name,description,file_ids,created_at,guide_documents) VALUES($1,$2,$3,$4,$5,clock_timestamp(),$6) RETURNING *',[actor.id,b.kind,b.name,b.description,fileIds,documents??null]);
    return saved;
   });
@@ -646,6 +661,12 @@ export class AppService {
    }
    assert(b.type!=='trip',400,'TRIP_MESSAGE_NOT_ALLOWED','Use the trip endpoints to share a proposal');
    if(b.type==='image')assert(fileId&&(await c.query("SELECT 1 FROM files WHERE id=$1 AND user_id=$2 AND purpose IN ('public','chat')",[fileId,actor.id])).rowCount,400,'INVALID_FILE','Image must be your upload');
+   if(b.type==='package'){
+    assert(shapes.canOfferServices(actor),403,'VERIFICATION_REQUIRED','Service approval is required to share packages');
+    const packageId=b.data.packageId;
+    assert(typeof packageId==='string'&&(await c.query("SELECT 1 FROM packages WHERE id=$1 AND user_id=$2 AND status='published'",[packageId,actor.id])).rowCount,
+     400,'INVALID_PACKAGE','Choose one of your published packages');
+   }
    const sequence=conv.last_sequence+1;
    const r=(await c.query('INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(sender_id,client_message_id) DO NOTHING RETURNING *',[id,actor.id,b.clientMessageId,sequence,b.type,b.body,data])).rows[0];
    assert(r,409,'MESSAGE_ID_CONFLICT','This message identifier was used in a different conversation');
@@ -799,7 +820,7 @@ export class AppService {
   });
  }
  async adminList(kind:string,q:Record<string,any>={}):Promise<any>{
-  if(kind==='overview'){const r=await one("SELECT (SELECT count(*)::int FROM users) AS users,(SELECT count(*)::int FROM users WHERE provider_status='approved') AS providers,(SELECT count(*)::int FROM verifications WHERE status='pending') AS pendingVerifications,(SELECT count(*)::int FROM reports WHERE status='open') AS openReports,(SELECT count(*)::int FROM messages) AS messages,(SELECT count(*)::int FROM posts WHERE hidden=false AND deleted_at IS NULL) AS posts");return r;}
+  if(kind==='overview'){const r=await one("SELECT (SELECT count(*)::int FROM users) AS users,(SELECT count(*)::int FROM users WHERE account_type IN ('guide','agency')) AS providers,(SELECT count(*)::int FROM verifications WHERE status='pending') AS pendingVerifications,(SELECT count(*)::int FROM reports WHERE status='open') AS openReports,(SELECT count(*)::int FROM messages) AS messages,(SELECT count(*)::int FROM posts WHERE hidden=false AND deleted_at IS NULL) AS posts");return r;}
   if(kind==='users')return {items:(await query('SELECT * FROM users ORDER BY created_at DESC LIMIT 300')).map(r=>({...shapes.user(r,true),active:r.active}))};
   if(kind==='verifications'){
    const type=parse(z.enum(['professional','experience','agency','guide']).optional(),q.kind);
@@ -861,13 +882,20 @@ export class AppService {
  async decideVerification(actor:Row,id:string,input:unknown):Promise<any>{
   const b=parse(z.object({status:z.enum(['approved','rejected']),reason:z.string().max(2000).default('')}),input);
   await transaction(async c=>{
-   const {rows:[application]}=await c.query('SELECT user_id FROM verifications WHERE id=$1',[id]);
+   const {rows:[application]}=await c.query('SELECT user_id,kind,file_ids FROM verifications WHERE id=$1',[id]);
    assert(application,404,'NOT_FOUND','Application not found');
-   // Acquire the same owner lock as submissions and account-type changes.
-   await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[application.user_id]);
+   // Serialize decisions and submissions for this account.
+   const {rows:[account]}=await c.query('SELECT account_type FROM users WHERE id=$1 FOR UPDATE',[application.user_id]);
+   assert(account.account_type!=='demo'||b.status==='rejected',403,'DEMO_CERTIFICATION_DISABLED','Demo accounts cannot receive certification');
    const result=await c.query("UPDATE verifications SET status=$2,reason=$3,reviewed_at=now() WHERE id=$1 AND status='pending'",[id,b.status,b.reason]);
    assert(result.rowCount,409,'NOT_PENDING','Application is no longer pending');
-   await c.query('UPDATE users SET provider_status=$2 WHERE id=$1',[application.user_id,b.status]);
+   if(b.status==='approved'&&(application.kind==='agency'||application.kind==='guide')&&application.file_ids.length){
+    const identity=application.kind==='agency'?'agency':'guide';
+    await c.query("UPDATE users SET account_type=$2,provider_status='approved' WHERE id=$1",[application.user_id,identity]);
+   }else{
+    const status=b.status==='rejected'?'rejected':'none';
+    await c.query("UPDATE users SET provider_status=$2 WHERE id=$1 AND account_type='individual'",[application.user_id,status]);
+   }
    await this.audit(c,actor,`verification.${b.status}`,id,b.reason);
   });
   return {ok:true};

@@ -1,4 +1,9 @@
-import {CURRENCIES,PRICE_UNITS,type ProfileBlock,type ProfileLayout,type User} from '@yotrip/contracts';
+import type {ProfileBlock,ProfileLayout,User} from '@yotrip/contracts';
+
+export function canShowServiceDetails(user:User|undefined|null){
+ return user?.providerStatus==='approved'&&(user.accountType==='agency'||user.accountType==='guide'||user.guideVerified===true||
+  user.accountType==='demo'||/^(city-local-|demo-|load-)/.test(user.id));
+}
 
 // A caption uses the existing gallery contract: one owned image, title and text.
 export const PHOTO_CAPTION_ID='photo-caption';
@@ -62,13 +67,4 @@ export function writePhotoWall(slogan: string, photos: string[], captions: Reado
  const featuredPhotos = [...new Set(keys.filter(key => featured.has(key)))];
  if (!featuredPhotos.length && !entries.length && !slogan.startsWith(PHOTO_WALL_CONTENT)) return slogan || undefined;
  return PHOTO_WALL_CONTENT + JSON.stringify({slogan, captions: entries, featuredPhotos});
-}
-
-/** Optional profile cards never determine whether personal details are complete. */
-export function missingProfileDetails(user:User):('name'|'price')[]{
- const missing:('name'|'price')[]=[];
- if(!user.name.trim())missing.push('name');
- const range=user.priceRange;
- if(!range||!Number.isFinite(range.min)||!Number.isFinite(range.max)||range.min<0||range.max<range.min||range.max>1000000||!CURRENCIES.includes(range.currency)||!PRICE_UNITS.includes(range.unit))missing.push('price');
- return missing;
 }

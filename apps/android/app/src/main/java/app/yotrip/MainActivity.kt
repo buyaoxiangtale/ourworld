@@ -193,8 +193,20 @@ class MainActivity:ComponentActivity(){
 @Composable fun Status(value:String,error:Boolean=false,onDismiss:()->Unit){Surface(color=if(error)OWVisual.nope.copy(alpha=.16f) else OWVisual.like.copy(alpha=.16f)){Row(Modifier.fillMaxWidth().padding(start=14.dp),verticalAlignment=Alignment.CenterVertically){Text(value,Modifier.weight(1f),color=OWVisual.ink);IconButton(onClick=onDismiss){Icon(Icons.Outlined.Close,"Close",tint=OWVisual.ink)}}}}
 @Composable fun Action(text:String,enabled:Boolean=true,onClick:()->Unit){Button(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=OWVisual.spacing_touch.dp),shape=RoundedCornerShape(OWVisual.radii_control.dp)){Text(text,fontWeight=FontWeight.SemiBold)}}
 @Composable fun Field(value:String,label:String,secret:Boolean=false,onChange:(String)->Unit){OutlinedTextField(value,onChange,label={Text(label)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),visualTransformation=if(secret)androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)}
-@Composable fun Header(vm:WorldModel,title:String,showBack:Boolean=true,back:()->Unit={vm.back()}){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){if(showBack)IconButton(onClick=back){Icon(Icons.Outlined.ArrowBack,vm.t("返回","Back"))};Text(title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));TextButton(onClick=vm::language){Text(if(vm.locale=="zh")"EN" else "中")}}}
-@Composable fun Form(vm:WorldModel,title:String,showBack:Boolean=true,content:@Composable ColumnScope.()->Unit){Column(Modifier.fillMaxSize().starlight()){Header(vm,title,showBack=showBack);Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp),content=content)}}
+@Composable fun Header(vm:WorldModel,title:String,showBack:Boolean=true,location:String?=null,back:()->Unit={vm.back()}){
+    Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+        if(showBack)IconButton(onClick=back){Icon(Icons.Outlined.ArrowBack,vm.t("返回","Back"))}
+        Column(Modifier.weight(1f)){
+            Text(title,style=MaterialTheme.typography.titleLarge)
+            if(!location.isNullOrBlank())Row(Modifier.padding(top=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                Icon(Icons.Outlined.LocationOn,null,Modifier.size(14.dp),tint=MoonMuted)
+                Text(location,style=MaterialTheme.typography.bodySmall,color=MoonMuted)
+            }
+        }
+        TextButton(onClick=vm::language){Text(if(vm.locale=="zh")"EN" else "中")}
+    }
+}
+@Composable fun Form(vm:WorldModel,title:String,showBack:Boolean=true,location:String?=null,content:@Composable ColumnScope.()->Unit){Column(Modifier.fillMaxSize().starlight()){Header(vm,title,showBack=showBack,location=location);Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp),content=content)}}
 @Composable fun NativePhoto(url:String,modifier:Modifier=Modifier,description:String?=null){
     val context=LocalContext.current
     val resolved=nativeMediaUrl(url)
@@ -433,6 +445,8 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     var showCities by remember{mutableStateOf(false)}
     var school by remember{mutableStateOf(currentProfileDetails(vm).s("school"))}
     var education by remember{mutableStateOf(currentProfileDetails(vm).s("educationLevel"))}
+    var gender by remember { mutableStateOf(vm.user?.s("gender").orEmpty()) }
+    var genderMenu by remember { mutableStateOf(false) }
     var educationMenu by remember{mutableStateOf(false)}
     var quote by remember{mutableStateOf(vm.user?.s("quote").orEmpty())}
     val portrait=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->uri?.let{vm.upload(it,"public"){file->vm.run{vm.user=vm.api.call("/me","PATCH",json("avatar" to file.s("url")))}}}}
@@ -440,15 +454,37 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     Form(vm,vm.t("设置与个人资料","Settings & details")){
         Picture(vm.user?.s("avatar").orEmpty(),160)
         OutlinedButton(onClick={portrait.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}){Text(vm.t("更换头像","Change portrait"))}
+        Box {
+            OutlinedButton(onClick={genderMenu=true},modifier=Modifier.fillMaxWidth()) {
+                Text(vm.t("性别","Gender"),Modifier.weight(1f))
+                Text(genderLabel(vm,gender).ifEmpty{vm.t("暂不填写","Prefer not to say")})
+            }
+            DropdownMenu(expanded=genderMenu,onDismissRequest={genderMenu=false}) {
+                (listOf("")+profileGenders).forEach { value ->
+                    DropdownMenuItem(
+                        text={Text(genderLabel(vm,value).ifEmpty{vm.t("暂不填写","Prefer not to say")})},
+                        onClick={gender=value;genderMenu=false},
+                    )
+                }
+            }
+        }
         Field(name,vm.t("姓名","Name")){name=it}
         Field(bio,vm.t("个人简介","Bio")){bio=it}
         Field(tags,vm.t("特长，逗号分隔","Skills, comma separated")){tags=it}
-        Field(quote,vm.t("展示报价","Displayed quote")){quote=it}
+        if(vm.user?.canOfferServices()==true) Field(quote,vm.t("展示报价","Displayed quote")){quote=it}
         Field(school,vm.t("学校","School")){school=it.take(120)}
         Box{OutlinedButton(onClick={educationMenu=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.School,null);Spacer(Modifier.width(8.dp));Text(educationLabel(vm,education).ifBlank{vm.t("学历 · 暂不填写","Education · Prefer not to say")})};DropdownMenu(expanded=educationMenu,onDismissRequest={educationMenu=false}){(listOf("")+educationLevels).forEach{level->DropdownMenuItem(text={Text(educationLabel(vm,level).ifBlank{vm.t("暂不填写","Prefer not to say")})},onClick={education=level;educationMenu=false})}}}
         OutlinedButton(onClick={showCities=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.LocationOn,null);Spacer(Modifier.width(8.dp));Text(vm.t("服务城市","Service cities"),Modifier.weight(1f));Icon(Icons.Outlined.ChevronRight,null)}
         Action(vm.t("保存资料","Save details")){
-            vm.run{vm.user=vm.api.call("/me","PATCH",json("name" to name,"bio" to bio,"tags" to JSONArray(tags.split(',').map{it.trim()}.filter{it.isNotEmpty()}),"quote" to quote,"school" to school.trim(),"educationLevel" to (education.ifBlank{null}?:JSONObject.NULL)));vm.profile=vm.api.call("/users/${vm.user!!.s("id")}");vm.notice=vm.t("已保存","Saved")}
+            vm.run {
+                val details = json("name" to name, "bio" to bio, "tags" to JSONArray(tags.split(',').map{it.trim()}.filter{it.isNotEmpty()}),
+                    "school" to school.trim(), "educationLevel" to (education.ifBlank{null}?:JSONObject.NULL))
+                if (gender != vm.user?.s("gender").orEmpty()) details.put("gender", gender.ifBlank{null} ?: JSONObject.NULL)
+                if (vm.user?.canOfferServices() == true) details.put("quote", quote)
+                vm.user = vm.api.call("/me", "PATCH", details)
+                vm.profile = vm.api.call("/users/${vm.user!!.s("id")}")
+                vm.notice = vm.t("已保存", "Saved")
+            }
         }
         Action(vm.t("切换中英文","Switch language")){vm.language()}
         GlobeCredits(vm)
@@ -511,10 +547,59 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     }
 }
 
-@Composable fun VerificationForm(vm:WorldModel){var description by remember{mutableStateOf("")};var kind by remember{mutableStateOf("experience")};var fileIds by remember{mutableStateOf(listOf<String>())};var status by remember{mutableStateOf(JSONObject())};val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->uri?.let{vm.upload(it,"verification"){file->fileIds=fileIds+file.s("id")}}};LaunchedEffect(Unit){vm.run{status=vm.api.call("/verification")}};Form(vm,vm.t("资料认证","Verification")){
-    Text(status.s("status")+" "+status.s("reason"));Row{TextButton(onClick={kind="experience"}){Text(vm.t("旅行经历","Experience"))};TextButton(onClick={kind="professional"}){Text(vm.t("专业证件","Professional"))}}
-    Text(kind);Field(description,vm.t("经历或资质说明","Experience or credentials")){description=it};OutlinedButton(onClick={picker.launch(arrayOf("image/*","application/pdf"))}){Text(vm.t("上传审核材料","Upload documents"))};Text("${fileIds.size} "+vm.t("份材料","documents"));Action(vm.t("提交审核","Submit for review")){vm.run{status=vm.api.call("/verification","POST",json("kind" to kind,"name" to vm.user?.s("name"),"description" to description,"fileIds" to JSONArray(fileIds)))}}
-}}
+@Composable fun VerificationForm(vm:WorldModel) {
+    if (vm.user?.s("accountType") == "demo") {
+        Form(vm, vm.t("演示账号", "Demo account")) { Text(vm.t("演示账号由平台管理", "Demo accounts are managed by the platform")) }
+        return
+    }
+    var kind by remember { mutableStateOf("guide") }
+    var name by remember { mutableStateOf(vm.user?.s("name").orEmpty()) }
+    var description by remember { mutableStateOf("") }
+    var files by remember { mutableStateOf(listOf<String>()) }
+    var consent by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf(JSONObject()) }
+    val guide = kind == "guide"
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            val selectedKind = kind
+            vm.upload(it, "verification") { file ->
+                if (selectedKind == kind) files = if (selectedKind == "guide") listOf(file.s("id")) else files + file.s("id")
+            }
+        }
+    }
+    LaunchedEffect(Unit) { vm.run { vm.user = vm.api.call("/me"); status = vm.api.call("/verification") } }
+    Form(vm, vm.t("资质认证", "Credential verification")) {
+        Row {
+            listOf("guide" to vm.t("专业向导", "Professional guide"), "agency" to vm.t("旅行社", "Travel agency")).forEach { (value, label) ->
+                TextButton(onClick = {
+                    if (kind != value) { kind = value; files = emptyList(); consent = false }
+                }) { Text(label) }
+            }
+        }
+        val pending = status.s("kind") == kind && status.s("status") == "pending"
+        val approved = vm.user?.s("accountType") == kind
+        if (approved) Text(vm.t("资质已通过", "Credentials approved"))
+        else if (pending) Text(vm.t("资质材料正在人工审核", "Your documents are under manual review"))
+        else {
+            if (status.s("kind") == kind && status.s("status") == "rejected") Text(status.s("reason"))
+            Field(name, if (guide) vm.t("真实姓名", "Full name") else vm.t("旅行社注册名称", "Registered agency name")) { name = it }
+            Field(description, vm.t("资质说明", "Qualifications")) { description = it }
+            OutlinedButton(onClick = { picker.launch(arrayOf("image/*", "application/pdf")) }) {
+                Text(if (guide) vm.t("上传执业凭证", "Upload guide licence") else vm.t("上传旅行社资质", "Upload agency credentials"))
+            }
+            Text("${files.size} " + vm.t("份材料", "documents"))
+            if (guide) Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = consent, onCheckedChange = { consent = it })
+                Text(vm.t("同意将证件用于人工核验身份及执业资质", "I consent to manual identity and credential checks"))
+            }
+            Action(vm.t("提交人工审核", "Submit for manual review"), name.isNotBlank() && description.isNotBlank() && files.isNotEmpty() && (!guide || consent)) {
+                val payload = if (guide) json("kind" to kind, "name" to name.trim(), "description" to description.trim(), "guideDocuments" to json("licenseId" to files.first()), "consent" to consent)
+                else json("kind" to kind, "name" to name.trim(), "description" to description.trim(), "fileIds" to JSONArray(files))
+                vm.run { status = vm.api.call("/verification", "POST", payload) }
+            }
+        }
+    }
+}
 
 @Composable fun Community(vm:WorldModel,global:Boolean=false){
     var communityPosts by remember{mutableStateOf(listOf<JSONObject>())}
@@ -530,7 +615,8 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     var comment by remember{mutableStateOf("")}
     val photo=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->uri?.let{if(vm.requireLogin())vm.upload(it,"public"){file->images=images+file.s("url")}}}
     val cityId=if(global)storyCity else vm.city?.s("id").orEmpty()
-    Form(vm,if(global)vm.t("社区","Community") else vm.t(vm.city?.localized("name","zh").orEmpty()+"城市手记","City stories"),showBack=!global){
+    val location=if(global)null else vm.city?.localized("name",vm.locale)
+    Form(vm,if(global)vm.t("社区","Community") else vm.t("城市手记","City stories"),showBack=!global,location=location){
         if(global)Box {
             OutlinedButton(onClick={pickingCity=true}){
                 Text(vm.places.firstOrNull{it.s("id")==storyCity}?.localized("name",vm.locale) ?: vm.t("选择城市","Choose a city"))

@@ -11,12 +11,15 @@ try {
    ({...comment,id:'comment-'+index,body}));
  let external=0;
  let commentTranslation='我很喜欢这里的风景。';
+ const commentResponse=Promise.withResolvers();
  await ctx.addInitScript(()=>{
    sessionStorage.setItem('ourworld.frontend.tab','community');
    if (!localStorage.getItem('ourworld.locale')) localStorage.setItem('ourworld.locale','zh');
  });
  await ctx.route('https://api.mymemory.translated.net/**',async r=>{
-   external++;assert.equal(new URL(r.request().url()).searchParams.get('q'), comment.body);await r.fulfill({json:{responseStatus:200,responseData:{translatedText:commentTranslation}}});
+   external++;assert.equal(new URL(r.request().url()).searchParams.get('q'), comment.body);
+   await commentResponse.promise;
+   await r.fulfill({json:{responseStatus:200,responseData:{translatedText:commentTranslation}}});
  });
  await ctx.route('**/api/v1/**',r=>{
    const path=new URL(r.request().url()).pathname;
@@ -36,10 +39,16 @@ try {
    await expect(row.locator('.comment-translation button')).toHaveCount(Number(visible));
  }
  await expect(reader.locator('.story-discussion')).not.toContainText('MyMemory');
- const translate=reader.locator('.story-detail-copy button').filter({hasText:'翻译成中文'});
+ const translate=reader.locator('.story-detail-copy .story-translation button');
  await translate.click();await expect(reader.locator('h2')).toHaveText('河畔');
+ await expect(translate).toHaveAttribute('aria-pressed','true');
+ await expect(translate).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
  assert.equal(external,0);
- await commentTranslate(0).click();await expect(reader.locator('.comment .preserve-lines').first()).toHaveText('我很喜欢这里的风景。');assert.equal(external,1);
+ await commentTranslate(0).tap();
+ await expect(commentTranslate(0)).toBeDisabled();
+ await expect(commentTranslate(0)).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+ commentResponse.resolve();
+ await expect(reader.locator('.comment .preserve-lines').first()).toHaveText('我很喜欢这里的风景。');assert.equal(external,1);
  await commentTranslate(0).click();await expect(commentRow(comment.body)).toBeVisible();
  const profile=pg.locator('.public-profile-shell');
  const commenterAvatar=commentRow(comment.body).getByRole('button',{name:'查看 Morgan 的主页'});
@@ -47,16 +56,16 @@ try {
  const readingPosition=()=>reader.locator(':scope > .modal-body').evaluate(el=>el.scrollTop);
  const scroll=await readingPosition();
  await commenterAvatar.tap();
- await expect(profile.locator('.block-intro p')).toHaveText(commenter.bio);
+ await expect(profile.locator('.life-puzzle-bio p')).toHaveText(commenter.bio);
  await profile.getByRole('button',{name:'返回'}).tap();
  await expect(profile).toBeHidden();
  await expect(commenterAvatar).toBeVisible();
  assert.equal(await readingPosition(),scroll);
  await reader.locator('.modal-header .story-author').click();
- await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
- await profile.getByRole('button',{name:'翻译成中文'}).click();await expect(profile.locator('.block-intro p')).toHaveText('我喜欢画桥。');
+ await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
+ await profile.getByRole('button',{name:'翻译成中文'}).click();await expect(profile.locator('.life-puzzle-bio p')).toHaveText('我喜欢画桥。');
  await expect(profile.getByText('演示账号',{exact:true})).toHaveCount(0);
- await profile.getByRole('button',{name:'查看原文'}).click();await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
+ await profile.getByRole('button',{name:'查看原文'}).click();await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
  assert.equal(external,1);
  // A known identical translation should have no control or empty action row on first render.
  post.translations.zh={title:post.title,body:post.body};
@@ -71,7 +80,7 @@ try {
  await expect(commentTranslate(0)).toHaveCount(0);
  await expect(commentRow(comment.body)).toBeVisible();
  await reader.locator('.modal-header .story-author').click();
- await expect(profile.locator('.block-intro p')).toHaveText(user.bio);
+ await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
  await expect(profile.locator('.profile-translate')).toHaveCount(0);
  await pg.evaluate(()=>localStorage.setItem('ourworld.locale','en'));
  await pg.reload();

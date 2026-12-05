@@ -54,7 +54,6 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     var messagesLoading by mutableStateOf(false)
     var historyLoading by mutableStateOf(false)
     var hasOlderMessages by mutableStateOf(false)
-    var peerReadSequence by mutableIntStateOf(0)
     var messageError by mutableStateOf("")
     private var initializedMessagesId=""
     val threadMessages:List<JSONObject> get() {
@@ -82,7 +81,7 @@ class WorldModel(app:Application):AndroidViewModel(app) {
             when(event.s("event")){
                 "connected" -> {online=true;runCatching{refreshConversations();conversation?.let{loadMessages()}}}
                 "disconnected" -> {online=false;delay(3000);if(user!=null)api.connect()}
-                "conversation.read" -> {val data=event.o("data");if(data.s("conversationId")==conversation?.s("id") && data.s("userId")!=user?.s("id"))peerReadSequence=maxOf(peerReadSequence,data.optInt("sequence"));runCatching{refreshConversations()}}
+                "conversation.read" -> runCatching{refreshConversations()}
                 "message.created","conversation.created" -> runCatching{refreshConversations();if(conversation!=null)loadMessages()}
                 "trip.updated" -> runCatching{loadTrips()}
             }
@@ -165,7 +164,7 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     fun openProfile(id:String){notice="";val source=route;run{profile=api.call("/users/$id");profileReturnRoute=source;route="public"}}
     fun ownProfile(){if(!requireLogin())return;run{profile=api.call("/users/${user!!.s("id")}");route=""}}
     suspend fun refreshConversations(){val result=api.call("/conversations");conversations=result.a("items").objects();cache.put(CachedResource("conversations",result.toString()))}
-    fun openConversation(c:JSONObject){conversation=c;messages=emptyList();initializedMessagesId="";hasOlderMessages=false;peerReadSequence=0;messageError="";route="conversation";viewModelScope.launch{messagesLoading=true;try{cache.get("messages:${c.s("id")}")?.let{if(conversation?.s("id")==c.s("id"))messages=JSONObject(it).a("items").objects().sortedBy{it.optInt("sequence")}};loadMessages();loadTrips()}catch(e:Exception){messageError=e.message.orEmpty()}finally{messagesLoading=false}}}
+    fun openConversation(c:JSONObject){conversation=c;messages=emptyList();initializedMessagesId="";hasOlderMessages=false;messageError="";route="conversation";viewModelScope.launch{messagesLoading=true;try{cache.get("messages:${c.s("id")}")?.let{if(conversation?.s("id")==c.s("id"))messages=JSONObject(it).a("items").objects().sortedBy{it.optInt("sequence")}};loadMessages();loadTrips()}catch(e:Exception){messageError=e.message.orEmpty()}finally{messagesLoading=false}}}
     suspend fun loadMessages(){
         val id=conversation?.s("id")?:return
         val result=api.call("/conversations/$id/messages");if(conversation?.s("id")!=id)return

@@ -41,7 +41,6 @@ import SwiftUI
     @Published var historyLoading = false
     @Published var messageError = ""
     private var initializedMessagesId = ""
-    @Published var peerReadSequence = 0
     var threadMessages: [JSON] {
         let confirmed = Set(messages.map { $0.str("clientMessageId") })
         return (messages + outgoing.values.filter { $0.str("conversationId") == conversation?.str("id") && !confirmed.contains($0.str("clientMessageId")) }).sorted { a,b in a.int("sequence") == b.int("sequence") ? a.str("createdAt") < b.str("createdAt") : a.int("sequence") < b.int("sequence") }
@@ -65,7 +64,7 @@ import SwiftUI
         api.onEvent = { [weak self] event in Task { @MainActor in guard let self else { return }; switch event.str("event") {
             case "connected": self.online = true; try? await self.refreshConversations(); if self.conversation != nil { try? await self.loadMessages() }
             case "disconnected": self.online = false; try? await Task.sleep(nanoseconds: 3_000_000_000); if self.user != nil { self.api.connect() }
-            case "conversation.read": let data = event.obj("data"); if data.str("conversationId") == self.conversation?.str("id"), data.str("userId") != self.user?.str("id") { self.peerReadSequence = max(self.peerReadSequence, data.int("sequence")) }; try? await self.refreshConversations()
+            case "conversation.read": try? await self.refreshConversations()
             case "message.created", "conversation.created": try? await self.refreshConversations(); if self.conversation != nil { try? await self.loadMessages() }
             case "trip.updated": try? await self.loadTrips()
             default: break
@@ -137,7 +136,7 @@ import SwiftUI
     func openProfile(_ id: String) { notice = ""; let source = route; run { self.profile = try await self.api.call("/users/\(id)"); self.profileReturnRoute = source; self.route = "public" } }
     func ownProfile() { guard requireLogin(), let user else { return }; run { self.profile = try await self.api.call("/users/\(user.str("id"))"); self.route = "" } }
     func refreshConversations() async throws { let value = try await api.call("/conversations"); conversations = value.rows(); cache.put("conversations", value) }
-    func openConversation(_ value: JSON) { conversation = value; initializedMessagesId = ""; hasOlderMessages = false; messages = cache.get("messages:\(value.str("id"))")?.rows() ?? []; peerReadSequence = 0; messageError = ""; route = "conversation"; Task { messagesLoading = true; defer { messagesLoading = false }; do { try await loadMessages(); try await loadTrips() } catch { messageError = error.localizedDescription } } }
+    func openConversation(_ value: JSON) { conversation = value; initializedMessagesId = ""; hasOlderMessages = false; messages = cache.get("messages:\(value.str("id"))")?.rows() ?? []; messageError = ""; route = "conversation"; Task { messagesLoading = true; defer { messagesLoading = false }; do { try await loadMessages(); try await loadTrips() } catch { messageError = error.localizedDescription } } }
     func loadMessages() async throws { guard let conversation else { return }; let id = conversation.str("id"); let value = try await api.call("/conversations/\(id)/messages"); guard self.conversation?.str("id") == id else { return }; if initializedMessagesId != id { hasOlderMessages = value["nextCursor"] is String; initializedMessagesId = id }; let known = Set(messages.map { $0.str("id") }); messages = (messages + value.rows().filter { !known.contains($0.str("id")) }).sorted { $0.int("sequence") < $1.int("sequence") }; cache.put("messages:\(id)", value); for message in messages { outgoing.removeValue(forKey: message.str("clientMessageId")) }; if let last = messages.last { _ = try await api.call("/conversations/\(id)/read", method: "PUT", body: ["sequence": last.int("sequence")]) } }
     func history() { guard !historyLoading, let c = conversation, let first = messages.first else { return }; Task { historyLoading = true; defer { historyLoading = false }; do { let result = try await api.call("/conversations/\(c.str("id"))/messages?before=\(first.int("sequence"))"); guard conversation?.str("id") == c.str("id") else { return }; let oldIds = Set(messages.map { $0.str("id") }); messages = (result.rows().filter { !oldIds.contains($0.str("id")) } + messages).sorted { $0.int("sequence") < $1.int("sequence") }; hasOlderMessages = result["nextCursor"] is String } catch { messageError = error.localizedDescription } } }
     func send(_ body: String, type: String = "text", data: JSON = [:], clientId: String = UUID().uuidString) {

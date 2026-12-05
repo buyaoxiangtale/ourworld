@@ -101,7 +101,12 @@ try{
   await activeCard().getByRole('button',{name:'城市手记',exact:true}).click();
   await storiesRequest;
   const stories=page.locator('.stories-page');
-  check(await stories.getByRole('heading',{name:'里昂城市手记',exact:true}).isVisible(),`${width}: stories open directly for the active city`);
+  const heading=stories.getByRole('heading',{name:'城市手记',exact:true});
+  check(await heading.isVisible(),`${width}: stories use the shared title and load for the active city`);
+  const location=stories.locator('.story-location');
+  const headingBox=await heading.boundingBox(),locationBox=await location.boundingBox();
+  check(await location.textContent()==='里昂'&&await location.locator('svg.lucide-map-pin').isVisible()&&locationBox.y>=headingBox.y+headingBox.height,
+   `${width}: the active city and its location pin appear below the title`);
   await stories.getByRole('button',{name:'返回',exact:true}).click();await position(2);
   await tools.getByRole('button',{name:'取消收藏',pressed:true}).click();
   await tools.getByRole('button',{name:'收藏城市',pressed:false}).waitFor();

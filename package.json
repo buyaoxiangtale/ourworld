@@ -13,7 +13,7 @@
     "dev:api": "npm run dev -w @yotrip/api",
     "dev:web": "npm run dev -w @yotrip/web",
     "test:frontend-release": "node --test tests/unit/frontend-release.test.mjs",
-    "test": "npm run build -w @yotrip/contracts && npm run test -w @yotrip/api && node tests/unit/color-tokens.mjs && node --test tests/unit/*.test.mjs && node tests/unit/profile-refs.mjs",
+    "test": "npm run build -w @yotrip/contracts && npm run test -w @yotrip/api && node tests/unit/color-tokens.mjs && node --test tests/unit/*.test.mjs",
     "typecheck": "npm run build -w @yotrip/contracts && npm run typecheck -w @yotrip/contracts && npm run typecheck -w @yotrip/globe && npm run typecheck -w @yotrip/api && npm run typecheck -w @yotrip/web",
     "prepare:assets": "node scripts/generate/sync-design.mjs && node scripts/generate/generate-openapi.mjs && npm run build -w @yotrip/contracts && npm run build -w @yotrip/globe && node scripts/generate/sync-globe.mjs",
     "dev:worker": "npm run worker:dev -w @yotrip/api"

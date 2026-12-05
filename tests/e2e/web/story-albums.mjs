@@ -43,7 +43,7 @@ async function exercise(width,height,mobile){
     if(match[1]==='99')return route.fulfill({status:400,json:{error:{code:'INVALID_FILE',message:'Invalid file'}}});
     json={id:match[1],url:picture(match[1])};
    }else if(path==='/posts'&&method==='POST'){
-    const saved={...note,...payload(),id:'note-'+posts.length};posts.unshift(saved);writes.push(saved);json=saved;
+    const saved={...note,...payload(),id:'note-'+posts.length,translations:{}};posts.unshift(saved);writes.push(saved);json=saved;
    }else if(path==='/posts')json={items:posts,nextCursor:null};
    else if(post&&path.endsWith('/comments')){
     if(method==='POST'){
@@ -134,6 +134,15 @@ async function exercise(width,height,mobile){
   await openEditor();await pickCity();
   const titleField=composer.getByLabel('标题',{exact:true});
   const bodyField=composer.getByLabel('正文',{exact:true});
+  const publishLayout=await composer.evaluate(el=>{
+   const bounds=el.getBoundingClientRect();
+   const dock=el.querySelector('.story-publish-dock').getBoundingClientRect();
+   const photos=el.querySelector('.story-add-photo').getBoundingClientRect();
+   const publish=el.querySelector('.story-publish-actions > .button').getBoundingClientRect();
+   return {dock:dock.height,photos:photos.height,publish:publish.height,fits:dock.top>=bounds.top&&dock.bottom<=bounds.bottom};
+  });
+  assert.ok(publishLayout.fits&&publishLayout.dock>=160&&publishLayout.photos>=60&&publishLayout.publish>=50,
+   'the taller publish dock fits the composer and provides room for both action rows');
   await expect(composer.getByText(/MyMemory/)).toHaveCount(0);
   const checkFixedEditor=async()=>{
    const layout=await composer.evaluate(el=>{
@@ -263,8 +272,15 @@ async function exercise(width,height,mobile){
     await field.evaluate(el=>el.addEventListener('click',event=>{
      el.dataset.nativeRetap=String(event.isTrusted&&!event.defaultPrevented);
     },{once:true}));
+    if(field===bodyField)await page.waitForTimeout(950);
     await field.tap({position:{x:20,y:18}});
     await expect(field).toHaveAttribute('data-native-retap','true');
+    // Wait for the previous animation to expire, then replay a native pan
+    // that starts before resize/scroll and does not dispatch another focusin.
+    if(field===bodyField){
+     await resize(330,46,'pending',1,height,0);
+     await expect.poll(editorPositions).toEqual(restingPositions);
+    }
     await resize(330,0,'resize');
     await expect(composer.getByRole('button',{name:'收起键盘'})).toBeVisible();
     await expect(field).toBeFocused();
@@ -295,8 +311,7 @@ async function exercise(width,height,mobile){
    await expect(bodyField).toBeFocused();
    await composer.getByRole('button',{name:'收起键盘'}).tap();
    await resize(height,0,'resize');
-   // iOS can report a layout offset that differs from the visible page's
-   // position while focusing a field. It must not add a gap above the editor.
+   // The visual viewport can pan before its document-relative offset updates.
    await bodyField.tap({position:{x:20,y:12}});
    assert.ok(await bodyField.evaluate(field=>{
     for(let element=field;element;element=element.parentElement){
@@ -304,9 +319,14 @@ async function exercise(width,height,mobile){
     }
     return true;
    }),'native input has no fixed-position ancestor');
-   for(const [offset,absoluteTop] of [[142,0],[-48,0],[0,38],[24,0]]){
-    await resize(330,offset,'resize',1,height,absoluteTop);
-    await expect.poll(()=>composer.locator('.modal-header').evaluate(el=>Math.round(el.getBoundingClientRect().top))).toBe(absoluteTop);
+   for(const [visibleHeight,offset,pageTop,alignedTop] of [
+    [height,0,142,0],[330,0,142,0],[330,142,0,142],[330,-48,-48,0],
+    [330,38,38,38],[330,38,76,38],[330,56,38,56],[330,56,56,56],[330,0,56,0],
+   ]){
+    await resize(visibleHeight,offset,'resize',1,height,pageTop);
+    await expect.poll(()=>composer.locator('.modal-header').evaluate(el=>Math.round(el.getBoundingClientRect().top)),{
+     timeout:1000,message:'the editor follows the visible viewport without waiting for the document offset',
+    }).toBe(alignedTop);
     await expect(bodyField).toBeFocused();
    }
    await composer.getByRole('button',{name:'收起键盘'}).tap();
@@ -422,6 +442,35 @@ async function exercise(width,height,mobile){
    const frames=await page.evaluate(()=>{cancelAnimationFrame(window.editorFrame);return window.editorFrames;});
    assert.ok(frames.length>1);
    for(const frame of frames)assert.deepEqual(frame,initialPositions,'switching fields moved the editor for a frame');
+   // Replay the recording: switching from body to title pans the visible
+   // viewport with the keyboard left open, then it settles back down.
+   const originalFocus=await page.evaluateHandle(()=>{
+    const focus=HTMLElement.prototype.focus;
+    window.writingFocus=[];
+    HTMLElement.prototype.focus=function(options){
+     if(this.matches('.story-writing :is(input,textarea)'))window.writingFocus.push([this.tagName,options?.preventScroll]);
+     focus.call(this,options);
+    };
+    return focus;
+   });
+   for(const field of [bodyField,titleField,bodyField,titleField]){
+    await field.tap({position:{x:4,y:9}});
+    await expect(field).toBeFocused();
+    if(field===titleField)assert.equal(await field.evaluate(el=>el.selectionStart),0,'a tap still places the title caret');
+    for(const [top,pageTop,event] of [[48,0,'scroll'],[27,48,'pending'],[8,27,'scroll'],[0,8,'pending'],[0,0,'scroll']]){
+     await resize(300,top,event,1,300,pageTop);
+     const frame=await composer.evaluate(el=>new Promise(resolve=>requestAnimationFrame(()=>{
+      resolve(['.modal-header','input.story-title-input','.story-writing-body'].map(selector=>
+       Math.round(el.querySelector(selector).getBoundingClientRect().top-visualViewport.offsetTop)));
+     })));
+     assert.deepEqual(frame,initialPositions,'a delayed page offset moved the heading or a writing field');
+     assert.equal(await dockPixels(),0,'switching fields keeps the publish dock behind the keyboard');
+    }
+    await expect(field).toBeFocused();
+   }
+   assert.deepEqual(await page.evaluate(()=>window.writingFocus),[['TEXTAREA',true],['INPUT',true],['TEXTAREA',true],['INPUT',true]]);
+   await originalFocus.evaluate(focus=>{HTMLElement.prototype.focus=focus;});
+   await originalFocus.dispose();
    for(const field of [bodyField,titleField,bodyField]){
     // WebKit can leave focus on the document during the handoff and pan
     // before it notifies listeners of the new visual viewport offset.
@@ -519,8 +568,11 @@ async function exercise(width,height,mobile){
   const links=page.getByRole('dialog',{name:'转发手记'});
   await expect(links.getByLabel('手记链接')).toHaveValue(shared.url);
   await links.getByRole('button',{name:'复制链接'}).click();
+  const copiedToast=page.getByRole('status').filter({hasText:'手记链接已复制'});
+  await expect(copiedToast).toBeVisible();
   await expect(links).toBeHidden();
   assert.equal(await page.evaluate(()=>window.copiedStory),shared.url);
+  await expect(copiedToast).toBeHidden({timeout:2500});
   const receiver=await context.newPage();
   await receiver.route('**/api/v1/posts?*',route=>route.fulfill({json:{items:[]}}));
   await receiver.goto(shared.url);
@@ -530,7 +582,6 @@ async function exercise(width,height,mobile){
   assert.equal(new URL(receiver.url()).searchParams.has('story'),false);
   await receiver.close();
   await page.bringToFront();
-  await expect(page.getByText('手记链接已复制')).toBeHidden();
   const track=detail.locator('.story-photo-track');
   if(mobile){
    const devtools=await context.newCDPSession(page);
@@ -694,16 +745,37 @@ async function exercise(width,height,mobile){
   assert.equal(await readerBody.evaluate(el=>el.isConnected),true);
   await expect(commentCount).toHaveText('1');
   assert.deepEqual(comments.map(item=>item.body),['沿江走走']);
-  await detail.getByRole('button',{name:'编辑手记'}).click();
+  const editStory=detail.getByRole('button',{name:'编辑手记'});
+  await editStory.scrollIntoViewIfNeeded();
+  const beforeEditing=await readerBody.evaluate(el=>el.scrollTop);
+  await editStory.click();
+  await composer.getByRole('button',{name:'关闭'}).click();
+  await expect(detail).toBeVisible();
+  assert.deepEqual(await readerBody.evaluate(el=>({connected:el.isConnected,scroll:el.scrollTop})),
+   {connected:true,scroll:beforeEditing},'closing the editor restores the same reading position');
+  await editStory.click();
   await composer.getByRole('button',{name:'移除照片 2'}).click();await composer.getByRole('button',{name:'保存修改'}).click();
   await expect(detail.locator('.story-photo-slide')).toHaveCount(1);await expect(detail.locator('.story-photo-count')).toHaveCount(0);
   await detail.getByRole('button',{name:'返回'}).click();
 
-  await openEditor();await publish('步行日记','第一段\n第二段');
-  assert.deepEqual(writes.at(-1).images,[]);
-  await page.getByRole('button',{name:'步行日记',exact:true}).click();
+  const newTitle='巴黎旅行',newBody='在 RER B 换乘 🚆';
+  await openEditor();await publish(newTitle,newBody);
+  const newStory=writes.at(-1);
+  assert.deepEqual(newStory.images,[]);
+  const newCard=page.getByRole('button',{name:newTitle,exact:true});
+  await newCard.click();
   await expect(detail.locator('.story-gallery')).toHaveCount(0);
-  await expect(detail.locator('.story-body')).toHaveText('第一段\n第二段');
+  await expect(detail.locator('.story-body')).toHaveText(newBody);
+  await expect(detail.locator('.story-detail-copy > .story-translation')).toHaveCount(0);
+  await detail.getByRole('button',{name:'返回'}).click();
+  // A legacy cache may contain rewritten Chinese. Keep displaying the original on a fresh visit.
+  newStory.translations.zh={title:'巴黎之旅',body:'搭乘 RER B 时换了车。'};
+  await page.reload();
+  await page.locator('[data-tab="community"]').click();
+  await newCard.click();
+  await expect(detail.locator('h2')).toHaveText(newTitle);
+  await expect(detail.locator('.story-body')).toHaveText(newBody);
+  await expect(detail.locator('.story-detail-copy > .story-translation')).toHaveCount(0);
   await detail.getByRole('button',{name:'返回'}).click();
   assert.equal(await page.locator('.story-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
   for(const count of [1,9]){

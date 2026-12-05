@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {translateStory} from '@yotrip/contracts';
+import {storyNeedsTranslation, translateStory} from '@yotrip/contracts';
+
+test('new stories skip same-language translation before calling the provider', async () => {
+  const signal = AbortSignal.timeout(1000);
+  const mustNotTranslate = async () => assert.fail('same-language story reached the provider');
+  for (const story of [
+    {title: '巴黎旅行', body: '在 RER B 换乘 🚆'},
+    {title: '香港', body: '去西貢睇風景同食海鮮'},
+    {title: '新加坡', body: '夜景 🌙 https://example.com/marina-bay'},
+  ]) {
+    assert.equal(storyNeedsTranslation(story, 'zh'), false);
+    assert.deepEqual(await translateStory(story, 'zh', signal, false, mustNotTranslate), story);
+    assert.equal(storyNeedsTranslation(story, 'en'), true);
+  }
+  const english = {title: 'Rain in London', body: 'Hot tea by the river.'};
+  assert.deepEqual(await translateStory(english, 'en', signal, false, mustNotTranslate), english);
+  assert.equal(storyNeedsTranslation(english, 'zh'), true);
+  for (const body of ['日本語', '東京駅で電車を待っていました。', '강변에서 사진을 찍었어요.']) {
+    assert.equal(storyNeedsTranslation({title: '📷', body}, 'zh'), true);
+  }
+  const story = {title: '巴黎旅行', body: '在 RER B 换乘 🚆'};
+  const translated = await translateStory(story, 'en', signal, false, async (text, locale) => {
+    assert.equal(locale, 'en');
+    return text === story.title ? 'A trip to Paris' : 'Changing trains on the RER B 🚆';
+  });
+  assert.deepEqual(translated, {title:'A trip to Paris', body:'Changing trains on the RER B 🚆'});
+});
 
 test('translates only the title and journal prose for legacy demo posts', async t => {
   const queries = [];

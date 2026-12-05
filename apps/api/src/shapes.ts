@@ -3,7 +3,28 @@ import type {Place} from '@yotrip/contracts';
 import { demoDisplayCopy } from './demo-copy.js';
 import type { Row } from './db.js';
 import {portraitFile,upgradeSeedPhoto,photographicDescription,countryDetailPhoto,catalogueCityImage} from './photography.js';
-export function user(row:Row,privateFields=false):any { return {id:row.id,...(privateFields?{email:row.email}:{}),...demoDisplayCopy(row as {id:string;name:string;bio:string}),...(row.bio_background?{bioBackground:{...row.bio_background,image:publicMediaUrl(row.bio_background.fileId)}}:{}),avatar:portraitFile(row.id)?upgradeSeedPhoto(row.avatar,{kind:'avatar',id:row.id}):row.avatar,signature:row.signature??'',verified:row.verified,providerStatus:row.provider_status,role:row.role,accountType:row.account_type||'individual',...(row.price_range?{priceRange:row.price_range}:{}),...(row.experience_years!=null?{experienceYears:row.experience_years}:{}),...(row.languages&&row.languages.length?{languages:row.languages}:{}),...(row.school?{school:row.school}:{}),...(row.education_level?{educationLevel:row.education_level}:{}),tags:row.tags||[],cityIds:row.city_ids||[],quote:row.quote||'',socialLinks:row.social_links||[]}; }
+export function canOfferServices(row:Row):boolean {
+ return row.provider_status==='approved'&&['guide','agency','demo'].includes(row.account_type);
+}
+export function user(row:Row,privateFields=false,ownProfile=false):any {
+ const showService=canOfferServices(row);
+ return {
+  id:row.id,...(privateFields?{email:row.email}:{}),...demoDisplayCopy(row as {id:string;name:string;bio:string}),
+  ...(row.bio_background?{bioBackground:{...row.bio_background,image:publicMediaUrl(row.bio_background.fileId)}}:{}),
+  avatar:portraitFile(row.id)?upgradeSeedPhoto(row.avatar,{kind:'avatar',id:row.id}):row.avatar,
+  signature:row.signature??'',verified:row.verified,providerStatus:row.provider_status,role:row.role,accountType:row.account_type||'individual',
+  ...(row.gender?{gender:row.gender}:{}),
+  guideVerified:row.account_type==='guide'&&row.provider_status==='approved',
+  ...(row.school?{school:row.school}:{}),...(row.education_level?{educationLevel:row.education_level}:{}),
+  tags:row.tags||[],socialLinks:row.social_links||[],cityIds:row.city_ids||[],
+  ...(row.languages?.length?{languages:row.languages}:{}),
+  ...(row.rating!=null&&(showService||privateFields||ownProfile||row.account_type!=='agency')?{rating:row.rating}:{}),
+  ...(showService?{
+   quote:row.quote||'',...(row.price_range?{priceRange:row.price_range}:{}),
+   ...(row.experience_years!=null?{experienceYears:row.experience_years}:{}),
+  }:{}),
+ };
+}
 export function place(row:Row):any {
  const target=row.kind==='country'?{kind:'country' as const,id:row.id.replace(/^country-/,'')}:row.kind==='city'?{kind:'city' as const,id:row.id.replace(/^city-/,'')}:undefined;
  const upgraded=upgradeSeedPhoto(row.image||'',target);

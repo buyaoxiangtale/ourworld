@@ -87,7 +87,7 @@ export function ProfileCardsEditor({photoWallEditTarget,onClose,onPublished}:{ph
    onPublished();toast(t('主页已更新','Profile updated'));onClose();
   }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
  };
- return <Modal title={t('我的照片','My photos')} className="profile-gallery-editor" onClose={onClose}>
+ return <Modal profileEditor title={t('我的照片','My photos')} className="profile-gallery-editor" onClose={onClose}>
   <form className="form-stack profile-card-editor" onSubmit={e=>{e.preventDefault();void save();}}>
    <ErrorBox message={load.error||error} retry={load.error?load.reload:undefined}/>
    {load.loading?<Loading/>:draft&&<>

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
     val prompts=blocks.filter{it.s("type")=="prompts"}.flatMap{it.a("prompts").objects()}.filter{it.s("answer").isNotBlank()}
     val tags=user.a("tags").let{a->(0 until a.length()).map{a.optString(it)}}
     val cities=resource.a("places").objects().filter{p->user.a("cityIds").let{a->(0 until a.length()).any{a.optString(it)==p.s("id")}}}.joinToString(" / "){it.localized("name",vm.locale)}
+    val service = user.canOfferServices()
     val hasPrice=!user.isNull("priceRange")
     Box(Modifier.fillMaxSize().background(OWVisual.bg)){
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(top=20.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(22.dp)){
@@ -41,11 +42,18 @@ import androidx.compose.ui.unit.sp
                     TextButton(onClick={vm.openProfile(user.s("id"))},contentPadding=PaddingValues(0.dp)){Text(vm.t("预览","Preview"),color=OWVisual.inkMuted);Spacer(Modifier.width(6.dp));Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=OWVisual.inkMuted)}
                 }
             }
-            if(user.s("accountType")=="agency")ProfileBadges(vm,user)
-            if(!hasPrice||photos.size<3||prompts.size<2||user.s("bio").isBlank())Surface(onClick={vm.route="settings"},color=OWVisual.surface,shape=CircleShape){Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Outlined.ErrorOutline,null,Modifier.size(19.dp),tint=OWVisual.nope);Text(vm.t("请将您的个人资料填写完整","Complete your personal profile"),fontSize=14.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f));Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp))}}
+            ProfileBadges(vm,user,showEmail=false)
+            if(service&&!hasPrice||photos.size<3||prompts.size<2||user.s("bio").isBlank())Surface(onClick={vm.route="settings"},color=OWVisual.surface,shape=CircleShape){Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Outlined.ErrorOutline,null,Modifier.size(19.dp),tint=OWVisual.nope);Text(vm.t("请将您的个人资料填写完整","Complete your personal profile"),fontSize=14.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f));Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp))}}
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                val chips=listOf(cities.ifEmpty{vm.t("服务城市","Cities")},if(user.isNull("experienceYears"))vm.t("从业年限 +","Experience +") else vm.t("${user.d("experienceYears").toInt()} 年","${user.d("experienceYears").toInt()} yrs"),user.a("languages").let{a->(0 until a.length()).map{a.optString(it)}}.joinToString(" / ").ifEmpty{vm.t("语言 +","Languages +")},if(hasPrice)priceRangeText(vm,user.o("priceRange")) else vm.t("报价区间 +","Rates +"),tags.take(3).joinToString(" / ").ifEmpty{vm.t("专长 +","Skills +")})
-                chips.forEachIndexed{index,label->Surface(onClick={vm.route=if(index==0)"profile-cities" else "settings"},color=OWVisual.raised,shape=CircleShape){Text(label,Modifier.padding(horizontal=12.dp,vertical=10.dp),fontSize=12.sp,color=OWVisual.inkMuted)}}
+                val chips = buildList {
+                    add(genderLabel(vm,user.s("gender")).ifEmpty{vm.t("性别 +","Gender +")})
+                    add(cities.ifEmpty{vm.t("服务城市","Cities")})
+                    if (service) add(if(user.isNull("experienceYears")) vm.t("从业年限 +","Experience +") else vm.t("${user.d("experienceYears").toInt()} 年","${user.d("experienceYears").toInt()} yrs"))
+                    add(user.a("languages").let{a->(0 until a.length()).map{a.optString(it)}}.joinToString(" / ").ifEmpty{vm.t("语言 +","Languages +")})
+                    if (service) add(if(hasPrice) priceRangeText(vm,user.o("priceRange")) else vm.t("报价区间 +","Rates +"))
+                    add(tags.take(3).joinToString(" / ").ifEmpty{vm.t("专长 +","Skills +")})
+                }
+                chips.forEachIndexed{index,label->Surface(onClick={vm.route=if(index==1)"profile-cities" else "settings"},color=OWVisual.raised,shape=CircleShape){Text(label,Modifier.padding(horizontal=12.dp,vertical=10.dp),fontSize=12.sp,color=OWVisual.inkMuted)}}
             }
             Surface(onClick={vm.route="settings"},color=OWVisual.raised,shape=CircleShape){Row(Modifier.padding(horizontal=12.dp,vertical=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.School,null,Modifier.size(16.dp),tint=OWVisual.inkMuted);Text(educationText(vm,user).ifBlank{vm.t("学校与学历 +","School & education +")},fontSize=12.sp,color=OWVisual.inkMuted)}}
             Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -74,7 +82,7 @@ import androidx.compose.ui.unit.sp
                 (tags+vm.t("当前爱好","Current favourites")).chunked(2).forEachIndexed{rowIndex,row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){row.forEachIndexed{column,tag->OwnerTile(tag,if(rowIndex*2+column<tags.size)vm.t("我的兴趣","Something I love") else vm.t("选择兴趣","Add your interests"),icons[(rowIndex*2+column)%icons.size],false,Modifier.weight(1f)){vm.route="settings"}};if(row.size==1)Spacer(Modifier.weight(1f))}}
             }
             Surface(onClick={vm.route="settings"},color=OWVisual.surface,shape=CircleShape){Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Text(vm.t("更多个人资料管理项","More profile details"),Modifier.weight(1f),fontSize=14.sp);Icon(Icons.Outlined.ChevronRight,null)}}
-            listOf(Triple(vm.t("我的服务套餐","My experiences"),"packages",Icons.Outlined.GridView),Triple(vm.t("身份与服务审核","Identity & service review"),"verification",Icons.Outlined.VerifiedUser)).forEach{(title,route,icon)->TextButton(onClick={vm.route=route},modifier=Modifier.fillMaxWidth()){Icon(icon,null,Modifier.size(19.dp));Spacer(Modifier.width(10.dp));Text(title,Modifier.weight(1f));Icon(Icons.Outlined.ChevronRight,null)}}
+            listOfNotNull(if(service)Triple(vm.t("我的服务套餐","My experiences"),"packages",Icons.Outlined.GridView) else null,Triple(vm.t("身份与服务审核","Identity & service review"),"verification",Icons.Outlined.VerifiedUser)).forEach{(title,route,icon)->TextButton(onClick={vm.route=route},modifier=Modifier.fillMaxWidth()){Icon(icon,null,Modifier.size(19.dp));Spacer(Modifier.width(10.dp));Text(title,Modifier.weight(1f));Icon(Icons.Outlined.ChevronRight,null)}}
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top=12.dp,end=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Surface(onClick={vm.route="settings"},color=OWVisual.bg,shape=CircleShape){Box(Modifier.size(44.dp),contentAlignment=Alignment.Center){Icon(Icons.Outlined.Edit,vm.t("编辑个人资料","Edit personal details"),Modifier.size(21.dp))}}

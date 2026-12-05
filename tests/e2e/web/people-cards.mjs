@@ -11,7 +11,11 @@ const vite=process.env.YOTRIP_WEB_URL?null:await preview({configFile:false,root:
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5179';
 const output=resolve(root,'artifacts/photo-focus');await mkdir(output,{recursive:true});
 const user={id:'demo-traveler',name:'林予',avatar:'/api/v1/seed/avatar/demo-traveler.jpg',bio:'用步行认识一座城市。',verified:true,providerStatus:'none',role:'user',tags:['城市漫步','摄影'],cityIds:['city-paris']};
-const people=[{...user,id:'fixture-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',tags:['建筑摄影','艺术','咖啡'],quote:'USD 95 / day'}, {...user,id:'fixture-guide-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg',bio:'一起寻找这座城市安静的一面。',quote:'USD 110 / day'}, {...user,id:'fixture-guide-longname',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/load-0002.jpg',quote:'USD 90 / day'}];
+const people=[
+ {...user,id:'fixture-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',accountType:'guide',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',tags:['建筑摄影','艺术','咖啡'],priceRange:{min:95,max:120,currency:'USD',unit:'day'}},
+ {...user,id:'fixture-guide-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg',accountType:'individual',bio:'一起寻找这座城市安静的一面。',priceRange:{min:110,max:150,currency:'USD',unit:'day'},experienceYears:7,quote:'私人讲解',rating:4.5},
+ {...user,id:'fixture-guide-longname',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/load-0002.jpg'},
+];
 const city={id:'city-paris',kind:'city',parentId:'country-france',name:{zh:'巴黎',en:'Paris'},country:'France',lat:48.86,lng:2.35,image:'/api/v1/seed/city/paris.jpg',description:{zh:'走进巴黎的街角、书店与河岸，认识一位分享城市日常的当地人。',en:'Meet the everyday city through someone who calls it home.'}};
 const country={...city,id:'country-france',kind:'country',name:{zh:'法国',en:'France'}};
 const conversation={id:'visual-conversation',peer:people[0],unread:0,lastMessage:'你好，欢迎来到巴黎。',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
@@ -76,6 +80,7 @@ try{
   await page.getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.locator('.person-photo-name h2').waitFor();
   await page.locator('.person-photo>.cover').evaluate(img=>img.decode());
   assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
+  assert.match(await page.locator('.person-meta').innerText(),/USD 95–120/,'approved service prices are visible');
   await page.locator('.bottom-nav').waitFor({state:'visible'});
   const photoBox=await page.locator('.person-photo').boundingBox(),overlayBox=await page.locator('.people-overlay').boundingBox(),cardBox=await page.locator('.person-card.deck-front').boundingBox();
   assert(photoBox.height/overlayBox.height>=.70,'photo dominates the discovery viewport, including on the smallest screen');
@@ -175,6 +180,10 @@ try{
   });
   await page.getByRole('button',{name:'重试',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent==='Haruka');
+  const localCard=page.locator('.deck-front .person-photo-name');
+  assert.equal(await localCard.locator('.person-meta').innerText(),'★ 4.5','an unapproved individual shows the traveller rating alone');
+  assert.equal(await localCard.locator(':scope > span').count(),0,'an unapproved individual has no service badge');
+  assert.doesNotMatch(await localCard.innerText(),/110|7 年|私人讲解/,'the card hides the unapproved service details');
   if(viewport.width===430)await page.evaluate(()=>window.resumeSwipeFrames());
   assert.equal(connects,2,'retry joins the same contact only once');
   await page.locator('.deck-back.depth-1 img').evaluate(img=>img.dataset.testPromotion='same-photo');
@@ -241,7 +250,7 @@ try{
    await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'设置',exact:true}).click();await page.screenshot({path:resolve(output,'settings-390.png'),animations:'disabled'});
    await page.getByRole('dialog').getByRole('group',{name:'界面语言'}).getByRole('button',{name:'English',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Edit profile',exact:true}).click();
-   await page.getByRole('button',{name:'Edit my basic info',exact:true}).click();await page.getByRole('dialog').last().getByRole('textbox').first().waitFor();await page.screenshot({path:resolve(output,'editor-390.png'),animations:'disabled'});
+   await page.getByRole('button',{name:'Edit nickname',exact:true}).click();await page.getByRole('dialog',{name:'Nickname',exact:true}).getByRole('textbox').waitFor();await page.screenshot({path:resolve(output,'editor-390.png'),animations:'disabled'});
    await page.reload({waitUntil:'domcontentloaded'});missingPhoto=true;await page.locator('.home-search').click();await page.locator('.search-sheet-input input').fill('Paris');await openLocatedFixture(page,page.locator('.place-result').first(),city);await page.getByRole('button',{name:'Meet the locals',exact:true}).click();
    await page.locator('.person-photo>.no-image').waitFor();await page.screenshot({path:resolve(output,'photo-failure-390.png'),animations:'disabled'});
    // The fixture feed is exhausted after the long-name card; run the enlarged-text

@@ -21,8 +21,8 @@ try{
  const initial=loads;await poll();check(loads===initial,'an unchanged version does not reload');
  unavailable=true;version='new';await poll();check(loads===initial,'a failed version request leaves the current app running');unavailable=false;
  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
- await page.getByRole('button',{name:'编辑我的基本信息',exact:true}).click();await page.getByLabel('名字',{exact:true}).fill('尚未保存的名字');await poll();
- check(loads===initial,'automatic reload waits while a profile dialog is open');check(await page.getByLabel('名字',{exact:true}).inputValue()==='尚未保存的名字','unsaved profile input is retained');
+ await page.getByRole('button',{name:'编辑昵称',exact:true}).click();await page.getByLabel('昵称',{exact:true}).fill('尚未保存的昵称');await poll();
+ check(loads===initial,'automatic reload waits while a profile dialog is open');check(await page.getByLabel('昵称',{exact:true}).inputValue()==='尚未保存的昵称','unsaved profile input is retained');
  await page.getByRole('button',{name:'关闭',exact:true}).click();
  await poll();check(loads===initial,'automatic reload waits while the profile is in edit mode');
  await page.getByRole('button',{name:'完成编辑主页',exact:true}).click();

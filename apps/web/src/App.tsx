@@ -1,5 +1,5 @@
 import {SlidePresence} from './SlidePresence';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { AlertCircle, Check } from 'lucide-react';
 import type { Locale, User } from '@yotrip/contracts';
 import { api, connectRealtime, getSession, send, setSession } from './api';
@@ -24,11 +24,16 @@ export function App(){
  const [navAnimated,setNavAnimated]=useState(false);
  const animateNav=useCallback(()=>setNavAnimated(true),[]);
  const [locale,setLanguage]=useState<Locale>(readLocale);const [user,setUser]=useState<User|null>(()=>getSession()?.user||null);const [tab,setTab]=useState<'earth'|'community'|'chat'|'profile'>(()=>{if(new URLSearchParams(location.search).get('story'))return 'community';const restored=sessionStorage.getItem('ourworld.frontend.tab');return restored==='community'||restored==='chat'||restored==='profile'?restored:'earth';});const [auth,setAuth]=useState(false);const [profileId,setProfileId]=useState<string|null>(null);const [notification,setNotification]=useState<{message:string;kind:ToastKind}|null>(null);const [newConversation,setNewConversation]=useState(false);const [emailAction,setEmailAction]=useState(()=>{const params=new URLSearchParams(location.search);const verify=params.get('verify');const reset=params.get('reset');const token=params.get('token');if(verify)return {token:verify,reset:false};if(reset)return {token:reset,reset:true};return token&&/verify|reset/.test(location.pathname)?{token,reset:location.pathname.includes('reset')}:null;});const pendingAction=useRef<(()=>void)|undefined>(undefined);const toastTimer=useRef<number|undefined>(undefined);const t=translator(locale);
- const [visited,setVisited]=useState(()=>({chat:tab==='chat',profile:tab==='profile'}));
- const activateTab=(next:typeof tab)=>{
-  if((next==='chat'||next==='profile')&&!visited[next])setVisited({...visited,[next]:true});
+ const [visited,setVisited]=useState(()=>({community:tab==='community',chat:tab==='chat',profile:tab==='profile'}));
+ const [navigating,startNavigation]=useTransition();
+ const activateTab=(next:typeof tab)=>startNavigation(()=>{
+  setProfileId(null);
   setTab(next);
- };
+ });
+ useEffect(()=>{
+  // A cancelled switch must not mount an unvisited tab behind the current one.
+  if(tab!=='earth')setVisited(previous=>previous[tab]?previous:{...previous,[tab]:true});
+ },[tab]);
  useEffect(()=>{sessionStorage.removeItem('ourworld.frontend.tab');},[]);
  const setLocale=(next:Locale)=>{setLanguage(next);localStorage.setItem('ourworld.locale',next);setNotification(null);};
  useEffect(()=>{
@@ -36,7 +41,7 @@ export function App(){
   document.title=locale==='zh'?'YoTrip · 与世界相遇':'YoTrip · Meet the world';
   document.querySelector('meta[name="description"]')?.setAttribute('content',locale==='zh'?'YoTrip，探索世界，遇见当地人。':'YoTrip — find a place, meet its people.');
  },[locale]);
- const toast=(message:string,kind:ToastKind='success')=>{setNotification({message,kind});clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setNotification(null),3800);};
+ const toast=(message:string,kind:ToastKind='success',durationMs=3800)=>{setNotification({message,kind});clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setNotification(null),durationMs);};
  useEffect(()=>{const update=()=>{const next=getSession()?.user||null;setUser(next);if(!next){pendingAction.current=undefined;setAuth(false);setProfileId(null);setNewConversation(false);}if(next?.verified&&pendingAction.current){const action=pendingAction.current;pendingAction.current=undefined;setAuth(false);setTimeout(action,0);}};window.addEventListener('yotrip:session',update);return()=>window.removeEventListener('yotrip:session',update);},[]);
  useEffect(()=>{if(!user)return;return connectRealtime();},[user?.id,getSession()?.accessToken]);
  useEffect(()=>{const notify=(e:Event)=>{const kind=(e as CustomEvent).detail?.event;if(tab!=='chat'&&['conversation.created','message.created','group.created','group.message.created'].includes(kind))setNewConversation(true);};window.addEventListener('yotrip:realtime',notify);return()=>window.removeEventListener('yotrip:realtime',notify);},[tab]);
@@ -48,37 +53,105 @@ export function App(){
   let restingHeight=viewport?.height??window.innerHeight;
   let layoutWidth=window.innerWidth;
   let focusFrame=0;
-  const profileEditors='.profile-page .modal,.profile-card-sheet,.service-cities-page,.life-puzzle-story';
-  const isProfileField=(element:Element)=>element.matches(
-   'textarea,input:not([type="file"],[type="range"],[type="checkbox"],[type="radio"],[type="hidden"])')&&
-   !!element.closest(profileEditors);
-  const keepProfileFieldVisible=()=>{
-   const field=document.activeElement;
-   if(!field||!isProfileField(field)||!root.hasAttribute('data-soft-keyboard'))return;
-   const scroller=field.closest('.modal-body,.profile-about-editor-body')??
-    field.closest('.life-puzzle-story')?.closest('.tab-panel');
+  let settleTimer:number|undefined;
+  let formMode:'inline'|'overlay'|undefined;
+  let keyboardOpenedInForm=false;
+  let focusScrollBody:HTMLElement|null=null;
+  let measuredHeight=-1,measuredTop=-1,measuredPageTop=-1,measuredRest=-1;
+  const keyboardEditors='.keyboard-form > .modal,.profile-card-sheet,.service-cities-page,.life-puzzle-editor .life-puzzle-story';
+  const isEditorField=(element:Element)=>element.matches(
+   ':is(textarea,input:is(:not([type]),[type="text"],[type="number"],[type="search"],[type="email"],[type="password"],[type="tel"],[type="url"])):not([readonly],:disabled)')&&
+   !!element.closest(keyboardEditors)&&!element.closest('[inert]');
+  const editorScroller=(field:Element)=>field.closest<HTMLElement>('.modal-body,.profile-about-editor-body')??
+    field.closest('.life-puzzle-editor')?.closest<HTMLElement>('.tab-panel');
+  const clearFocusSpace=()=>{
+   focusScrollBody?.removeAttribute('data-keyboard-focus-space');
+   focusScrollBody?.style.removeProperty('--keyboard-focus-space');
+   focusScrollBody=null;
+  };
+  const revealBeforeFocus=(field:HTMLElement)=>{
+   const scroller=editorScroller(field);
+   // The group picker keeps its search and name fields above a separate results list.
+   if(!scroller||scroller.closest('.group-picker,.profile-field-editor')||!['auto','scroll'].includes(getComputedStyle(scroller).overflowY))return false;
+   if(focusScrollBody&&focusScrollBody!==scroller)clearFocusSpace();
+   const shift=Math.ceil(field.getBoundingClientRect().top-scroller.getBoundingClientRect().top-40);
+   if(shift<=0)return false;
+   // WebKit may pan the whole viewport to reveal a field before the keyboard
+   // resizes it. Bring the field into the upper part of its own scroll area first.
+   const extra=shift+scroller.scrollTop-(scroller.scrollHeight-scroller.clientHeight);
+   if(extra>0){
+    const space=parseFloat(scroller.style.getPropertyValue('--keyboard-focus-space'))||0;
+    scroller.style.setProperty('--keyboard-focus-space',`${space+Math.ceil(extra)}px`);
+    scroller.setAttribute('data-keyboard-focus-space','');
+    focusScrollBody=scroller;
+   }
+   scroller.scrollBy({top:shift,behavior:'instant'});
+   return true;
+  };
+  const keepFieldVisible=(field:Element,height:number,viewportTop:number)=>{
+   const scroller=editorScroller(field);
    if(!scroller)return;
    const box=field.getBoundingClientRect(),area=scroller.getBoundingClientRect();
-   const viewportTop=viewport?.offsetTop??0;
    const top=Math.max(area.top,viewportTop)+8;
-   const bottom=Math.min(area.bottom,viewportTop+(viewport?.height??window.innerHeight))-8;
-   if(box.top>=top&&box.bottom>bottom)scroller.scrollTop+=Math.min(box.top-top,box.bottom-bottom);
-   else if(box.top<top&&box.bottom<=bottom)scroller.scrollTop-=top-box.top;
+   const bottom=Math.min(area.bottom,viewportTop+height)-8;
+   if(bottom<=top)return;
+   const fieldBottom=Math.min(box.bottom,box.top+bottom-top);
+   const shift=box.top<top?box.top-top:Math.max(0,fieldBottom-bottom);
+   if(Math.abs(shift)>1)scroller.scrollBy({top:shift,behavior:'instant'});
   };
-  const update=()=>{
+  const visualTop=()=>Math.max(0,viewport?.offsetTop??0);
+  const editorPageTop=(height:number)=>{
+   const scrollTop=window.scrollY;
+   const pageTop=viewport?.pageTop??scrollTop+visualTop();
+   // An absolute frame needs document coordinates. The viewport's layout
+   // offset can lag behind pageTop during the iOS keyboard animation.
+   const maxPan=Math.max(0,Math.max(restingHeight,window.innerHeight)-height);
+   return scrollTop+Math.min(maxPan,Math.max(0,pageTop-scrollTop));
+  };
+  const activeEditorField=()=>{
+   const field=document.activeElement;
+   return field&&isEditorField(field)?field:undefined;
+  };
+  const update=(settled=false)=>{
    if(viewport&&viewport.scale!==1)return;
    const height=viewport?.height??window.innerHeight;
+   const top=visualTop();
    const editing=document.activeElement?.matches('input,textarea,[contenteditable="true"]');
-   if(layoutWidth!==window.innerWidth||(!editing&&!root.hasAttribute('data-soft-keyboard'))){
+   const field=activeEditorField();
+   const touch=navigator.maxTouchPoints>0;
+   const widthChanged=layoutWidth!==window.innerWidth;
+   // Keep the resting size through the last frames of dismissal, even if
+   // the browser blurs the input before expanding the visual viewport.
+   if(widthChanged||(!editing&&!formMode&&!root.hasAttribute('data-soft-keyboard'))){
     restingHeight=height;
     layoutWidth=window.innerWidth;
    }
    const reduced=Math.max(restingHeight,window.innerHeight)-height>90;
-   root.toggleAttribute('data-soft-keyboard',navigator.maxTouchPoints>0&&reduced&&!!(editing||root.hasAttribute('data-soft-keyboard')));
-   style.setProperty('--app-height',`${height}px`);
-   // iOS can pan the visual viewport again after the keyboard has resized it.
-   style.setProperty('--app-viewport-top',`${viewport?.offsetTop??0}px`);
-   keepProfileFieldVisible();
+   const keyboard=touch&&reduced&&!!(editing||root.hasAttribute('data-soft-keyboard'));
+   root.toggleAttribute('data-soft-keyboard',keyboard);
+   if(touch&&field)formMode=field.closest('.life-puzzle-editor')?'inline':'overlay';
+   else if(editing||widthChanged||(!keyboard&&(height>=restingHeight-2||settled)))formMode=undefined;
+   if(settled&&!formMode&&!keyboard)restingHeight=height;
+   const pageTop=editorPageTop(height);
+   if(root.dataset.profileInput!==formMode){
+    if(formMode)root.dataset.profileInput=formMode;
+    else root.removeAttribute('data-profile-input');
+   }
+   if(measuredHeight!==height)style.setProperty('--app-height',`${height}px`);
+   if(measuredTop!==top)style.setProperty('--app-viewport-top',`${top}px`);
+   if(measuredPageTop!==pageTop)style.setProperty('--app-viewport-page-top',`${pageTop}px`);
+   if(measuredRest!==restingHeight)style.setProperty('--app-resting-height',`${restingHeight}px`);
+   measuredHeight=height;measuredTop=top;measuredPageTop=pageTop;measuredRest=restingHeight;
+   if(field&&keyboard){
+    keyboardOpenedInForm=true;
+    if(!field.closest('.profile-field-editor'))keepFieldVisible(field,height,pageTop-window.scrollY);
+   }
+   if(!formMode||(keyboardOpenedInForm&&!keyboard&&height>=restingHeight-2)){
+    clearFocusSpace();
+    keyboardOpenedInForm=false;
+   }
+   clearTimeout(settleTimer);
+   if(!field&&formMode&&!keyboard)settleTimer=window.setTimeout(()=>update(true),220);
   };
   const followViewport=()=>{
    if(!viewport||!navigator.maxTouchPoints)return;
@@ -86,38 +159,56 @@ export function App(){
    const until=performance.now()+900;
    const follow=(now:number)=>{
     // WebKit can pan the focused field before it dispatches a viewport event.
-    if(style.getPropertyValue('--app-height')!==`${viewport.height}px`||
-       style.getPropertyValue('--app-viewport-top')!==`${viewport.offsetTop}px`)update();
+    if(measuredHeight!==viewport.height||measuredTop!==visualTop()||measuredPageTop!==editorPageTop(viewport.height))update();
     if(now<until)focusFrame=requestAnimationFrame(follow);
    };
    focusFrame=requestAnimationFrame(follow);
   };
   const onViewportChange=()=>{
+   // Commit the new geometry before the frame that displays the keyboard.
    update();
-   // A native keyboard dismissal can leave the field focused while the viewport settles.
-   if(document.activeElement?.closest('.group-picker,'+profileEditors))followViewport();
+   if(document.activeElement?.closest(keyboardEditors))followViewport();
   };
   const onInputFocus=(event:FocusEvent)=>{
    if(!(event.target instanceof HTMLElement))return;
-   if(isProfileField(event.target)){
-    keepProfileFieldVisible();
+   if(isEditorField(event.target)){
+    // On focusout, the next active field is resolved after the event.
+    if(event.type==='focusin')update();
+    else queueMicrotask(()=>update());
     followViewport();
-   }else if(event.target.matches('.message-composer textarea,.conversation-search input,.group-picker-identity input,.group-picker-search input'))followViewport();
+   }else if(event.target.matches('.message-composer textarea,.conversation-search input'))followViewport();
+  };
+  const onEditorTap=(event:MouseEvent)=>{
+   if(event.button!==0||event.defaultPrevented||!navigator.maxTouchPoints||!CSS.supports('-webkit-touch-callout','none'))return;
+   const field=event.target;
+   if(!(field instanceof HTMLElement)||!isEditorField(field))return;
+   if(document.activeElement!==field){
+    if(revealBeforeFocus(field))event.preventDefault();
+    field.focus({preventScroll:true});
+   }
+   followViewport();
   };
   update();
   viewport?.addEventListener('resize',onViewportChange);
   viewport?.addEventListener('scroll',onViewportChange);
   window.addEventListener('resize',onViewportChange);
+  window.addEventListener('scroll',onViewportChange,{passive:true});
   document.addEventListener('focusin',onInputFocus);
   document.addEventListener('focusout',onInputFocus);
+  document.addEventListener('mousedown',onEditorTap);
   return()=>{
    root.removeAttribute('data-soft-keyboard');
+   root.removeAttribute('data-profile-input');
    viewport?.removeEventListener('resize',onViewportChange);
    viewport?.removeEventListener('scroll',onViewportChange);
    window.removeEventListener('resize',onViewportChange);
+   window.removeEventListener('scroll',onViewportChange);
    document.removeEventListener('focusin',onInputFocus);
    document.removeEventListener('focusout',onInputFocus);
+   document.removeEventListener('mousedown',onEditorTap);
    cancelAnimationFrame(focusFrame);
+   clearTimeout(settleTimer);
+   clearFocusSpace();
   };
  },[]);
  const admin=location.pathname.startsWith('/admin');
@@ -126,11 +217,15 @@ export function App(){
   setNewConversation(true);
   window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'conversation.created',data:{conversationId,peerId,local:true}}}));
  };
- return <AppContext.Provider value={{appViewport,user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);setProfileId(id);},refreshUser,conversationAdded}}>{admin?<Suspense fallback={<Loading/>}><Admin key={getSession()?.clientId||'guest'}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
-  <div className="tab-panel earth-panel" style={{display:tab==='earth'?'block':'none'}}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>
-  {tab==='community'&&<div className="tab-panel"><Suspense fallback={<Loading/>}><Stories/></Suspense></div>}
-  {visited.chat&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Suspense fallback={<Loading/>}><Chat key={getSession()?.clientId||'guest'} active={tab==='chat'} onListSeen={()=>setNewConversation(false)}/></Suspense></div>}
-  {visited.profile&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Suspense fallback={<Loading/>}><Profile key={getSession()?.clientId||'guest'} active={tab==='profile'}/></Suspense></div>}
+ const account=getSession()?.clientId||'guest';
+ return <AppContext.Provider value={{appViewport,user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);startNavigation(()=>setProfileId(id));},refreshUser,conversationAdded}}>{admin?<Suspense fallback={<Loading/>}><Admin key={account}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
+  <Suspense fallback={<div className="tab-panel"><Loading/></div>}>
+   <div className="tab-panel earth-panel" aria-hidden={tab!=='earth'||undefined} inert={tab!=='earth'}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>
+   {(visited.community||tab==='community')&&<div className="tab-panel" style={{display:tab==='community'?'block':'none'}}><Stories key={account} active={tab==='community'}/></div>}
+   {(visited.chat||tab==='chat')&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Chat key={account} active={tab==='chat'} onListSeen={()=>setNewConversation(false)}/></div>}
+   {(visited.profile||tab==='profile')&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Profile key={account} active={tab==='profile'}/></div>}
+  </Suspense>
+  <Loading active={navigating} className="navigation-loading"/>
   <nav className="bottom-nav" aria-label={t('主导航','Main navigation')}>
     <button aria-label={t('地球','Explore')} aria-current={tab==='earth'?'page':undefined} data-tab="earth" className={tab==='earth'?'active':''} onClick={()=>{setNotification(null);activateTab('earth');}}>
       <span className="nav-planet" aria-hidden="true"><NavEarth animated={navAnimated} active={tab==='earth'}/></span>
@@ -145,6 +240,10 @@ export function App(){
       <span className="nav-planet"><NavPlanet kind="profile" animated={navAnimated&&tab==='profile'}/></span>
     </button>
   </nav>
- </main></div>}{auth&&<Modal title={t('欢迎来到 YoTrip','Welcome to YoTrip')} onClose={()=>{setAuth(false);pendingAction.current=undefined;}}><Auth onClose={()=>setAuth(false)}/></Modal>}<Suspense fallback={<Loading/>}><SlidePresence>{profileId&&<PublicProfile userId={profileId} onClose={()=>setProfileId(null)}/>}</SlidePresence></Suspense> {emailAction&&<EmailAction token={emailAction.token} reset={emailAction.reset} onClose={()=>{setEmailAction(null);history.replaceState({},'',location.pathname.startsWith('/admin')?'/admin':'/');}}/>}{notification&&<div className="toast" role={notification.kind==='error'?'alert':'status'}>{notification.kind==='error'?<AlertCircle size={16} aria-hidden="true"/>:<Check size={16} aria-hidden="true"/>}{notification.message}</div>}</AppContext.Provider>;
+ </main></div>}
+ <Suspense fallback={null}><SlidePresence>{profileId&&<PublicProfile userId={profileId} blocked={auth||!!emailAction} onClose={()=>setProfileId(null)}/>}</SlidePresence></Suspense>
+ {auth&&<div className="app-auth-layer"><Modal keyboardForm title={t('欢迎来到 YoTrip','Welcome to YoTrip')} onClose={()=>{setAuth(false);pendingAction.current=undefined;}}><Auth onClose={()=>setAuth(false)}/></Modal></div>}
+ {emailAction&&<EmailAction token={emailAction.token} reset={emailAction.reset} onClose={()=>{setEmailAction(null);history.replaceState({},'',location.pathname.startsWith('/admin')?'/admin':'/');}}/>}
+ {notification&&<div className="toast" role={notification.kind==='error'?'alert':'status'}>{notification.kind==='error'?<AlertCircle size={16} aria-hidden="true"/>:<Check size={16} aria-hidden="true"/>}{notification.message}</div>}</AppContext.Provider>;
 }
-function EmailAction({token,reset,onClose}:{token:string;reset:boolean;onClose:()=>void}){const {t}=useApp();const [busy,setBusy]=useState(!reset);const [error,setError]=useState('');const [done,setDone]=useState(false);const [password,setPassword]=useState('');useEffect(()=>{if(!reset){send('/auth/verify',{token}).then(()=>{setDone(true);if(getSession())return api<User>('/me').then(user=>setSession({...getSession()!,user}));}).catch(e=>setError(errorMessage(e))).finally(()=>setBusy(false));}},[token,reset]);return <Modal title={reset?t('重置密码','Reset password'):t('邮箱验证','Verify email')} onClose={onClose}>{busy?<Loading/>:done?<div className="auth-form"><span className="auth-symbol"><Check size={28}/></span><h2>{reset?t('密码已更新','Password updated'):t('验证完成','Email verified')}</h2><Button onClick={onClose}>{t('继续','Continue')}</Button></div>:<><ErrorBox message={error}/>{reset&&<form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send('/auth/reset',{token,password});setDone(true);}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><label>{t('新密码','New password')}<input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></label><Button type="submit">{t('更新密码','Update password')}</Button></form>}</>}</Modal>;}
+function EmailAction({token,reset,onClose}:{token:string;reset:boolean;onClose:()=>void}){const {t}=useApp();const [busy,setBusy]=useState(!reset);const [error,setError]=useState('');const [done,setDone]=useState(false);const [password,setPassword]=useState('');useEffect(()=>{if(!reset){send('/auth/verify',{token}).then(()=>{setDone(true);if(getSession())return api<User>('/me').then(user=>setSession({...getSession()!,user}));}).catch(e=>setError(errorMessage(e))).finally(()=>setBusy(false));}},[token,reset]);return <Modal keyboardForm={reset&&!done} title={reset?t('重置密码','Reset password'):t('邮箱验证','Verify email')} onClose={onClose}>{busy?<Loading/>:done?<div className="auth-form"><span className="auth-symbol"><Check size={28}/></span><h2>{reset?t('密码已更新','Password updated'):t('验证完成','Email verified')}</h2><Button onClick={onClose}>{t('继续','Continue')}</Button></div>:<><ErrorBox message={error}/>{reset&&<form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send('/auth/reset',{token,password});setDone(true);}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><label>{t('新密码','New password')}<input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></label><Button type="submit">{t('更新密码','Update password')}</Button></form>}</>}</Modal>;}

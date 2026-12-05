@@ -7,10 +7,13 @@ export const EDUCATION_LEVELS = ['high-school','vocational','associate','bachelo
 export type EducationLevel = typeof EDUCATION_LEVELS[number];
 export const DEFAULT_BIO_BACKGROUND_OPACITY = 40;
 export interface BioBackground {fileId: string; image: string; opacity: number}
-export interface User { id: string; email?: string; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: 'individual'|'agency'; priceRange?: PriceRange; experienceYears?: number; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
+export const GENDERS = ['male','female','other'] as const;
+export type Gender = typeof GENDERS[number];
+export type AccountType = 'individual'|'guide'|'agency'|'demo';
+export interface User { id: string; email?: string; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: AccountType; gender?: Gender; priceRange?: PriceRange; experienceYears?: number; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
 export interface PlaceImageCredit { title: Localized; source: string; author: string; license: string; licenseUrl: string }
 export interface Place { id: string; kind: 'country'|'city'|'attraction'; parentId?: string; country: string; name: Localized; lat: number; lng: number; description: Localized; image: string; aliases?: string[]; imageCredit?: PlaceImageCredit }
-export interface Person extends User { quote: string; rating?: number }
+export interface Person extends User { rating?: number }
 export interface Page<T> { items: T[]; nextCursor: string|null }
 export interface PeopleFeed extends Page<Person> { feedId: string; exhausted: boolean }
 export type BlockType = 'intro'|'prompts'|'gallery'|'experiences'|'skills'|'cities'|'packages'|'posts'|'reviews'|'social';
@@ -36,7 +39,7 @@ export interface LayoutJob { id:string; status:'queued'|'running'|'validating'|'
 export interface RealtimeEvent { event:string; data:Record<string,unknown> }
 export type CityMapLabel={name:Localized;kind:'capital'|'city'|'regional'|'district'};
 export interface GlobeCommand { bridgeVersion:1; event:'focusPlace'|'clearCountryFocus'|'setMarkers'|'restoreCamera'|'setTheme'|'setActive'; data:Record<string,unknown> }
-export interface GlobeEvent { bridgeVersion:1; event:'rendererReady'|'placeSelected'|'cityAreaTapped'|'cameraChanged'|'rendererError'; data:Record<string,unknown> }
+export interface GlobeEvent { bridgeVersion:1; event:'rendererReady'|'countryLocked'|'placeSelected'|'cityAreaTapped'|'cameraChanged'|'rendererError'; data:Record<string,unknown> }
 export const BLOCK_TYPES: BlockType[] = ['intro','prompts','gallery','experiences','skills','cities','packages','posts','reviews','social'];
 export const PROFILE_THEMES = ['ocean','forest','nocturne'] as const;
 export const CURRENCIES: Currency[] = ['USD','CNY','EUR','GBP','JPY'];

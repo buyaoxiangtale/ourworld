@@ -1,27 +1,50 @@
 /* Owner overview: the published profile keeps its own presentation. */
 .mobile-app .tab-panel:has(>.owner-profile-page){scrollbar-width:none;overscroll-behavior-y:contain}
 .mobile-app .tab-panel:has(>.owner-profile-page)::-webkit-scrollbar{display:none;width:0;height:0}
-.profile-credits{
- margin:8px 16px 20px;
- border-top:1px solid var(--ow-line);
- color:var(--ow-inkMuted);
- font-size:13px
-}
-.profile-credits summary{min-height:44px;padding:12px 0;cursor:pointer}
-.profile-credits a{
- display:flex;
+.profile-settings-dialog .settings-list{gap:16px}
+.profile-settings-row{
+ display:grid;
+ grid-template-columns:38px minmax(0,1fr) auto;
  align-items:center;
- min-height:44px;
- padding-inline:16px;
- color:inherit;
- text-decoration:underline;
- text-underline-offset:3px
+ gap:12px;
+ width:100%;
+ min-height:58px;
+ padding:10px 12px;
+ border:1px solid var(--ow-line);
+ border-radius:15px;
+ background:var(--ow-bg);
+ color:var(--ow-ink);
+ text-align:start;
+ text-decoration:none
 }
-.profile-credits a:is(:hover,:focus-visible){color:var(--ow-ink)}
+.profile-settings-row:is(:hover,:focus-visible){border-color:var(--ow-controlOutline);background:var(--ow-raised)}
+.profile-settings-row>svg{color:var(--ow-inkMuted)}
+.profile-settings-row-icon{
+ display:grid;
+ place-items:center;
+ width:38px;
+ height:38px;
+ border-radius:10px;
+ background:color-mix(in srgb,var(--ow-accent) 14%,var(--ow-raised));
+ color:var(--ow-accent)
+}
+.profile-settings-row-title{font-size:14px;font-weight:650;line-height:1.35}
+.profile-settings-row-copy{display:grid;gap:4px}
+.profile-settings-row-copy small{font-size:12px;line-height:1.4;color:var(--ow-inkMuted)}
+.profile-settings-account{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--ow-line)}
+.profile-settings-account-email{display:flex;align-items:center;gap:10px;padding:4px 8px;color:var(--ow-inkMuted);font-size:13px;overflow-wrap:anywhere}
+.profile-settings-account-email svg{flex:none}
+.profile-credits-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.profile-credits-list .profile-settings-row{min-height:72px}
+.profile-credits-index>.modal-header,.profile-credits-dialog>.modal-header{justify-content:flex-start;gap:12px}
+.profile-credits-dialog{height:min(760px,calc(var(--app-height,100dvh) - 28px))}
+.profile-credits-dialog>.modal-body{display:flex;flex:1;min-height:0;padding:0;overflow:hidden}
+.profile-credits-dialog iframe{display:block;flex:1;min-width:0;border:0}
 .profile-stories{overscroll-behavior:contain}
 .profile-journey-stats{
  display:grid;
- grid-template-columns:repeat(3,minmax(0,1fr));
+ grid-auto-flow:column;
+ grid-auto-columns:minmax(0,1fr);
  margin:12px 0 20px;
  padding:8px 0;
  border:1px solid var(--ow-line);
@@ -37,8 +60,14 @@
  padding:0 5px
 }
 .profile-journey-stats>div+div{border-inline-start:1px solid var(--ow-line)}
+.profile-journey-stats>div.profile-rating-private{border:1px dashed var(--ow-controlOutline);border-radius:10px;margin-inline:5px}
 .profile-journey-stats dt{color:var(--ow-inkMuted);font-size:11px;line-height:1.3}
 .profile-journey-stats dd{margin:0;color:var(--ow-ink);font-size:18px;line-height:1.1;font-weight:650;font-variant-numeric:tabular-nums}
+.profile-reviews{padding:12px 16px;border-radius:14px;background:var(--ow-surface)}
+.profile-reviews summary{cursor:pointer}
+.profile-reviews ul{list-style:none;margin:0;padding:0}
+.profile-reviews li{padding-top:10px;margin-top:10px;border-top:1px solid var(--ow-line);overflow-wrap:anywhere}
+.profile-reviews li>span{color:var(--ow-accentEnd);margin-inline-start:6px}
 .profile-latest-story{
  display:grid;
  gap:12px;
@@ -57,7 +86,8 @@
  border-radius:16px;
  background:var(--ow-surface);
  color:var(--ow-ink);
- text-align:start
+ text-align:start;
+ text-decoration:none
 }
 .profile-latest-story-card:is(:hover,:focus-visible){border-color:var(--ow-controlOutline);background:var(--ow-raised)}
 .profile-latest-story-card .profile-latest-story-image{display:block;align-self:stretch;width:100%;height:102px;min-height:0;object-fit:cover;border-radius:0}
@@ -117,6 +147,7 @@ body:has(.app-shell) .owner-overview[data-mode="edit"] .owner-toolbar-edit{borde
 .owner-avatar{position:relative;flex:none;width:78px;aspect-ratio:1;padding:0;margin:0;border-radius:19px;background:var(--ow-raised)}
 .owner-avatar .cover,.owner-avatar-empty{display:grid;place-items:center;width:100%;height:100%;border-radius:inherit;object-fit:cover}
 .owner-avatar-empty{background:var(--ow-photoMat);color:var(--ow-accentInk);font-size:27px;font-weight:650}
+.owner-avatar-trigger{position:absolute;inset:0;padding:0;border-radius:inherit;background:transparent}
 .owner-avatar-edit{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:26px;height:26px;border:2px solid var(--ow-bg);border-radius:50%;background:var(--ow-accent);color:var(--ow-accentInk)}
 body:has(.app-shell) .compact-profile-identity{display:flex;align-items:center;gap:14px;padding:0 0 12px}
 body:has(.app-shell) .compact-profile-identity .profile-portrait{display:block;flex:none;width:78px;height:78px;margin:0;border-radius:19px}
@@ -135,6 +166,7 @@ body:has(.app-shell) :is(.owner-identity-copy,.profile-identity-copy) .profile-s
  line-height:1.45
 }
 .profile-guide-badge{display:inline-flex;align-items:center;gap:4px;color:var(--ow-accent);font-size:12px}
+.profile-traveller-badge{display:inline-flex;color:var(--ow-inkMuted);font-size:12px;line-height:1.5}
 body:has(.app-shell) .guide-verification-consent{display:flex;align-items:flex-start;gap:8px}
 body:has(.app-shell) .guide-verification-consent input{width:18px;height:18px;min-height:0;flex:none;margin:0;accent-color:var(--ow-accent)}
 .profile-avatar-editor.modal{max-width:300px;border-radius:20px}
@@ -158,15 +190,13 @@ body:has(.app-shell) .avatar-editor-actions .button{min-height:44px;padding:8px;
 .avatar-editor-actions svg{flex:none}
 .owner-identity-copy{min-width:0;flex:1}
 body:has(.app-shell) .owner-name h1{font-size:24px;line-height:1.22;letter-spacing:-.04em;font-weight:600;margin:0;overflow-wrap:anywhere}
-.owner-identity-actions{display:flex;align-items:center;flex-wrap:wrap;column-gap:12px}
-.owner-details-edit{padding:0;text-align:left}
-.owner-details-edit svg{flex:none}
-.owner-preview{display:inline-flex;align-items:center;gap:6px;min-height:32px;color:var(--ow-accent);font-size:12px;text-align:left}
 .owner-provider{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ow-focus);margin:0 0 16px}
-.owner-completion{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;padding:10px 14px;margin-bottom:18px;background:var(--ow-surface);border-radius:28px;font-size:14px;font-weight:600;text-align:left}
-.owner-completion>svg:first-child{color:var(--ow-nope);flex:none}
-.owner-completion>span{flex:1}
-.owner-completion>svg:last-child{color:var(--ow-inkMuted);flex:none}
+.owner-field-trigger{display:inline-flex;align-items:center;gap:6px;min-height:36px;max-width:100%;text-align:start;color:inherit}
+.owner-field-trigger svg{flex:none;color:var(--ow-accent)}
+.profile-edit-actions{display:flex;align-items:center;gap:12px;margin-bottom:12px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;white-space:nowrap;color:var(--ow-inkMuted);font-size:13px}
+.profile-edit-actions>*{flex:none}
+.profile-edit-placeholder{border:1px dashed var(--ow-controlOutline);border-radius:12px;padding:4px 9px;color:var(--ow-inkMuted)}
+.owner-name .profile-edit-placeholder{color:inherit;letter-spacing:inherit}
 body:has(.app-shell) .owner-profile-page .profile-chips{gap:8px 6px;margin:0 0 24px}
 body:has(.app-shell) :is(.owner-profile-page,.profile-render) .profile-chips-rail{
  flex-wrap:nowrap;
@@ -180,6 +210,7 @@ body:has(.app-shell) :is(.owner-profile-page,.profile-render) .profile-chips-rai
 }
 body:has(.app-shell) .profile-chips-rail .profile-chip{flex:none;max-width:100%;white-space:nowrap}
 body:has(.app-shell) .owner-profile-page .profile-chip,body:has(.app-shell) .owner-profile-page button.profile-chip.is-empty{position:relative;gap:7px;min-height:40px;max-width:100%;padding:8px 12px;border:0;border-radius:24px;font-size:12px;font-weight:400}
+body:has(.app-shell) .owner-profile-page button.profile-chip.is-empty{border:1px dashed var(--ow-controlOutline)}
 body:has(.app-shell) .owner-profile-page .profile-chip .red-dot{position:absolute;right:4px;top:0;width:7px;height:7px}
 .owner-section{margin:0 0 26px}
 .owner-section-heading{display:flex;align-items:center;gap:9px;padding:0 10px}
@@ -189,8 +220,8 @@ body:has(.app-shell) .owner-section-heading h2{font-weight:600;line-height:1.4;l
 .photo-wall{padding:0 6px}
 .photo-wall-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 body:has(.app-shell) .photo-wall-header h2{font-weight:650;line-height:1.3;letter-spacing:-.04em}
-.photo-wall-manage,.photo-wall-slogan,.owner-details-edit{display:flex;align-items:center;gap:7px;min-height:44px;color:var(--ow-inkMuted)}
-.photo-wall-manage,.owner-details-edit{font-size:12px;color:var(--ow-accent)}
+.photo-wall-manage,.photo-wall-slogan{display:flex;align-items:center;gap:7px;min-height:44px;color:var(--ow-inkMuted)}
+.photo-wall-manage{font-size:12px;color:var(--ow-accent)}
 .photo-wall-manage{flex:none;padding:6px 0 6px 8px}
 .photo-wall-slogan{color:var(--ow-inkMuted);margin:1px 0 12px;padding:4px 0;max-width:100%;font-size:14px;line-height:1.55;text-align:left}
 .photo-wall-slogan span{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -311,8 +342,6 @@ body:has(.app-shell) .service-cities-search input{min-width:0;flex:1;border:0;ba
 .life-puzzle-bio.has-bio-background{background:var(--ow-surface)}
 .has-bio-background,.profile-bio-background-preview{position:relative;isolation:isolate;overflow:hidden}
 .has-bio-background>.profile-bio-background,.profile-bio-background-preview>.profile-bio-background{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;pointer-events:none;border-radius:0}
-.profile-bio-fallback{margin:0 auto 14px;padding:16px;max-width:320px;min-height:72px;border-radius:14px;background:var(--ow-surface)}
-.profile-bio-fallback p{margin:0}
 .life-puzzle-bio-heading{position:relative;display:flex;flex:none;justify-content:space-between;align-items:center;gap:4px;padding-bottom:8px}
 body:has(.app-shell) .life-puzzle-layout h3{margin:0;font-size:clamp(14px,4vw,20px);font-weight:650;line-height:1.3;letter-spacing:0}
 .life-puzzle-bio .icon-button{width:28px;height:30px;flex:none;padding:0;border:0;border-radius:50%;background:var(--ow-bg);color:var(--ow-accent)}
@@ -341,6 +370,7 @@ body:has(.app-shell) .life-puzzle-bio p{min-height:0;margin:0;overflow:auto;scro
 body:has(.app-shell) .life-puzzle-controls input[type=range]{min-height:32px;height:32px;padding:0;border:0;background:transparent;accent-color:var(--ow-accent)}
 .life-puzzle-story summary{min-height:26px;padding-block:3px;color:var(--ow-accentEnd);font-size:13px;cursor:pointer}
 .life-puzzle-story label{display:grid;gap:3px;margin-top:5px;font-size:12px}
+.life-puzzle-story textarea{height:84px}
 body:has(.app-shell) .life-puzzle-editor .button{min-height:38px;padding:5px 10px;font-size:12px}
 .life-puzzle-edit.button{flex:none;white-space:nowrap}
 .life-puzzle-actions .ghost{color:var(--ow-danger)}
@@ -349,19 +379,16 @@ body:has(.app-shell) .life-puzzle-editor .button{min-height:38px;padding:5px 10p
 .life-puzzle-layout[data-columns="1"] .life-puzzle-bio{contain:none;min-height:100px}
 .life-puzzle-layout[data-columns="1"] .life-puzzle-gallery{border-inline-start:0}
 .life-puzzle-layout[data-columns="1"] .life-puzzle-svg{height:clamp(188px,64vw,280px)}
-.profile-photo-story{margin:0;display:flex;flex-direction:column;gap:14px}
-.profile-photo-story>.cover{width:100%;max-height:420px;object-fit:cover;border-radius:16px}
-.profile-photo-story>figcaption{font-size:16px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* The focused writing pages use a quiet light surface, matching the reference. */
 .profile-about-editor{background:var(--ow-raised);color:var(--ow-ink);overflow:hidden;color-scheme:dark}
 .profile-about-editor>form{height:100%;display:flex;flex-direction:column;min-height:0}
-.profile-about-editor-header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;flex:none;padding:calc(24px + env(safe-area-inset-top,0px)) 16px 22px}
+.profile-about-editor-header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;flex:none;padding:12px 16px 8px}
 body:has(.app-shell) .profile-about-editor-header h2{font-size:20px;line-height:1.4;font-weight:500;letter-spacing:0;text-align:center;margin:0}
 body:has(.app-shell) .profile-about-editor-header .icon-button{width:44px;height:44px;border-radius:50%;border:1px solid var(--ow-line);background:var(--ow-surface);color:var(--ow-ink)}
 body:has(.app-shell) .profile-about-editor-header .profile-about-save{background:var(--ow-accent);color:var(--ow-accentInk);border-color:transparent}
 body:has(.app-shell) .profile-about-editor-header .profile-about-save:disabled{opacity:1;background:var(--ow-surface);color:var(--ow-inkFaint)}
-.profile-about-editor-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px calc(32px + env(safe-area-inset-bottom,0px));scrollbar-width:none}
+.profile-about-editor-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px 20px;scrollbar-width:none}
 .profile-about-editor-body::-webkit-scrollbar{display:none}
 .profile-bio-background-editor{display:grid;gap:10px;margin-top:18px}
 body:has(.app-shell) .profile-bio-background-editor h3{margin:0;font-size:15px}
@@ -401,43 +428,51 @@ body:has(.app-shell) p.profile-photo-viewer-hint{flex:none;margin:0;padding:12px
 body:has(.app-shell) p.profile-photo-viewer-caption{flex:none;max-height:26dvh;overflow:auto;margin:0;padding:12px 24px calc(24px + env(safe-area-inset-bottom,0px));font-size:14px;line-height:1.5;color:var(--ow-ink);white-space:pre-wrap;overflow-wrap:anywhere}
 @media(min-width:600px){.profile-photo-viewer{inset:24px auto;width:430px;left:50%;transform:translateX(-50%);border-radius:28px;overflow:hidden}}
 
-.profile-photos>.profile-photo-open{flex:none}
-
-.owner-preview:disabled{opacity:1;cursor:default;color:var(--ow-inkFaint)}
-.profile-rate-fields{min-width:0;margin:0;padding:0;border:0}
-.profile-rate-fields>legend{padding:0;margin-bottom:12px;font-size:15px;font-weight:600}
-.profile-rate-bounds{display:flex;flex-direction:column;gap:14px;margin-bottom:16px}
-.profile-rate-bounds>label{display:flex;flex-direction:column;gap:8px;min-width:0}
-body:has(.app-shell) .profile-rate-bounds input{width:100%;min-height:56px;font-size:20px;font-variant-numeric:tabular-nums;padding:14px 16px}
-
-
-.profile-card-sheet-backdrop{position:fixed;inset:0;bottom:auto;height:var(--app-height,100dvh);z-index:170;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;overflow:clip;overscroll-behavior:none;background:color-mix(in srgb,var(--ow-space) 24%,transparent);backdrop-filter:blur(7px)}
-.profile-card-sheet{position:relative;display:flex;flex-direction:column;min-height:0;width:100%;max-width:430px;height:calc(100% - max(24px,6dvh,env(safe-area-inset-top,0px)));overflow:hidden;border-radius:30px 30px 0 0;background:var(--ow-raised);color:var(--ow-ink);color-scheme:dark}
-@keyframes profileCardSheetEnter{from{transform:translateY(100%)}to{transform:translateY(0)}}
-@media(prefers-reduced-motion:no-preference){.profile-card-sheet{animation:profileCardSheetEnter .36s cubic-bezier(.22,.8,.2,1)}}
-@media(min-width:600px){.profile-card-sheet-backdrop{padding:24px 0}.profile-card-sheet{height:100%;max-height:940px;border-radius:28px}}
-@media(max-width:800px),(pointer:coarse) and (max-height:540px){
- :is(html,body):has(.profile-card-sheet-backdrop,.service-cities-page,
-  .tab-panel:not([style*="none"]) :is(.profile-page .modal :is(input:not([type=file]),textarea),.life-puzzle-story[open])){
-  overflow:clip;
-  overscroll-behavior:none
- }
- /* Prevent native focus scrolling on the app frame. The editor body is the scroll container. */
- .mobile-app:has(.service-cities-page,
-  >.tab-panel:not([style*="none"]) :is(.profile-page .modal :is(input:not([type=file]),textarea),.life-puzzle-story[open])),
- body:has(>.profile-card-sheet-backdrop) .app-shell>.mobile-app{overflow:clip}
- .profile-card-sheet-backdrop{top:var(--app-viewport-top,0px)}
- .profile-page .modal-backdrop:has(>.modal :is(input:not([type=file]),textarea)){
-  align-items:flex-start;
-  padding-block-start:max(20px,env(safe-area-inset-top,0px))
- }
- .profile-page .modal:has(input:not([type=file]),textarea){max-height:100%}
- .profile-page .modal-body,.profile-about-editor-body{overflow-anchor:none}
- :root[data-soft-keyboard] .profile-hobby-intro-field textarea{max-height:max(56px,calc(var(--app-height,100dvh) - 140px))}
- :root[data-soft-keyboard] .mobile-app:has(>.tab-panel:not([style*="none"]) .life-puzzle-story[open])>.bottom-nav{display:none}
- :root[data-soft-keyboard] .mobile-app>.tab-panel:not([style*="none"]):has(.life-puzzle-story[open]){height:100%;overflow-anchor:none}
+.profile-rate-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.profile-rate-actions .button{flex-direction:column;gap:2px;min-width:0}
+.profile-rate-actions strong{font-variant-numeric:tabular-nums}
+.profile-docked-input{display:grid;min-width:0}
+.profile-docked-input>*{grid-area:1/1;min-width:0}
+.profile-docked-input-preview{
+ display:flex;align-items:center;min-height:48px;padding:0 12px;
+ border:1px solid var(--ow-focus);border-radius:12px;background:var(--ow-raised)
 }
-@media(max-width:599px){.profile-card-sheet{height:calc(100% - max(48px,env(safe-area-inset-top,0px)))}}
+.profile-docked-input[data-opening] input{
+ position:relative;
+ opacity:0;pointer-events:none
+}
+.profile-editor-backdrop:not([hidden]){
+ --editor-vertical-inset:max(12px,env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+ position:absolute;inset:var(--app-viewport-page-top,0px) 0 auto;height:var(--app-height,100dvh);
+ z-index:175;display:flex;align-items:center;justify-content:center;
+ padding:var(--editor-vertical-inset) 14px;overflow:clip;overscroll-behavior:none;background:rgba(0,0,0,.6)
+}
+.profile-editor-backdrop>.modal{max-height:100%;min-height:0}
+.profile-card-sheet,.profile-editor-picker{
+ position:relative;inset:auto;display:flex;flex-direction:column;min-height:0;
+ width:min(100%,var(--app-frame-width,430px));max-height:100%;overflow:hidden;
+ border:1px solid var(--ow-line);border-radius:22px;background:var(--ow-raised);color:var(--ow-ink);color-scheme:dark
+}
+.profile-card-sheet{max-width:430px}
+.profile-editor-picker{height:min(560px,100%)}
+.profile-field-editor>.modal-header{padding:8px 12px 8px 16px}
+.profile-field-editor>.modal-body{padding:12px 16px 16px}
+@media(max-width:800px),(pointer:coarse) and (max-height:540px){
+ .profile-about-editor-body{overflow-anchor:none}
+ .profile-hobby-intro-field textarea{max-height:max(56px,calc(var(--app-height,100dvh) - 140px))}
+ /* Keep the profile behind an editor at its resting height. */
+ :root[data-profile-input="overlay"] .mobile-app>.tab-panel:has(>.owner-profile-page){
+  height:calc(var(--app-resting-height,100%) - var(--nav-height));
+  overflow-anchor:none
+ }
+ /* Let the keyboard progressively cover the tab bar while editing an inline puzzle note. */
+ :root[data-profile-input="inline"] .mobile-app>.tab-panel:has(>.owner-profile-page){
+  --profile-covered-height:max(0px,calc(var(--app-resting-height,100dvh) - var(--app-height,100dvh)));
+  height:calc(100% - max(0px,calc(var(--nav-height) - var(--profile-covered-height))));
+  overflow-anchor:none
+ }
+ :root[data-profile-input="inline"][data-soft-keyboard] .mobile-app>.bottom-nav{visibility:hidden}
+}
 .profile-hobbies-editor>.modal-body{min-height:0}
 .profile-hobbies-editor>.modal-footer{display:grid;flex:none;padding:10px 20px 16px;border-top:1px solid var(--ow-line)}
 .profile-hobbies-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:16px}
@@ -489,7 +524,8 @@ body:has(.app-shell) .profile-hobbies-editor .empty p{color:var(--ow-inkMuted)}
 @keyframes profilePageSlideIn{from{translate:0 100%}to{translate:0 0}}
 @keyframes profileDialogFadeIn{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:no-preference){
- .service-cities-page,.profile-photo-viewer,.public-profile-shell,.owner-profile-page>.full-overlay{animation:profilePageSlideIn .32s cubic-bezier(.22,.8,.2,1)}
+ .service-cities-page:not(.profile-editor-picker),.profile-photo-viewer,.public-profile-shell,.owner-profile-page>.full-overlay{animation:profilePageSlideIn .32s cubic-bezier(.22,.8,.2,1)}
+ .profile-editor-backdrop{animation:profileDialogFadeIn .18s ease-out}
  .owner-profile-page .modal-backdrop,.owner-profile-page .modal,.public-profile-shell .modal-backdrop,.public-profile-shell .modal{animation:profileDialogFadeIn .22s ease-out}
 }
 
@@ -500,7 +536,7 @@ body:has(.app-shell) .profile-hobbies-editor .empty p{color:var(--ow-inkMuted)}
 
 body:has(.app-shell) .profile-about-save:hover:not(:disabled){background:var(--ow-accentHover)}
 /* A profile field has one focus indicator, on the control or on its visible wrapper. */
-body:has(.app-shell) :where(.profile-page [role="dialog"],.profile-card-sheet,.life-puzzle-story) :is(
+body:has(.app-shell) :where(.profile-page [role="dialog"],.profile-editor-backdrop,.life-puzzle-story) :is(
  input:not([type="file"],[type="range"],[type="checkbox"],[type="radio"]),textarea,select
 ):focus{
  border-color:transparent;
@@ -514,7 +550,7 @@ body:has(.app-shell) :is(.profile-about-text-field,.profile-hobbies-search,.serv
  outline:2px solid var(--ow-focus);
  outline-offset:-1px
 }
-body:has(.app-shell) .owner-profile-page :is(.profile-chip.is-empty,.profile-photo-add,.profile-prompt-add):focus-visible,
+body:has(.app-shell) .owner-profile-page .profile-chip.is-empty:focus-visible,
 .profile-hobby-pills>button[aria-checked="true"]:focus-visible{
  border-color:transparent
 }
@@ -530,5 +566,4 @@ body:has(.app-shell) .photo-wall-feature-toggle[aria-pressed="true"]:focus-visib
  border:0;border-radius:8px;background:transparent;color:var(--profile-accent,var(--ow-accent));
  font:inherit;font-size:12px;font-weight:600;cursor:pointer;
 }
-.profile-translate:hover,.profile-translate:focus-visible{background:var(--ow-surface)}
 .profile-translate:focus-visible{outline:2px solid var(--ow-inkMuted);outline-offset:2px}

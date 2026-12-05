@@ -79,7 +79,7 @@ export function ProfileAvatarEditor({avatar,onClose,onSaved}:{avatar:string;onCl
   }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
  };
  const scaled=size&&imageScale(size,crop.zoom);
- return <Modal title={t('编辑头像','Edit profile photo')} className="profile-avatar-editor" onClose={()=>{if(!busy)onClose();}}>
+ return <Modal profileEditor title={t('编辑头像','Edit profile photo')} className="profile-avatar-editor" onClose={()=>{if(!busy)onClose();}}>
   <form className="form-stack" onSubmit={event=>{event.preventDefault();void save();}}>
    <ErrorBox message={error}/>
    {avatar&&!source&&<Cover src={avatar} alt={t('当前头像','Current profile photo')} className="current-avatar-preview"/>}

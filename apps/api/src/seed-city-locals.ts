@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { PoolClient } from 'pg';
 import type { Localized, ProfileLayout } from '@yotrip/contracts';
 import { pool, transaction } from './db.js';
-import { localPersonas } from './city-local-personas.js';
-import { localSetting } from './city-local-settings.js';
+import { cityLocalIds, localPersonas } from './city-local-personas.js';
+import { cityLocalSignature, localSetting } from './city-local-settings.js';
 
 // Fictional pen names. Within each country the five first names are paired with
 // a different family name in each city. These are never taken from user data.
@@ -38,9 +37,9 @@ export async function seedCityLocals(c:PoolClient) {
   countryCounts.set(city.country,ordinal+1);
   const [given,family]=penNames[city.country]??englishNames;
   const surnames=(regionalNames[city.country]??family).split(' ');
-  const key=createHash('sha256').update(city.id).digest('hex').slice(0,32);
+  const ids=cityLocalIds(city.id);
   for(const [index,persona] of localPersonas.entries()){
-   const id=`city-local-${key}-${index+1}`;
+   const id=ids[index];
    const first=given.split(' ')[index],last=surnames[(ordinal+index)%surnames.length];
    const name=city.country==='China'?last+first:first+' '+last;
    const setting=localSetting(city.id,index);
@@ -49,9 +48,9 @@ export async function seedCityLocals(c:PoolClient) {
    const bio = mainland ? `我的城市是${city.name.zh}。${setting?.zh ?? persona.bio}`
                         : `I live in ${city.name.en}. ${setting?.en ?? persona.english}`;
    // A non-email identifier and a non-password marker prevent login and recovery.
-   const inserted=await c.query(`INSERT INTO users(id,email,password_hash,name,avatar,bio,tags,city_ids,quote)
-    VALUES($1,$1,'disabled',$2,$3,$4,$5::jsonb,ARRAY[$6]::text[],$7)
-    ON CONFLICT(id) DO NOTHING`,[id,name,avatar,bio,JSON.stringify(persona.tags),city.id,persona.tip]);
+   const inserted=await c.query(`INSERT INTO users(id,email,password_hash,name,avatar,bio,tags,city_ids,quote,signature,account_type)
+    VALUES($1,$1,'disabled',$2,$3,$4,$5::jsonb,ARRAY[$6]::text[],$7,$8,'demo')
+    ON CONFLICT(id) DO NOTHING`,[id,name,avatar,bio,JSON.stringify(persona.tags),city.id,persona.tip,cityLocalSignature(city,index)]);
    added+=inserted.rowCount??0;
    if(!inserted.rowCount){
     const changed=await c.query(`UPDATE users SET avatar=$2,bio=$3

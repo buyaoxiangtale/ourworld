@@ -19,8 +19,18 @@ import UIKit
                         Button { s.openProfile(user.str("id")) } label: { HStack(spacing: 6) { Text(s.t("预览", "Preview")); Image(systemName: "chevron.right").font(.system(size: 12)) }.font(ourFont(14)).foregroundStyle(OWVisual.inkMuted).frame(minHeight: 44) }.buttonStyle(.plain)
                     }
                 }.padding(.top, 38)
-                if user.str("accountType") == "agency" { Label(user.str("providerStatus") == "approved" ? s.t("认证旅行社", "Certified agency") : s.t("旅行社认证待完善", "Agency certification incomplete"), systemImage: "trophy").font(ourFont(12)).foregroundStyle(OWVisual.focus) }
-                if !user.has("priceRange") || photos.count < 3 || prompts.count < 2 || user.str("bio").isEmpty {
+                let type = user.str("accountType")
+                let approved = user.str("providerStatus") == "approved"
+                if type == "demo" || ["demo-", "load-", "city-local-"].contains(where: { user.str("id").hasPrefix($0) }) {
+                    Label(s.t("演示账号", "Demo account"), systemImage: "sparkles").font(ourFont(12)).foregroundStyle(OWVisual.inkMuted)
+                } else if approved && type == "agency" {
+                    Label(s.t("认证旅行社", "Certified agency"), systemImage: "trophy").font(ourFont(12)).foregroundStyle(OWVisual.focus)
+                } else if approved && (type == "guide" || user.flag("guideVerified")) {
+                    Label(s.t("专业向导", "Professional guide"), systemImage: "checkmark.seal").font(ourFont(12)).foregroundStyle(OWVisual.accent)
+                } else {
+                    Label(s.t("旅行者", "Traveller"), systemImage: "person").font(ourFont(12)).foregroundStyle(OWVisual.inkMuted)
+                }
+                if (canOfferServices(user) && !user.has("priceRange")) || photos.count < 3 || prompts.count < 2 || user.str("bio").isEmpty {
                     Button { s.route = "settings" } label: { HStack(spacing: 8) { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(OWVisual.nope); Text(s.t("请将您的个人资料填写完整", "Complete your personal profile")).font(ourFont(14)).fontWeight(.medium); Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 12)) }.padding(.horizontal, 14).padding(.vertical, 12).background(OWVisual.surface, in: Capsule()) }.buttonStyle(.plain)
                 }
                 infoChips(user)
@@ -56,7 +66,9 @@ import UIKit
                 }
                 Button { s.route = "settings" } label: { HStack { Spacer(); Text(s.t("更多个人资料管理项", "More profile details")); Spacer(); Image(systemName: "chevron.right") }.font(ourFont(14)).padding(14).background(OWVisual.surface, in: Capsule()) }.buttonStyle(.plain)
                 VStack(spacing: 8) {
-                    managementLink(s.t("我的服务套餐", "My experiences"), symbol: "square.grid.2x2", route: "packages")
+                    if canOfferServices(user) {
+                        managementLink(s.t("我的服务套餐", "My experiences"), symbol: "square.grid.2x2", route: "packages")
+                    }
                     managementLink(s.t("身份与服务审核", "Identity & service review"), symbol: "checkmark.shield", route: "verification")
                 }
             }.padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 24)
@@ -68,8 +80,17 @@ import UIKit
     private func managementLink(_ title: String, symbol: String, route: String) -> some View { Button { s.route = route } label: { HStack { Label(title, systemImage: symbol); Spacer(); Image(systemName: "chevron.right") }.font(ourFont(14)).frame(minHeight: 48) }.buttonStyle(.plain) }
     private func infoChips(_ user: JSON) -> some View {
         let cities = s.profile.rows("places").filter { user.strings("cityIds").contains($0.str("id")) }.map { $0.localized("name", s.locale) }.joined(separator: " / ")
-        let values = [cities.isEmpty ? s.t("服务城市 +", "Cities +") : cities, user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年", "\(user.int("experienceYears")) yrs") : s.t("从业年限 +", "Experience +"), user.strings("languages").isEmpty ? s.t("语言 +", "Languages +") : user.strings("languages").joined(separator: " / "), user.has("priceRange") ? travelPriceRange(user.obj("priceRange"), s.locale) : s.t("报价区间 +", "Rates +"), user.strings("tags").isEmpty ? s.t("专长 +", "Skills +") : user.strings("tags").prefix(3).joined(separator: " / ")]
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), alignment: .leading)], alignment: .leading, spacing: 8) { ForEach(Array(values.enumerated()), id: \.offset) { index, value in Button { s.route = index == 0 ? "profile-cities" : "settings" } label: { Text(value).font(ourFont(12)).foregroundStyle(OWVisual.inkMuted).lineLimit(2).padding(.horizontal, 12).frame(minHeight: 40).frame(maxWidth: .infinity).background(OWVisual.raised, in: Capsule()) }.buttonStyle(.plain) } }
+        let gender = profileGenderLabel(user.str("gender"), s.locale)
+        var values = [gender.isEmpty ? s.t("性别 +", "Gender +") : gender, cities.isEmpty ? s.t("服务城市 +", "Cities +") : cities]
+        if canOfferServices(user) {
+            values.append(user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年", "\(user.int("experienceYears")) yrs") : s.t("从业年限 +", "Experience +"))
+        }
+        values.append(user.strings("languages").isEmpty ? s.t("语言 +", "Languages +") : user.strings("languages").joined(separator: " / "))
+        if canOfferServices(user) {
+            values.append(user.has("priceRange") ? travelPriceRange(user.obj("priceRange"), s.locale) : s.t("报价区间 +", "Rates +"))
+        }
+        values.append(user.strings("tags").isEmpty ? s.t("专长 +", "Skills +") : user.strings("tags").prefix(3).joined(separator: " / "))
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), alignment: .leading)], alignment: .leading, spacing: 8) { ForEach(Array(values.enumerated()), id: \.offset) { index, value in Button { s.route = index == 1 ? "profile-cities" : "settings" } label: { Text(value).font(ourFont(12)).foregroundStyle(OWVisual.inkMuted).lineLimit(2).padding(.horizontal, 12).frame(minHeight: 40).frame(maxWidth: .infinity).background(OWVisual.raised, in: Capsule()) }.buttonStyle(.plain) } }
     }
 }
 

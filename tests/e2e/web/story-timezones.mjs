@@ -4,6 +4,8 @@ const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const browser=await chromium.launch({args:['--no-proxy-server','--disable-gpu']});
 const author={id:'timezone-author',name:'林溪',avatar:''};
 const scenarios=[
+ {id:'just-now',title:'清晨手记',now:'2026-12-04T16:30:00Z',
+  postedAt:'2026-12-04T16:29:00Z',commentedAt:'2026-12-04T16:29:00.001Z'},
  {id:'midnight',title:'河岸日记',now:'2026-12-04T16:30:00Z',
   postedAt:'2026-12-04T11:30:00Z',commentedAt:'2026-12-04T15:50:00Z'},
  {id:'full-day',title:'海边日记',now:'2026-12-04T16:30:00Z',
@@ -24,7 +26,7 @@ const posts=scenarios.map(({id,title,postedAt})=>({
 }));
 
 async function checkTimezone({timezoneId,olderDate}){
- const chinese=[['5小时前','40分钟前'],['1天前','23小时前'],[olderDate,olderDate],['23小时前','22小时前']];
+ const chinese=[['1分钟前','刚刚'],['5小时前','40分钟前'],['1天前','23小时前'],[olderDate,olderDate],['23小时前','22小时前']];
  const context=await browser.newContext({viewport:{width:390,height:844},timezoneId,reducedMotion:'reduce'});
  try{
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
@@ -66,8 +68,11 @@ async function checkTimezone({timezoneId,olderDate}){
   await page.clock.setFixedTime(new Date(scenarios[0].now));
   await page.getByRole('navigation').getByRole('button',{name:'Community',exact:true}).click();
   await page.getByRole('button',{name:scenarios[0].title,exact:true}).click();
-  await verify(scenarios[0],['5 hours ago','40 minutes ago']);
-  console.log(`PASS ${timezoneId}: story and comment timestamps, midnight, 24-hour boundary, older dates, daylight saving, and locale switching`);
+  await verify(scenarios[0],['1 minute ago','Just now']);
+  await reader(scenarios[0].title).getByRole('button',{name:'Back',exact:true}).click();
+  await page.getByRole('button',{name:scenarios[1].title,exact:true}).click();
+  await verify(scenarios[1],['5 hours ago','40 minutes ago']);
+  console.log(`PASS ${timezoneId}: story and comment timestamps, minute and day boundaries, older dates, daylight saving, and locale switching`);
  }finally{await context.close();}
 }
 

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeft, CalendarDays, Check, CheckCheck, ChevronRight, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, Trash2, UserRound, Users, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, ChevronRight, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, Trash2, UserRound, Users, X } from 'lucide-react';
 import {cityLocalReplyText} from '@yotrip/contracts';
 import type { Conversation, ConversationMember, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
 import { ApiError, api, getSession, send, upload } from './api';
@@ -15,6 +15,7 @@ import { ReportDialog } from './Stories';
 import { ConversationSwipeRow } from './ConversationSwipeRow';
 import { conversationListKey, readConversationListState, saveConversationListState, type ConversationListState } from './conversation-list-state';
 import './group-picker.css';
+import {canShowServiceDetails} from './features/profile/profile-content';
 import {useCityLocalProfileText} from './features/profile/useCityLocalProfileText';
 
 type ChatConversation=Conversation|GroupConversation;
@@ -286,7 +287,7 @@ function CreateGroup({onClose,onCreated}:{onClose:()=>void;onCreated:(group:Grou
  const matches=members.filter(member=>member.name.toLowerCase().includes(search));
  const preview=members.filter(member=>selected.includes(member.id)).slice(0,4);
  const canCreate=!!title.trim()&&selected.length>=2&&selected.length<=19;
- return <Modal back className="group-picker" title={t('新建群聊','New group chat')} onClose={()=>{if(!busy)onClose();}}
+ return <Modal back keyboardForm className="group-picker" title={t('新建群聊','New group chat')} onClose={()=>{if(!busy)onClose();}}
   footer={<>
    <ErrorBox message={error}/>
    <div className="group-picker-actions">
@@ -484,14 +485,15 @@ function ChatProfileAvatar({userId,src,name,size}:{userId:string;src?:string;nam
 
 function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;active:boolean;onBack:()=>void}){
  const {t,locale,user,openProfile}=useApp();
+ const canOfferServices=canShowServiceDetails(user);
  const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
- const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[contact,setContact]=useState(false),[trips,setTrips]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[peerRead,setPeerRead]=useState(0),[newMessages,setNewMessages]=useState(false);
+ const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[contact,setContact]=useState(false),[trips,setTrips]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
  const group=isGroup(conversation), direct=isGroup(conversation)?null:conversation;
  const path=`/conversations/${conversation.id}`;
  const members=useGroupMembers(group?conversation.id:undefined);
- const lastRead=!group&&peerRead>0?messages.filter(message=>message.senderId===user?.id&&!message.delivery&&message.sequence<=peerRead).at(-1):undefined;
  const [showMembers,setShowMembers]=useState(false);
  const scroll=useRef<HTMLDivElement>(null),nearBottom=useRef(true),messagesRef=useRef<LocalMessage[]>([]),imageInput=useRef<HTMLInputElement>(null),longPress=useRef<{timer:number;x:number;y:number}|null>(null);
+ const lastObservedMessage=useRef<{id:string;historyLoaded:boolean}>(undefined);
  const activeRef=useRef(active),mounted=useRef(true),latestCursor=useRef<number|null>(null),readCursor=useRef(0),visibleCursor=useRef(0),readInFlight=useRef(false),readFrame=useRef(0),syncing=useRef(false),syncRequested=useRef(false),historyBusy=useRef(false);
  const composerInput=useRef<HTMLTextAreaElement>(null);
  const [composerPhase,setComposerPhase]=useState<'idle'|'opening'|'editing'>('idle');
@@ -545,14 +547,7 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
    return result.sort((a,b)=>a.sequence-b.sequence||a.createdAt.localeCompare(b.createdAt));
   });
  };
- const loadPage=async(cursor='')=>{
-  const page=await api<Page<Message>&{peerReadSequence?:number}>(path+'/messages'+cursor);
-  if(mounted.current&&typeof page.peerReadSequence==='number'){
-   const sequence=page.peerReadSequence;
-   setPeerRead(current=>Math.max(current,sequence));
-  }
-  return page;
- };
+ const loadPage=(cursor:string)=>api<Page<Message>>(path+'/messages'+cursor);
  const updateReadPosition=async()=>{
   const element=scroll.current;
   if(!mounted.current||!activeRef.current||document.visibilityState!=='visible'||!element?.clientHeight)return;
@@ -648,7 +643,23 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
   observer.observe(list);
   return()=>observer.disconnect();
  },[active,conversation.id]);
- useEffect(()=>{const last=messages.at(-1);if(!last)return;if(nearBottom.current||last.senderId===user?.id){scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});setNewMessages(false);}else setNewMessages(true);},[messages.at(-1)?.id]);
+ const lastMessage=messages.at(-1);
+ const historyLoaded=latestCursor.current!==null;
+ useLayoutEffect(()=>{
+  const list=scroll.current;
+  if(!active||!list?.clientHeight||!lastMessage)return;
+  const previous=lastObservedMessage.current;
+  if(previous?.id===lastMessage.id&&previous.historyLoaded===historyLoaded)return;
+  lastObservedMessage.current={id:lastMessage.id,historyLoaded};
+  // Position the first history page before paint, even if a pending send was already visible.
+  if(!previous?.historyLoaded){
+   list.scrollTop=list.scrollHeight;
+   nearBottom.current=true;
+  }else if(nearBottom.current||lastMessage.senderId===user?.id){
+   list.scrollTo({top:list.scrollHeight,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+   setNewMessages(false);
+  }else setNewMessages(true);
+ },[active,historyLoaded,lastMessage?.id]);
  useEffect(()=>{
   if(active)scheduleRead();
  },[messages,active]);
@@ -662,7 +673,6 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
    if(e.event==='group.message.created'&&e.data.conversationId===conversation.id&&Number(e.data.sequence)>(latestCursor.current??0))void syncMessages();
    return;
   }
-  if(e.event==='conversation.read'&&e.data.conversationId===conversation.id&&e.data.userId!==user?.id)setPeerRead(n=>Math.max(n,Number(e.data.sequence)||0));
   if(e.event==='message.created'){
    const message=(e.data.message||e.data) as unknown as Message;
    if(message.conversationId===conversation.id&&message.sequence>(latestCursor.current??0))void syncMessages();
@@ -694,7 +704,7 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
   </header>
   <div className="message-scroll" ref={scroll} onScroll={e=>{const el=e.currentTarget;nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(nearBottom.current)setNewMessages(false);scheduleRead();}}>
    {hasOlder&&messages.length>0&&<button className="history-button" onClick={()=>void loadOlder()}>{t('更早的消息','Earlier messages')}</button>}
-   {loading&&!messages.length?<Loading/>:messages.length===0?direct?<div className="chat-introduction"><ChatProfileAvatar userId={direct.peer.id} src={direct.peer.avatar} name={direct.peer.name} size="large"/><h2>{t(`和 ${direct.peer.name} 聊聊这座城市`,`Discover the city with ${direct.peer.name}`)}</h2>{direct.peer.bio&&<ChatPeerBio peer={direct.peer}/>}<div className="chat-prompts">{[t('有什么值得散步的街区？','Which neighbourhood is great for a walk?'),t('第一次来，你推荐从哪里开始？','Where would you recommend starting on a first visit?')].map(prompt=><button key={prompt} onClick={()=>setText(prompt)}>{prompt}</button>)}</div></div>:<div className="chat-introduction"><p>{t('发条消息，开始聊天。','Send a message to start the conversation.')}</p></div>:messages.map((message,index)=>{
+   {loading&&!messages.length?<Loading/>:messages.length===0?direct?<div className="chat-introduction"><ChatProfileAvatar userId={direct.peer.id} src={direct.peer.avatar} name={direct.peer.name} size="large"/><h2>{t(`和 ${direct.peer.name} 聊聊这座城市`,`Discover the city with ${direct.peer.name}`)}</h2>{direct.peer.bio&&<ChatPeerBio peer={direct.peer}/>}</div>:<div className="chat-introduction"><p>{t('发条消息，开始聊天。','Send a message to start the conversation.')}</p></div>:messages.map((message,index)=>{
     const mine=message.senderId===user?.id;
     const sender=mine?user:direct?.peer??members.data?.items.find(member=>member.id===message.senderId);
     const name=sender?.name||message.senderName||t('群成员','Group member');
@@ -712,7 +722,7 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
        </div>
        {message.delivery==='failed'?<div className="message-info"><span>{t('发送失败','Send failed')}</span><button onClick={()=>void deliver(message.type,message.body,message.data,message.clientMessageId)}>{t('重试','Retry')}</button></div>
         :message.delivery==='sending'?<span className="message-info">{t('发送中','Sending')}</span>
-        :!group&&message===lastRead?<span className="message-info"><CheckCheck size={14} role="img" aria-label={t('已读','Read')}/></span>:null}
+        :null}
       </div>
      </div>
     </Fragment>;
@@ -739,12 +749,12 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
    <IconButton className="send-button" label={t('发送','Send')} type="submit" disabled={!text.trim()}><Send size={21}/></IconButton>
    <input ref={imageInput} hidden type="file" accept="image/*" disabled={uploading} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setUploading(true);try{const result=await upload(file,'chat');await deliver('image',result.url,{url:result.url,fileId:result.id});}catch(e){setError(errorMessage(e));}finally{setUploading(false);if(imageInput.current)imageInput.current.value='';}}}/>
   </form>
-  {attachment&&<Modal title={t('分享旅途中的事','Share something from your journey')} onClose={()=>setAttachment(false)}><div className="chat-attachments"><Button kind="secondary" disabled={uploading} onClick={()=>{setAttachment(false);imageInput.current?.click();}}><ImagePlus size={20}/>{t('图片','Photo')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setContact(true);}}><Link size={20}/>{t('联系方式','Contact details')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setShare('place');}}><MapPin size={20}/>{t('地点','Place')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setShare('package');}}><MessageCircle size={20}/>{t('我的服务','My experiences')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setTrips(true);}}><CalendarDays size={20}/>{t('行程与评价','Trips & reviews')}</Button></div></Modal>}
+  {attachment&&<Modal title={t('分享旅途中的事','Share something from your journey')} onClose={()=>setAttachment(false)}><div className="chat-attachments"><Button kind="secondary" disabled={uploading} onClick={()=>{setAttachment(false);imageInput.current?.click();}}><ImagePlus size={20}/>{t('图片','Photo')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setContact(true);}}><Link size={20}/>{t('联系方式','Contact details')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setShare('place');}}><MapPin size={20}/>{t('地点','Place')}</Button>{canOfferServices&&<Button kind="secondary" onClick={()=>{setAttachment(false);setShare('package');}}><MessageCircle size={20}/>{t('我的服务','My experiences')}</Button>}<Button kind="secondary" onClick={()=>{setAttachment(false);setTrips(true);}}><CalendarDays size={20}/>{t('行程与评价','Trips & reviews')}</Button></div></Modal>}
   {contact&&<ContactDialog onClose={()=>setContact(false)} onSend={(label,value)=>{void deliver('contact',value,{label,value});setContact(false);}}/>}
   <SlidePresence>{share==='place'&&<CityPicker mode="single" initialCityId="" title={t('分享地点','Share a place')}
    confirmText={city=>city?t(`发送「${city.name.zh}」`,`Send ${city.name.en}`):t('发送地点','Send place')}
    onClose={()=>setShare(null)} onConfirm={city=>{setShare(null);void deliver('place',city.name[locale],{placeId:city.id});}}/>}</SlidePresence>
-  {share==='package'&&<SharePackageDialog onClose={()=>setShare(null)} onSend={item=>{setShare(null);void deliver('package',item.title,{packageId:item.id});}}/>}
+  {canOfferServices&&share==='package'&&<SharePackageDialog onClose={()=>setShare(null)} onSend={item=>{setShare(null);void deliver('package',item.title,{packageId:item.id});}}/>}
   {showMembers&&group&&<GroupMembers id={conversation.id} members={members} onClose={()=>setShowMembers(false)} onLeft={()=>{for(const [key,message] of outbox)if(message.conversationId===conversation.id)outbox.delete(key);onBack();}}/>}
   {trips&&direct&&<TripsDialog conversation={direct} onClose={()=>setTrips(false)}/>}{report&&<ReportDialog targetType={report.type} targetId={report.id} onClose={()=>setReport(null)}/>}
  </section>;
@@ -773,7 +783,7 @@ function contactLabel(label:string,t:Translate){
   default:return label;
  }
 }
-function ContactDialog({onClose,onSend}:{onClose:()=>void;onSend:(label:string,value:string)=>void}){const {t}=useApp();const [label,setLabel]=useState('WhatsApp');const [value,setValue]=useState('');return <Modal title={t('分享你的联系方式','Share your contact details')} onClose={onClose}><form className="form-stack" onSubmit={e=>{e.preventDefault();onSend(label,value);}}><p className="muted">{t('仅向当前对话分享你填写的联系方式。','Only the details you enter will be shared in this conversation.')}</p><label>{t('联系方式类型','Contact type')}<select value={label} onChange={e=>setLabel(e.target.value)}>{['WhatsApp','WeChat','Telegram','Email','Phone','Other'].map(value=><option key={value} value={value}>{contactLabel(value,t)}</option>)}</select></label><label>{t('账号或号码','Handle or number')}<input value={value} onChange={e=>setValue(e.target.value)} required/></label><Button type="submit">{t('分享到当前对话','Share in this chat')}<Send size={16}/></Button></form></Modal>;}
+function ContactDialog({onClose,onSend}:{onClose:()=>void;onSend:(label:string,value:string)=>void}){const {t}=useApp();const [label,setLabel]=useState('WhatsApp');const [value,setValue]=useState('');return <Modal keyboardForm title={t('分享你的联系方式','Share your contact details')} onClose={onClose}><form className="form-stack" onSubmit={e=>{e.preventDefault();onSend(label,value);}}><p className="muted">{t('仅向当前对话分享你填写的联系方式。','Only the details you enter will be shared in this conversation.')}</p><label>{t('联系方式类型','Contact type')}<select value={label} onChange={e=>setLabel(e.target.value)}>{['WhatsApp','WeChat','Telegram','Email','Phone','Other'].map(value=><option key={value} value={value}>{contactLabel(value,t)}</option>)}</select></label><label>{t('账号或号码','Handle or number')}<input value={value} onChange={e=>setValue(e.target.value)} required/></label><Button type="submit">{t('分享到当前对话','Share in this chat')}<Send size={16}/></Button></form></Modal>;}
 
 function TripsDialog({conversation,onClose}:{conversation:Conversation;onClose:()=>void}){
  const {t,locale,user,toast}=useApp();const requests=useCreationRequests();const list=useLoad(()=>api<{items:Trip[]}>(`/conversations/${conversation.id}/trips`),[conversation.id]);const cities=useLoad(()=>api<{items:Place[]}>('/places?kind=city'),[]);const [create,setCreate]=useState(false);const [title,setTitle]=useState('');const [cityId,setCityId]=useState(conversation.cityId||'');const [endAt,setEndAt]=useState('');const [busy,setBusy]=useState('');const [error,setError]=useState('');const [review,setReview]=useState<Trip|null>(null);const [editing,setEditing]=useState<Trip|null>(null);
@@ -781,9 +791,9 @@ function TripsDialog({conversation,onClose}:{conversation:Conversation;onClose:(
  const action=async(trip:Trip,operation:string)=>{setBusy(trip.id);setError('');try{await send(`/trips/${trip.id}/${operation}`,operation==='accept'?{expectedEndAt:trip.endAt,expectedVersion:trip.proposalVersion}:undefined);list.reload();}catch(e){setError(errorMessage(e));list.reload();}finally{setBusy('');}};
  return <Modal title={t('一起去过的地方','Places shared together')} onClose={onClose}><div className="trip-intro"><CalendarDays size={24}/><p>{t('记录共同约定的行程。到期、双方确认结束或管理员确认后，可以互相评价。','Keep an agreed trip here. Reviews open at its end date, after both confirmations, or after admin review.')}</p></div><ErrorBox message={error||list.error} retry={list.error&&!error?list.reload:undefined}/>{list.loading?<Loading/>:list.data?.items.map(trip=><article className="trip-card" key={trip.id}><div className="trip-card-top"><span className="eyebrow">{trip.frozen?t('争议处理中','UNDER REVIEW'):trip.status==='proposed'?t('等待确认','AWAITING ACCEPTANCE'):trip.status==='active'?t('行程进行中','A SHARED JOURNEY'):trip.status==='reviewable'?t('可以评价','READY TO REVIEW'):t('已取消','CANCELLED')}</span><CalendarDays size={18}/></div><h3>{trip.title}</h3><p>{t('约定结束时间','Agreed end')} · {formatDateTime(trip.endAt,locale)}</p>{trip.frozen&&<p className="warning-note">{t('管理员已暂停此行程的操作。','An administrator has paused actions on this trip.')}</p>}<div className="trip-actions">{!trip.frozen&&['proposed','active'].includes(trip.status)&&<Button kind="ghost" onClick={()=>setEditing(trip)}>{t('修改时间','Change end time')}</Button>}{!trip.frozen&&trip.status==='proposed'&&trip.creatorId!==user?.id&&<Button busy={busy===trip.id} onClick={()=>void action(trip,'accept')}>{t('接受行程','Accept trip')}</Button>}{trip.status==='active'&&!trip.frozen&&<Button kind="secondary" busy={busy===trip.id} disabled={trip.confirmations.includes(user!.id)} onClick={()=>void action(trip,'confirm-end')}>{trip.confirmations.includes(user!.id)?t('你已确认结束','You confirmed completion'):t('确认行程结束','Confirm completion')}</Button>}{trip.status==='reviewable'&&!trip.frozen&&<Button onClick={()=>setReview(trip)}>{t('写下评价','Leave a review')}</Button>}{!trip.frozen&&trip.status==='proposed'&&<Button kind="ghost" busy={busy===trip.id} onClick={()=>void action(trip,'cancel')}>{t('取消','Cancel')}</Button>}</div></article>)}{!list.loading&&!list.error&&list.data?.items.length===0&&<Empty title={t('记录第一段共同的旅程','A shared journey starts here')}/>}<Button kind="secondary" onClick={()=>setCreate(!create)}><Plus size={17}/>{t('创建行程记录','Add a trip')}</Button>{create&&<form className="form-stack inset-form" onSubmit={async e=>{e.preventDefault();setBusy('create');setError('');try{const payload={cityId,title:title.trim(),endAt:new Date(endAt).toISOString()};await send(`/conversations/${conversation.id}/trips`,{...payload,requestId:requests.idFor(payload)});requests.complete(payload);setCreate(false);setTitle('');setEndAt('');list.reload();toast(t('已发送行程，等待对方确认','Trip sent for the other person to accept'));}catch(e){setError(errorMessage(e));}finally{setBusy('');}}}><label>{t('行程名称','Trip title')}<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>{t('城市','City')}<select value={cityId} onChange={e=>setCityId(e.target.value)} required><option value="">{t('选择城市','Choose city')}</option>{cities.data?.items.map(p=><option key={p.id} value={p.id}>{p.name[locale]}</option>)}</select></label><label>{t('约定结束时间（本地时区）','Agreed end (your local time)')}<input type="datetime-local" value={endAt} onChange={e=>setEndAt(e.target.value)} required/></label><Button type="submit" busy={busy==='create'}>{t('发送行程邀请','Send trip invitation')}</Button></form>}{editing&&<TripTimeDialog trip={editing} onClose={()=>setEditing(null)} onDone={()=>{setEditing(null);list.reload();toast(t('已更新，等待对方重新确认','Updated. The other person must accept again.'));}}/>}{review&&<ReviewDialog trip={review} onClose={()=>setReview(null)} onDone={()=>{setReview(null);toast(t('评价已提交','Review submitted'));list.reload();}}/>}</Modal>;
 }
-function ReviewDialog({trip,onClose,onDone}:{trip:Trip;onClose:()=>void;onDone:()=>void}){const {t}=useApp();const [rating,setRating]=useState(5);const [body,setBody]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');return <Modal title={t('留下一份真实的评价','A thoughtful, honest review')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send(`/trips/${trip.id}/reviews`,{rating,body});onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><p>{trip.title}</p><div className="rating-picker">{[1,2,3,4,5].map(n=><button key={n} type="button" aria-label={`${n} stars`} onClick={()=>setRating(n)} className={n<=rating?'selected':''}><Star size={24} fill={n<=rating?'currentColor':'none'}/></button>)}</div><textarea value={body} onChange={e=>setBody(e.target.value)} placeholder={t('分享你的体验…','Share your experience…')} rows={5} required/><ErrorBox message={error}/><Button busy={busy} type="submit">{t('提交评价','Submit review')}</Button></form></Modal>;}
+function ReviewDialog({trip,onClose,onDone}:{trip:Trip;onClose:()=>void;onDone:()=>void}){const {t}=useApp();const [rating,setRating]=useState(5);const [body,setBody]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');return <Modal keyboardForm title={t('留下一份真实的评价','A thoughtful, honest review')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send(`/trips/${trip.id}/reviews`,{rating,body});onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><p>{trip.title}</p><div className="rating-picker">{[1,2,3,4,5].map(n=><button key={n} type="button" aria-label={`${n} stars`} onClick={()=>setRating(n)} className={n<=rating?'selected':''}><Star size={24} fill={n<=rating?'currentColor':'none'}/></button>)}</div><textarea value={body} onChange={e=>setBody(e.target.value)} placeholder={t('分享你的体验…','Share your experience…')} rows={5} required/><ErrorBox message={error}/><Button busy={busy} type="submit">{t('提交评价','Submit review')}</Button></form></Modal>;}
 
 function TripTimeDialog({trip,onClose,onDone}:{trip:Trip;onClose:()=>void;onDone:()=>void}){
  const {t}=useApp();const initial=new Date(new Date(trip.endAt).getTime()-new Date(trip.endAt).getTimezoneOffset()*60000).toISOString().slice(0,16);const [endAt,setEndAt]=useState(initial);const [title,setTitle]=useState(trip.title);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
- return <Modal title={t('重新约定行程','Update an agreed journey')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send(`/trips/${trip.id}`,{endAt:new Date(endAt).toISOString(),title,expectedVersion:trip.proposalVersion},'PATCH');onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><p className="muted">{t('修改后需对方重新确认，已有聊天记录会保留。','Changes require the other person to accept again. Earlier chat records remain.')}</p><label>{t('行程名称','Trip title')}<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>{t('新的结束时间（本地时区）','New end time (your local time)')}<input type="datetime-local" value={endAt} onChange={e=>setEndAt(e.target.value)} required/></label><ErrorBox message={error}/><Button type="submit" busy={busy}>{t('发送修改请求','Send updated agreement')}</Button></form></Modal>;
+ return <Modal keyboardForm title={t('重新约定行程','Update an agreed journey')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await send(`/trips/${trip.id}`,{endAt:new Date(endAt).toISOString(),title,expectedVersion:trip.proposalVersion},'PATCH');onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><p className="muted">{t('修改后需对方重新确认，已有聊天记录会保留。','Changes require the other person to accept again. Earlier chat records remain.')}</p><label>{t('行程名称','Trip title')}<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>{t('新的结束时间（本地时区）','New end time (your local time)')}<input type="datetime-local" value={endAt} onChange={e=>setEndAt(e.target.value)} required/></label><ErrorBox message={error}/><Button type="submit" busy={busy}>{t('发送修改请求','Send updated agreement')}</Button></form></Modal>;
 }

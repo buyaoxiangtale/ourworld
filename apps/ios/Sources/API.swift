@@ -30,6 +30,7 @@ func displayDate(_ value: String, locale: String) -> String {
 func displayActivityDate(_ value: String, locale: String, now: Date = Date()) -> String {
     guard let date = parseISODate(value) else { return "" }
     let minutes = Int(max(0, now.timeIntervalSince(date)) / 60)
+    if minutes == 0 { return locale == "zh" ? "刚刚" : "Just now" }
     if minutes < 60 {
         return locale == "zh" ? "\(minutes)分钟前" : "\(minutes) \(minutes == 1 ? "minute" : "minutes") ago"
     }

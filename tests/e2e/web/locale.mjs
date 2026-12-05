@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {expect} from '@playwright/test';
 import {chromium} from 'playwright';
 
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
@@ -50,18 +51,37 @@ try{
   await page.getByRole('heading',{name:copy.profile,exact:true}).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'),copy.lang);
   assert.equal(await page.title(),copy.title);
-  const creditsDisclosure=page.locator('summary').getByText(copy.mediaCredits,{exact:true});
-  await creditsDisclosure.click();
+  assert.equal(await page.getByText(copy.mediaCredits,{exact:true}).count(),0);
+  await page.getByRole('button',{name:copy.settings,exact:true}).click();
+  const settings=page.getByRole('dialog',{name:copy.settings,exact:true});
+  const creditsEntry=settings.getByRole('button',{name:copy.mediaCredits,exact:true});
+  await settings.getByRole('button',{name:'English',exact:true}).focus();
+  await page.keyboard.press('Tab');
+  await expect(creditsEntry).toBeFocused();
+  await page.keyboard.press('Space');
+  const creditsList=page.getByRole('dialog',{name:copy.mediaCredits,exact:true});
+  await expect(creditsList).toBeVisible();
+  await expect(settings).toHaveCount(0);
   for(const name of [copy.credits,copy.photoCredits]){
-   const [credits]=await Promise.all([
-    page.waitForEvent('popup'),
-    page.getByRole('link',{name,exact:true}).click(),
-   ]);
-   await credits.getByRole('heading',{level:1,name,exact:true}).waitFor();
-   assert.equal(await credits.locator('html').getAttribute('lang'),copy.lang);
-   await credits.close();
+   const link=creditsList.getByRole('link',{name,exact:true});
+   await link.click();
+   const credits=page.getByRole('dialog',{name,exact:true});
+   const frame=credits.frameLocator('iframe');
+   await frame.getByRole('heading',{level:1,name,exact:true}).waitFor();
+   assert.equal(await frame.locator('html').getAttribute('lang'),copy.lang);
+   assert.equal(context.pages().length,1);
+   await frame.locator('a[target="_blank"]').first().waitFor();
+   await frame.locator('body').evaluate(body=>body.ownerDocument.defaultView.scrollTo(0,500));
+   await credits.getByRole('button',{name:copy.locale==='zh'?'返回':'Back',exact:true}).click();
+   await expect(credits).toHaveCount(0);
+   await expect(creditsList).toBeVisible();
+   await expect(link).toBeFocused();
   }
-  await creditsDisclosure.click();
+  await creditsList.getByRole('button',{name:copy.locale==='zh'?'返回':'Back',exact:true}).click();
+  await expect(creditsList).toHaveCount(0);
+  await expect(settings).toBeVisible();
+  await expect(creditsEntry).toBeFocused();
+  await settings.getByRole('button',{name:copy.close,exact:true}).click();
   await nav.getByRole('button',{name:copy.explore,exact:true}).click();
   for(const name of [copy.credits,copy.photoCredits]){
    assert.equal(await page.locator('.explore-page').getByRole('link',{name,exact:true}).count(),0);
@@ -88,5 +108,41 @@ try{
   await verify.getByRole('heading',{name:copy.verified,exact:true}).waitFor();
   await verify.getByRole('button',{name:copy.close,exact:true}).click();
  }
+
+ const ownerContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ const owner={id:'credits-owner',name:'署名测试',avatar:'',role:'user',verified:true,bio:'',tags:[],cityIds:[]};
+ await ownerContext.addInitScript(user=>{
+  sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));
+  sessionStorage.setItem('ourworld.frontend.tab','profile');
+  localStorage.setItem('ourworld.locale','zh');
+ },owner);
+ await ownerContext.route('**/globe/index.html*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+ await ownerContext.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
+ await ownerContext.route('**/api/v1/**',route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.endsWith('/photo-credits'))return route.continue();
+  return route.fulfill({json:path.endsWith('/users/'+owner.id)?{user:owner,layout:null,posts:[],places:[],packages:[],reviews:[]}:path.endsWith('/me')?owner:{items:[]}});
+ });
+ const ownerPage=await ownerContext.newPage();
+ await ownerPage.goto(base);
+ await ownerPage.getByRole('heading',{name:owner.name,exact:true}).waitFor();
+ assert.equal(await ownerPage.getByText('素材与署名',{exact:true}).count(),0);
+ await ownerPage.getByRole('button',{name:'设置',exact:true}).click();
+ const ownerSettings=ownerPage.getByRole('dialog',{name:'设置',exact:true});
+ const ownerCreditsEntry=ownerSettings.getByRole('button',{name:'素材与署名',exact:true});
+ await ownerCreditsEntry.click();
+ const ownerCredits=ownerPage.getByRole('dialog',{name:'素材与署名',exact:true});
+ const photosLink=ownerCredits.getByRole('link',{name:'摄影素材与来源',exact:true});
+ await photosLink.click();
+ const photos=ownerPage.getByRole('dialog',{name:'摄影素材与来源',exact:true});
+ const source=photos.frameLocator('iframe').locator('a[target="_blank"]').first();
+ await source.focus();
+ await ownerPage.keyboard.press('Escape');
+ await expect(photos).toHaveCount(0);
+ await expect(photosLink).toBeFocused();
+ await ownerPage.keyboard.press('Escape');
+ await expect(ownerCredits).toHaveCount(0);
+ await expect(ownerCreditsEntry).toBeFocused();
+ await ownerContext.close();
  console.log('Chinese and English profile, search, city details, API errors, email screens and imagery credits passed.');
 }finally{await browser.close();}

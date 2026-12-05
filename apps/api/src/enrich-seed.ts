@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { pool,transaction } from './db.js';
 import { hashPassword } from './security.js';
 import { ENRICHED_COUNTRIES,EXTRA_CITIES,DEMO_PROFILES,demoLayout } from './enriched-data.js';
+import {namedDemoSignatures} from './demo-signatures.js';
 
 /** Enrich blank/known initial templates only. Custom content and uploaded images win. */
 export function countryEnrichmentPatch(existing:{description?:Record<string,string>;image?:string;aliases?:string[]},target:typeof ENRICHED_COUNTRIES[number]):{description:Record<string,string>;image:string;aliases:string[]} {
@@ -28,7 +29,7 @@ export async function applyEnrichedSeed(c:PoolClient,passwordHash:string):Promis
  }
  for(const demo of DEMO_PROFILES){
   const priceRange=demo.priceRange?JSON.stringify({...demo.priceRange,currency:'USD'}):null;
-  const inserted=await c.query('INSERT INTO users(id,email,password_hash,name,avatar,bio,verified,provider_status,account_type,price_range,experience_years,languages,tags,city_ids,quote) VALUES($1,$2,$3,$4,$5,$6,true,$7,$8,$9::jsonb,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING RETURNING id',[demo.id,demo.email,passwordHash,demo.name,`/api/v1/seed/avatar/${demo.id}.svg`,demo.bio,demo.kind==='traveler'?'none':'approved',demo.accountType||'individual',priceRange,demo.experienceYears??null,demo.languages||[],JSON.stringify(demo.tags),demo.cityIds,demo.quote]);
+  const inserted=await c.query('INSERT INTO users(id,email,password_hash,name,avatar,bio,verified,provider_status,account_type,price_range,experience_years,languages,tags,city_ids,quote,signature) VALUES($1,$2,$3,$4,$5,$6,true,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15) ON CONFLICT DO NOTHING RETURNING id',[demo.id,demo.email,passwordHash,demo.name,`/api/v1/seed/avatar/${demo.id}.svg`,demo.bio,demo.kind==='traveler'?'none':'approved','demo',priceRange,demo.experienceYears??null,demo.languages||[],JSON.stringify(demo.tags),demo.cityIds,demo.quote,namedDemoSignatures[demo.id]]);
   // Never overwrite a user who has already explored or edited a demo account.
   if(!inserted.rowCount)continue;changed.demoProfiles++;
   if(demo.service){const service=demo.service;await c.query("INSERT INTO packages(id,user_id,title,description,city_ids,price,currency,unit,image,status) VALUES($1,$2,$3,$4,$5,$6,'USD',$7,$8,'published') ON CONFLICT DO NOTHING",[`package-${demo.id}`,demo.id,service.title,service.description,demo.cityIds,service.price,service.unit,`/api/v1/seed/country/${demo.countrySlug}.svg`]);}

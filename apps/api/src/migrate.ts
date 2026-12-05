@@ -4,6 +4,7 @@ import { importJournalTranslations } from './journal-translations.js';
 import { pool } from './db.js';
 import { CITY_COPY } from './city-copy.js';
 import { COUNTRY_COPY,UPDATE_COUNTRY_COPY_SQL } from './country-copy.js';
+import { fillDemoSignatures } from './demo-signatures.js';
 
 export async function migrate():Promise<void> {
  const c=await pool.connect();
@@ -99,6 +100,20 @@ export async function migrate():Promise<void> {
    await c.query(sql,[previousCopy,JSON.stringify(CITY_COPY)]);
    await c.query("INSERT INTO schema_migrations(version) VALUES('020')");
    await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='021'")).rowCount) {
+   await c.query('BEGIN');
+   await fillDemoSignatures(c);
+   await c.query("INSERT INTO schema_migrations(version) VALUES('021')");
+   await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='022'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/022_account_identities.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('022')"); await c.query('COMMIT');
+  }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='023'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/023_profile_gender.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('023')"); await c.query('COMMIT');
   }
  } catch(error) { await c.query('ROLLBACK').catch(()=>{}); throw error; }
  finally { await c.query('SELECT pg_advisory_unlock(74821091)').catch(()=>{}); c.release(); }

@@ -10,6 +10,7 @@ export function formatDate(value:string,locale:Locale,now=new Date()){
  const date=new Date(value);
  if(!Number.isFinite(date.getTime()))return '';
  const minutes=Math.max(0,Math.floor((now.getTime()-date.getTime())/minuteMs));
+ if(minutes===0)return locale==='zh'?'刚刚':'Just now';
  if(minutes<60)return relativeTime[locale].format(-minutes,'minute');
  const hours=Math.floor(minutes/60);
  if(hours<24)return relativeTime[locale].format(-hours,'hour');

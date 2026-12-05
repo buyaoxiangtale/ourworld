@@ -10,8 +10,14 @@ const {preview}=await import('vite');
 const vite=process.env.YOTRIP_WEB_URL?null:await preview({configFile:resolve(root,'apps/web/vite.config.ts'),root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:5186,strictPort:true}});
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5186';
 const output=resolve(root,'artifacts/deep-sea');await mkdir(output,{recursive:true});
-const traveler={id:'demo-traveler-lin',name:'林予',avatar:'/api/v1/seed/avatar/demo-traveler-lin.jpg',bio:'用步行认识一座城市。',verified:true,providerStatus:'none',role:'user',tags:['城市漫步','摄影'],cityIds:['city-paris']};
-const people=[{...traveler,id:'demo-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',bio:'住在巴黎。喜欢美术馆、旧书店，和街角的咖啡。',quote:'USD 95 / day'}, {...traveler,id:'demo-guide-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg'}, {...traveler,id:'demo-traveler-anna',name:'Anna',avatar:'/api/v1/seed/avatar/demo-traveler-anna.jpg'}, {...traveler,id:'demo-long-name',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/demo-long-name.jpg'}];
+const traveler={id:'demo-traveler-lin',name:'林予',avatar:'/api/v1/seed/avatar/demo-traveler-lin.jpg',bio:'用步行认识一座城市。',verified:true,providerStatus:'none',accountType:'individual',role:'user',tags:['城市漫步','摄影'],cityIds:['city-paris']};
+const people=[
+ {...traveler,id:'fixture-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',
+  providerStatus:'approved',accountType:'guide',bio:'住在巴黎。喜欢美术馆、旧书店，和街角的咖啡。',quote:'USD 95 / day'},
+ {...traveler,id:'fixture-local-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg'},
+ {...traveler,id:'fixture-local-anna',name:'Anna',avatar:'/api/v1/seed/avatar/demo-traveler-anna.jpg'},
+ {...traveler,id:'fixture-local-long-name',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/demo-long-name.jpg'},
+];
 const city={id:'city-paris',kind:'city',parentId:'country-france',name:{zh:'巴黎',en:'Paris'},country:'France',lat:48.86,lng:2.35,image:'/api/v1/seed/city/paris.jpg',description:{zh:'走进巴黎的街角、书店与河岸。',en:'Discover Paris through someone who calls it home.'}};
 const country={...city,id:'country-france',kind:'country',name:{zh:'法国',en:'France'}};
 const tokyo={...city,id:'city-tokyo',parentId:'country-japan',country:'Japan',name:{zh:'东京',en:'Tokyo'},lat:35.68,lng:139.69};
@@ -39,6 +45,7 @@ try{
  for(const viewport of [{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
   const context=await browser.newContext({viewport,locale:'zh-CN',recordVideo:viewport.width===390?{dir:resolve(output,'video'),size:viewport}:undefined});
   let failConnect=false,failSend=true,connects=0,sendIds=[],storedMessages=[];
+  const connectTargets=[];
   await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
   await context.addInitScript(session=>{sessionStorage.setItem('ourworld.session',JSON.stringify(session));window.__globeEvents=[];window.addEventListener('message',e=>{if(e.data?.bridgeVersion===1)window.__globeEvents.push(e.data);});},{accessToken:'isolated-ui-fixture',refreshToken:'isolated-ui-fixture',user:traveler});
   await context.route('**/api/v1/**',async route=>{
@@ -50,7 +57,14 @@ try{
    else if(path===`/places/${city.id}`)data=city;
    else if(path==='/favorites')data={items:[]};
    else if(path.includes('/people-feed'))data={feedId:'visual-fixture',items:people,nextCursor:null,exhausted:true};
-   else if(path==='/conversations/direct'){connects++;await new Promise(r=>setTimeout(r,120));if(failConnect)return route.fulfill({status:503,json:{code:'SERVICE_UNAVAILABLE',message:'暂时无法加入对话，请重试'}});data=conversation;}
+   else if(path==='/conversations/direct'){
+    connects++;
+    const {userId}=route.request().postDataJSON();
+    connectTargets.push(userId);
+    await new Promise(r=>setTimeout(r,120));
+    if(failConnect)return route.fulfill({status:503,json:{code:'SERVICE_UNAVAILABLE',message:'暂时无法加入对话，请重试'}});
+    data={...conversation,peer:people.find(person=>person.id===userId)};
+   }
    else if(path==='/conversations')data={items:[conversation]};
    else if(path.endsWith('/messages')&&route.request().method()==='POST'){const body=route.request().postDataJSON();sendIds.push(body.clientMessageId);if(failSend)return route.fulfill({status:503,json:{code:'SERVICE_UNAVAILABLE',message:'Offline test'}});data={...body,id:`message-${body.clientMessageId}`,conversationId:conversation.id,senderId:traveler.id,sequence:storedMessages.length+1,createdAt:new Date().toISOString()};storedMessages.push(data);}
    else if(path.endsWith('/messages'))data={items:storedMessages,nextCursor:null};
@@ -68,7 +82,26 @@ try{
   await page.screenshot({animations:'disabled',path:resolve(output,`earth-${viewport.width}.png`)});
   await inspect(page,'earth',viewport.width);
   if(viewport.width===390){for(const [name,lat,lng]of [['africa',8,18],['americas',18,-90],['pacific',5,-170],['europe',47,10]]){await page.locator('.globe-frame').evaluate((el,pov)=>el.contentWindow.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:pov}),{lat,lng,altitude:2.8});await page.screenshot({animations:'disabled',path:resolve(output,`earth-${name}.png`)});}}
-  await page.locator('.home-search').click();await page.getByPlaceholder('搜索国家或城市').fill('巴黎');await page.locator('.place-result').filter({hasText:'巴黎'}).first().click();await page.frameLocator('.globe-frame').getByRole('button',{name:'巴黎',exact:true}).click();await page.getByRole('button',{name:'寻觅当地人',exact:true}).click();
+  await page.locator('.home-search').click();
+  await page.getByPlaceholder('搜索国家或城市').fill('巴黎');
+  await page.locator('.place-result').filter({hasText:'巴黎'}).first().click();
+  await page.locator('.explore-search-sheet').waitFor({state:'detached'});
+  await page.waitForFunction(id=>window.__globeEvents.some(
+   entry=>entry.event==='cameraChanged'&&entry.data.focusedCityId===id
+  ),city.id);
+  const globe=page.frameLocator('.globe-frame');
+  const marker=globe.locator(`button[data-map-city="${city.id}"]:not(.city-map-label)`);
+  await marker.waitFor();
+  const markerBox=await marker.boundingBox();
+  const canvas=globe.locator('#globe canvas').first();
+  const canvasBox=await canvas.boundingBox();
+  assert(markerBox&&canvasBox,'the located city marker and globe must be visible');
+  // City labels pass pointer gestures to the canvas, which hit-tests this point.
+  await canvas.click({position:{
+   x:markerBox.x+markerBox.width/2-canvasBox.x,
+   y:markerBox.y+markerBox.height/2-canvasBox.y,
+  }});
+  await page.getByRole('dialog',{name:city.name.zh,exact:true}).getByRole('button',{name:'寻觅当地人',exact:true}).click();
   await page.locator('.deck-front .person-photo-name h2').waitFor();await page.locator('.deck-front .cover').evaluate(el=>el.decode());
   assert.equal(await page.locator('.person-card').count(),3);assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   assert.equal(await page.locator('.people-overlay').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0.14)');
@@ -78,12 +111,32 @@ try{
   await page.screenshot({animations:'disabled',path:resolve(output,`people-${viewport.width}.png`),timeout:60000});
   console.log(`Viewport ${viewport.width}: earth and people captured`);
   await inspect(page,'people',viewport.width);
-  const drag=async(ratio,slow=true,vertical=0)=>{const box=await page.locator('.deck-front').boundingBox(),x=box.x+box.width*.45,y=box.y+100;await page.mouse.move(x,y);await page.mouse.down();for(let i=1;i<=12;i++){await page.mouse.move(x+box.width*ratio*i/12,y+vertical*i/12);if(slow)await new Promise(r=>setTimeout(r,22));}await page.mouse.up();};
+  const drag=async ratio=>{
+   const front=page.locator('.earth-panel:not([inert]) .people-deck[data-phase="idle"] .deck-front');
+   await front.waitFor();
+   const box=await front.boundingBox();
+   assert(box,'the active card must have a visible drag surface');
+   const start={x:box.width*.45,y:Math.min(100,box.height*.25)};
+   await front.hover({position:start});
+   const settled=await front.boundingBox();
+   assert(settled,'the active card must stay visible before dragging');
+   const x=settled.x+start.x,y=settled.y+start.y;
+   await page.mouse.down();
+   for(let step=1;step<=12;step++){
+    await page.mouse.move(x+settled.width*ratio*step/12,y);
+    await new Promise(resolve=>setTimeout(resolve,22));
+   }
+   await page.mouse.up();
+  };
   await drag(.24);await page.waitForFunction(()=>document.querySelector('.people-deck')?.dataset.phase==='idle');assert.equal(connects,0);assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   failConnect=true;await drag(.26);await page.locator('.people-overlay .error-box').waitFor();await page.waitForFunction(()=>document.querySelector('.people-deck')?.dataset.phase==='idle');assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   failConnect=false;await drag(.35);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent==='Haruka');assert.equal(connects,2);
   await drag(-.26);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent==='Anna');
-  await page.getByRole('button',{name:'查看主页',exact:true}).click();await page.locator('.public-profile-shell .profile-portrait .cover').waitFor();assert.equal(await page.locator('.public-profile-shell .block-gallery').count(),0);assert.equal(await page.locator('.public-profile-shell .block-intro').count(),1);
+  await page.getByRole('button',{name:'查看主页',exact:true}).click();
+  const publicProfile=page.locator('.public-profile-shell');
+  await publicProfile.locator('.profile-portrait .cover').waitFor();
+  await publicProfile.getByText(people[2].bio,{exact:true}).waitFor();
+  assert.equal(await publicProfile.locator('.photo-wall').count(),0);
   await page.screenshot({animations:'disabled',path:resolve(output,`profile-${viewport.width}.png`)});await inspect(page,'profile',viewport.width);
   const more=page.locator('.public-profile-header').getByRole('button',{name:'更多',exact:true});
   await more.click();await page.keyboard.press('Escape');assert.equal(await more.getAttribute('aria-expanded'),'false');
@@ -93,22 +146,44 @@ try{
   await drag(-.35);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent?.startsWith('Alexandria'));await page.locator('.deck-front .no-image').waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({animations:'disabled',path:resolve(output,`long-name-photo-failure-${viewport.width}.png`)});
   if(viewport.width===390){await page.evaluate(()=>{for(const el of document.querySelectorAll('.people-overlay h1,.person-photo-name h2,.person-interests'))el.style.fontSize=`${parseFloat(getComputedStyle(el).fontSize)*1.25}px`;});const largeCard=await page.locator('.deck-front').boundingBox();assert(largeCard.y+largeCard.height<=nav.y+1);await page.screenshot({animations:'disabled',path:resolve(output,'large-text-390.png')});await page.emulateMedia({reducedMotion:'reduce'});}
-  await page.locator('.bottom-nav').getByRole('button',{name:'聊天',exact:true}).click();await page.locator('.conversation-row').waitFor();await page.screenshot({animations:'disabled',path:resolve(output,`conversations-${viewport.width}.png`)});await inspect(page,'conversations',viewport.width);await page.locator('.conversation-row').click();await page.locator('.chat-prompts').waitFor();assert.equal(await page.locator('.bottom-nav').isVisible(),false);
-  await page.locator('.chat-prompts button').first().click();assert.equal(sendIds.length,0);assert((await page.getByRole('textbox',{name:'消息',exact:true}).inputValue()).length>0);
+  await page.locator('.bottom-nav').getByRole('button',{name:'聊天',exact:true}).click();await page.locator('.conversation-row').waitFor();await page.screenshot({animations:'disabled',path:resolve(output,`conversations-${viewport.width}.png`)});await inspect(page,'conversations',viewport.width);await page.locator('.conversation-row').click();await page.locator('.chat-introduction h2').waitFor();assert.equal(await page.locator('.bottom-nav').isVisible(),false);
+  const composer=page.getByRole('textbox',{name:'消息',exact:true});
+  assert.equal(await page.locator('.chat-prompts').count(),0);assert.equal(await composer.inputValue(),'');assert.equal(sendIds.length,0);
+  await composer.fill('你好，想聊聊这座城市。');
   await page.getByRole('button',{name:'发送',exact:true}).click();await page.locator('.message-info').getByRole('button',{name:'重试',exact:true}).waitFor();failSend=false;await page.locator('.message-info').getByRole('button',{name:'重试',exact:true}).click();await page.locator('.message-row.mine[data-message-sequence="1"]').waitFor();assert.equal(await page.locator('.message-bubble :is(time,.message-info), [aria-label="已发送"]').count(),0);assert.equal(sendIds.length,2);assert.equal(sendIds[0],sendIds[1]);assert.equal(storedMessages.length,1);
-  await page.evaluate(id=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'conversation.read',data:{conversationId:id,userId:'demo-guide-paris',sequence:1}}})),conversation.id);await page.locator('[aria-label="已读"]').waitFor();
+  await page.evaluate(({conversationId,userId})=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{
+   detail:{event:'conversation.read',data:{conversationId,userId,sequence:1}},
+  })),{conversationId:conversation.id,userId:conversation.peer.id});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await page.locator('.message-row.mine .message-info').count(),0);
   await page.screenshot({animations:'disabled',path:resolve(output,`chat-${viewport.width}.png`)});
   await inspect(page,'chat',viewport.width);
-  await page.getByRole('button',{name:'添加附件',exact:true}).click();for(const name of ['图片','联系方式','地点','我的服务','行程与评价'])assert(await page.getByRole('dialog').getByRole('button',{name,exact:true}).isVisible());
+  await page.getByRole('button',{name:'添加附件',exact:true}).click();for(const name of ['图片','联系方式','地点','行程与评价'])assert(await page.getByRole('dialog').getByRole('button',{name,exact:true}).isVisible());
+  assert.equal(await page.getByRole('dialog').getByRole('button',{name:'我的服务',exact:true}).count(),0);
   await page.screenshot({animations:'disabled',path:resolve(output,`attachments-${viewport.width}.png`)});await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
   if(viewport.width===390){
    await page.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('dialog').getByRole('group',{name:'界面语言'}).getByRole('button',{name:'English',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
    await page.locator('.bottom-nav').getByRole('button',{name:'Explore',exact:true}).click();await page.getByRole('button',{name:'View profile',exact:true}).waitFor();await page.screenshot({animations:'disabled',path:resolve(output,'people-390-en.png')});assert.equal(await page.locator('html').getAttribute('lang'),'en');
    await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('dialog').getByRole('group',{name:'Interface language'}).getByRole('button',{name:'简体中文',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'退出登录',exact:true}).click();await page.getByRole('dialog',{name:'确认退出登录',exact:true}).getByRole('button',{name:'确认退出',exact:true}).click();
-   await page.locator('.bottom-nav').getByRole('button',{name:'地球',exact:true}).click();const beforeAuth=connects;await drag(.35);await page.locator('form.auth-form').waitFor();await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();assert.equal(connects,beforeAuth);
-   await drag(.35);await page.locator('form.auth-form').getByLabel('邮箱',{exact:true}).fill('fixture@yotrip.test');await page.locator('form.auth-form').getByLabel('密码',{exact:true}).fill('FixturePassword123!');await page.locator('form.auth-form button[type="submit"]').click();await page.waitForFunction(()=>!document.querySelector('.person-photo-name'));assert.equal(connects,beforeAuth+1);
+   await page.getByRole('button',{name:'开始我的主页',exact:true}).waitFor();
+   await page.locator('.bottom-nav').getByRole('button',{name:'地球',exact:true}).click();
+   const beforeAuth=connects;
+   const auth=page.getByRole('dialog',{name:'欢迎来到 YoTrip',exact:true});
+   await drag(.35);
+   await auth.waitFor();
+   await auth.getByRole('button',{name:'关闭',exact:true}).click();
+   await auth.waitFor({state:'hidden'});
+   assert.equal(connects,beforeAuth);
+   await drag(.35);
+   await auth.getByLabel('邮箱',{exact:true}).fill('fixture@yotrip.test');
+   await auth.getByLabel('密码',{exact:true}).fill('FixturePassword123!');
+   const resumed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/conversations/direct'&&response.request().method()==='POST');
+   await auth.getByRole('button',{name:'进入我的世界',exact:true}).click();
+   assert.equal((await resumed).status(),200);
+   await auth.waitFor({state:'hidden'});
+   assert.deepEqual(connectTargets.slice(beforeAuth),[people.at(-1).id]);
   }
-  checks.push({viewport:viewport.width,globe:true,cardStack:true,slowReturn:true,failedConnectRestored:true,swipeOnly:true,profileReturn:true,emptyGalleryHidden:true,promptsNeverAutoSend:true,retryIdempotent:true,readReceipt:true,attachments:true,longName:true,photoFailure:true,largeText:viewport.width===390?true:null,english:viewport.width===390?true:null,authCancelAndResume:viewport.width===390?true:null});
+  checks.push({viewport:viewport.width,globe:true,cardStack:true,slowReturn:true,failedConnectRestored:true,swipeOnly:true,profileReturn:true,emptyGalleryHidden:true,manualFirstMessage:true,retryIdempotent:true,readReceiptHidden:true,attachments:true,longName:true,photoFailure:true,largeText:viewport.width===390?true:null,english:viewport.width===390?true:null,authCancelAndResume:viewport.width===390?true:null});
   const video=page.video();await context.close();if(video)await video.saveAs(resolve(output,'mobile-web-interactions.webm'));
  }
  assert.deepEqual(errors,[]);

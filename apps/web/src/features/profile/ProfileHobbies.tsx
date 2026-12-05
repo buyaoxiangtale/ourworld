@@ -93,7 +93,7 @@ export function InterestsDialog({onClose,onDone,initialUser,layout}:{onClose:()=
    await refreshUser();toast(t('爱好已更新','Hobbies updated'));onDone();
   }catch(error){setError(errorMessage(error));}finally{setBusy(false);}
  };
- return <Modal title={t('我的爱好','My hobbies')} className="profile-hobbies-editor" onClose={close}
+ return <Modal profileEditor title={t('我的爱好','My hobbies')} className="profile-hobbies-editor" onClose={close}
   headerAction={<IconButton type="button" label={t('取消','Cancel')} disabled={waiting} onClick={close}><X size={21}/></IconButton>}
   footer={<Button type="button" busy={busy} disabled={waiting||selected.length>HOBBY_LIMIT} onClick={()=>void save()}>{t('保存爱好','Save hobbies')}</Button>}>
   <div className="profile-hobbies-toolbar">

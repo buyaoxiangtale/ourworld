@@ -44,6 +44,18 @@ internal fun profileBlockVisible(resource:JSONObject,block:JSONObject):Boolean {
 
 internal data class ProfileChip(val label:String,val value:String?,val critical:Boolean=false,val onFill:()->Unit={})
 
+internal val profileGenders = listOf("male", "female", "other")
+internal fun genderLabel(vm:WorldModel, value:String):String = when (value) {
+    "male" -> vm.t("男", "Male")
+    "female" -> vm.t("女", "Female")
+    "other" -> vm.t("其他", "Other")
+    else -> ""
+}
+
+internal fun JSONObject.canOfferServices():Boolean =
+    s("providerStatus") == "approved" && (s("accountType") in listOf("guide", "agency", "demo") || optBoolean("guideVerified") ||
+        listOf("city-local-", "demo-", "load-").any { s("id").startsWith(it) })
+
 internal fun priceRangeText(vm:WorldModel,range:JSONObject):String {
     val unit=when(range.s("unit")){"hour"->vm.t("小时","hour");"half-day"->vm.t("半日","half-day");"experience"->vm.t("次","experience");else->vm.t("天","day")}
     return "${range.s("currency")} ${range.d("min").trim0()}–${range.d("max").trim0()} / $unit"
@@ -66,8 +78,9 @@ private fun Modifier.dashedAccentEdge():Modifier=drawBehind{
     val photos=if(galleryPhotos.isNotEmpty())galleryPhotos else vm.profile.a("posts").objects().flatMap{p->p.a("images").let{a->(0 until a.length()).map{a.optString(it)}}}.filter{it.isNotBlank()}
     val promptBlocks=blocks.filter{it.s("type")=="prompts"}
     val promptAnswers=promptBlocks.flatMap{b->b.a("prompts").objects()}.filter{it.s("answer").isNotBlank()}
-    val hasPrice=!user.isNull("priceRange")
-    val completeness=(if(hasPrice)30 else 0)+(if(galleryPhotos.size>=3)30 else 0)+(if(promptAnswers.isNotEmpty())25 else 0)+(if(user.s("bio").isNotBlank())15 else 0)
+    val service = user.canOfferServices()
+    val hasPrice=service&&!user.isNull("priceRange")
+    val completeness=(if(!service||hasPrice)30 else 0)+(if(galleryPhotos.size>=3)30 else 0)+(if(promptAnswers.isNotEmpty())25 else 0)+(if(user.s("bio").isNotBlank())15 else 0)
     Column(Modifier.fillMaxSize().background(OWVisual.bg)){
         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=vm::back){Icon(Icons.Outlined.ArrowBack,vm.t("返回","Back"))}
@@ -81,20 +94,21 @@ private fun Modifier.dashedAccentEdge():Modifier=drawBehind{
                 ProfileBadges(vm,user)
                 val meta=buildList{
                     if(!user.isNull("rating"))add("★ ${user.d("rating").trim0()}")
-                    if(!user.isNull("experienceYears"))add(vm.t("${user.d("experienceYears").toInt()} 年经验","${user.d("experienceYears").toInt()} yrs"))
+                    if(service&&!user.isNull("experienceYears"))add(vm.t("${user.d("experienceYears").toInt()} 年经验","${user.d("experienceYears").toInt()} yrs"))
                     if(languages.isNotEmpty())add(languages.take(3).joinToString(" / "))
                 }.filter{it.isNotBlank()}.joinToString(" · ")
                 if(meta.isNotEmpty())Text(meta,fontSize=14.sp,color=OWVisual.inkMuted)
                 if(hasPrice)Text(priceRangeText(vm,user.o("priceRange")),fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=OWVisual.accent)
-                else Text(if(owner)vm.t("价格待定 · 补充报价","Price not set · Add pricing") else vm.t("价格待定","Price not set"),fontSize=14.sp,color=OWVisual.inkFaint,modifier=if(owner)Modifier.clickable{vm.editProfileCard("gallery")} else Modifier)
+                else if(service) Text(if(owner)vm.t("价格待定 · 补充报价","Price not set · Add pricing") else vm.t("价格待定","Price not set"),fontSize=14.sp,color=OWVisual.inkFaint,modifier=if(owner)Modifier.clickable{vm.editProfileCard("gallery")} else Modifier)
                 if(blocks.none{it.s("type")=="intro"})Text(user.s("bio"),fontSize=16.sp)
             }
-            if(owner && completeness<100 && !bannerDismissed)ProfileCompletenessBanner(vm,completeness,hasPrice,galleryPhotos.size>=3,promptAnswers.isNotEmpty()){bannerDismissed=true}
-            ProfileChipRow(listOf(
+            if(owner && completeness<100 && !bannerDismissed)ProfileCompletenessBanner(vm,completeness,!service||hasPrice,galleryPhotos.size>=3,promptAnswers.isNotEmpty()){bannerDismissed=true}
+            ProfileChipRow(listOfNotNull(
+                ProfileChip(vm.t("性别","Gender"),genderLabel(vm,user.s("gender")).ifEmpty{null}){vm.route="settings"},
                 ProfileChip(vm.t("服务城市","Service cities"),cities.joinToString(" · "){it.localized("name",vm.locale)}.ifEmpty{null},false){vm.route="settings"},
-                ProfileChip(vm.t("从业年限","Experience"),if(!user.isNull("experienceYears"))vm.t("${user.d("experienceYears").toInt()} 年","${user.d("experienceYears").toInt()} yrs") else null,false){vm.route="settings"},
+                if(service)ProfileChip(vm.t("从业年限","Experience"),if(!user.isNull("experienceYears"))vm.t("${user.d("experienceYears").toInt()} 年","${user.d("experienceYears").toInt()} yrs") else null,false){vm.route="settings"} else null,
                 ProfileChip(vm.t("语言","Languages"),languages.joinToString(" / ").ifEmpty{null},false){vm.editProfileCard("gallery")},
-                ProfileChip(vm.t("报价区间","Price range"),if(hasPrice)priceRangeText(vm,user.o("priceRange")) else null,true){vm.editProfileCard("gallery")},
+                if(service)ProfileChip(vm.t("报价区间","Price range"),if(hasPrice)priceRangeText(vm,user.o("priceRange")) else null,true){vm.editProfileCard("gallery")} else null,
                 ProfileChip(vm.t("学校与学历","School & education"),educationText(vm,user).ifBlank{null},false){vm.route="settings"},
                 ProfileChip(vm.t("专长","Skills"),tags.joinToString(" · ").ifEmpty{null},false){vm.route="settings"}
             ),owner)
@@ -108,14 +122,19 @@ private fun Modifier.dashedAccentEdge():Modifier=drawBehind{
     }
 }
 
-@Composable fun ProfileBadges(vm:WorldModel,user:JSONObject){
+@Composable fun ProfileBadges(vm:WorldModel,user:JSONObject,showEmail:Boolean=true){
     val badges=buildList{
-        if(user.s("id").startsWith("demo-") || user.s("id").startsWith("load-"))add(Triple(Icons.Outlined.SmartToy,vm.t("AI 演示人物","AI demo profile"),OWVisual.inkMuted))
-        if(user.optBoolean("verified"))add(Triple(Icons.Outlined.Verified,vm.t("邮箱已验证","Email verified"),OWVisual.inkMuted))
-        if(user.s("accountType")=="agency")add(if(user.s("providerStatus")=="approved")Triple(Icons.Outlined.EmojiEvents,vm.t("认证旅行社","Certified agency"),OWVisual.focus) else Triple(Icons.Outlined.HourglassEmpty,vm.t("旅行社认证审核中","Agency certification pending"),OWVisual.focus))
-        else if(user.s("providerStatus")=="approved")add(Triple(Icons.Outlined.Check,vm.t("个人导游","Personal guide"),OWVisual.accent))
+        val type = user.s("accountType")
+        val demo = type == "demo" || listOf("demo-", "load-", "city-local-").any { user.s("id").startsWith(it) }
+        val approved = user.s("providerStatus") == "approved"
+        add(when {
+            demo -> Triple(Icons.Outlined.SmartToy, vm.t("演示账号", "Demo account"), OWVisual.inkMuted)
+            approved && type == "agency" -> Triple(Icons.Outlined.EmojiEvents, vm.t("认证旅行社", "Certified agency"), OWVisual.focus)
+            approved && (type == "guide" || user.optBoolean("guideVerified")) -> Triple(Icons.Outlined.Check, vm.t("专业向导", "Professional guide"), OWVisual.accent)
+            else -> Triple(Icons.Outlined.Person, vm.t("旅行者", "Traveller"), OWVisual.inkMuted)
+        })
+        if (showEmail && user.optBoolean("verified")) add(Triple(Icons.Outlined.Verified, vm.t("邮箱已验证", "Email verified"), OWVisual.inkMuted))
     }
-    if(badges.isEmpty())return
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
         badges.forEach{(icon,label,tint)->
             Surface(color=tint.copy(alpha=.14f),shape=RoundedCornerShape(999.dp)){Row(Modifier.padding(horizontal=10.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){Icon(icon,null,Modifier.size(13.dp),tint=tint);Text(label,fontSize=11.sp,fontWeight=FontWeight.Medium,color=tint)}}

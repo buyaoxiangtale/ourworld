@@ -2,13 +2,14 @@ import {ImagePlus, Pencil} from 'lucide-react';
 import type {ProfileLayout} from '@yotrip/contracts';
 import {useApp} from '../../context';
 import {Cover} from '../../ui';
-import {photoWallPhotoKey, readPhotoWall} from './profile-content';
+import {photoWallPhotoKey, readPhotoWall, resolveMainPhotos} from './profile-content';
 
 export type PhotoWallEditTarget = 'slogan';
 
-export function ProfilePhotoWall({layout, photos, onOpenPhoto, onEdit}: {
+export function ProfilePhotoWall({layout, photos, headingId = 'owner-photos-title', onOpenPhoto, onEdit}: {
  layout: ProfileLayout | null;
  photos: string[];
+ headingId?: string;
  onOpenPhoto: (index: number) => void;
  onEdit?: (target?: PhotoWallEditTarget) => void;
 }) {
@@ -17,8 +18,9 @@ export function ProfilePhotoWall({layout, photos, onOpenPhoto, onEdit}: {
  if (!onEdit && !photos.length && !slogan) return null;
  const primary: {url: string; index: number}[] = [];
  const secondary: typeof primary = [];
+ const mainPhotos = resolveMainPhotos(photos, featuredPhotos);
  photos.forEach((url, index) => {
-  const column = featuredPhotos.has(photoWallPhotoKey(url)) ? primary : secondary;
+  const column = mainPhotos.has(photoWallPhotoKey(url)) ? primary : secondary;
   column.push({url, index});
  });
 
@@ -36,9 +38,9 @@ export function ProfilePhotoWall({layout, photos, onOpenPhoto, onEdit}: {
   </figure>;
  };
 
- return <section className="owner-section photo-wall" aria-labelledby="owner-photos-title">
+ return <section className="owner-section photo-wall" aria-labelledby={headingId}>
   <div className="photo-wall-header">
-   <h2 id="owner-photos-title">{t('我的足迹', 'My footprints')}</h2>
+   <h2 id={headingId}>{t('我的足迹', 'My footprints')}</h2>
    {onEdit&&<button type="button" className="photo-wall-manage" onClick={() => onEdit()}>
     <Pencil size={14} aria-hidden="true" />{t('编辑照片墙', 'Edit photo wall')}
    </button>}

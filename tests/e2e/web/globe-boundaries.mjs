@@ -8,13 +8,30 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
 process.env.PLAYWRIGHT_BROWSERS_PATH=resolve(root,'.playwright-browsers');
 const {chromium}=await import('playwright');
 const {preview}=await import('vite');
-const server=await preview({configFile:resolve(root,'apps/web/vite.config.ts'),root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:0,strictPort:true}});
-const base=`http://127.0.0.1:${server.httpServer.address().port}`;
+const served=process.env.YOTRIP_WEB_URL;
+const server=served?null:await preview({configFile:resolve(root,'apps/web/vite.config.ts'),root:resolve(root,'apps/web'),preview:{host:'127.0.0.1',port:0,strictPort:true}});
+const base=served??`http://127.0.0.1:${server.httpServer.address().port}`;
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu','--enable-unsafe-swiftshader']});
 const output=resolve(root,'artifacts/deep-sea');await mkdir(output,{recursive:true});
 const errors=[],external=[],countries=[];
 const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
-await context.addInitScript(()=>{window.__events=[];window.AndroidGlobe={postMessage:json=>window.__events.push(JSON.parse(json))};window.addEventListener('message',e=>{if(e.data?.bridgeVersion===1)window.__events.push(e.data);});});
+await context.addInitScript(()=>{
+ window.__events=[];window.AndroidGlobe={postMessage:json=>window.__events.push(JSON.parse(json))};
+ window.addEventListener('message',e=>{if(e.data?.bridgeVersion===1)window.__events.push(e.data);});
+ window.__borderOpacity=[];
+ const gl=WebGL2RenderingContext.prototype;
+ const getUniform=gl.getUniformLocation,setFloat=gl.uniform1f;
+ const lineOpacityUniforms=new WeakSet();
+ gl.getUniformLocation=function(program,name){
+  const location=getUniform.call(this,program,name);
+  if(location&&name==='opacity'&&this.getAttribLocation(program,'instanceStart')>=0)lineOpacityUniforms.add(location);
+  return location;
+ };
+ gl.uniform1f=function(location,value){
+  if(lineOpacityUniforms.has(location))window.__borderOpacity.push(value);
+  setFloat.call(this,location,value);
+ };
+});
 await context.route('**/api/v1/**',async route=>{
  assert.equal(route.request().method(),'GET','desktop reference check only reads public data');
  const url=new URL(route.request().url());
@@ -41,6 +58,8 @@ const tapCountryTwice=async(name,lat,lng)=>{
  const pov={lat,lng,altitude:initialAltitude};
  await page.evaluate(()=>window.__events=[]);
  await tapGlobe(195,422,pov);
+ const lock=await page.evaluate(()=>window.__events.find(e=>e.event==='countryLocked'));
+ assert.equal(lock?.data.geoName,name,`${name}: the first tap announces the country lock during focus`);
  await waitForCountryZoom();
  const focusedAltitude=await page.evaluate(()=>window.__events.filter(e=>e.event==='cameraChanged').at(-1).data.altitude);
  assert.equal(await page.evaluate(()=>window.__events.filter(e=>e.event==='placeSelected').length),0,`${name}: first tap only focuses, with no duplicate selection from the pointer fallback`);
@@ -73,10 +92,6 @@ try{
  await waitForCountryZoom();
  const coldChina=await page.evaluate(()=>window.__events.filter(e=>e.event==='cameraChanged').at(-1).data);
  assert(coldChina.lat>25&&coldChina.lng>95&&coldChina.lng<115,'the opening tap focuses China');
- const projectedDiameter=altitude=>1/Math.sqrt((altitude+1)**2-1);
- const focusedWidth=altitude=>.75*projectedDiameter(altitude)/projectedDiameter(initialAltitude);
- const chinaWidth=focusedWidth(coldChina.altitude);
- assert(Math.abs(chinaWidth-1.43)<.02,'China uses the closer country framing on a phone');
  await page.locator('[data-kind="locked-country"]').waitFor();
  assert.equal(await page.evaluate(()=>window.__events.filter(e=>e.event==='placeSelected').length),0,'the first tap only focuses the country');
  await page.addStyleTag({content:'#twinkle{visibility:hidden}'});
@@ -94,6 +109,7 @@ try{
  assert.equal(countrySelection?.place?.id,china.id,'another tap on the country opens the country');
  await page.evaluate(()=>window.__events=[]);
  await command('focusPlace',{place:china,locateOnly:true});
+ assert.equal(await page.evaluate(()=>window.__events.find(e=>e.event==='countryLocked')?.data.place?.id),china.id,'locating a search result announces the country lock');
  assert.equal(await page.evaluate(()=>window.__events.filter(e=>e.event==='placeSelected').length),0,'locating a country from search does not open details');
  const label=page.locator('[data-kind="locked-country"]');
  const offset=await label.evaluate(element=>{
@@ -105,6 +121,7 @@ try{
  const searchedChina=await page.evaluate(()=>window.__events.findLast(event=>event.event==='cameraChanged').data);
  assert.ok(Math.abs(searchedChina.lat-coldChina.lat)<.01&&Math.abs(searchedChina.lng-coldChina.lng)<.01,
   'tap and search frame the same geometric center, independent of the catalogue coordinates');
+ assert.ok(Math.abs(searchedChina.altitude-coldChina.altitude)<.01,'tap and search use the same fitted zoom');
  await tapGlobe(195,422);
  await page.waitForFunction(id=>window.__events.some(e=>e.event==='placeSelected'&&e.data.place?.id===id),china.id);
  await page.evaluate(()=>window.__events=[]);
@@ -127,20 +144,21 @@ try{
  await command('setMarkers',{places:[]});
  // New Zealand anchors inland on the North Island: an archipelago's centroid often
  // falls in open water at 1:110m resolution.
- for(const [name,lat,lng]of [['Germany',51,10],['Indonesia',-7.6,110.2],['New Zealand',-38.4,176.0],['Russia',66,179]]){
+ for(const [name,lat,lng]of [['Germany',51,10],['Belgium',50.7,4.6],['Indonesia',-7.6,110.2],['New Zealand',-38.4,176.0],['Russia',66,179]]){
   const selection=await tapCountryTwice(name,lat,lng);
   countries.push({name,lat,lng,geoId:selection.geoId,focusedAltitude:selection.focusedAltitude,selected:true,tap:true,twoStep:true});
  }
- assert(countries.find(country=>country.name==='Russia').focusedAltitude>countries.find(country=>country.name==='Germany').focusedAltitude,'a larger country keeps a wider view');
- const germanyWidth=focusedWidth(countries.find(country=>country.name==='Germany').focusedAltitude);
- const russiaWidth=focusedWidth(countries.find(country=>country.name==='Russia').focusedAltitude);
- assert(Math.abs(germanyWidth-1.62*1.43/1.14)<.03&&Math.abs(russiaWidth-1.287)<.02,'both smaller and larger countries use the closer framing');
+ const focusAltitude=name=>countries.find(country=>country.name===name).focusedAltitude;
+ assert(focusAltitude('Russia')>coldChina.altitude&&coldChina.altitude>focusAltitude('Germany'),
+  'different country sizes produce different zoom levels');
+ assert(focusAltitude('Germany')>focusAltitude('Belgium'),'the closer framing still distinguishes smaller countries');
  // Compare rendered frames after the camera settles, with background twinkles hidden.
  const firstFocus={lat:-38.4,lng:176,altitude:initialAltitude};
  await page.mouse.click(10,10);
  await page.evaluate(()=>window.__events=[]);
  await tapGlobe(195,422,firstFocus);
  await waitForCountryZoom();
+ await page.waitForFunction(()=>window.__borderOpacity.at(-1)>=.969);
  const locked=await canvas.screenshot();
  await page.waitForTimeout(500);
  assert(locked.equals(await canvas.screenshot()),'the first country tap stops rotation after focusing');
@@ -190,6 +208,22 @@ try{
  assert.equal(taiwan.geoName,'China','Taiwan must resolve to China');
  assert.equal(String(taiwan.geoId),'156');
  countries.push({name:'Taiwan',lat:23.7,lng:121,geoId:taiwan.geoId,selected:true,mergedInto:'China'});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await command('setMarkers',{places:[],cityDetail:true});
+ await page.evaluate(()=>window.__events=[]);
+ await tapGlobe(195,422,{lat:50.7,lng:4.6,altitude:initialAltitude});
+ const fittedBelgium=await page.evaluate(()=>window.__events.findLast(e=>e.event==='cameraChanged').data);
+ assert(fittedBelgium.altitude<.34,'small countries can be framed at regional zoom');
+ await tapGlobe(195,422);
+ assert.equal(await page.evaluate(()=>window.__events.find(e=>e.event==='placeSelected')?.data.geoName),'Belgium',
+  'a second tap still opens the country at its fitted zoom');
+ await page.evaluate(()=>window.__events=[]);
+ await tapGlobe(195,422,{...fittedBelgium,altitude:fittedBelgium.altitude/2});
+ assert.equal(await page.evaluate(()=>window.__events.some(e=>e.event==='cityAreaTapped')),true,
+  'zooming closer to the country still enables city-area taps');
+ await command('clearCountryFocus',{});
+ await command('setMarkers',{places:[]});
+ await page.emulateMedia({reducedMotion:'no-preference'});
  const city={id:'test-paris',kind:'city',name:{zh:'巴黎',en:'Paris'},lat:48.86,lng:2.35};
  await page.evaluate(city=>{window.__events=[];for(const [event,data]of [['focusPlace',{place:city}],['setActive',{active:false}]])window.YoTripGlobe.receive({bridgeVersion:1,event,data});},city);
  const frozen=await page.evaluate(()=>window.__events.filter(e=>e.event==='cameraChanged').at(-1)?.data);
@@ -197,6 +231,27 @@ try{
  await page.mouse.click(195,422);await page.mouse.move(195,422);await page.mouse.down();await page.mouse.move(285,440,{steps:8});await page.mouse.up();
  await new Promise(r=>setTimeout(r,180));assert.equal(await page.evaluate(()=>window.__events.filter(e=>e.event==='placeSelected').length),0);
  await command('setActive',{active:true});await command('restoreCamera',frozen);
+ const overview={lat:46,lng:2,altitude:initialAltitude};
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await command('restoreCamera',overview);
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.evaluate(pose=>{
+  window.__borderOpacity=[];
+  window.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:pose});
+ },{...overview,altitude:.95});
+ await page.waitForFunction(()=>window.__borderOpacity.at(-1)>=.969);
+ const borderOpacity=await page.evaluate(()=>window.__borderOpacity);
+ assert.ok(borderOpacity.length>1&&borderOpacity[0]<.969,'a fast zoom still reveals country lines across several frames');
+ assert.ok(borderOpacity.every((opacity,index)=>!index||opacity>=borderOpacity[index-1]-.001),'country lines brighten without a jump back when the detailed atlas takes over');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto(base+'/globe/index.html');
+ await page.waitForFunction(()=>window.__events.some(e=>e.event==='rendererReady'));
+ await command('setMarkers',{places:[],cityDetail:true});
+ const singapore={id:'test-singapore',kind:'country',name:{zh:'新加坡',en:'Singapore'},lat:1.35,lng:103.82};
+ await command('focusPlace',{place:singapore,locateOnly:true});
+ await page.waitForFunction(()=>window.__events.some(e=>e.event==='countryLocked'&&e.data.place?.id==='test-singapore'));
+ const fittedSingapore=await page.evaluate(()=>window.__events.findLast(e=>e.event==='cameraChanged').data);
+ assert(fittedSingapore.altitude<fittedBelgium.altitude,'Singapore loads detailed bounds and fits from a fresh globe');
  for(const viewport of [{width:1440,height:900},{width:768,height:1024}]){
   await page.setViewportSize(viewport);await page.goto(base);await page.waitForFunction(()=>window.__events.some(e=>e.event==='rendererReady'));
   await page.screenshot({path:resolve(output,`earth-ready-${viewport.width}.png`)});
@@ -204,4 +259,4 @@ try{
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  const report={countries,coldChina,twoStepCountrySelection:true,manualRotationWhileLocked:true,zoomRetainedOnUnlock:true,focusCompletesBeforeFreeze:true,inactiveGlobeIgnoresTouch:true,externalRequests:external,errors,device:false};
  await writeFile(resolve(output,'globe-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
-}catch(error){await page.screenshot({path:resolve(output,'globe-test-failure.png')}).catch(()=>{});console.error(JSON.stringify({errors,external,countries,events:await page.evaluate(()=>window.__events).catch(()=>null),url:page.url()}));throw error;}finally{await browser.close();await server.httpServer.close();}
+}catch(error){await page.screenshot({path:resolve(output,'globe-test-failure.png')}).catch(()=>{});console.error(JSON.stringify({errors,external,countries,events:await page.evaluate(()=>window.__events).catch(()=>null),url:page.url()}));throw error;}finally{await browser.close();await server?.httpServer.close();}

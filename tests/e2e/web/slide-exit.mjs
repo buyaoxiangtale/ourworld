@@ -9,7 +9,7 @@ const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--
 const checks=[],errors=[],samples=[];const check=(value,label)=>{assert(value,label);checks.push(label);};
 try{
  for(const width of [390,1280]){
-  const user={id:'exit-fixture',name:'动画测试',avatar:'',bio:'原有个人简介',verified:true,providerStatus:'approved',role:'user',accountType:'individual',tags:['摄影'],cityIds:['city-paris'],languages:['English'],priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
+  const user={id:'exit-fixture',name:'动画测试',avatar:'',bio:'原有个人简介',verified:true,providerStatus:'approved',role:'user',accountType:'guide',tags:['摄影'],cityIds:['city-paris'],languages:['English'],priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
   const city={id:'city-paris',kind:'city',name:{zh:'巴黎',en:'Paris'},country:'France',lat:48.86,lng:2.35,description:{zh:'沿着河岸散步。',en:'Walk along the river.'},image:''};
   const country={...city,id:'country-france',kind:'country',name:{zh:'法国',en:'France'}};
   const packages=[{id:'package-fixture',userId:user.id,title:'城市漫步',description:'认识巴黎',cityIds:[city.id],price:'100',currency:'CNY',unit:'day',status:'published',image:''}];
@@ -49,20 +49,25 @@ try{
    check(result.same,`${width}/${label}: repeated close clicks do not restart or submit the overlay`);
    await target.waitFor({state:'hidden'});check(await page.locator('[data-slide-exiting]').count()===0,`${width}/${label}: completed animations remove the overlay`);
   };
+  const closeEditor=async(target,action,label)=>{
+   await action();
+   await target.waitFor({state:'hidden'});
+   check(await page.locator('[data-slide-exiting]').count()===0,`${width}/${label}: the centered dialog closes without leaving an overlay`);
+  };
   const openBio=async()=>{await page.getByRole('button',{name:'编辑个人简介',exact:true}).click();return dialog('编辑个人简介');};
-  let target=await openBio();await exit(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'bio cancel');
-  target=await openBio();await exit(target,()=>page.keyboard.press('Escape'),'bio Escape');
-  target=await openBio();await exit(target,()=>page.mouse.click(width/2,8),'bio backdrop');
+  let target=await openBio();await closeEditor(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'bio cancel');
+  target=await openBio();await closeEditor(target,()=>page.keyboard.press('Escape'),'bio Escape');
+  target=await openBio();await closeEditor(target,()=>page.mouse.click(width/2,8),'bio backdrop');
   target=await openBio();await target.getByRole('textbox',{name:'个人简介',exact:true}).fill('更新后的个人简介');failBio=true;await target.getByRole('button',{name:'保存',exact:true}).click();await target.getByRole('alert').waitFor();
   check(await target.getAttribute('data-slide-exiting')===null&&user.bio==='原有个人简介',`${width}: failed saves keep the editor open`);
-  await exit(target,()=>target.getByRole('button',{name:'保存',exact:true}).click(),'bio save');check(user.bio==='更新后的个人简介',`${width}: saved bio survives the exit`);
+  await closeEditor(target,()=>target.getByRole('button',{name:'保存',exact:true}).click(),'bio save');check(user.bio==='更新后的个人简介',`${width}: saved bio survives the exit`);
   for(const action of ['取消','保存爱好']){
    await page.locator('.owner-interest-card').first().click();target=dialog('我的爱好');
    await target.getByRole('button',{name:action,exact:true}).click();
    await target.waitFor({state:'hidden'});
    check(await page.locator('[data-slide-exiting]').count()===0,`${width}: hobby modal closes after ${action} without a sliding overlay`);
   }
-  for(const [trigger,title,save] of [['编辑 服务城市','服务城市','保存所选城市（1）'],['编辑 语言','服务语言','保存所选语言（1）']]){
+  for(const [trigger,title,save] of [['编辑 服务城市','服务城市','保存'],['编辑 语言','服务语言','保存']]){
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);
    if(title==='服务城市'){
     await target.evaluate(panel=>Promise.all(panel.getAnimations().map(animation=>animation.finished)));
@@ -70,15 +75,15 @@ try{
     check(panel.x>=frame.x&&panel.y>=frame.y&&panel.x+panel.width<=frame.x+frame.width&&panel.y+panel.height<=frame.y+frame.height,
      `${width}: the city picker stays within the app frame`);
    }
-   await exit(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),`${title} back`);
-   await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);await target.getByRole('button',{name:save,exact:true}).waitFor();await exit(target,()=>target.getByRole('button',{name:save,exact:true}).click(),`${title} save`);
+   await closeEditor(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),`${title} back`);
+   await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);await target.getByRole('button',{name:save,exact:true}).waitFor();await closeEditor(target,()=>target.getByRole('button',{name:save,exact:true}).click(),`${title} save`);
   }
-  await page.getByRole('button',{name:'我的服务套餐',exact:true}).click();await dialog('可以一起体验的事').getByRole('button',{name:'编辑',exact:true}).click();await dialog('服务详情').getByRole('button',{name:'选择服务城市',exact:true}).click();target=dialog('服务城市');await exit(target,()=>target.getByRole('button',{name:'确定所选城市（1）',exact:true}).click(),'package cities confirm');
+  await page.getByRole('button',{name:'我的服务套餐',exact:true}).click();await dialog('可以一起体验的事').getByRole('button',{name:'编辑',exact:true}).click();await dialog('服务详情').getByRole('button',{name:'选择服务城市',exact:true}).click();target=dialog('服务城市');await closeEditor(target,()=>target.getByRole('button',{name:'确定所选城市（1）',exact:true}).click(),'package cities confirm');
   await dialog('服务详情').getByRole('button',{name:'关闭',exact:true}).click();await dialog('可以一起体验的事').getByRole('button',{name:'关闭',exact:true}).click();
-  await page.getByRole('button',{name:'预览照片',exact:true}).click();target=dialog('我的照片');await exit(target,()=>target.getByRole('button',{name:'关闭照片',exact:true}).click(),'photo viewer close');
-  target=await openBio();await exit(target,()=>target.getByRole('button',{name:'取消',exact:true}).evaluate(button=>button.click()),'close during entrance',false);
-  target=await openBio();await target.getByRole('textbox',{name:'个人简介',exact:true}).fill('取消后不应保留的草稿');await target.evaluate(element=>element.dataset.previousEditor='true');await target.getByRole('button',{name:'取消',exact:true}).evaluate(button=>button.click());await page.locator('[data-slide-exiting]').waitFor();await page.getByRole('button',{name:'编辑个人简介',exact:true}).evaluate(button=>button.click());target=dialog('编辑个人简介');
-  check(await target.getAttribute('data-previous-editor')===null&&await target.getByRole('textbox',{name:'个人简介',exact:true}).inputValue()===user.bio,`${width}: reopening during exit starts a fresh editor without cancelled input`);await exit(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'reopened editor cancel');
+  await page.getByRole('button',{name:'查看第 1 张照片',exact:true}).click();target=dialog('我的照片');await exit(target,()=>target.getByRole('button',{name:'关闭照片',exact:true}).click(),'photo viewer close');
+  target=await openBio();await closeEditor(target,()=>target.getByRole('button',{name:'取消',exact:true}).evaluate(button=>button.click()),'close during entrance');
+  target=await openBio();await target.getByRole('textbox',{name:'个人简介',exact:true}).fill('取消后不应保留的草稿');await target.evaluate(element=>element.dataset.previousEditor='true');await target.getByRole('button',{name:'取消',exact:true}).evaluate(button=>button.click());await target.waitFor({state:'hidden'});await page.getByRole('button',{name:'编辑个人简介',exact:true}).evaluate(button=>button.click());target=dialog('编辑个人简介');
+  check(await target.getAttribute('data-previous-editor')===null&&await target.getByRole('textbox',{name:'个人简介',exact:true}).inputValue()===user.bio,`${width}: reopening after cancel starts a fresh editor without cancelled input`);await closeEditor(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'reopened editor cancel');
   await page.emulateMedia({reducedMotion:'reduce'});target=await openBio();await target.getByRole('button',{name:'取消',exact:true}).click();await target.waitFor({state:'hidden'});check(await page.locator('[data-slide-exiting]').count()===0,`${width}: reduced motion closes immediately without leaving an overlay`);await page.emulateMedia({reducedMotion:'no-preference'});
   await page.getByRole('button',{name:'地球',exact:true}).click();await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();target=dialog('探索地点');await exit(target,()=>target.getByRole('button',{name:'关闭',exact:true}).click(),'map search close');
   await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();await openLocatedFixture(page,dialog('探索地点').locator('.place-result').first(),city);target=dialog('巴黎');await exit(target,()=>target.getByRole('button',{name:'返回地球',exact:true}).click(),'city sheet close');

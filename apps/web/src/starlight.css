@@ -16,6 +16,20 @@ body:has(.app-shell) :is(.modal, .bottom-sheet) {
   --nav-height: calc(var(--ow-spacing-touch) + 24px + env(safe-area-inset-bottom, 0px));
 }
 .mobile-app .tab-panel { height: calc(100% - var(--nav-height)); }
+.navigation-loading {
+  position: absolute;
+  z-index: 105;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--ow-line);
+  border-radius: 50%;
+  background: var(--ow-surface);
+  pointer-events: none;
+}
 .mobile-app .bottom-nav {
   height: var(--nav-height);
   justify-content: space-evenly;

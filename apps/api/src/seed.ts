@@ -7,6 +7,7 @@ import { normalizeSeedMedia } from './seed-media.js';
 import { LOAD_DEMO_NAMES } from './demo-copy.js';
 import { CITY_COPY } from './city-copy.js';
 import { seedCityLocals } from './seed-city-locals.js';
+import { fillDemoSignatures } from './demo-signatures.js';
 import { enrichSeed } from './enrich-seed.js';
 import { migrateSeedPhotography } from './photography.js';
 
@@ -49,12 +50,12 @@ export async function seed():Promise<void>{
    }
   }
   const demo=[{id:'demo-traveler',email:'traveler@yotrip.test',name:'林间 · Lin',role:'user',status:'none',bio:'喜欢散步、旧书店和不赶时间的旅行。 Looking for little moments in a big world.'},{id:'demo-local',email:'local@yotrip.test',name:'Léa · 林屿',role:'user',status:'approved',bio:'住在巴黎，喜欢摄影、艺术和街角咖啡。 Let’s discover the city at your pace.',price:{min:70,max:120},years:6,languages:['中文 Chinese','English','Français']},{id:'demo-admin',email:'admin@yotrip.test',name:'YoTrip Admin',role:'admin',status:'none',bio:'Local development administrator'}];
-  for(const u of demo)await c.query('INSERT INTO users(id,email,password_hash,name,verified,role,provider_status,bio,avatar,tags,city_ids,quote,account_type,price_range,experience_years,languages) VALUES($1,$2,$3,$4,true,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15) ON CONFLICT(id) DO NOTHING',[u.id,u.email,hash,u.name,u.role,u.status,u.bio,`/api/v1/seed/avatar/${u.id}.svg`,JSON.stringify(['摄影 Photography','城市漫步 City walks','咖啡 Coffee']),['city-paris','city-tokyo','city-shanghai'],u.id==='demo-local'?'$70–120 / day':'','individual',u.price?JSON.stringify({min:u.price.min,max:u.price.max,currency:'USD',unit:'day'}):null,u.years??null,u.languages||[]]);
+  for(const u of demo)await c.query('INSERT INTO users(id,email,password_hash,name,verified,role,provider_status,bio,avatar,tags,city_ids,quote,account_type,price_range,experience_years,languages) VALUES($1,$2,$3,$4,true,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15) ON CONFLICT(id) DO NOTHING',[u.id,u.email,hash,u.name,u.role,u.status,u.bio,`/api/v1/seed/avatar/${u.id}.svg`,JSON.stringify(['摄影 Photography','城市漫步 City walks','咖啡 Coffee']),['city-paris','city-tokyo','city-shanghai'],u.id==='demo-local'?'$70–120 / day':'','demo',u.price?JSON.stringify({min:u.price.min,max:u.price.max,currency:'USD',unit:'day'}):null,u.years??null,u.languages||[]]);
   // Sample names follow the eight portrait slots (slot order matches the gender of
   // each generated portrait) so a name never contradicts the face on its card.
   const names=LOAD_DEMO_NAMES;
   for(let chunk=0;chunk<1000;chunk+=100){const data=[];for(let i=chunk;i<chunk+100;i++){const city=CITIES[i%CITIES.length];const id=`load-${String(i).padStart(4,'0')}`;const base=60+i%90;const languageSets=[['中文 Chinese','English'],['English','Español'],['中文 Chinese','English','日本語']];data.push({id,email:`load${String(i).padStart(4,'0')}@yotrip.test`,name:`${names[i%8]} ${String(i+1).padStart(3,'0')}`,avatar:`/api/v1/seed/avatar/${id}.svg`,bio:`Development sample profile · ${city[2]}。喜欢用当地人的视角发现城市。`,city_ids:[`city-${city[0]}`,`city-${CITIES[(i+7)%50][0]}`,'city-paris'],quote:`$${base}–${Math.round(base*1.6)} / day`,price_range:{min:base,max:Math.round(base*1.6),currency:'USD',unit:'day'},experience_years:3+i%15,languages:languageSets[i%3],tags:['摄影 Photography',i%2?'历史 History':'徒步 Hiking',i%3?'咖啡 Coffee':'冲浪 Surfing']});}
-   await c.query("INSERT INTO users(id,email,password_hash,name,avatar,bio,verified,provider_status,city_ids,quote,price_range,experience_years,languages,tags) SELECT x.id,x.email,$2,x.name,x.avatar,x.bio,true,'approved',ARRAY(SELECT jsonb_array_elements_text(x.city_ids)),x.quote,x.price_range,x.experience_years,x.languages,x.tags FROM jsonb_to_recordset($1::jsonb) AS x(id text,email text,name text,avatar text,bio text,city_ids jsonb,quote text,price_range jsonb,experience_years int,languages text[],tags jsonb) ON CONFLICT(id) DO NOTHING",[JSON.stringify(data),hash]);
+   await c.query("INSERT INTO users(id,email,password_hash,name,avatar,bio,verified,provider_status,account_type,city_ids,quote,price_range,experience_years,languages,tags) SELECT x.id,x.email,$2,x.name,x.avatar,x.bio,true,'approved','demo',ARRAY(SELECT jsonb_array_elements_text(x.city_ids)),x.quote,x.price_range,x.experience_years,x.languages,x.tags FROM jsonb_to_recordset($1::jsonb) AS x(id text,email text,name text,avatar text,bio text,city_ids jsonb,quote text,price_range jsonb,experience_years int,languages text[],tags jsonb) ON CONFLICT(id) DO NOTHING",[JSON.stringify(data),hash]);
   }
   const baseSeedUserIds=[...demo.map(x=>x.id),...Array.from({length:1000},(_,i)=>`load-${String(i).padStart(4,'0')}`)];
   await c.query('INSERT INTO profile_drafts(user_id,layout) SELECT id,$1::jsonb FROM users WHERE id=ANY($2::text[]) ON CONFLICT DO NOTHING',[JSON.stringify(DEFAULT_LAYOUT),baseSeedUserIds]);
@@ -78,7 +79,10 @@ export async function seed():Promise<void>{
   await c.query("UPDATE conversations SET last_sequence=GREATEST(last_sequence,1),last_message=CASE WHEN last_sequence<2 THEN 'Hello, lovely to meet you!' ELSE last_message END WHERE id='demo-conversation'");
  });
  await enrichSeed();
- await transaction(seedCityLocals);
+ await transaction(async c=>{
+  await seedCityLocals(c);
+  await fillDemoSignatures(c);
+ });
  await transaction(migrateSeedPhotography);
  if(process.env.LOAD_SEED==='true')await seedLoadHistory();
  console.log('Seed complete: 50 cities, 200 illustrative attractions, 1,003 verified development users, 80 packages and 100 posts.');

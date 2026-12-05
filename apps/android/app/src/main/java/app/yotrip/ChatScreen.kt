@@ -40,6 +40,7 @@ private fun activityTime(value: String, locale: String): String = runCatching {
     val hours = minutes / 60
     val days = hours / 24
     when {
+        minutes == 0L -> if (locale == "zh") "刚刚" else "Just now"
         minutes < 60 -> if (locale == "zh") "${minutes}分钟前" else "$minutes ${if (minutes == 1L) "minute" else "minutes"} ago"
         hours < 24 -> if (locale == "zh") "${hours}小时前" else "$hours ${if (hours == 1L) "hour" else "hours"} ago"
         days <= 7 -> if (locale == "zh") "${days}天前" else "$days ${if (days == 1L) "day" else "days"} ago"
@@ -141,7 +142,6 @@ private fun messageTime(value: String, locale: String): String = runCatching {
                         NativePhoto(peer.s("avatar"),Modifier.size(80.dp).clip(CircleShape),peer.s("name"))
                         Text(vm.t("和 ${peer.s("name")} 聊聊这座城市","Discover the city with ${peer.s("name")}"),fontSize=22.sp,fontWeight=FontWeight.SemiBold)
                         Text(peer.s("bio"),color=OWVisual.inkMuted,fontSize=14.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
-                        listOf(vm.t("有什么值得散步的街区？","Which neighbourhood is great for a walk?"),vm.t("第一次来，你推荐从哪里开始？","Where would you recommend starting on a first visit?")).forEach{prompt->OutlinedButton(onClick={text=prompt},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(prompt)}}
                     }
                 }
                 items(rows,key={it.s("id")}){m->
@@ -162,7 +162,7 @@ private fun messageTime(value: String, locale: String): String = runCatching {
                                     if(mine)when(m.s("delivery")){
                                         "sending"->Text(vm.t("发送中","Sending"),fontSize=12.sp,color=color.copy(alpha=.8f))
                                         "failed"->TextButton(onClick={vm.retryMessage(m)}){Text(vm.t("重试","Retry"),color=color,fontSize=12.sp)}
-                                        else->Icon(if(m.optInt("sequence")<=vm.peerReadSequence)Icons.Outlined.DoneAll else Icons.Outlined.Check,if(m.optInt("sequence")<=vm.peerReadSequence)vm.t("已读","Read") else vm.t("已发送","Sent"),Modifier.size(14.dp),tint=color.copy(alpha=.8f))
+                                        else->Icon(Icons.Outlined.Check,vm.t("已发送","Sent"),Modifier.size(14.dp),tint=color.copy(alpha=.8f))
                                     }
                                 }
                             }
@@ -187,7 +187,7 @@ private fun messageTime(value: String, locale: String): String = runCatching {
                 "attachments"->item{Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Text(vm.t("分享旅途中的事","Share something from your journey"),fontSize=22.sp,fontWeight=FontWeight.SemiBold)
                     Action(vm.t("图片","Photo")){panel="";imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}
-                    listOf("contact" to vm.t("联系方式","Contact details"),"places" to vm.t("地点","Place"),"packages" to vm.t("我的服务","My experiences"),"trips" to vm.t("行程与评价","Trips & reviews")).forEach{(key,label)->OutlinedButton(onClick={panel=key},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(label)}}
+                    listOfNotNull("contact" to vm.t("联系方式","Contact details"),"places" to vm.t("地点","Place"),if(vm.user?.canOfferServices()==true) "packages" to vm.t("我的服务","My experiences") else null,"trips" to vm.t("行程与评价","Trips & reviews")).forEach{(key,label)->OutlinedButton(onClick={panel=key},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(label)}}
                 }}
                 "contact"->item{Column(verticalArrangement=Arrangement.spacedBy(14.dp)){Text(vm.t("分享联系方式","Share contact details"),fontSize=22.sp);Field(contactLabel,vm.t("类型","Type")){contactLabel=it};Field(contactValue,vm.t("账号或号码","Handle or number")){contactValue=it};Action(vm.t("发送到当前对话","Send to this chat"),contactValue.isNotBlank()){vm.send(contactValue,"contact",json("label" to contactLabel,"value" to contactValue));contactValue="";panel=""}}}
                 "places"->{item{Text(vm.t("分享地点","Share a place"),fontSize=22.sp)};items(vm.places.filter{it.s("kind")!="country"},key={it.s("id")}){place->TextButton(onClick={vm.send(place.localized("name",vm.locale),"place",json("placeId" to place.s("id")));panel=""},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(place.localized("name",vm.locale))}}}

@@ -23,12 +23,12 @@ export function useSlideExit(root:RefObject<HTMLElement|null>){
  const presence=useContext(SlideExitContext),exiting=presence?.exiting,onExited=presence?.onExited;
  useLayoutEffect(()=>{
   const element=root.current;
-  if(!exiting||!onExited||!element||!element.matches('.profile-card-sheet,.bottom-sheet,.service-cities-page,.profile-photo-viewer,.public-profile-shell,.country-cities-page'))return;
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){onExited();return;}
-  const style=getComputedStyle(element),sheet=element.matches('.profile-card-sheet,.bottom-sheet');
+  if(!exiting||!onExited||!element||!element.matches('.bottom-sheet,.service-cities-page,.profile-photo-viewer,.public-profile-shell,.country-cities-page'))return;
+  if(!element.getClientRects().length||matchMedia('(prefers-reduced-motion: reduce)').matches){onExited();return;}
+  const style=getComputedStyle(element),sheet=element.matches('.bottom-sheet');
   const property=sheet?'transform':'translate',from=style.getPropertyValue(property);
   const search=element.classList.contains('explore-search-sheet');
-  const backdrop=element.parentElement?.matches('.profile-card-sheet-backdrop,.sheet-backdrop')?element.parentElement:null;
+  const backdrop=element.parentElement?.matches('.sheet-backdrop')?element.parentElement:null;
   let distance=`${innerHeight}px`;
   if(search&&backdrop){
    // The keyboard can shorten the backdrop without moving the bottom of the page.
