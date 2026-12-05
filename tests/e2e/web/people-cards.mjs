@@ -21,7 +21,8 @@ const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--
 const checks=[],errors=[];
 try{
  for(const viewport of [{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
-  const context=await browser.newContext({viewport,locale:'zh-CN'});let failConnect=false,connects=0,missingPhoto=false,favorite=false,pendingConnect;
+  const context=await browser.newContext({viewport,locale:'zh-CN',hasTouch:true});let failConnect=false,connects=0,missingPhoto=false,favorite=false,pendingConnect;
+  const joinedPeers=new Set();
   if(context.routeWebSocket)await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
   await context.route('**/globe/index.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><script>window.YoTripGlobe={ready:true,receive(){}};</script>'}));
   await context.route('**/assets/mount-miniature-*.js',route=>route.abort());
@@ -49,11 +50,15 @@ try{
     connects++;
     if(pendingConnect)await pendingConnect.promise;
     if(failConnect)return route.fulfill({status:503,json:{code:'SERVICE_UNAVAILABLE',message:'暂时无法加入对话，请重试'}});
+    joinedPeers.add(route.request().postDataJSON().userId);
     data=conversation;
    }
    else if(path==='/conversations')data={items:[conversation]};
    else if(path.endsWith('/messages'))data={items:[{id:'fixture-message',conversationId:conversation.id,senderId:people[0].id,sequence:1,type:'text',body:'你好，欢迎来到巴黎。你想先逛美术馆，还是去河边散步？',createdAt:new Date().toISOString()}],nextCursor:null};
-   else if(path.startsWith('/users/'))data=resource(people.find(p=>p.id===path.split('/').pop())||user);
+   else if(path.startsWith('/users/')){
+    const person=people.find(p=>p.id===path.split('/').pop())||user;
+    data={...resource(person),hasDirectConversation:joinedPeers.has(person.id)};
+   }
    else if(path==='/me')data=user;
    else if(path==='/profile/draft')data={revision:1,layout,publishedRevision:1};
    else if(path==='/profile/history')data={items:[]};
@@ -86,6 +91,52 @@ try{
   await page.locator('.person-details').click();await page.getByRole('dialog').locator('.profile-portrait .cover').waitFor();await page.getByRole('dialog').locator('.profile-portrait .cover').evaluate(img=>img.decode());await page.screenshot({path:resolve(output,`profile-${viewport.width}.png`),animations:'disabled'});
   await page.getByRole('dialog').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.public-profile-shell').waitFor({state:'hidden'});assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   const drag=async ratio=>{const box=await page.locator('.person-card.deck-front').boundingBox();const x=box.x+box.width*.45,y=box.y+Math.min(120,box.height*.3);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+box.width*ratio,y,{steps:10});await page.mouse.up();};
+  if(viewport.width<=390){
+   const front=page.locator('.deck-front'),back=page.locator('.deck-back.depth-1');
+   const box=await front.boundingBox(),x=box.x+box.width*.5,y=box.y+100;
+   const motion=locator=>locator.evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).toJSON());
+   const restingScale=(await motion(back)).a;
+   const cdp=await context.newCDPSession(page);
+   for(const sign of [1,-1]){
+    if(sign>0){
+     await page.mouse.move(x,y);await page.mouse.down();
+     await page.mouse.move(x+box.width*.18,y+22,{steps:8});
+    }else{
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+     for(let step=1;step<=8;step++){
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-box.width*.18*step/8,y:y+22*step/8}]});
+     }
+    }
+    const frame=await motion(front);
+    assert(Math.sign(frame.b)===sign&&Math.abs(frame.b)>.08,'the card tilts in the direction of the drag');
+    assert((await motion(back)).a>restingScale+.02,'the next card visibly grows toward the foreground');
+    const active=sign>0?'talk':'pass',inactive=sign>0?'pass':'talk';
+    const indicator=front.locator(`.person-photo > .swipe-indicator.${active}`);
+    assert.equal(await indicator.locator(sign>0?'.lucide-message-circle':'.lucide-x').getAttribute('width'),'104','the indicator shows the larger direction icon');
+    if(sign<0)assert.equal(await indicator.evaluate(el=>getComputedStyle(el).color),'rgb(255, 69, 69)','the pass icon is red');
+    assert.equal(await indicator.textContent(),'','the indicator contains only an icon');
+    assert(await indicator.evaluate(el=>{
+     const {borderTopWidth,backgroundColor}=getComputedStyle(el);
+     return borderTopWidth==='0px'&&backgroundColor==='rgba(0, 0, 0, 0)';
+    }),'the indicator has no frame or fill');
+    assert(Number(await indicator.evaluate(el=>getComputedStyle(el).opacity))>.55,'the swipe feedback follows drag progress');
+    assert.equal(await front.locator(`.swipe-indicator.${inactive}`).evaluate(el=>getComputedStyle(el).opacity),'0');
+    assert(await indicator.evaluate((el,side)=>{
+     const photo=el.parentElement;
+     const inset=side==='talk'?el.offsetLeft:photo.clientWidth-el.offsetLeft-el.offsetWidth;
+     const {x,y,width,height}=el.getBoundingClientRect();
+     return el.offsetParent===photo&&inset===18&&el.offsetTop===18&&
+      document.elementFromPoint(x+width/2,y+height/2)?.closest('.deck-front')===photo.closest('.deck-front');
+    },active),'the icon is inside the correct top corner and follows the active card');
+    if(sign>0)await page.mouse.up();
+    else{
+     await page.waitForTimeout(130);
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }
+    await page.locator('.people-deck[data-phase="idle"]').waitFor();
+    assert.equal(await front.locator('h2').innerText(),'Claire','a short diagonal drag springs back');
+   }
+  }
   if(viewport.width===360){
    const card=page.locator('.person-card.deck-front');
    const box=await card.boundingBox();
@@ -126,19 +177,66 @@ try{
   await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent==='Haruka');
   if(viewport.width===430)await page.evaluate(()=>window.resumeSwipeFrames());
   assert.equal(connects,2,'retry joins the same contact only once');
+  await page.locator('.deck-back.depth-1 img').evaluate(img=>img.dataset.testPromotion='same-photo');
   await drag(-.26);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent?.startsWith('Alexandria'));
+  assert.equal(await page.locator('.deck-front img').getAttribute('data-test-promotion'),'same-photo','the revealed photo is promoted without remounting');
   await page.screenshot({path:resolve(output,`long-name-${viewport.width}.png`),animations:'disabled'});
-  await drag(-.26);
+  if(viewport.width===430){
+   await page.emulateMedia({reducedMotion:'reduce'});
+   const front=page.locator('.deck-front'),box=await front.boundingBox(),x=box.x+box.width*.6,y=box.y+100;
+   await page.mouse.move(x,y);await page.mouse.down();
+   await page.mouse.move(x-box.width*.26,y+20,{steps:10});
+   assert(await front.evaluate(el=>{
+    const matrix=new DOMMatrix(getComputedStyle(el).transform);
+    return matrix.m41<0&&matrix.b===0&&matrix.m42===0;
+   }),'reduced motion keeps direct horizontal control without tilt or lift');
+   await page.mouse.up();
+  }else await drag(-.26);
   const finished=page.getByRole('heading',{name:'已查看所有当地人',exact:true});
   await finished.waitFor();
   const panel=await page.locator('.people-feed-panel').boundingBox();
   assert(panel.y>=overlayBox.y&&panel.y+panel.height<=nav.y,'the end-of-round panel stays above navigation');
   assert.equal(await page.getByRole('button',{name:'调整范围',exact:true}).count(),0);
+  await finished.click();
+  assert(await finished.isVisible(),'tapping within the panel leaves it open');
   await page.getByRole('button',{name:'重新开始',exact:true}).click();
-  await page.locator('.person-photo-name h2').filter({hasText:/^Claire$/}).waitFor();
+  await page.locator('.person-photo-name h2').filter({hasText:/^Haruka$/}).waitFor();
+  assert.equal(await page.locator('.people-deck img[alt="Claire"]').count(),0);
+  if(viewport.width===360){
+   await page.evaluate(({viewer,peer})=>{
+    window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{
+     event:'conversation.created',data:{conversationId:'remote-conversation',participantIds:[viewer,peer]},
+    }}));
+   },{viewer:user.id,peer:people[2].id});
+   await page.locator('.people-deck .deck-back').waitFor({state:'detached'});
+   assert.equal(await page.locator('.person-photo-name h2').innerText(),'Haruka','a new chat removes only its prefetched card');
+  }
+  if(viewport.width===390){
+   await page.locator('.person-details').click();
+   const profile=page.getByRole('dialog',{name:'个人主页',exact:true});
+   await profile.getByRole('button',{name:'加入对话',exact:true}).click();
+   await page.getByRole('status').filter({hasText:'已加入聊天列表'}).waitFor();
+   await profile.getByRole('status').filter({hasText:'已加入会话'}).waitFor();
+   assert.equal(await profile.getByRole('button',{name:'加入对话',exact:true}).count(),0);
+   await profile.getByRole('button',{name:'返回',exact:true}).click();
+   await profile.waitFor({state:'hidden'});
+   await page.getByRole('heading',{name:people[2].name,exact:true}).waitFor();
+   await drag(-.36);
+   await finished.waitFor();
+   await page.touchscreen.tap(panel.x+panel.width/2,panel.y-30);
+   await page.locator('.people-overlay').waitFor({state:'hidden'});
+   assert.equal(await page.locator('.city-details-page,.country-cities-page').count(),0,'tapping the map background closes directly to the globe');
+   await page.locator('.home-search').waitFor({state:'visible'});
+  }
   await page.locator('.bottom-nav').getByRole('button',{name:'聊天',exact:true}).click();await page.locator('.conversation-row').first().click();await page.locator('.message-bubble').waitFor();await page.locator('.toast').waitFor({state:'hidden',timeout:6000});await page.screenshot({path:resolve(output,`chat-${viewport.width}.png`),animations:'disabled'});
   assert((await page.locator('.message-bubble').evaluate(el=>getComputedStyle(el).fontSize))==='16px');
   if(viewport.width===390){
+   await page.locator('.thread-header .thread-person').click();
+   const profile=page.getByRole('dialog',{name:'个人主页',exact:true});
+   await profile.getByRole('status').filter({hasText:'已加入会话'}).waitFor();
+   assert.equal(await profile.getByRole('button',{name:'加入对话',exact:true}).count(),0);
+   await profile.getByRole('button',{name:'返回',exact:true}).click();
+   await profile.waitFor({state:'hidden'});
    await page.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.conversation-row').first().waitFor();
    await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'设置',exact:true}).click();await page.screenshot({path:resolve(output,'settings-390.png'),animations:'disabled'});
    await page.getByRole('dialog').getByRole('group',{name:'界面语言'}).getByRole('button',{name:'English',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
@@ -154,7 +252,11 @@ try{
    await page.evaluate(()=>{sessionStorage.clear();localStorage.removeItem('ourworld.session');sessionStorage.setItem('yotrip.noTestSession','1');localStorage.setItem('ourworld.locale','zh');});await page.reload({waitUntil:'domcontentloaded'});await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'开始我的主页',exact:true}).click();await page.getByLabel('邮箱',{exact:true}).waitFor();await page.screenshot({path:resolve(output,'auth-390.png'),animations:'disabled'});
    checks.push({scenario:'English, photo failure/recovery, 125% text, settings, editor and authentication',passed:true});
   }
-  checks.push({viewport,passed:true,checks:['photo card and swipe-only navigation','card above safe area','profile return preserves current card','below threshold rebounds','failed connect keeps current card','right connect advances','left pass advances','current-city feed, end-of-round panel and restart','long name','chat typography']});
+  checks.push({viewport,passed:true,checks:['photo card and swipe-only navigation','card above safe area','profile return preserves current card','below threshold rebounds','failed connect keeps current card','right connect advances','left pass promotes the same image','current-city feed, end-of-round panel and restart','long name','chat typography',
+   ...(viewport.width<=390?['corner icons on the moving card, tilt and stack growth with mouse and touch']:[]),
+   ...(viewport.width===360?['a conversation created elsewhere removes its prefetched card']:[]),
+   ...(viewport.width===390?['a public profile shows the joined state immediately and on reopening','connecting from a profile removes its cached card','tapping outside the completed panel returns directly to the map']:[]),
+   ...(viewport.width===430?['reduced motion omits automatic travel and tilt']:[])]});
   await context.close();
  }
  assert.equal(errors.length,0,errors.join('\n'));

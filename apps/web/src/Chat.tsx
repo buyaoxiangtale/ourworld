@@ -21,8 +21,12 @@ type ChatConversation=Conversation|GroupConversation;
 const isGroup=(conversation:ChatConversation):conversation is GroupConversation=>'kind' in conversation&&conversation.kind==='group';
 const conversationName=(conversation:ChatConversation)=>isGroup(conversation)?conversation.title:conversation.peer.name;
 type ConversationPage=Page<ChatConversation>&{groupsEnabled?:boolean;listStateSync?:boolean};
-const loadConversationPage=(cursor:string|null,signal?:AbortSignal)=>
- api<ConversationPage>('/conversations?includeGroups=true'+(cursor?'&cursor='+encodeURIComponent(cursor):''),{signal});
+const loadConversationPage=(cursor:string|null,signal?:AbortSignal,includeRemoved=false)=>{
+ const params=new URLSearchParams({includeGroups:'true'});
+ if(cursor)params.set('cursor',cursor);
+ if(includeRemoved)params.set('includeRemoved','true');
+ return api<ConversationPage>('/conversations?'+params,{signal});
+};
 
 export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  const {t,locale,user,openAuth,requireAuth,toast}=useApp();
@@ -77,7 +81,8 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   return()=>document.removeEventListener('pointerdown',outside,true);
  },[actionsId,removing]);
  const openThread=(item:ChatConversation)=>{
-  if(itemPreference(item)!==undefined)void saveListState(item,'default');
+  const state=itemPreference(item);
+  if(state&&(state==='unread'||'hiddenAt' in state))void saveListState(item,'default');
   setActionsId(null);
   if(item.isNew??!item.lastMessage){
    openedHere.current.add(item.id);
@@ -121,25 +126,27 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  const [remaining,setRemaining]=useState<{base:typeof searchBase;items:ChatConversation[];error?:string}>();
  const [searchRetry,setSearchRetry]=useState(0);
  useEffect(()=>{
-  if(!user||!active||!searching||selected||list.loading||!searchBase?.nextCursor)return;
+  if(!user||!active||!searching||selected||list.loading)return;
   const request=new AbortController();
   const signal=typeof AbortSignal.any==='function'
    ?AbortSignal.any([request.signal,AbortSignal.timeout(20000)]):request.signal;
   // Keep earlier pages mounted while a refresh is in flight, including the row under a swipe.
   setRemaining(previous=>previous?.error?{...previous,base:undefined,error:undefined}:previous);
   const load=async()=>{
-   const items=new Map(searchBase.items.map(item=>[item.id,item]));
-   let cursor=searchBase.nextCursor;
+   const items=new Map<string,ChatConversation>();
+   let cursor:string|null=null;
    try{
-    while(cursor&&!signal.aborted){
-     const page=await loadConversationPage(cursor,signal);
+    do{
+     const page=await loadConversationPage(cursor,signal,true);
      for(const item of page.items)if(!items.has(item.id))items.set(item.id,item);
      cursor=page.nextCursor;
-    }
+    }while(cursor&&!signal.aborted);
     if(signal.aborted)throw signal.reason;
     setRemaining({base:searchBase,items:[...items.values()]});
    }catch(e){
-    if(!request.signal.aborted)setRemaining({base:searchBase,items:[...items.values()],error:errorMessage(e)});
+    if(request.signal.aborted)return;
+    for(const item of searchBase?.items??[])if(!items.has(item.id))items.set(item.id,item);
+    setRemaining({base:searchBase,items:[...items.values()],error:errorMessage(e)});
    }
   };
   void load();
@@ -183,9 +190,9 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  });
  if(!user)return <section className="paper-page"><PageHeader title={t('聊天','Conversations')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
  if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} onBack={closeThread}/>;
- const searchResult=searching&&searchBase?.nextCursor?remaining:undefined;
+ const searchResult=searching?remaining:undefined;
  const searchIsCurrent=!!searchResult&&searchResult.base===searchBase;
- const searchLoading=searching&&!!searchBase?.nextCursor&&(list.loading||!searchIsCurrent);
+ const searchLoading=searching&&(list.loading||!searchIsCurrent);
  const searchError=searchIsCurrent?searchResult.error:undefined;
  const pages=searchIsCurrent?searchResult.items:searchBase?.items??[];
  const candidates=searchResult&&!searchIsCurrent
@@ -194,10 +201,10 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  const items=candidates
   .filter(item=>{
    const state=itemPreference(item);
-   if(state&&state!=='unread'){
+   if(!searching&&state&&state!=='unread'){
     const updatedAt=Date.parse(item.updatedAt);
     if('removedAt' in state&&updatedAt<=Date.parse(state.removedAt))return false;
-    if('hiddenAt' in state&&!searching&&updatedAt<=Date.parse(state.hiddenAt))return false;
+    if('hiddenAt' in state&&updatedAt<=Date.parse(state.hiddenAt))return false;
    }
    return !searching||conversationName(item).normalize('NFKC').toLowerCase().includes(query);
   })
@@ -256,10 +263,10 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
      }}>{t('确认删除','Confirm deletion')}</Button>
     </div>
    }>
-   <p><strong>{conversationName(removing)}</strong>{list.data?.listStateSync?t(' 将从你各设备的会话列表中移除。收到新消息后会重新出现。',
-    ' will be removed from your conversation list across devices. It will reappear when a new message arrives.'):
-    t(' 将从当前浏览器的对话列表中移除。收到新消息后会重新出现。',
-     ' will be removed from the conversation list in this browser. It will reappear when a new message arrives.')}</p>
+   <p><strong>{conversationName(removing)}</strong>{list.data?.listStateSync?t(' 将从你各设备的会话列表中移除，仍可通过搜索打开。收到新消息后会回到列表。',
+    ' will be removed from your conversation list across devices. You can still find it through search. New messages bring it back to the list.'):
+    t(' 将从当前浏览器的对话列表中移除，仍可通过搜索打开。收到新消息后会回到列表。',
+     ' will be removed from the conversation list in this browser. You can still find it through search. New messages bring it back to the list.')}</p>
   </Modal>}
   {creating&&<CreateGroup onClose={()=>setCreating(false)} onCreated={group=>{setCreating(false);openThread(group);list.reload();}}/>}
  </section>;

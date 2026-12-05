@@ -121,10 +121,10 @@ export function App(){
   };
  },[]);
  const admin=location.pathname.startsWith('/admin');
- const conversationAdded=(conversationId:string)=>{
+ const conversationAdded=(conversationId:string,peerId?:string)=>{
   if(user&&readConversationListState(user.id,conversationId)!=='unread')saveConversationListState(user.id,conversationId);
   setNewConversation(true);
-  window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'conversation.created',data:{conversationId,local:true}}}));
+  window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'conversation.created',data:{conversationId,peerId,local:true}}}));
  };
  return <AppContext.Provider value={{appViewport,user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);setProfileId(id);},refreshUser,conversationAdded}}>{admin?<Suspense fallback={<Loading/>}><Admin key={getSession()?.clientId||'guest'}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
   <div className="tab-panel earth-panel" style={{display:tab==='earth'?'block':'none'}}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>

@@ -19,6 +19,7 @@ internal object OWVisual {
     val like = Color(0xffEEEEEE)
     val nope = Color(0xffAAAAAA)
     val danger = Color(0xffE8A5AA)
+    val swipePass = Color(0xffFF4545)
     val focus = Color(0xffE5DB87)
     val focusDeep = Color(0xff736B73)
     val sea = Color(0xff091725)

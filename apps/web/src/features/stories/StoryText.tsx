@@ -26,6 +26,7 @@ function SeededStoryText({post}:{post:Post}) {
 function StoryContent({post,prepared,checking=false}:{post:Post;prepared?:Copy;checking?:boolean}) {
   const {locale}=useApp();
   const {id,title,body}=post;
+  const needsTranslation=useMemo(()=>textNeedsTranslation(`${title}\n${body}`,locale),[title,body,locale]);
   const translation=useTranslation([id,title,body], async signal=>{
     if (post.translations !== undefined) {
       const fresh=await api<Post>('/posts/'+encodeURIComponent(id),{signal});
@@ -34,7 +35,7 @@ function StoryContent({post,prepared,checking=false}:{post:Post;prepared?:Copy;c
     }
     // Older API instances do not include the persistent cache during rollout.
     return translateStory(post,locale,signal,id.startsWith('city-journal-'));
-  },copy=>sameText(copy.title,title) && sameText(copy.body,body),prepared);
+  },copy=>sameText(copy.title,title) && sameText(copy.body,body),needsTranslation?prepared:{title,body});
   const text=translation.value??post;
   const lang=translation.value?locale:undefined;
   return <>
@@ -45,7 +46,7 @@ function StoryContent({post,prepared,checking=false}:{post:Post;prepared?:Copy;c
   </>;
 }
 
-function commentNeedsTranslation(body:string, locale:Locale) {
+function textNeedsTranslation(body:string, locale:Locale) {
   // Keep letters and accents for detection. Emoji can include variation
   // selectors and a keycap mark, even though they are not textual accents.
   const text=body.replace(/(?:https?:\/\/|www\.)\S+/gi, '')
@@ -65,7 +66,7 @@ function commentNeedsTranslation(body:string, locale:Locale) {
 
 export function CommentText({id,body}:{id:string;body:string}) {
   const {locale}=useApp();
-  const needsTranslation=useMemo(()=>commentNeedsTranslation(body,locale),[body,locale]);
+  const needsTranslation=useMemo(()=>textNeedsTranslation(body,locale),[body,locale]);
   const translation=useTranslation([id,body],signal=>translateText(body,locale,signal),value=>sameText(value,body),needsTranslation?undefined:body);
   return <>
     <p className="preserve-lines" lang={translation.value?locale:undefined}>{translation.value??body}</p>

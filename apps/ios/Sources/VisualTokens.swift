@@ -18,6 +18,7 @@ enum OWVisual {
     static let like = Color(hex: "EEEEEE")
     static let nope = Color(hex: "AAAAAA")
     static let danger = Color(hex: "E8A5AA")
+    static let swipePass = Color(hex: "FF4545")
     static let focus = Color(hex: "E5DB87")
     static let focusDeep = Color(hex: "736B73")
     static let sea = Color(hex: "091725")

@@ -19,25 +19,55 @@
 .mobile-app .people-overlay>.page-header{padding:4px 8px;min-height:56px;color:var(--ow-ink);align-items:center}
 .mobile-app .people-overlay .page-header h1{font-size:22px;color:var(--ow-ink)}
 .mobile-app .people-overlay .page-header .icon-button{color:var(--ow-ink);min-width:48px;min-height:48px}
-.mobile-app .people-deck{position:relative;flex:1;min-height:180px;margin:8px 16px;--swipe-x:0px;--swipe-y:0px;--swipe-angle:0deg;--swipe-progress:0;--right-progress:0;--left-progress:0}
+.mobile-app .people-map-dismiss{position:absolute;inset:0;z-index:1;border:0;padding:0;background:transparent}
+.mobile-app .people-map-dismiss:focus-visible{outline-offset:-4px}
+.people-overlay:has(>.people-map-dismiss)>.page-header{position:relative;z-index:2;pointer-events:none}
+.people-overlay:has(>.people-map-dismiss)>.page-header button{pointer-events:auto}
+.people-overlay:has(>.people-map-dismiss) .people-feed-panel{position:relative;z-index:2}
+.mobile-app .people-deck{position:relative;flex:1;min-height:180px;margin:8px 16px 14px;--swipe-x:0px;--swipe-y:0px;--swipe-angle:0deg;--swipe-opacity:1;--swipe-progress:0;--right-progress:0;--left-progress:0;--swipe-talk:var(--ow-accent);--swipe-pass:var(--ow-danger)}
 .mobile-app .people-deck .person-card{position:absolute;inset:0;margin:0;min-height:0;height:100%;width:100%;max-height:none;border-radius:24px;transition:none;flex:none;overflow:hidden;touch-action:pan-y;background:var(--ow-surface)}
-.mobile-app .people-deck .deck-front{z-index:3;transform:translate3d(var(--swipe-x),var(--swipe-y),0) rotate(var(--swipe-angle));transform-origin:50% 80%;will-change:transform;user-select:none}
-.mobile-app .deck-back{pointer-events:none}
-.mobile-app .deck-back .cover{height:100%;width:100%;object-fit:cover;object-position:50% 35%}
-.mobile-app .depth-1{z-index:2;transform:translateY(calc((1 - var(--swipe-progress))*10px)) scale(calc(.96 + var(--swipe-progress)*.04))}
-.mobile-app .depth-2{z-index:1;transform:translateY(calc((2 - var(--swipe-progress))*10px)) scale(calc(.92 + var(--swipe-progress)*.04))}
+.mobile-app .people-deck .deck-front{z-index:3;transform:translate3d(var(--swipe-x),var(--swipe-y),0) rotate(var(--swipe-angle));transform-origin:50% 78%;opacity:var(--swipe-opacity);will-change:transform,opacity;user-select:none;cursor:grab}
+.mobile-app .people-deck[data-phase="dragging"] .deck-front{cursor:grabbing}
+.mobile-app .people-deck .deck-back{pointer-events:none;transform-origin:center bottom;outline:1px solid var(--ow-line);outline-offset:-1px}
+.mobile-app .depth-1{z-index:2;transform:translateY(calc((1 - var(--swipe-progress))*6px)) scale(calc(.95 + var(--swipe-progress)*.05))}
+.mobile-app .depth-2{z-index:1;transform:translateY(calc((2 - var(--swipe-progress))*6px)) scale(calc(.90 + var(--swipe-progress)*.05))}
+.mobile-app .person-photo-preview{position:relative;flex:1;height:100%;overflow:hidden}
+.mobile-app .person-photo-preview>.cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
 .mobile-app .people-deck .person-photo{height:100%;min-height:0}
+.mobile-app .people-deck .person-photo::before,.mobile-app .people-deck .person-photo::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  z-index:1;
+  pointer-events:none;
+}
+.mobile-app .people-deck .person-photo::before{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--swipe-talk) 29%,transparent),transparent 55%);
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--swipe-talk) 74%,transparent);
+  opacity:var(--right-progress);
+}
+.mobile-app .people-deck .person-photo::after{
+  background:linear-gradient(225deg,color-mix(in srgb,var(--swipe-pass) 29%,transparent),transparent 55%);
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--swipe-pass) 74%,transparent);
+  opacity:var(--left-progress);
+}
 .mobile-app .person-photo-name{left:20px;right:68px;bottom:24px}
 .mobile-app .person-photo-name h2{font-size:32px;letter-spacing:-.025em;line-height:1.15;overflow-wrap:break-word}
 .mobile-app .person-photo-name .person-interests{font-size:14px;line-height:1.4;margin:10px 0 0;color:white}
 .mobile-app .person-details{right:12px;bottom:16px;width:48px;height:48px;color:white}
-
-
-
-
-.mobile-app .people-deck .swipe-stamp{position:absolute;top:24px;bottom:auto;font-size:22px;padding:10px 12px;border:2px solid currentColor;border-radius:12px;background:var(--ow-surface);pointer-events:none}
-.mobile-app .people-deck .swipe-stamp.yes{left:20px;right:auto;opacity:var(--right-progress);color:var(--ow-like);transform:rotate(-8deg)}
-.mobile-app .people-deck .swipe-stamp.no{right:20px;left:auto;opacity:var(--left-progress);color:var(--ow-nope);transform:rotate(8deg)}
+.mobile-app .people-deck :is(.person-photo-name,.person-details){z-index:2}
+.mobile-app .people-deck .swipe-indicator{
+  position:absolute;
+  top:18px;
+  z-index:3;
+  display:grid;
+  opacity:var(--indicator-progress);
+  transform:scale(calc(.8 + var(--indicator-progress)*.2));
+  pointer-events:none;
+}
+.mobile-app .people-deck .swipe-indicator.talk{left:18px;--indicator-progress:var(--right-progress);color:var(--swipe-talk)}
+.mobile-app .people-deck .swipe-indicator.pass{right:18px;--indicator-progress:var(--left-progress);color:var(--ow-swipePass)}
 .people-connect-status {
   position: absolute;
   z-index: 4;
@@ -158,6 +188,7 @@ body:has(.app-shell) .public-profile-shell .profile-block{background:transparent
 body:has(.app-shell) .public-profile-shell .profile-block p{font-size:16px;color:var(--ow-ink)}
 .public-profile-shell .public-profile-actions{position:absolute;bottom:0;left:0;right:0;background:var(--ow-bg);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px}
 .public-profile-actions>.button{flex:1}
+.public-profile-chat-status{display:flex;flex:1;min-height:44px;align-items:center;justify-content:center;gap:8px;color:var(--ow-accent);font-weight:600}
 .mobile-app .chat-page{display:flex;flex-direction:column;height:100%;min-height:0}
 .chat-page>.page-header,.conversation-search{flex-shrink:0}
 .conversation-search{
@@ -370,7 +401,10 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
  :root[data-soft-keyboard] .mobile-app:has(>.tab-panel:not([style*="none"]) .conversation-search:focus-within)>.bottom-nav{display:none}
  :root[data-soft-keyboard] .mobile-app>.tab-panel:has(.conversation-search:focus-within){height:100%}
 }
-@media(prefers-reduced-motion:reduce){.mobile-app .people-deck .deck-front{transform:translate3d(var(--swipe-x),0,0)}.mobile-app .depth-1,.mobile-app .depth-2{transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .mobile-app .people-deck .deck-front{transform:translate3d(var(--swipe-x),0,0)}
+  .mobile-app .depth-1,.mobile-app .depth-2,.mobile-app .people-deck .swipe-indicator{transform:none}
+}
 
 .mobile-app .thread-person .thread-name{font:600 16px/1.4 Manrope,"Noto Sans SC",sans-serif;color:var(--ow-ink);margin:0;letter-spacing:0}
 

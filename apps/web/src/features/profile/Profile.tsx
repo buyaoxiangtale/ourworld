@@ -9,7 +9,7 @@ import { CURRENCIES, PRICE_UNITS, type BlockType, type Conversation, type Curren
 import { api, getSession, send, setSession, upload } from '../../api';
 import { countryName, unitLabels } from '../../i18n';
 import { useApp } from '../../context';
-import { errorMessage, useLoad } from '../../hooks';
+import { errorMessage, useLoad, useRealtime } from '../../hooks';
 import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
 import { ReportDialog, Stories, StoryComposer } from '../../Stories';
 import { selectProfileResources } from './profile-resources';
@@ -30,7 +30,7 @@ import {useCityLocalProfileText} from './useCityLocalProfileText';
 import {ServiceLanguagesPage,serviceLanguagesText} from './ProfileLanguages';
 
 interface Review {id:string;rating:number;body:string;author?:User;createdAt:string}
-export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;packages:ServicePackage[];posts:Post[];storyStats?:ProfileStoryStats;reviews:Review[];places:Place[]}
+export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;packages:ServicePackage[];posts:Post[];storyStats?:ProfileStoryStats;reviews:Review[];places:Place[];hasDirectConversation?:boolean}
 const blockLabels:Record<BlockType,[string,string]>={intro:['关于我','A little about me'],prompts:['旅行问答','Travel prompts'],gallery:['我的照片','My photos'],experiences:['旅行经历','My journeys'],skills:['喜欢与擅长','Things I love'],cities:['我的城市','My places'],packages:['一起体验','Experiences together'],posts:['旅行手记','Journal'],reviews:['同行者说','Words from fellow travellers'],social:['找到我','Elsewhere']};
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
@@ -187,7 +187,19 @@ function OwnerProfile({resource,onSettings,openDetails,openCities,openEducation,
 }
 
 export function PublicProfile({userId,onClose}:{userId:string;onClose:()=>void}){
- const {t,requireAuth,toast,user,conversationAdded}=useApp();const data=useLoad(()=>api<ProfileResource>(`/users/${userId}`),[userId]);const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [more,setMore]=useState(false);
+ const {t,requireAuth,toast,user,conversationAdded}=useApp();
+ const data=useLoad(async()=>{
+  const viewerId=getSession()?.user.id;
+  const resource=await api<ProfileResource>(`/users/${encodeURIComponent(userId)}`);
+  return {viewerId,resource};
+ },[userId,user?.id]);
+ const resource=data.data?.resource.user.id===userId?data.data.resource:undefined;
+ const [joinedHere,setJoinedHere]=useState<{viewerId:string;peerId:string}>();
+ const joined=!!user&&(
+  (data.data?.viewerId===user.id&&resource?.hasDirectConversation===true)||
+  (joinedHere?.viewerId===user.id&&joinedHere.peerId===userId)
+ );
+ const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [more,setMore]=useState(false);
  const actions=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),actionId=useId();
  const closeActions=()=>{setMore(false);trigger.current?.focus({preventScroll:true});};
  const focus=useDialogFocus(more?closeActions:onClose);
@@ -197,7 +209,26 @@ export function PublicProfile({userId,onClose}:{userId:string;onClose:()=>void})
   document.addEventListener('pointerdown',outside,true);
   return ()=>document.removeEventListener('pointerdown',outside,true);
  },[more]);
- const connect=async()=>{if(!requireAuth(()=>void connect()))return;setBusy(true);try{const conversation=await send<Conversation>('/conversations/direct',{userId,cityId:data.data?.user.cityIds[0]});conversationAdded(conversation.id);toast(t('已加入聊天列表','Added to your conversations'));}catch(e){toast(errorMessage(e),'error');}finally{setBusy(false);}};
+ useRealtime(event=>{
+  if(!user||event.event!=='conversation.created')return;
+  const {participantIds}=event.data;
+  if(Array.isArray(participantIds)&&participantIds.includes(user.id)&&participantIds.includes(userId)){
+   setJoinedHere({viewerId:user.id,peerId:userId});
+  }
+ });
+ const connect=async()=>{
+  if(joined||busy||!requireAuth(()=>void connect()))return;
+  const viewerId=getSession()?.user.id;
+  if(!viewerId)return;
+  setBusy(true);
+  try{
+   const conversation=await send<Conversation>('/conversations/direct',{userId,cityId:resource?.user.cityIds[0]});
+   setJoinedHere({viewerId,peerId:userId});
+   conversationAdded(conversation.id,userId);
+   toast(t('已加入聊天列表','Added to your conversations'));
+  }catch(e){toast(errorMessage(e),'error');}
+  finally{setBusy(false);}
+ };
  return <section ref={focus} className="public-profile-shell" role="dialog" aria-modal="true" aria-label={t('个人主页','Profile')}>
   <header className="public-profile-header">
    <IconButton label={t('返回','Back')} onClick={onClose}><ArrowLeft size={21}/></IconButton>
@@ -211,7 +242,21 @@ export function PublicProfile({userId,onClose}:{userId:string;onClose:()=>void})
      </button>
     </div>}
    </div>}
-  </header><div className="public-profile-scroll">{data.loading?<Loading/>:<><ErrorBox message={data.error} retry={data.reload}/>{data.data&&<><ProfileRenderer key={data.data.user.id} resource={data.data} layout={data.data.layout}/>{userId!==user?.id&&<div className="public-profile-actions"><Button busy={busy} onClick={()=>void connect()}><MessageCircle size={18}/>{t('加入对话','Add to chats')}</Button></div>}</>}</>}{report&&<ReportDialog targetType="user" targetId={userId} onClose={()=>setReport(false)}/>}</div></section>;
+  </header>
+  <div className="public-profile-scroll">
+   {data.loading?<Loading/>:<>
+    <ErrorBox message={data.error} retry={data.reload}/>
+    {resource&&<>
+     <ProfileRenderer key={resource.user.id} resource={resource} layout={resource.layout}/>
+     {userId!==user?.id&&<div className="public-profile-actions">
+      {joined?<span className="public-profile-chat-status" role="status"><Check size={18} aria-hidden="true"/>{t('已加入会话','Added to chats')}</span>
+       :<Button busy={busy} onClick={()=>void connect()}><MessageCircle size={18}/>{t('加入对话','Add to chats')}</Button>}
+     </div>}
+    </>}
+   </>}
+   {report&&<ReportDialog targetType="user" targetId={userId} onClose={()=>setReport(false)}/>}
+  </div>
+ </section>;
 }
 
 function profileBlockVisible(resource:ProfileResource,block:ProfileBlock){

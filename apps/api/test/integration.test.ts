@@ -65,11 +65,19 @@ test('dedicated service-city updates preserve education and reject non-city refe
 });
 
 test('concurrent right swipes produce a single conversation',async()=>{
+ const profile=await request('GET',`/users/${b}`,tokenA);
+ assert.equal(profile.statusCode,200,profile.body);
+ assert.equal(profile.json().hasDirectConversation,false);
+ assert.equal(profile.headers['cache-control'],'private, no-store');
  const responses=await Promise.all(Array.from({length:8},()=>request('POST','/conversations/direct',tokenA,{userId:b,cityId:'city-paris'})));
  for(const response of responses)assert.equal(response.statusCode,200,response.body);
  assert.equal(new Set(responses.map(r=>r.json().id)).size,1);conversationId=responses[0].json().id;
  const opposite=await request('POST','/conversations/direct',tokenB,{userId:a,cityId:'city-tokyo'});assert.equal(opposite.json().id,conversationId);
  assert.equal((await query('SELECT id FROM conversations WHERE user_a=LEAST($1::text,$2::text) AND user_b=GREATEST($1::text,$2::text)',[a,b])).length,1);
+ assert.equal((await request('GET',`/users/${b}`,tokenA)).json().hasDirectConversation,true);
+ assert.equal((await request('GET',`/users/${a}`,tokenB)).json().hasDirectConversation,true);
+ assert.equal((await request('GET',`/users/${b}`,tokenC)).json().hasDirectConversation,false);
+ assert(!Object.hasOwn((await request('GET',`/users/${b}`)).json(),'hasDirectConversation'));
 });
 test('opening an empty conversation clears only the viewer’s new indicator',async()=>{
  const item=async(token:string)=>(await request('GET','/conversations?includeGroups=true',token)).json().items.find((row:any)=>row.id===conversationId);
@@ -252,6 +260,7 @@ test('random snapshots omit legacy test accounts and do not repeat people across
   const next=await request('GET',`/cities/city-paris/people-feed?feedId=${page.feedId}&cursor=${page.nextCursor}`,tokenA);assert.equal(next.statusCode,200,next.body);
   ids.push(...next.json().items.map((x:any)=>x.id));
  }else assert.equal(page.exhausted,true);
+ assert(!ids.includes(b),'an existing direct peer is excluded');
  assert(ids.every((id:string)=>!/^(demo-|load-)/.test(id)));
  assert.equal(new Set(ids).size,ids.length);
 });
@@ -379,6 +388,18 @@ test('multi-city coverage remains random and fixed for the whole feed round',asy
  assert.equal((await request('GET',`/cities/${cityA}/people-feed?feedId=${all.feedId}&cursor=0`,tokenAdmin)).json().items.length,0);
  assert.equal((await request('GET',`/cities/${cityA}/people-feed?coverage=rank`,tokenAdmin)).statusCode,400);
  assert.equal((await request('GET',`/cities/${cityA}/people-feed?cityIds=unknown-city`,tokenAdmin)).statusCode,400);
+
+ await query('UPDATE users SET city_ids=$2 WHERE id=$1',[b,[cityA,cityB]]);
+ const joined=await request('POST','/conversations/direct',tokenB,{userId:admin});
+ assert.equal(joined.statusCode,200,joined.body);
+ const removedChat=await request('PUT',`/conversations/${joined.json().id}/list-state`,tokenAdmin,{state:'removed',sequence:0});
+ assert.equal(removedChat.statusCode,200,removedChat.body);
+ const cached=await request('GET',`/cities/${cityB}/people-feed?feedId=${otherCity.json().feedId}&cursor=0`,tokenAdmin);
+ assert.equal(cached.statusCode,200,cached.body);
+ assert.deepEqual(cached.json().items,[],'the existing round drops the new private peer');
+ const fresh=await request('GET',`/cities/${cityA}/people-feed?cityIds=${cityA},${cityB}`,tokenAdmin);
+ assert.equal(fresh.statusCode,200,fresh.body);
+ assert.deepEqual(fresh.json().items.map((item:any)=>item.id),[a],'removing the chat does not make the peer eligible again in another city');
 });
 
 test('community author controls and block visibility agree across accounts',async()=>{
@@ -492,12 +513,16 @@ test('groups require private contacts and restrict history and sends to current 
  assert.equal((await request('PUT',path+'/list-state',tokenB,{state:'removed',sequence:sent.json().sequence})).statusCode,200);
  assert.equal(await unread(tokenB),undefined);
  assert.equal(await unread(tokenC),1);
+ const withRemoved=async(token:string)=>(await request('GET','/conversations?includeGroups=true&includeRemoved=true',token)).json().items.find((item:any)=>item.id===group.id);
+ assert.equal((await withRemoved(tokenB)).title,group.title,'members can search for a removed group');
+ assert.equal(await withRemoved(tokenAdmin),undefined,'search preserves group membership checks');
  assert.equal((await request('GET',path+'/messages',tokenB)).json().items.length,1);
  assert.equal((await request('GET',path+'/messages',tokenAdmin)).statusCode,404);
  assert.equal((await request('POST',path+'/messages',tokenAdmin,message)).statusCode,404);
  assert.equal((await request('POST',path+'/messages',tokenB,{...message,type:'image'})).statusCode,400);
  assert.equal((await request('GET',path+'/trips',tokenA)).statusCode,404);
  assert.equal((await request('DELETE',path+'/members/me',tokenC)).statusCode,200);
+ assert.equal(await withRemoved(tokenC),undefined,'a former member cannot find the group through search');
  assert.equal((await request('GET',path+'/messages',tokenC)).statusCode,404);
  assert.equal((await request('PUT',path+'/read',tokenC,{sequence:1})).statusCode,404);
  assert.equal((await request('PUT',path+'/list-state',tokenC,{state:'unread'})).statusCode,404);
@@ -530,6 +555,11 @@ test('conversation list preferences are private, preserve read positions, and do
  assert.equal((await state(tokenA,{state:'removed',sequence:sequence+1})).statusCode,400);
  assert.equal((await state(tokenA,{state:'removed',sequence})).statusCode,200);
  assert.equal(await listed(tokenA),undefined);
+ const withRemoved=await request('GET','/conversations?includeGroups=true&includeRemoved=true',tokenA);
+ assert.equal(withRemoved.statusCode,200,withRemoved.body);
+ assert.equal(withRemoved.json().items.find((item:any)=>item.id===id)?.peer.id,c);
+ assert.equal(await listed(tokenA),undefined,'search reads the conversation without restoring it to the main list');
+ assert.equal((await request('GET',`/users/${c}`,tokenA)).json().hasDirectConversation,true,'a removed chat is still an existing conversation');
  assert.ok(await listed(tokenC));
  assert.equal((await request('GET',path+'/messages',tokenA)).json().items.at(-1).body,'Read and mark unread');
  assert.equal((await sendMessage('Restore the conversation')).statusCode,200);

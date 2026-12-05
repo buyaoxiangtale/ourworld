@@ -5,7 +5,7 @@
     "line": "#494349", "controlOutline": "#797279", "ink": "#F2F0E4", "inkMuted": "#BCB9AD", "inkFaint": "#92918A",
     "accent": "#E5DB87", "accentEnd": "#C6BF8A", "accentHover": "#F0E7A4", "accentInk": "#121112",
     "upload": "#2B2C23", "photoMat": "#E9E5C9",
-    "like": "#EEEEEE", "nope": "#AAAAAA", "danger": "#E8A5AA",
+    "like": "#EEEEEE", "nope": "#AAAAAA", "danger": "#E8A5AA", "swipePass": "#FF4545",
     "focus": "#E5DB87", "focusDeep": "#736B73",
     "sea": "#091725", "seaShelf": "#102535", "land": "#26343C", "highland": "#3A4A50",
     "nebula": "#1B191B", "starSoft": "#D7E1F0", "starBright": "#F5F9FF", "space": "#121112", "atmosphere": "#6496E6",

@@ -82,6 +82,26 @@ try {
    await expect(row).toBeVisible();
    await expect(row.locator('.comment-translation button')).toHaveCount(Number(visible));
  }
+ post.title='夏日晴空';
+ post.body='旅途中放晴，我对着天空轻轻挥笔...';
+ const englishCopy={title:'Summer sky',body:'The sky cleared, and I painted it on my trip.'};
+ await pg.evaluate(()=>localStorage.setItem('ourworld.locale','zh'));
+ for(const translations of [{},{zh:{title:'夏天的晴空',body:'旅途中天气转晴，我画下了天空。'},en:englishCopy}]){
+   post.translations=translations;
+   await pg.reload();
+   await pg.locator('[data-tab=community]').click();
+   await pg.getByRole('button',{name:post.title,exact:true}).click();
+   await expect(reader.locator('h2')).toHaveText(post.title);
+   await expect(reader.locator('.story-body')).toHaveText(post.body);
+   await expect(reader.locator('.story-detail-copy > .story-translation')).toHaveCount(0);
+ }
+ await pg.evaluate(()=>localStorage.setItem('ourworld.locale','en'));
+ await pg.reload();
+ await pg.locator('[data-tab=community]').click();
+ await pg.getByRole('button',{name:post.title,exact:true}).click();
+ await reader.locator('.story-detail-copy').getByRole('button',{name:'Translate to English',exact:true}).click();
+ await expect(reader.locator('h2')).toHaveText(englishCopy.title);
+ await expect(reader.locator('.story-body')).toHaveText(englishCopy.body);
  assert.equal(external,2);
- console.log('PASS same-language comments hide translation in both locales and other comments translate on demand');
+ console.log('PASS story and comment translations respect the original language and the current locale');
 } finally {await browser.close()}

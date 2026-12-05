@@ -1,8 +1,8 @@
 import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
-import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, List, MapPin, RotateCcw, Search, Trophy, Users } from 'lucide-react';
-import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation } from '@yotrip/contracts';
+import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, List, MapPin, MessageCircle, RotateCcw, Search, Trophy, Users, X } from 'lucide-react';
+import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation, RealtimeEvent } from '@yotrip/contracts';
 import { api, getSession, send } from './api';
 import { countryName, unitLabels } from './i18n';
 import { useApp } from './context';
@@ -295,17 +295,28 @@ function CitySheet({place,countries,favorite,busy,onFavorite,onClose,onPeople,on
 
 function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>void;onMap:()=>void;onCityList:()=>void}){
  const {t,locale,requireAuth,toast,openProfile,conversationAdded}=useApp();const [feed,setFeed]=useState<PeopleFeed|null>(null);const [index,setIndex]=useState(0);const [error,setError]=useState('');const [feedError,setFeedError]=useState('');const [loading,setLoading]=useState(true);const loadedCursor=useRef<string|null>(null);const generation=useRef(0);
+ const joiningPerson=useRef<string|undefined>(undefined);
+ const feedAccount=useRef<string|undefined>(undefined);
+ const recentContacts=useRef<{account?:string;ids:Set<string>}>({ids:new Set()});
+ const contactIds=()=>{
+  const account=getSession()?.user.id;
+  if(recentContacts.current.account!==account)recentContacts.current={account,ids:new Set()};
+  return recentContacts.current.ids;
+ };
  const load=async(reset=false)=>{
+  const account=getSession()?.user.id;
+  reset=reset||feedAccount.current!==account;
   const requestGeneration=reset?++generation.current:generation.current;
   setLoading(true);setFeedError('');
-  if(reset){setFeed(null);setIndex(0);loadedCursor.current=null;}
+  if(reset){feedAccount.current=account;setFeed(null);setIndex(0);loadedCursor.current=null;}
   try{
    const query=!reset&&feed
     ?`?feedId=${encodeURIComponent(feed.feedId)}&cursor=${encodeURIComponent(feed.nextCursor||'')}`
     :'';
    const result=await api<PeopleFeed>(`/cities/${city.id}/people-feed${query}`);
    if(requestGeneration!==generation.current)return;
-   const people=result.items.filter(person=>!/^(demo-|load-)/.test(person.id));
+   const knownContacts=contactIds();
+   const people=result.items.filter(person=>!/^(demo-|load-)/.test(person.id)&&!knownContacts.has(person.id));
    setFeed(previous=>({
     ...result,
     items:!reset&&previous
@@ -319,6 +330,23 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
   }
  };
  useEffect(()=>{void load(true);},[city.id]);
+ useEffect(()=>{
+  const onConversation=(event:Event)=>{
+   const detail=(event as CustomEvent<RealtimeEvent>).detail;
+   const viewer=getSession()?.user.id;
+   if(!viewer||detail?.event!=='conversation.created')return;
+   const {peerId:localPeer,participantIds}=detail.data;
+   const peer=typeof localPeer==='string'?localPeer
+    :Array.isArray(participantIds)&&participantIds.includes(viewer)?participantIds.find(id=>id!==viewer):undefined;
+   if(typeof peer!=='string')return;
+   contactIds().add(peer);
+   // A right swipe already advances this card after its exit animation.
+   if(joiningPerson.current===peer)return;
+   setFeed(current=>current&&{...current,items:current.items.filter((item,position)=>position<index||item.id!==peer)});
+  };
+  window.addEventListener('yotrip:realtime',onConversation);
+  return()=>window.removeEventListener('yotrip:realtime',onConversation);
+ },[index]);
  useEffect(()=>{if(feed&&feed.items.length-index<=3&&feed.nextCursor&&loadedCursor.current!==feed.nextCursor&&!loading){loadedCursor.current=feed.nextCursor;void load();}},[index,feed,loading]);
  // Warm the next portraits while the current card is on screen so a swipe never
  // waits on a fresh image request (demo photos used to take seconds to appear).
@@ -328,10 +356,11 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
  const people=feed?.items??[];
  const roundComplete=people.length>0;
  const waitingForPeople=loading||(!feedError&&!!feed?.nextCursor&&loadedCursor.current!==feed.nextCursor);
- const advance=()=>{setError('');setIndex(n=>n+1);};
+ const advance=()=>{setError('');if(feedAccount.current!==getSession()?.user.id){void load(true);return;}setIndex(n=>n+1);};
  const restart=()=>{setError('');void load(true);};
  const join=async()=>{
   if(!person)return false;
+  joiningPerson.current=person.id;
   const requestGeneration=generation.current;
   const controller=new AbortController();
   let timer:number|undefined;
@@ -346,10 +375,13 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
    });
    const body=JSON.stringify({userId:person.id,cityId:city.id});
    const conversation=await Promise.race([api<Conversation>('/conversations/direct',{method:'POST',body,signal:controller.signal}),deadline]);
+   contactIds().add(person.id);
    conversationAdded(conversation.id);
    toast(t('已加入对话，继续认识下一位','Added to chats. Keep exploring.'));
    return requestGeneration===generation.current;
   }catch(e){
+   if(requestGeneration===generation.current&&contactIds().has(person.id))return true;
+   joiningPerson.current=undefined;
    if(requestGeneration===generation.current)setError(errorMessage(e));
    return false;
   }finally{window.clearTimeout(timer);}
@@ -358,20 +390,27 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
  const swipe=useSwipeDeck(person?.id,()=>requireAuth(()=>resumeSwipe.current()),join,advance);resumeSwipe.current=()=>void swipe.choose(1);
  return <div className="people-overlay">
   <PageHeader title={city.name[locale]} back={onClose}/>
+  {!person&&roundComplete&&!waitingForPeople&&!feedError&&<button type="button" className="people-map-dismiss" aria-label={t('返回地图','Back to map')} onClick={onMap}/>}
   {person?<>
    <div className="people-deck" ref={swipe.root} data-phase={swipe.phase}>
-    {feed?.items.slice(index+1,index+3).map((next,depth)=><article className={`person-card deck-back depth-${depth+1}`} key={next.id} aria-hidden="true"><Cover src={next.avatar} alt=""/></article>)}
-    <article ref={swipe.card} className="person-card deck-front"
-     onPointerDown={swipe.onPointerDown} onPointerMove={swipe.onPointerMove} onPointerUp={swipe.onPointerUp}
-     onPointerCancel={swipe.onPointerCancel} onLostPointerCapture={swipe.onLostPointerCapture}
-     onDragStart={event=>event.preventDefault()}>
-     <div className="person-photo">
-      <Cover src={person.avatar} alt={person.name}/><div className="person-photo-shade"/>
+    {people.slice(index,index+3).map((candidate,depth)=>{
+     const front=depth===0;
+     return <article key={candidate.id} ref={front?swipe.card:undefined}
+      className={front?'person-card deck-front':`person-card deck-back depth-${depth}`} aria-hidden={front?undefined:true}
+      onPointerDown={front?swipe.onPointerDown:undefined} onPointerMove={front?swipe.onPointerMove:undefined}
+      onPointerUp={front?swipe.onPointerUp:undefined} onPointerCancel={front?swipe.onPointerCancel:undefined}
+      onLostPointerCapture={front?swipe.onLostPointerCapture:undefined} onDragStart={event=>event.preventDefault()}>
+     <div className={front?'person-photo':'person-photo-preview'}>
+      <Cover src={candidate.avatar} alt={front?candidate.name:''}/><div className="person-photo-shade"/>
+      {front&&<>
       <div className="person-photo-name"><h2>{person.name}</h2><span>{person.id.startsWith('city-local-')?t('演示账号','Demo account'):person.accountType==='agency'?person.providerStatus==='approved'?<><Trophy size={13}/>{t('认证旅行社','Certified agency')}</>:<>{person.providerStatus==='pending'?t('旅行社认证审核中','Agency certification pending'):t('旅行社认证未通过','Agency certification not passed')}</>:person.providerStatus==='approved'&&<><Check size={13}/>{t('资料已审核','Profile reviewed')}</>}</span>{(person.rating!==undefined||person.priceRange)&&<p className="person-meta">{[person.rating!==undefined?`★ ${person.rating}`:'',person.priceRange?`${person.priceRange.currency} ${person.priceRange.min}–${person.priceRange.max} / ${t(...unitLabels[person.priceRange.unit])}`:''].filter(Boolean).join(' · ')}</p>}{person.tags.length>0&&<p className="person-interests">{person.tags.slice(0,2).map(tag=>hobbyLabel(tag,locale,person.id)).join(' · ')}</p>}</div>
       <button className="person-details" aria-label={t('查看主页','View profile')} disabled={swipe.busy} onClick={()=>openProfile(person.id)}><Info size={24}/></button>
-      <span className="swipe-stamp yes">{t('聊一聊','LET’S TALK')}</span><span className="swipe-stamp no">{t('略过','PASS')}</span>
+      <span className="swipe-indicator talk" aria-hidden="true"><MessageCircle size={104}/></span>
+      <span className="swipe-indicator pass" aria-hidden="true"><X size={104}/></span>
+      </>}
      </div>
-    </article>
+     </article>;
+    })}
     {swipe.phase==='connecting'&&<div className="people-connect-status" role="status">
      <EarthSpinner small/>{t('正在加入聊天','Joining chat')}
     </div>}

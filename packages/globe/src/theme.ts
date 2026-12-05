@@ -17,6 +17,7 @@ export const theme = {
   like: '#EEEEEE',
   nope: '#AAAAAA',
   danger: '#E8A5AA',
+  swipePass: '#FF4545',
   focus: '#E5DB87',
   focusDeep: '#736B73',
   sea: '#091725',

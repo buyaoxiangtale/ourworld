@@ -1543,6 +1543,10 @@
                         "storyCount",
                         "cityCount"
                       ]
+                    },
+                    "hasDirectConversation": {
+                      "type": "boolean",
+                      "description": "Whether the signed-in viewer and this profile owner already share a private conversation"
                     }
                   },
                   "required": [
@@ -3959,6 +3963,15 @@
         "parameters": [
           {
             "name": "includeGroups",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "includeRemoved",
             "in": "query",
             "required": false,
             "schema": {

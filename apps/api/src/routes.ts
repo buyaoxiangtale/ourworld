@@ -52,7 +52,10 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('PUT','/favorites/:cityId','verified',r=>s.favorite(actor(r),params(r).cityId,true),[180,60]);
  add('DELETE','/favorites/:cityId','verified',r=>s.favorite(actor(r),params(r).cityId,false),[180,60]);
  add('GET','/cities/:cityId/people-feed','optional',r=>s.feed(r.actor,params(r).cityId,qs(r)),[180,60]);
- add('GET','/users/:id','optional',r=>s.publicProfile(params(r).id,r.actor));
+ add('GET','/users/:id','optional',(r,reply)=>{
+  reply.header('Cache-Control','private, no-store');
+  return s.publicProfile(params(r).id,r.actor);
+ });
  add('GET','/profile/draft','user',r=>getDraft(actor(r).id));
  add('PUT','/profile/draft','verified',r=>{const b=parse(revisionSchema.extend({layout:z.unknown()}),body(r));return saveDraft(actor(r).id,b.revision,b.layout);},[60,60]);
  add('POST','/profile/publish','verified',r=>{const b=parse(revisionSchema,body(r));return publishProfile(actor(r).id,b.revision);},[20,60]);
@@ -86,7 +89,10 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('DELETE','/posts/:id/comments/:commentId/like','verified',r=>s.likeComment(actor(r),params(r).id,params(r).commentId,false));
  add('DELETE','/posts/:id/comments/:commentId','verified',r=>s.deleteComment(actor(r),params(r).id,params(r).commentId));
  add('POST','/conversations/direct','verified',r=>s.direct(actor(r),body(r)),[60,60]);
- add('GET','/conversations','user',r=>s.conversations(actor(r),qs(r).includeGroups==='true',qs(r).cursor));
+ add('GET','/conversations','user',r=>{
+  const {includeGroups,cursor,includeRemoved}=qs(r);
+  return s.conversations(actor(r),includeGroups==='true',cursor,includeRemoved==='true');
+ });
  add('GET','/conversations/group/contacts','verified',r=>s.groupContacts(actor(r)));
  add('POST','/conversations/group','verified',r=>s.createGroup(actor(r),body(r)),[20,3600]);
  add('GET','/conversations/:id/members','user',r=>s.groupMembers(actor(r),params(r).id));

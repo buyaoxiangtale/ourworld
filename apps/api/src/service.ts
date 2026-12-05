@@ -204,7 +204,13 @@ export class AppService {
  async favorite(actor:Row,id:string,add:boolean):Promise<any> { await this.validCities([id]);if(add)await query('INSERT INTO favorites(user_id,city_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]);else await query('DELETE FROM favorites WHERE user_id=$1 AND city_id=$2',[actor.id,id]);return {ok:true};}
  async feed(actor:Row|undefined,cityId:string,q:Record<string,any>):Promise<any> {
   await this.validCities([cityId]);const owner=actor?.id||'anonymous';let feedId=typeof q.feedId==='string'?q.feedId:undefined;let list:string[];
-  const excludesLegacyFixtures="u.id NOT LIKE 'demo-%' AND u.id NOT LIKE 'load-%'";
+  const eligible=(viewer:string)=>`
+   u.id NOT LIKE 'demo-%' AND u.id NOT LIKE 'load-%' AND u.id<>${viewer}
+   AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=${viewer} AND b.blocked_id=u.id) OR (b.blocked_id=${viewer} AND b.user_id=u.id))
+   AND NOT EXISTS(
+    SELECT 1 FROM conversations c WHERE c.kind='direct'
+     AND c.user_a=LEAST(${viewer}::text,u.id) AND c.user_b=GREATEST(${viewer}::text,u.id)
+   )`;
   assert(q.cityIds===undefined||typeof q.cityIds==='string',400,'INVALID_CITIES','cityIds must be comma-separated city identifiers');
   assert(q.coverage===undefined||q.coverage==='all'||q.coverage==='any',400,'INVALID_COVERAGE','coverage must be all or any');
   let cityIds=q.cityIds===undefined?[cityId]:[...new Set<string>((q.cityIds as string).split(',').map(x=>x.trim()).filter(Boolean))].sort();
@@ -219,23 +225,33 @@ export class AppService {
   }
   else {
    const citiesCondition=coverage==='all'?'u.city_ids @> $1::text[]':'u.city_ids && $1::text[]';
-   const found=await query(`SELECT u.id FROM users u WHERE u.active AND ${excludesLegacyFixtures} AND ${citiesCondition} AND u.id<>$2 AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=$2 AND b.blocked_id=u.id) OR (b.blocked_id=$2 AND b.user_id=u.id))`,[cityIds,owner]);
+   const found=await query(`SELECT u.id FROM users u WHERE u.active AND ${citiesCondition} AND ${eligible('$2')}`,[cityIds,owner]);
    list=found.map(x=>x.id);for(let i=list.length-1;i>0;i--){const j=randomInt(i+1);[list[i],list[j]]=[list[j],list[i]];}feedId=randomUUID();await redis.set(`feed:${owner}:${cityId}:${feedId}`,JSON.stringify({ids:list,cityIds,coverage}),'EX',7200);
   }
   let offset=q.cursor?Number(q.cursor):0;assert(Number.isSafeInteger(offset)&&offset>=0&&offset<=list.length,400,'INVALID_CURSOR','Invalid card cursor');
   const items:any[]=[];
   while(items.length<10&&offset<list.length) {
-   const batch=list.slice(offset,offset+10);offset+=batch.length;
+   const batch=list.slice(offset,offset+10);
    const citiesCondition=coverage==='all'?'u.city_ids @> $2::text[]':'u.city_ids && $2::text[]';
-   const rows=await query(`SELECT u.*, (SELECT round(avg(r.rating),1)::float FROM reviews r WHERE r.target_id=u.id AND r.hidden=false) AS rating FROM users u WHERE u.id=ANY($1::text[]) AND u.active AND ${excludesLegacyFixtures} AND ${citiesCondition} AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=$3 AND b.blocked_id=u.id) OR (b.blocked_id=$3 AND b.user_id=u.id))`,[batch,cityIds,owner]);
-   const byId=new Map(rows.map(x=>[x.id,x]));for(const id of batch){const u=byId.get(id);if(u)items.push({...shapes.user(u),rating:u.rating||undefined});}
+   const rows=await query(`SELECT u.*, (SELECT round(avg(r.rating),1)::float FROM reviews r WHERE r.target_id=u.id AND r.hidden=false) AS rating FROM users u WHERE u.id=ANY($1::text[]) AND u.active AND ${citiesCondition} AND ${eligible('$3')}`,[batch,cityIds,owner]);
+   const byId=new Map(rows.map(x=>[x.id,x]));
+   for(const id of batch){
+    offset++;
+    const u=byId.get(id);
+    if(u)items.push({...shapes.user(u),rating:u.rating||undefined});
+    if(items.length===10)break;
+   }
   }
   return {feedId,items,nextCursor:offset<list.length?String(offset):null,exhausted:offset>=list.length};
  }
  async publicProfile(id:string,viewer?:Row):Promise<any> {
   const account=await one(`SELECT u.*,u.provider_status='approved' AND u.account_type='individual'
-   AND (SELECT kind='guide' AND status='approved' FROM verifications WHERE user_id=u.id ORDER BY created_at DESC,id DESC LIMIT 1) AS guide_verified
-   FROM users u WHERE u.id=$1 AND u.active=true`,[id]);assert(account,404,'NOT_FOUND','User not found');
+   AND (SELECT kind='guide' AND status='approved' FROM verifications WHERE user_id=u.id ORDER BY created_at DESC,id DESC LIMIT 1) AS guide_verified,
+   $2::text IS NOT NULL AND EXISTS(
+    SELECT 1 FROM conversations c WHERE c.kind='direct'
+     AND c.user_a=LEAST(u.id,$2::text) AND c.user_b=GREATEST(u.id,$2::text)
+   ) AS has_direct_conversation
+   FROM users u WHERE u.id=$1 AND u.active=true`,[id,viewer?.id??null]);assert(account,404,'NOT_FOUND','User not found');
   const [publication,packages,posts,reviews,places,ratingRow,storyTotals]=await Promise.all([
    one('SELECT layout FROM profile_publications WHERE user_id=$1',[id]),
    this.packages(undefined,{userId:id}),
@@ -258,6 +274,7 @@ export class AppService {
    });
   }
   return {user:{...shapes.user(account),guideVerified:account.guide_verified===true,bioTranslations:account.translations,...(rating!==undefined?{rating}:{})},layout,packages:packages.items,posts:posts.items,
+   ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true}:{}),
    storyStats:{storyCount:storyTotals?.story_count??0,cityCount:storyTotals?.city_count??0},
    reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
  }
@@ -511,7 +528,7 @@ export class AppService {
   const result=await transaction(async c=>{
    assert(!await this.blocked(actor.id,b.userId,c),403,'BLOCKED','This conversation is blocked');
    const inserted=(await c.query('INSERT INTO conversations(user_a,user_b,city_id) VALUES($1,$2,$3) ON CONFLICT(user_a,user_b) DO NOTHING RETURNING *',[a,other,b.cityId||null])).rows[0];
-   if(inserted){await emit(c,[a,other],'conversation.created',{conversationId:inserted.id});return inserted;}
+   if(inserted){await emit(c,[a,other],'conversation.created',{conversationId:inserted.id,participantIds:[a,other]});return inserted;}
    const {rows:[row]}=await c.query('SELECT * FROM conversations WHERE user_a=$1 AND user_b=$2 FOR UPDATE',[a,other]);
    const restored=await c.query(`UPDATE conversation_list_preferences SET state='default',removed_sequence=NULL
     WHERE conversation_id=$1 AND user_id=$2 AND state='removed'`,[row.id,actor.id]);
@@ -537,7 +554,7 @@ export class AppService {
   const peer=(await one('SELECT * FROM users WHERE id=$1',[r.user_a===actor.id?r.user_b:r.user_a]))!;
   return {...this.baseConversationShape(r,unread?.n||0),peer:shapes.user(peer),cityId:r.city_id||undefined};
  }
- async conversations(actor:Row,includeGroups=false,cursor?:unknown){
+ async conversations(actor:Row,includeGroups=false,cursor?:unknown,includeRemoved=false){
   const [updatedAt,id]=readTimeCursor(cursor,'conversation');
   const limit=includeGroups?50:200;
   const rows=await query(`SELECT v.*,to_char(v.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,
@@ -552,9 +569,9 @@ export class AppService {
     SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$1 AND m.left_at IS NULL)))
    -- Retired accounts retain their foreign-key identity for history.
    AND (v.kind='group' OR peer.email <> ('retired:' || peer.id))
-   AND (l.state IS DISTINCT FROM 'removed' OR l.removed_sequence<v.last_sequence)
+   AND ($6::boolean OR l.state IS DISTINCT FROM 'removed' OR l.removed_sequence<v.last_sequence)
    AND ($3::timestamptz IS NULL OR (v.updated_at,v.id)<($3::timestamptz,$4::text))
-   ORDER BY v.updated_at DESC,v.id DESC LIMIT $5`,[actor.id,includeGroups,updatedAt,id,limit+(includeGroups?1:0)]);
+   ORDER BY v.updated_at DESC,v.id DESC LIMIT $5`,[actor.id,includeGroups,updatedAt,id,limit+(includeGroups?1:0),includeRemoved]);
   const page=rows.slice(0,limit);
   const items=page.map(r=>({
    ...(r.kind==='group'?this.groupShape(r,r.unread):{...this.baseConversationShape(r,r.unread),peer:shapes.user(r.peer),cityId:r.city_id||undefined}),
