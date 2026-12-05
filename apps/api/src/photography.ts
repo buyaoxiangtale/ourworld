@@ -2,6 +2,7 @@ import {readFileSync,existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import type {FastifyInstance} from 'fastify';
 import type {PoolClient} from 'pg';
+import type {PlaceImageCredit} from '@yotrip/contracts';
 import {DEMO_PROFILES} from './enriched-data.js';
 
 type Kind='avatar'|'city'|'country';
@@ -9,17 +10,24 @@ type Credit={slug:string;title:string;file:string;source:string;author:string;li
 const root=new URL('../assets/photos/',import.meta.url);
 const manifestPath=new URL('places.json',root);
 const manifest:{places:Record<string,Credit>;countries:Record<string,string>}=existsSync(manifestPath)?JSON.parse(readFileSync(manifestPath,'utf8')):{places:{},countries:{}};
+const countryCovers:Record<string,PlaceImageCredit>=JSON.parse(readFileSync(new URL('country-covers.json',root),'utf8'));
 const people:Record<string,string>={'demo-local':'01','demo-traveler':'03','demo-admin':'04','demo-guide-paris':'01','demo-guide-tokyo':'02','demo-guide-shanghai':'03','demo-guide-lisbon':'07','demo-guide-rio':'04','demo-traveler-lin':'05','demo-traveler-anna':'06','demo-traveler-oliver':'08'};
 export function portraitFile(id:string):string|null {
  if(Object.hasOwn(people,id))return people[id];
  if(/^load-\d{4}$/.test(id)&&Number(id.slice(5))<1000)return String(Number(id.slice(5))%8+1).padStart(2,'0');
  return null;
 }
-export function photoFile(kind:Kind,id:string):URL|null {
+export function photoFile(kind:Kind|'country-cover',id:string):URL|null {
+ if(kind==='country-cover')return Object.hasOwn(countryCovers,id)?new URL(`countries/${id}.jpg`,root):null;
  if(kind==='avatar'){const photo=portraitFile(id);return photo?new URL(`portraits/${photo}.jpg`,root):null;}
  const country=id.replace(/^country-/,'');
  const slug=kind==='country'?(Object.hasOwn(manifest.countries,country)?manifest.countries[country]:''):id.replace(/^city-/,'');
  const photo=Object.hasOwn(manifest.places,slug)?manifest.places[slug]:null;return photo?new URL(`places/${photo.file}`,root):null;
+}
+export function countryDetailPhoto(id:string,image:string):{image:string;imageCredit:PlaceImageCredit}|undefined {
+ const slug=id.replace(/^country-/,'');
+ if(image!==`/api/v1/seed/country/${slug}.jpg`||!Object.hasOwn(countryCovers,slug))return;
+ return {image:`/api/v1/seed/country-cover/${slug}.jpg`,imageCredit:countryCovers[slug]};
 }
 /** Recognize exact built-in media only; never replace uploads or external hosts. */
 export function upgradeSeedPhoto(value:string,target?:{kind:Kind;id:string}):string {
@@ -38,7 +46,7 @@ export function photographicLayout(layout:any,userId:string):any{
  return {...layout,blocks:(layout.blocks||[]).map((block:any)=>block.type==='gallery'&&Array.isArray(block.refs)?{...block,refs:block.refs.map((url:string)=>upgradeSeedPhoto(url))}:block)};
 }
 export function registerPhotography(server:FastifyInstance):void {
- for(const kind of ['avatar','city','country'] as const)server.get<{Params:{id:string}}>(`/api/v1/seed/${kind}/:id.jpg`,async(request,reply)=>{
+ for(const kind of ['avatar','city','country','country-cover'] as const)server.get<{Params:{id:string}}>(`/api/v1/seed/${kind}/:id.jpg`,async(request,reply)=>{
   const file=photoFile(kind,request.params.id);if(!file)return reply.code(404).send({code:'NOT_FOUND',message:'Photo unavailable'});
   reply.type('image/jpeg').header('Cache-Control','public, max-age=86400').header('X-Content-Type-Options','nosniff');return readFile(file);
  });
@@ -47,7 +55,12 @@ export function registerPhotography(server:FastifyInstance):void {
   const title=en?'Photography credits':'摄影素材与来源';
   const intro=en?'Portraits depict fictional adults created with OpenAI image_gen. Place photographs are credited below under their original licenses.':'人物照片为 AI 生成的成年虚构演示人物。地点照片来自下列摄影作品，按原许可提供。';
   const escape=(value:string)=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
-  reply.type('text/html; charset=utf-8');return `<!doctype html><html lang="${en?'en':'zh-CN'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · YoTrip</title><style>body{font:16px/1.65 system-ui;background:#f5f4f1;color:#242322;max-width:800px;margin:40px auto;padding:20px}li{margin:20px 0}a{color:inherit}</style><h1>${title}</h1><p>${intro}</p><ul>${Object.values(manifest.places).map(p=>`<li><a href="${escape(p.source)}">${escape(p.title)}</a><br>${escape(p.author)} · <a href="${escape(p.licenseUrl||p.source)}">${escape(p.license)}</a></li>`).join('')}</ul></html>`;
+  const creditLine=({title,source,author,license,licenseUrl}:Omit<Credit,'slug'|'file'>)=>`<li><a href="${escape(source)}">${escape(title)}</a><br>${escape(author)} · <a href="${escape(licenseUrl||source)}">${escape(license)}</a></li>`;
+  const countryTitle=en?'Country detail photographs':'国家详情照片';
+  const countryNote=en?'Images are resized display copies and may be cropped to fit the screen.':'图片已缩放，显示时可能按屏幕尺寸裁切。';
+  const countryCredits=Object.values(countryCovers).map(credit=>creditLine({...credit,title:credit.title[en?'en':'zh']})).join('');
+  const placeCredits=Object.values(manifest.places).map(creditLine).join('');
+  reply.type('text/html; charset=utf-8');return `<!doctype html><html lang="${en?'en':'zh-CN'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · YoTrip</title><style>body{font:16px/1.65 system-ui;background:#f5f4f1;color:#242322;max-width:800px;margin:40px auto;padding:20px}li{margin:20px 0}a{color:inherit}</style><h1>${title}</h1><p>${intro}</p><h2>${countryTitle}</h2><p>${countryNote}</p><ul>${countryCredits}</ul><h2>${en?'Other place photographs':'其他地点照片'}</h2><ul>${placeCredits}</ul></html>`;
  });
 }
 export async function migrateSeedPhotography(c:PoolClient):Promise<void> {

@@ -13,6 +13,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -150,7 +151,17 @@ class MainActivity:ComponentActivity(){
         Column(Modifier.fillMaxWidth().fillMaxHeight(.85f)) {
             Header(vm,vm.country!!.localized("name",vm.locale))
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=24.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-                Picture(vm.country!!.s("image"),220)
+                Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Picture(vm.country!!.s("image"),220)
+                    val credit=vm.country!!.o("imageCredit")
+                    if(credit.s("source").startsWith("https://") && credit.s("licenseUrl").startsWith("https://")) {
+                        val browser=LocalUriHandler.current
+                        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Text("${credit.localized("title",vm.locale)} · ${credit.s("author")}",modifier=Modifier.weight(1f).clickable{browser.openUri(credit.s("source"))},style=MaterialTheme.typography.bodySmall)
+                            Text(credit.s("license"),modifier=Modifier.clickable{browser.openUri(credit.s("licenseUrl"))},style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 Text(vm.country!!.localized("description",vm.locale),style=MaterialTheme.typography.bodyLarge)
                 Text(vm.t("探索城市","Explore cities"),style=MaterialTheme.typography.titleLarge)
                 if(vm.countryCities.isEmpty())Text(vm.t("更多城市正在准备中","More cities are on the way"))

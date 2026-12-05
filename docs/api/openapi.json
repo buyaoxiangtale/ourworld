@@ -1071,8 +1071,55 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {}
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Place"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "imageCredit": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "object",
+                              "properties": {
+                                "zh": {
+                                  "type": "string"
+                                },
+                                "en": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "zh",
+                                "en"
+                              ]
+                            },
+                            "source": {
+                              "type": "string"
+                            },
+                            "author": {
+                              "type": "string"
+                            },
+                            "license": {
+                              "type": "string"
+                            },
+                            "licenseUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "source",
+                            "author",
+                            "license",
+                            "licenseUrl"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }

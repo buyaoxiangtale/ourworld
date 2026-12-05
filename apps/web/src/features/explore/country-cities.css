@@ -2,8 +2,11 @@
 .country-info-modal .modal-body{min-height:0}
 .country-info-modal .modal-footer{flex:none;padding:16px 24px 20px;border-top:1px solid var(--ow-line)}
 .country-info-modal .modal-footer>.button{width:100%;min-height:48px;justify-content:center;gap:12px}
-.country-dialog-cover{height:180px;border-radius:18px;overflow:hidden;background:var(--ow-raised)}
+.country-dialog-photo{margin:0}
+.country-dialog-cover{aspect-ratio:16 / 9;max-height:240px;border-radius:18px;overflow:hidden;background:var(--ow-raised)}
 .country-dialog-cover>.cover{width:100%;height:100%;min-height:0;object-fit:cover}
+.country-dialog-photo>figcaption{display:flex;flex-wrap:wrap;column-gap:10px;row-gap:2px;padding:6px 2px 0;color:var(--ow-inkMuted);font-size:12px;line-height:1.5}
+.country-dialog-photo>figcaption>a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .country-info-modal .country-dialog-description{margin:20px 0 0}
 .country-info-modal .country-dialog-description>p{font-size:14px;line-height:1.9;color:var(--ow-inkMuted)}
 .country-info-modal .unknown-country{padding:8px 0 0}

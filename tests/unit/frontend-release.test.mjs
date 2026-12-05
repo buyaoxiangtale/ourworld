@@ -4,6 +4,7 @@ import {mkdtemp,mkdir,readFile,writeFile,rm,readlink,readdir,utimes} from 'node:
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {publishRelease,pruneReleases} from '../../scripts/deploy/frontend-release.mjs';
+import {frontendInputs,scanFrontendInputs} from '../../scripts/deploy/frontend-source.mjs';
 
 async function fixture(t){
  const root=await mkdtemp(join(tmpdir(),'yotrip-release-test-'));t.after(()=>rm(root,{recursive:true,force:true}));
@@ -16,15 +17,33 @@ async function output(dist,name='first'){
  await writeFile(join(dist,'index.html'),`<!doctype html><html><head><script type="module" src="/assets/${name}.js"></script></head><body>${name}</body></html>`);
 }
 test('a release becomes visible with its version and all entry assets together',async t=>{
- const {dist,releases}=await fixture(t);await output(dist);await publishRelease(dist,releases,'100-first');
+ const {dist,releases}=await fixture(t);await output(dist);
+ const fingerprint='b'.repeat(64);
+ await publishRelease(dist,releases,'100-first','a'.repeat(40),fingerprint);
  assert.equal(await readlink(join(releases,'current')),'releases/100-first');
  const html=await readFile(join(releases,'current/index.html'),'utf8');assert.match(html,/<meta name="yotrip-frontend-version" content="100-first">/);
- assert.equal(JSON.parse(await readFile(join(releases,'current/frontend-version.json'),'utf8')).version,'100-first');
+ const metadata=JSON.parse(await readFile(join(releases,'current/frontend-version.json'),'utf8'));
+ assert.equal(metadata.version,'100-first');
+ assert.equal(metadata.revision,'a'.repeat(40));
+ assert.equal(metadata.sourceFingerprint,fingerprint);
  assert.match(await readFile(join(releases,'shared/assets/first.js'),'utf8'),/first/);
  await output(dist,'second');await publishRelease(dist,releases,'200-second');
  assert.match(await readFile(join(releases,'current/index.html'),'utf8'),/second/);
  assert.match(await readFile(join(releases,'shared/assets/first.js'),'utf8'),/first/,'old tabs can still fetch their hashed modules');
  assert.match(await readFile(join(releases,'shared/assets/second.js'),'utf8'),/second/);
+});
+
+test('the watcher fingerprint only changes with build inputs',async t=>{
+ const {dist}=await fixture(t);
+ for(const path of frontendInputs)await mkdir(join(dist,path),{recursive:true});
+ const sample=join(dist,'apps/web/src/example.ts');
+ const cache=new Map();
+ await writeFile(sample,'export const example = 1;');
+ const initial=await scanFrontendInputs(dist,cache);
+ await writeFile(join(dist,'apps/web/public/openapi.json'),'{}');
+ assert.equal((await scanFrontendInputs(dist,cache)).fingerprint,initial.fingerprint);
+ await writeFile(sample,'export const example = 42;');
+ assert.notEqual((await scanFrontendInputs(dist,cache)).fingerprint,initial.fingerprint);
 });
 
 test('incomplete output cannot replace the working release',async t=>{

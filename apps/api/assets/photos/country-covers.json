@@ -1,0 +1,182 @@
+{
+  "australia": {
+    "title": {
+      "zh": "十二门徒岩",
+      "en": "The Twelve Apostles"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:The_Twelve_Apostles_2011.jpg",
+    "author": "Michael J Fromholtz",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "brazil": {
+    "title": {
+      "zh": "里约热内卢糖面包山",
+      "en": "Sugarloaf Mountain, Rio de Janeiro"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:P%C3%A3o_de_A%C3%A7ucar_-_Sugarloaf_Mountain_-_Zuckerhut_-_2022.jpg",
+    "author": "Arne Müseler / www.arne-mueseler.com",
+    "license": "CC BY-SA 3.0 de",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en"
+  },
+  "canada": {
+    "title": {
+      "zh": "落基山脉梦莲湖",
+      "en": "Moraine Lake, Canadian Rockies"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Moraine_Lake_17092005.jpg",
+    "author": "Gorgo",
+    "license": "Public domain",
+    "licenseUrl": "https://commons.wikimedia.org/wiki/File:Moraine_Lake_17092005.jpg"
+  },
+  "china": {
+    "title": {
+      "zh": "金山岭长城",
+      "en": "Great Wall at Jinshanling"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Great_Wall_China_01.jpg",
+    "author": "Philip Nalangan",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+  },
+  "egypt": {
+    "title": {
+      "zh": "吉萨金字塔群",
+      "en": "Pyramids of Giza"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Pyramids_of_the_Giza_Necropolis.jpg",
+    "author": "KennyOMG",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "france": {
+    "title": {
+      "zh": "圣米歇尔山",
+      "en": "Mont-Saint-Michel"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Mont-Saint-Michel_vu_du_ciel.jpg",
+    "author": "Amaustan",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "germany": {
+    "title": {
+      "zh": "新天鹅堡",
+      "en": "Neuschwanstein Castle"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Schloss_Neuschwanstein_(45_mm).jpg",
+    "author": "AuHaidhausen",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+  },
+  "italy": {
+    "title": {
+      "zh": "罗马斗兽场",
+      "en": "Colosseum, Rome"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Colosseo_2020.jpg",
+    "author": "FeaturedPics",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "japan": {
+    "title": {
+      "zh": "大涌谷远眺富士山",
+      "en": "Mount Fuji from Ōwakudani"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:View_of_Mount_Fuji_from_%C5%8Cwakudani_20211202.jpg",
+    "author": "Suicasmo",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "new-zealand": {
+    "title": {
+      "zh": "米尔福德峡湾与米特峰",
+      "en": "Milford Sound and Mitre Peak"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Milford_Sound_Mitre_Peak.JPG",
+    "author": "MurielBendel",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "portugal": {
+    "title": {
+      "zh": "辛特拉佩纳宫",
+      "en": "Pena Palace, Sintra"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Sintra_-_Palacio_da_Pena_(20332995770).jpg",
+    "author": "Singa Hitam",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "singapore": {
+    "title": {
+      "zh": "滨海湾花园超级树",
+      "en": "Supertree Grove, Gardens by the Bay"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Supertree_Grove,_Gardens_by_the_Bay,_Singapore_-_20120712-02.jpg",
+    "author": "Shiny Things.",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "south-africa": {
+    "title": {
+      "zh": "开普敦桌山",
+      "en": "Table Mountain, Cape Town"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Table_Mountain_DanieVDM.jpg",
+    "author": "Danie van der Merwe from Cape Town, South Africa",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "south-korea": {
+    "title": {
+      "zh": "景福宫光化门",
+      "en": "Gwanghwamun Gate, Gyeongbokgung"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Gyeongbokgung_-_Gwanghwamun_Gate.jpg",
+    "author": "Yuliya Boda",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "spain": {
+    "title": {
+      "zh": "格拉纳达阿尔罕布拉宫",
+      "en": "The Alhambra, Granada"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Vista_de_la_Alhambra_desde_el_mirador_de_San_Nicol%C3%A1s,_Granada.jpg",
+    "author": "Dionisioortiz",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+  },
+  "thailand": {
+    "title": {
+      "zh": "湄南河畔郑王庙",
+      "en": "Wat Arun from the Chao Phraya River"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Wat_Arun_from_Chao_Phraya_River.jpg",
+    "author": "Diliff",
+    "license": "CC BY 2.5",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.5"
+  },
+  "uk": {
+    "title": {
+      "zh": "英格兰巨石阵",
+      "en": "Stonehenge, England"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Stonehenge2007_07_30.jpg",
+    "author": "garethwiscombe",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "usa": {
+    "title": {
+      "zh": "大峡谷南缘",
+      "en": "Grand Canyon South Rim"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Dawn_on_the_S_rim_of_the_Grand_Canyon_(8645178272).jpg",
+    "author": "Murray Foubister",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
+  }
+}

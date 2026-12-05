@@ -1,6 +1,6 @@
 # YoTrip API
 
-Development artwork uses relative `/api/v1/seed/avatar/...` and `/api/v1/seed/city/...` URLs so gateway port changes do not alter stored content. Re-running seed repairs only known fixture rows whose old local resource exactly matches their expected artwork; uploads and outside URLs are preserved. Legacy `/api/v1/assets/...` URLs redirect to the canonical seed resources.
+Bundled media uses relative `/api/v1/seed/...` URLs so gateway port changes do not alter stored content. Country detail responses use `/api/v1/seed/country-cover/...` for the bundled landmark photographs and include their source credits. Re-running seed repairs known fixture URLs and preserves custom media. Legacy `/api/v1/assets/...` URLs redirect to the canonical seed resources.
 
 NestJS hosts the Fastify application, with PostgreSQL as the source of truth. Redis is used for bounded feed snapshots, distributed limits, BullMQ and cross-instance realtime notifications. There is no in-memory replacement for account, message or profile persistence.
 
@@ -16,7 +16,7 @@ npm run dev -w @yotrip/api
 npm run worker:dev -w @yotrip/api
 ```
 
-Production commands after building are `node apps/api/dist/main.js`, `node apps/api/dist/worker.js`, `node apps/api/dist/migrate.js` and `node apps/api/dist/seed.js`. Copy `apps/api/migrations` alongside `dist` into the image. Run migrations once before API replicas. The independent worker is required for email delivery, realtime outbox relay, scheduled reviews, layout generation and translation of published bios and stories. Migration 014 backfills the translation queue. MyMemory is called from the worker, with per-part progress in PostgreSQL so a timeout or quota limit can be retried. Existing bilingual demo bios retain a readable rendition while they refresh.
+Production commands after building are `node apps/api/dist/main.js`, `node apps/api/dist/worker.js`, `node apps/api/dist/migrate.js` and `node apps/api/dist/seed.js`. Include `apps/api/migrations` and `apps/api/assets` alongside `dist` in the image. Run migrations once before API replicas. The independent worker is required for email delivery, realtime outbox relay, scheduled reviews, layout generation and translation of published bios and stories. Migration 014 backfills the translation queue. MyMemory is called from the worker, with per-part progress in PostgreSQL so a timeout or quota limit can be retried. Existing bilingual demo bios retain a readable rendition while they refresh.
 
 Default port is 3000. Health endpoints are `/api/v1/health`, `/api/v1/ready`; Prometheus text metrics are at `/metrics`. WebSocket `/api/v1/ws` accepts the first JSON frame `{ "event": "auth", "data": { "token": "..." } }`, acknowledges `auth.ready`, and closes at the actual JWT expiration. Business writes use HTTP. Reconnect by fetching conversation history; realtime delivery is at-least-once and clients deduplicate by message id/sequence.
 

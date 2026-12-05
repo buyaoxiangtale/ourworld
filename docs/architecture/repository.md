@@ -21,6 +21,7 @@
 | `apps/web/public/city-boundaries` | 以地点 ID 映射的城市高亮数据 | 保留 GeoJSON 及来源信息 |
 | 城市肖像 `apps/web/public/city-locals/v1` | 城市演示当地人的头像与卡片图片 | 保留，每座已配置城市 5 张 WebP |
 | 地点原图与 `scripts/assets/generate-place-thumbnails.mjs` | `apps/web/src/assets/place-thumbnails` | 保留缩略图及国家索引供前端打包 |
+| `apps/api/assets/photos/countries` 与 `country-covers.json` | 国家详情 JPEG 和双语署名 | 保留原许可，随 API 镜像发布 |
 | 应用源码 | `apps/*/dist`、原生 `build` | 忽略 |
 | 验收脚本 | `artifacts`、测试报告 | 忽略 |
 | uv / npm / 浏览器工具 | `.venv`、`node_modules`、`.playwright-browsers` | 忽略 |
@@ -36,5 +37,7 @@
 迁移 `016` 添加评论点赞，`017` 添加个人签名和向导认证资料，`018` 按账号保存会话列表偏好。网页会将仍有效的旧版浏览器偏好上传一次，已保存的服务器偏好优先。个人主页的手记和城市足迹统计读取发布记录，无需另行维护统计库。
 
 国家目录的中英文介绍来自 `apps/api/src/country-copy.ts`。迁移 `019` 一次性更新现有目录中匹配的国家介绍，保留地点的图片、坐标、别名及城市资料。新建环境初始化目录时也使用这份文案。
+
+国家详情接口为默认目录项选用专属封面。后台上传的封面优先，城市图片和搜索缩略图用各自的素材。摄影署名随详情响应提供，也汇总到 `/api/v1/photo-credits`。
 
 过往设计稿和发布记录可通过 Git 历史查阅。当前操作方式以根 README 为准，验收命令集中在 [测试指南](../testing/README.md)。

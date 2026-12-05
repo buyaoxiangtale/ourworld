@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
+import sharp from 'sharp';
+import {ENRICHED_COUNTRIES} from '../src/enriched-data.js';
 import {portraitFile,photoFile,upgradeSeedPhoto,registerPhotography} from '../src/photography.js';
 import * as shapes from '../src/shapes.js';
 
@@ -42,5 +44,35 @@ test('bundled portrait endpoint supplies a decodable JPEG and safe errors',async
   assert.match(credits.body,/<html lang="en">.*<h1>Photography credits<\/h1>/);
   assert.match(credits.body,/fictional adults/);
   assert.match(credits.body,/Mk2010/);assert.match(credits.body,/Victoria_Harbour_\(Hong_Kong\)/);assert.match(credits.body,/resized display copy/);
+ }finally{await app.close();}
+});
+
+test('all catalogue countries have a dedicated, credited detail photo',async()=>{
+ const app=Fastify();registerPhotography(app);
+ try{
+  const [zh,en]=await Promise.all([app.inject('/api/v1/photo-credits'),app.inject('/api/v1/photo-credits?lang=en')]);
+  for(const country of ENRICHED_COUNTRIES){
+   const details=shapes.placeDetails(country);
+   assert.equal(shapes.place(country).image,`/api/v1/seed/country/${country.slug}.jpg`);
+   assert.equal(details.image,`/api/v1/seed/country-cover/${country.slug}.jpg`);
+   const credit=details.imageCredit;
+   assert.ok(credit,country.id);
+   assert.match(credit.source,/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+   assert.equal(new URL(credit.licenseUrl).protocol,'https:');
+   assert.ok(zh.body.includes(credit.title.zh));
+   assert.ok(en.body.includes(credit.title.en));
+   const response=await app.inject(details.image);
+   assert.equal(response.statusCode,200,country.id);
+   assert.match(String(response.headers['content-type']),/^image\/jpeg/);
+   const {format,width,height}=await sharp(response.rawPayload).metadata();
+   assert.equal(format,'jpeg');
+   assert.ok(width>=960&&width>height,country.id);
+  }
+  const country=ENRICHED_COUNTRIES[0];
+  const custom={...country,image:'https://example.com/our-photo.jpg'};
+  assert.deepEqual(shapes.placeDetails(custom),shapes.place(custom));
+  const city={id:'city-paris',kind:'city',image:'/api/v1/seed/city/paris.svg'};
+  assert.deepEqual(shapes.placeDetails(city),shapes.place(city));
+  assert.equal((await app.inject('/api/v1/seed/country-cover/unknown.jpg')).statusCode,404);
  }finally{await app.close();}
 });

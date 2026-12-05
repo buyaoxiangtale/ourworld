@@ -13,20 +13,25 @@ async function json(path, options = {}) {
 try {
  const countries = (await json('/places?kind=country')).items;
  assert(countries.length >= 18);
- const artwork = new Set();
+ const photos = new Set();
+ const catalogOrigin = new URL(base).origin;
  for (const country of countries) {
   assert(country.description.zh.length > 120 && country.description.en.length > 200, country.id + ' needs distinct bilingual content');
-  assert(country.image.includes('/seed/country/'), country.id + ' needs country artwork');
-  const image = await fetch(new URL(country.image, base));
-  assert(image.ok, country.id + ' image must load');
-  const bytes = await image.arrayBuffer();
-  artwork.add(createHash('sha256').update(new Uint8Array(bytes)).digest('hex'));
-  const png = await fetch(new URL(country.image.replace(/\.svg$/, '.png'), base));
-  const signature = new Uint8Array(await png.arrayBuffer());
-  assert(png.ok && signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71, country.id + ' native PNG must decode');
+  const detail = await json('/places/' + encodeURIComponent(country.id));
+  assert.match(detail.image, /^\/api\/v1\/seed\/country-cover\/[a-z-]+\.jpg$/);
+  assert.notEqual(detail.image, country.image, country.id + ' needs a dedicated detail photo');
+  const credit = detail.imageCredit;
+  assert(credit?.title.zh && credit.title.en && credit.author && credit.license, country.id + ' needs photo credits');
+  assert.equal(new URL(credit.source).protocol, 'https:');
+  assert.equal(new URL(credit.licenseUrl).protocol, 'https:');
+  const image = await fetch(new URL(detail.image, catalogOrigin), {signal: AbortSignal.timeout(20000)});
+  assert.equal(image.headers.get('content-type'), 'image/jpeg');
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  assert(image.ok && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255, country.id + ' JPEG must load');
+  photos.add(createHash('sha256').update(bytes).digest('hex'));
  }
- assert.equal(artwork.size, countries.length, 'Country illustrations must differ');
- checks.push(`${countries.length} countries have substantial bilingual content and distinct working SVG/PNG artwork`);
+ assert.equal(photos.size, countries.length, 'Country detail photos must differ');
+ checks.push(`${countries.length} countries have bilingual introductions and distinct JPEGs with source credits`);
  const guides = ['paris', 'tokyo', 'shanghai', 'lisbon', 'rio'];
  for (const slug of guides) {
   const profile = await json('/users/demo-guide-' + slug);

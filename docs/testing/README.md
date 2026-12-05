@@ -11,6 +11,8 @@ uv run yotrip check
 
 检查包含四个 TypeScript 工作区的类型、API 单元与集成用例、视觉令牌、主页资源引用、前端发布工具，以及 Python 命令入口和清理边界。API 集成用例需要测试环境中的 PostgreSQL、Redis、文件存储和邮件服务。Python 格式和静态检查由锁定的 Ruff 执行。
 
+国家详情照片的回归检查覆盖 18 个目录项、JPEG 接口、中英文署名和自定义图片。启用完整测试环境后，`uv run yotrip test integration catalog` 可检查在线详情图片、署名和基础演示资料。
+
 ## 浏览器回归
 
 先启动网页，再安装 Chromium。多数脚本默认访问 `http://127.0.0.1:8188`。`people-cards`、`experience-ui`、`profile-items` 和 `profile-owner` 通过命令入口运行时，先构建当前源码再启动本地预览。设置 `YOTRIP_WEB_URL` 可让这四组回归直接验证指定站点。

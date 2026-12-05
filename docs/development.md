@@ -61,8 +61,8 @@ uv run yotrip media fonts
 uv run yotrip media portraits --manifest /path/to/source-records.json
 ```
 
-照片来源和许可随素材保存。人像处理需要明确提供源记录，不依赖某个旧测试目录。
-地点照片更新后，运行 `node scripts/assets/generate-place-thumbnails.mjs` 同步生成 Web 搜索列表的缩略图。
+照片来源和许可随素材保存。人像处理需要明确提供源记录。
+城市地点照片更新后，运行 `node scripts/assets/generate-place-thumbnails.mjs` 同步 Web 搜索列表缩略图。国家详情封面单独维护，更新时同步修改 `apps/api/assets/photos/countries/<国家标识>.jpg` 和 `apps/api/assets/photos/country-covers.json`，再发布 API。
 
 ## 本地前端预览
 
@@ -99,11 +99,11 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 ./scripts/deploy/frontend-hot-deploy.sh stop
 ```
 
-开启后，容器会监听本地工作区的 Web、地球和共享契约源码及素材。保存后自动构建，构建成功才切换 8188 的网页资源，失败时保留上个可用版本。工作区热部署版本在 `/frontend-version.json` 中带有 `-hot-` 标记。后端代码和数据库迁移仍走提交发布流程。修改依赖并提交后，用 `stop` 和 `start` 重建热部署容器，使运行镜像的依赖锁文件与工作区一致。前后端发布会暂停 YoTrip 热部署容器，发布结束后自动恢复。改名前的热部署容器只在发布失败且线上仍是旧版时恢复。
+开启后，容器会监听本地工作区的 Web、地球和共享契约源码及素材。保存后自动构建，构建成功才切换 8188 的网页资源，失败时保留上个可用版本。工作区热部署版本在 `/frontend-version.json` 中带有 `-hot-` 标记。后端代码和数据库迁移走提交发布流程。修改依赖并提交后，用 `stop` 和 `start` 重建热部署容器，使运行镜像的依赖锁文件与工作区一致。前后端发布会暂停 YoTrip 热部署容器，发布结束后自动恢复。监听器比较已发布的源码指纹，工作区内容与发布内容相同时继续提供 Git 提交版。改名前的热部署容器只在发布失败且线上仍是旧版时恢复。
 
 ## 部署后验证与清理
 
-- 发布后检查 `/api/v1/ready`，并确认 `/frontend-version.json` 的 `revision` 与 API 和 worker 镜像的 Git 提交一致。部署地点搜索变更后，可用 `/api/v1/places?q=lon&limit=1` 检查伦敦优先排序。
+- 发布后检查 `/api/v1/ready`，并确认 `/frontend-version.json` 的 `revision` 与 API 和 worker 镜像的 Git 提交一致。地点搜索可用 `/api/v1/places?q=lon&limit=1` 检查；国家封面可查 `/api/v1/places/country-china` 返回的 `image` 和 `imageCredit`。
 - 容器、镜像和数据卷需在同一部署主机和 Compose 项目下清点。清理旧镜像时，按镜像 ID 核对运行中及已停止的容器引用，并保留需要用于回滚的版本。不要通过全局 prune 清理同机项目。
 - 当前 PostgreSQL 服务使用 `postgres-data` 卷。可在 PostgreSQL 内查询 `pg_database` 盘点用户数据库，并对照当前 API 实际连接的数据库和容器绑定的数据卷。默认业务库 `yotrip` 在改名前的环境中可能仍叫 `ourworld`，`postgres` 是默认管理库，模板库用于创建数据库。文件存储和 Redis 也各有持久卷。
 - 共享环境的业务数据库使用 `yotrip_postgres-data`，对象存储使用 `yotrip_storage-data`。历史 `ourworld_storage-data` 卷包含对象存储历史文件，需要按对象存储备份处理。

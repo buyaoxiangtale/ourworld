@@ -25,11 +25,13 @@ EXPOSE 3000
 CMD ["node", "apps/api/dist/main.js"]
 
 FROM source AS web-build
+RUN node scripts/deploy/frontend-source.mjs > /app/frontend-source
 RUN node scripts/generate/sync-design.mjs --web-only && node scripts/generate/generate-openapi.mjs && npm run build -w @yotrip/contracts && npm run build -w @yotrip/globe && node scripts/generate/sync-globe.mjs --web-only && npm run build -w @yotrip/web
 
 FROM node:24-bookworm-slim AS frontend-release
 WORKDIR /app
 COPY --from=web-build /app/apps/web/dist ./dist
+COPY --from=web-build /app/frontend-source ./frontend-source
 COPY scripts/deploy/frontend-release.mjs ./
 ENTRYPOINT ["node", "/app/frontend-release.mjs"]
 

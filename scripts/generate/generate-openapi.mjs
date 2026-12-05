@@ -79,6 +79,9 @@ for(const [method,path]of routes){
  if(['/admin/reports','/admin/verifications'].includes(path))operation.responses['200'].content['application/json'].schema=object({items:array(object({})),nextCursor:{type:['string','null']}},['items','nextCursor']);
  if(path==='/admin/reports/:id/media')operation.responses['200']={description:'Private reported image',content:{'image/*':{schema:{type:'string',format:'binary'}}}};
  if(path==='/places'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('Place')),nextOffset:{type:['integer','null'],minimum:0}},['items','nextOffset']);
+ if(path==='/places/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema={allOf:[ref('Place'),object({
+  imageCredit:object({title:localized,source:string,author:string,license:string,licenseUrl:string},['title','source','author','license','licenseUrl']),
+ })]};
  if(path==='/users/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({
   user:{allOf:[ref('User'),object({rating:{type:'number',minimum:1,maximum:5}})]},
   layout:{oneOf:[ref('ProfileLayout'),{type:'null'}]},packages:array(object({})),posts:array(ref('Post')),reviews:array(object({})),places:array(ref('Place')),

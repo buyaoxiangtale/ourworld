@@ -8,7 +8,8 @@ export type EducationLevel = typeof EDUCATION_LEVELS[number];
 export const DEFAULT_BIO_BACKGROUND_OPACITY = 40;
 export interface BioBackground {fileId: string; image: string; opacity: number}
 export interface User { id: string; email?: string; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: 'individual'|'agency'; priceRange?: PriceRange; experienceYears?: number; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
-export interface Place { id: string; kind: 'country'|'city'|'attraction'; parentId?: string; country: string; name: Localized; lat: number; lng: number; description: Localized; image: string; aliases?: string[] }
+export interface PlaceImageCredit { title: Localized; source: string; author: string; license: string; licenseUrl: string }
+export interface Place { id: string; kind: 'country'|'city'|'attraction'; parentId?: string; country: string; name: Localized; lat: number; lng: number; description: Localized; image: string; aliases?: string[]; imageCredit?: PlaceImageCredit }
 export interface Person extends User { quote: string; rating?: number }
 export interface Page<T> { items: T[]; nextCursor: string|null }
 export interface PeopleFeed extends Page<Person> { feedId: string; exhausted: boolean }

@@ -5,9 +5,10 @@ import {fileURLToPath} from 'node:url';
 
 const exists=async path=>{try{await stat(path);return true;}catch(error){if(error.code==='ENOENT')return false;throw error;}};
 
-export async function publishRelease(dist,releaseRoot,version,revision){
+export async function publishRelease(dist,releaseRoot,version,revision,sourceFingerprint){
  if(!/^[A-Za-z0-9-]+$/.test(version))throw new Error('Invalid frontend version');
  if(revision!==undefined&&!/^[0-9a-f]{40}$/.test(revision))throw new Error('Invalid Git revision');
+ if(sourceFingerprint!==undefined&&!/^[0-9a-f]{64}$/.test(sourceFingerprint))throw new Error('Invalid source fingerprint');
  const html=await readFile(join(dist,'index.html'),'utf8');
  if(!html.includes('</head>'))throw new Error('Frontend output has no head element');
  const assets=[...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+)["']/g)].map(match=>match[1]);
@@ -17,7 +18,7 @@ export async function publishRelease(dist,releaseRoot,version,revision){
  const stage=join(releases,`.staging-${randomUUID()}`),target=join(releases,version);
  try{
   await cp(dist,stage,{recursive:true});
-  const metadata={version,builtAt:new Date().toISOString(),...(revision?{revision}:{})};
+  const metadata={version,builtAt:new Date().toISOString(),...(revision?{revision}:{}),...(sourceFingerprint?{sourceFingerprint}:{})};
   await writeFile(join(stage,'frontend-version.json'),JSON.stringify(metadata)+'\n');
   const meta=`<meta name="yotrip-frontend-version" content="${version}">`;
   await writeFile(join(stage,'index.html'),html.replace('</head>',`${meta}</head>`));
@@ -60,6 +61,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const revision=argument==='--local'?undefined:argument;
  if(argument!=='--local'&&(!revision||!/^[0-9a-f]{40}$/.test(revision)))throw new Error('Expected the deployed Git revision');
  const version=`${Date.now()}-${revision?.slice(0,12)??'local'}-${randomUUID().slice(0,8)}`;
- await publishRelease('/app/dist','/srv/frontend',version,revision);
+ const sourceFingerprint=(await readFile('/app/frontend-source','utf8')).trim();
+ await publishRelease('/app/dist','/srv/frontend',version,revision,sourceFingerprint);
  await pruneReleases('/srv/frontend',version).catch(error=>console.warn('Release cleanup:',error.message));
 }

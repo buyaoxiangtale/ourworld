@@ -201,7 +201,17 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
     var body: some View {
         Page(s.country?.localized("name", s.locale) ?? "") {
             if let country = s.country {
-                Photo(url: country.str("image"), height: 220)
+                VStack(alignment: .leading, spacing: 6) {
+                    Photo(url: country.str("image"), height: 220)
+                    let credit = country.obj("imageCredit")
+                    if let source = URL(string: credit.str("source")), source.scheme == "https",
+                       let license = URL(string: credit.str("licenseUrl")), license.scheme == "https" {
+                        HStack(alignment: .top, spacing: 10) {
+                            Link(credit.localized("title", s.locale) + " · " + credit.str("author"), destination: source)
+                            Link(credit.str("license"), destination: license).fixedSize()
+                        }.font(.caption).foregroundStyle(OWVisual.inkMuted)
+                    }
+                }
                 Text(country.localized("description", s.locale)).lineSpacing(6)
                 Text(s.t("探索城市", "Explore cities")).font(ourFont(24, display: true))
                 if s.countryCities.isEmpty { Text(s.t("更多城市正在准备中", "More cities are on the way")) }
