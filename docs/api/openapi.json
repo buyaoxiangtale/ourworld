@@ -804,6 +804,14 @@
                       null
                     ]
                   },
+                  "age": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 120
+                  },
                   "tags": {
                     "type": "array",
                     "items": {
@@ -6837,6 +6845,14 @@
               "female",
               "other"
             ]
+          },
+          "age": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 120
           },
           "guideVerified": {
             "type": "boolean"

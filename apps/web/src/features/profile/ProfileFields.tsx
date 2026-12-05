@@ -1,15 +1,15 @@
 import {useEffect,useRef,useState,type InputHTMLAttributes,type ReactNode} from 'react';
 import {flushSync} from 'react-dom';
-import {CURRENCIES,GENDERS,PRICE_UNITS,type Currency,type Gender,type Locale,type Localized,type PriceRange,type PriceUnit,type User} from '@yotrip/contracts';
+import {CURRENCIES,GENDERS,MAX_PROFILE_AGE,PRICE_UNITS,type Currency,type Gender,type Locale,type Localized,type PriceRange,type PriceUnit,type User} from '@yotrip/contracts';
 import {getSession,send,setSession} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
 import {unitLabels} from '../../i18n';
-import {Button,ErrorBox,Modal,SaveClearButtons,type SaveClearAction} from '../../ui';
+import {Button,ErrorBox,Modal,SaveCancelButtons,SaveClearButtons,type SaveClearAction} from '../../ui';
 
-export type BasicProfileField='name'|'signature'|'gender'|'years'|'quote'|'price';
+export type BasicProfileField='name'|'signature'|'gender'|'age'|'years'|'quote'|'price';
 type DetailsPatch=Partial<Pick<User,'name'|'signature'|'quote'>> & {
- gender?:Gender|null;experienceYears?:number|null;priceRange?:PriceRange|null;
+ gender?:Gender|null;age?:number|null;experienceYears?:number|null;priceRange?:PriceRange|null;
 };
 const genderLabels:Record<Gender,Localized>={
  male:{zh:'男',en:'Male'},female:{zh:'女',en:'Female'},other:{zh:'其他',en:'Other'},
@@ -74,6 +74,7 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
   name:{label:t('昵称','Nickname'),value:user.name,maxLength:80},
   signature:{label:t('个性签名','Profile signature'),value:user.signature??'',maxLength:100},
   gender:{label:t('性别','Gender'),value:user.gender??'',maxLength:0},
+  age:{label:t('年龄','Age'),value:user.age?.toString()??'',maxLength:3},
   years:{label:t('从业年限','Experience'),value:user.experienceYears?.toString()??'',maxLength:2},
   quote:{label:t('服务报价说明','Rate note'),value:user.quote??'',maxLength:100},
   price:{label:t('报价区间','Rates'),value:'',maxLength:0},
@@ -104,12 +105,18 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
  if(field==='price')return <ProfileRateEditor initial={user.priceRange} pending={pending} error={error}
   onSave={(rate,action)=>void save({priceRange:rate},action)} onClose={close}/>;
  const years=field==='years';
+ const age=field==='age';
  const gender=field==='gender';
+ const numeric=years||age;
+ const minimum=age?1:0;
+ const maximum=age?MAX_PROFILE_AGE:90;
  const cleaned=value.trim();
- const invalid=field==='name'&&!cleaned||years&&cleaned!==''&&(!Number.isInteger(Number(cleaned))||Number(cleaned)<0||Number(cleaned)>90);
+ const number=cleaned===''?null:Number(cleaned);
+ const invalidNumber=numeric&&number!==null&&(!Number.isInteger(number)||number<minimum||number>maximum);
+ const invalid=field==='name'&&!cleaned||invalidNumber;
  const patch:DetailsPatch=gender?{gender:GENDERS.find(option=>option===value)??null}:
-  years?{experienceYears:cleaned===''?null:Number(cleaned)}:{[field]:cleaned};
- const clearPatch=gender?{gender:null}:years?{experienceYears:null}:field==='quote'?{quote:''}:undefined;
+  age?{age:number}:years?{experienceYears:number}:{[field]:cleaned};
+ const clearPatch=years?{experienceYears:null}:field==='quote'?{quote:''}:undefined;
  return <ProfileFieldSheet title={label} onClose={close}>
   <form className="form-stack" onSubmit={event=>{event.preventDefault();if(!invalid)void save(patch);}}>
    {gender?<select aria-label={label} value={value} disabled={busy} onChange={event=>setValue(event.target.value)}>
@@ -117,12 +124,13 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
     {GENDERS.map(option=><option key={option} value={option}>{genderText(option,locale)}</option>)}
    </select>:<DockedProfileInput aria-label={label} value={value} disabled={busy} required={field==='name'} maxLength={maxLength}
     placeholder={field==='quote'?t('例如：含交通与讲解','e.g. transport and guiding included'):undefined}
-    type={years?'number':'text'} min={years?0:undefined} max={years?90:undefined}
-    inputMode={years?'numeric':undefined} enterKeyHint="done" onChange={event=>setValue(event.target.value)}/>}
-   {years&&invalid&&<ErrorBox message={t('请输入 0 到 90 的整数。','Enter a whole number from 0 to 90.')}/>}
+    type={numeric?'number':'text'} min={numeric?minimum:undefined} max={numeric?maximum:undefined}
+    inputMode={numeric?'numeric':undefined} enterKeyHint="done" onChange={event=>setValue(event.target.value)}/>}
+   {age&&<p className="muted">{t('选填，填写后会在个人主页展示。','Optional. Your age will be shown on your profile when provided.')}</p>}
+   {invalidNumber&&<ErrorBox message={t(`请输入 ${minimum} 到 ${maximum} 的整数。`,`Enter a whole number from ${minimum} to ${maximum}.`)}/>}
    <ErrorBox message={error}/>
    {clearPatch?<SaveClearButtons pending={pending} saveDisabled={invalid} onClear={()=>void save(clearPatch,'clear')}/>:
-    <Button type="submit" busy={busy} disabled={invalid}>{t('保存','Save')}</Button>}
+    <SaveCancelButtons busy={busy} saveDisabled={invalid} onCancel={close}/>}
   </form>
  </ProfileFieldSheet>;
 }

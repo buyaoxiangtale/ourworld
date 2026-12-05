@@ -16,7 +16,7 @@ const cities=[city('city-paris','巴黎','Paris','France',['city of light']),cit
 const countries=[{id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'}},{id:'country-china',kind:'country',country:'China',name:{zh:'中国',en:'China'}},{id:'country-brazil',kind:'country',country:'Brazil',name:{zh:'巴西',en:'Brazil'}}];
 try{
  for(const width of [360,390,430]){
-  const user={id:'items-fixture',name:'测试旅人',avatar:'',bio:'',verified:true,providerStatus:'approved',accountType:'guide',role:'user',tags:[],cityIds:['city-paris'],experienceYears:0,languages:['English'],priceRange:{min:80,max:120,currency:'CNY',unit:'day'},quote:'含交通'};const patches=[],offsets=[];let failSave=false,failEducationClear=false;
+  const user={id:'items-fixture',name:'测试旅人',avatar:'',bio:'',verified:true,providerStatus:'approved',accountType:'guide',role:'user',age:null,tags:[],cityIds:['city-paris'],experienceYears:0,languages:['English'],priceRange:{min:80,max:120,currency:'CNY',unit:'day'},quote:'含交通'};const patches=[],offsets=[];let failSave=false,failEducationSave=false;
   const context=await browser.newContext({viewport:{width,height:844},locale:'zh-CN'});
   await context.addInitScript(user=>{sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));localStorage.setItem('ourworld.locale','zh');},user);
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html></html>'}));await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
@@ -28,8 +28,8 @@ try{
     if(route.request().method()==='PATCH'){
      const patch=route.request().postDataJSON();
      if(failSave&&patch.cityIds){failSave=false;return route.fulfill({status:503,json:{message:'暂时无法保存，请重试'}});}
-     if(failEducationClear&&patch.school===null&&patch.educationLevel===null){failEducationClear=false;return route.fulfill({status:503,json:{message:'暂时无法清空，请重试'}});}
-     patches.push(patch);for(const [key,value] of Object.entries(patch)){if(value===null)delete user[key];else user[key]=value;}
+     if(failEducationSave&&Object.hasOwn(patch,'school')){failEducationSave=false;return route.fulfill({status:503,json:{message:'暂时无法保存学历，请重试'}});}
+     patches.push(patch);for(const [key,value] of Object.entries(patch)){if(value===null&&key!=='age')delete user[key];else user[key]=value;}
     }
     json=user;
    }
@@ -49,17 +49,72 @@ try{
   await gender.waitFor({state:'hidden'});
   assert.deepEqual(patches.at(-1),{gender:'female'});
   await firstChip.getByText('女',{exact:true}).waitFor();
+  const ageTrigger=page.getByRole('button',{name:'编辑 年龄',exact:true});
+  check(await page.locator('[data-profile-chip]').nth(1).getAttribute('data-profile-chip')==='age',`${width}: age follows gender`);
+  await ageTrigger.click();
+  const age=page.getByRole('dialog',{name:'年龄',exact:true});
+  const ageInput=age.getByRole('spinbutton',{name:'年龄',exact:true});
+  const ageSave=age.getByRole('button',{name:'保存',exact:true});
+  check(await ageInput.inputValue()==='',`${width}: existing accounts have no age by default`);
+  await ageInput.fill('121');
+  check(await ageSave.isDisabled(),`${width}: out-of-range age cannot be saved`);
+  await ageInput.fill('28');
+  await ageSave.click();
+  await age.waitFor({state:'hidden'});
+  assert.deepEqual(patches.at(-1),{age:28});
+  await ageTrigger.getByText('28 岁',{exact:true}).waitFor();
+  await ageTrigger.click();
+  const agePatchCount=patches.length;
+  await ageInput.fill('29');
+  await age.getByRole('button',{name:'取消',exact:true}).click();
+  await age.waitFor({state:'hidden'});
+  assert.equal(patches.length,agePatchCount,'canceling age does not send a patch');
+  await ageTrigger.getByText('28 岁',{exact:true}).waitFor();
   await page.getByRole('button',{name:'完成编辑主页',exact:true}).click();
   await firstChip.getByText('女',{exact:true}).waitFor();
   check(await firstChip.getAttribute('data-profile-chip')==='gender',`${width}: the preview also displays gender first`);
+  await page.locator('[data-profile-chip="age"]').getByText('28 岁',{exact:true}).waitFor();
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
-  await page.getByRole('button',{name:'编辑 性别',exact:true}).click();
-  await gender.getByRole('button',{name:'清空资料',exact:true}).click();
+  const genderTrigger=page.getByRole('button',{name:'编辑 性别',exact:true});
+  await genderTrigger.click();
+  const genderSelect=gender.getByLabel('性别',{exact:true});
+  const genderSave=gender.getByRole('button',{name:'保存',exact:true});
+  const genderCancel=gender.getByRole('button',{name:'取消',exact:true});
+  const [genderSaveBox,genderCancelBox]=await Promise.all([genderSave.boundingBox(),genderCancel.boundingBox()]);
+  check(genderSaveBox.x+genderSaveBox.width<genderCancelBox.x&&Math.abs(genderSaveBox.y-genderCancelBox.y)<1,`${width}: gender save and cancel share a row`);
+  const genderPatchCount=patches.length;
+  await genderSelect.selectOption('');
+  await genderCancel.click();
+  await gender.waitFor({state:'hidden'});
+  assert.equal(patches.length,genderPatchCount,'canceling gender does not send a patch');
+  await genderTrigger.click();
+  check(await genderSelect.inputValue()==='female',`${width}: reopening gender shows the saved choice`);
+  await genderSelect.selectOption('');
+  await genderSave.click();
   await gender.waitFor({state:'hidden'});
   assert.deepEqual(patches.at(-1),{gender:null});
-  for(const label of ['编辑昵称','编辑个性签名']){
-   const trigger=page.getByRole('button',{name:label,exact:true});
-   check(await trigger.evaluate(el=>getComputedStyle(el).borderTopStyle==='dashed'&&!el.querySelector('svg')),`${width}: ${label} uses a dashed border without an icon`);
+  await ageTrigger.click();
+  check(await ageInput.inputValue()==='28',`${width}: reopening age shows the saved number`);
+  await ageInput.fill('');
+  await ageSave.click();
+  await age.waitFor({state:'hidden'});
+  assert.deepEqual(patches.at(-1),{age:null});
+  for(const [title,key] of [['昵称','name'],['个性签名','signature']]){
+   const trigger=page.getByRole('button',{name:'编辑'+title,exact:true});
+   check(await trigger.evaluate(el=>getComputedStyle(el).borderTopStyle==='dashed'&&!el.querySelector('svg')),`${width}: ${title} uses a dashed border without an icon`);
+   const dialog=page.getByRole('dialog',{name:title,exact:true});
+   const input=dialog.getByLabel(title,{exact:true});
+   const cancel=dialog.getByRole('button',{name:'取消',exact:true});
+   const patchCount=patches.length;
+   await trigger.click();
+   await input.fill('本次修改不保存');
+   await cancel.click();
+   await dialog.waitFor({state:'hidden'});
+   assert.equal(patches.length,patchCount,`${title} cancellation does not update the profile`);
+   await trigger.click();
+   check(await input.inputValue()===(user[key]??''),`${width}: ${title} reopens with the saved value`);
+   await cancel.click();
+   await dialog.waitFor({state:'hidden'});
   }
   await page.getByRole('button',{name:'编辑 学校与学历',exact:true}).click();const education=page.getByRole('dialog',{name:'学校与学历',exact:true});
   for(const name of ['学校','学历']){
@@ -90,15 +145,27 @@ try{
   const educationChip=page.getByRole('button',{name:'编辑 学校与学历',exact:true});
   await educationChip.click();
   const schoolField=education.getByLabel('学校',{exact:true});
-  const clear=education.getByRole('button',{name:'清空资料',exact:true});
-  const [saveBox,clearBox]=await Promise.all([education.getByRole('button',{name:'保存',exact:true}).boundingBox(),clear.boundingBox()]);
-  check(saveBox.x+saveBox.width<clearBox.x&&Math.abs(saveBox.y-clearBox.y)<1,`${width}: save is to the left of clear on one row`);
+  const degreeField=education.getByLabel('学历',{exact:true});
+  const cancel=education.getByRole('button',{name:'取消',exact:true});
+  const save=education.getByRole('button',{name:'保存',exact:true});
+  const [saveBox,cancelBox]=await Promise.all([save.boundingBox(),cancel.boundingBox()]);
+  check(saveBox.x+saveBox.width<cancelBox.x&&Math.abs(saveBox.y-cancelBox.y)<1,`${width}: save is to the left of cancel on one row`);
+  const educationPatchCount=patches.length;
   await schoolField.fill('尚未保存的学校');
-  failEducationClear=true;
-  await clear.click();await education.getByRole('alert').waitFor();
-  check(user.school==='复旦大学'&&await schoolField.inputValue()==='尚未保存的学校',`${width}: a failed clear preserves saved education and the draft`);
-  await clear.click();await education.waitFor({state:'hidden'});
-  check(!user.school&&!user.educationLevel,`${width}: clear removes both school and degree`);
+  await degreeField.selectOption('doctorate');
+  await cancel.click();
+  await education.waitFor({state:'hidden'});
+  assert.equal(patches.length,educationPatchCount,'canceling education does not send a patch');
+  await educationChip.click();
+  check(await schoolField.inputValue()==='复旦大学'&&await degreeField.inputValue()==='bachelor',`${width}: cancel preserves the saved school and degree`);
+  await schoolField.fill('');
+  await degreeField.selectOption('');
+  failEducationSave=true;
+  await save.click();
+  await education.getByRole('alert').waitFor();
+  check(user.school==='复旦大学'&&await schoolField.inputValue()==='',`${width}: a failed save preserves saved education and the draft`);
+  await save.click();await education.waitFor({state:'hidden'});
+  check(!user.school&&!user.educationLevel,`${width}: saving blank values removes both school and degree`);
   assert.deepEqual(patches.at(-1),{school:null,educationLevel:null});
   await educationChip.getByText('学校与学历',{exact:true}).waitFor();
   check(await educationChip.evaluate(el=>getComputedStyle(el).borderTopStyle)==='dashed',`${width}: cleared education shows a dashed placeholder`);
@@ -121,6 +188,7 @@ try{
   await page.getByRole('button',{name:'完成编辑主页',exact:true}).click();
   await page.getByRole('button',{name:'编辑主页',exact:true}).waitFor();
   check(await page.locator('[data-profile-chip="education"]').count()===0,`${width}: preview omits cleared education`);
+  check(await page.locator('[data-profile-chip="age"]').count()===0,`${width}: preview omits a cleared age`);
   check(await page.locator('[data-profile-chip="gender"]').count()===0,`${width}: preview omits cleared gender`);
   check(await page.locator('.owner-identity .profile-edit-placeholder').count()===0,`${width}: identity fields lose their edit borders in preview`);
   check(await page.locator('.owner-profile-page').evaluate(el=>el.scrollWidth<=el.clientWidth),`${width}: no horizontal overflow`);await context.close();

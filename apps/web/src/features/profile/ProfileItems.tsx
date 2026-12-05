@@ -4,7 +4,7 @@ import {getSession,send,setSession} from '../../api';
 import {CityPicker} from '../../CityPicker';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
-import {ErrorBox,SaveClearButtons,type SaveClearAction} from '../../ui';
+import {ErrorBox,SaveCancelButtons} from '../../ui';
 import {DockedProfileInput,ProfileFieldSheet} from './ProfileFields';
 
 const educationLabels:Record<EducationLevel,[string,string]>={
@@ -18,30 +18,29 @@ export function EducationDialog({onClose,onDone,initialUser}:{onClose:()=>void;o
  const initial=initialUser||user;
  const [school,setSchool]=useState(initial?.school||'');
  const [level,setLevel]=useState<EducationLevel|''>(initial?.educationLevel||'');
- const [action,setAction]=useState<SaveClearAction|null>(null);
+ const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
- const busy=action!==null;
+ const close=()=>{if(!busy)onClose();};
 
- const saveEducation=async(nextAction:SaveClearAction)=>{
+ const saveEducation=async()=>{
   const session=getSession();
   if(busy||!session||session.user.id!==initial?.id)return;
-  const clear=nextAction==='clear';
-  const patch=clear?{school:null,educationLevel:null}:{school:school.trim()||null,educationLevel:level||null};
-  setAction(nextAction);
+  const patch={school:school.trim()||null,educationLevel:level||null};
+  setBusy(true);
   setError('');
   try{
    const updated=await send<User>('/me',patch,'PATCH');
    const current=getSession();
    if(current?.clientId!==session.clientId||current?.user.id!==session.user.id)return;
    setSession({...current,user:updated});
-   toast(clear?t('学校与学历已清空','School and education cleared'):t('学校与学历已更新','Education updated'));
+   toast(t('学校与学历已更新','Education updated'));
    onDone();
   }catch(cause){setError(errorMessage(cause));}
-  finally{setAction(null);}
+  finally{setBusy(false);}
  };
 
- return <ProfileFieldSheet title={t('学校与学历','School & education')} onClose={()=>{if(!busy)onClose();}}>
-  <form className="form-stack" onSubmit={event=>{event.preventDefault();void saveEducation('save');}}>
+ return <ProfileFieldSheet title={t('学校与学历','School & education')} onClose={close}>
+  <form className="form-stack" onSubmit={event=>{event.preventDefault();void saveEducation();}}>
    <div className="profile-item-field">
     <label htmlFor={`${fieldId}-school`}>{t('学校','School')}</label>
     <DockedProfileInput id={`${fieldId}-school`} name="school" value={school} maxLength={120}
@@ -55,7 +54,7 @@ export function EducationDialog({onClose,onDone,initialUser}:{onClose:()=>void;o
     </select>
    </div>
    <ErrorBox message={error}/>
-   <SaveClearButtons pending={action} onClear={()=>void saveEducation('clear')}/>
+   <SaveCancelButtons busy={busy} onCancel={close}/>
   </form>
  </ProfileFieldSheet>;
 }

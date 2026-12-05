@@ -14,6 +14,7 @@ export function user(row:Row,privateFields=false,ownProfile=false):any {
   avatar:portraitFile(row.id)?upgradeSeedPhoto(row.avatar,{kind:'avatar',id:row.id}):row.avatar,
   signature:row.signature??'',verified:row.verified,providerStatus:row.provider_status,role:row.role,accountType:row.account_type||'individual',
   ...(row.gender?{gender:row.gender}:{}),
+  ...(row.age!=null||privateFields||ownProfile?{age:row.age??null}:{}),
   guideVerified:row.account_type==='guide'&&row.provider_status==='approved',
   ...(row.school?{school:row.school}:{}),...(row.education_level?{educationLevel:row.education_level}:{}),
   tags:row.tags||[],socialLinks:row.social_links||[],cityIds:row.city_ids||[],

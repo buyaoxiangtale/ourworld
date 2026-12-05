@@ -9,7 +9,7 @@ const user={id:'older-profile',name:'旧账号',avatar:'',role:'user',bio:'我�
 const demo={...user,id:'city-local-0123456789abcdef0123456789abcdef-1',name:'演示当地人',
  bio:'我的城市是巴黎。我喜欢在河边散步。',signature:'从街角认识巴黎',providerStatus:'none',
  accountType:'individual',priceRange:{min:80,max:120,currency:'CNY',unit:'day'},
- experienceYears:5,languages:['English'],quote:'含交通',rating:4.5};
+ gender:'female',age:28,experienceYears:5,languages:['English'],quote:'含交通',rating:4.5};
 const empty={...user,id:'empty-profile',name:'无手记账号',tags:[],signature:'  '};
 const story=(id,author,title)=>({id,userId:author.id,author,title,cityId:city.id,images:[image],body:'沿河散步。',likes:0,createdAt:'2026-11-30T12:00:00Z'});
 const legacyStory={...story('legacy-story',user,'沿河散步'),editedAt:null};
@@ -58,6 +58,7 @@ try{
   await expect(profile.locator('.owner-toolbar,.profile-hobby-card-edit,.photo-wall-manage,.life-puzzle-file')).toHaveCount(0);
  }
  await openProfile(legacyStory);
+ await expect(profile.locator('[data-profile-chip="age"]')).toHaveCount(0);
  await expect(profile.locator('.profile-signature')).toHaveCount(0);
  await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1']);
@@ -100,6 +101,7 @@ try{
  await expect(latest).toBeFocused();
 
  await openProfile(demoStory);
+ await expect(profile.locator('[data-profile-chip="gender"] + [data-profile-chip="age"]')).toHaveText('28 岁');
  await expect(profile.getByText('演示账号',{exact:true})).toBeVisible();
  await expect(profile.locator('.profile-signature')).toHaveText(demo.signature);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1','4.5']);
@@ -122,7 +124,7 @@ try{
   if(status==='none')demo.accountType='agency';
   await openProfile(demoStory);
   await expect(profile.locator('.profile-signature')).toHaveText(demo.signature);
-  await expect(profile.locator('[data-profile-chip]')).toHaveCount(status==='approved'?5:2);
+  await expect(profile.locator('[data-profile-chip]')).toHaveCount(status==='approved'?7:4);
   await expect(profile.locator('[data-profile-chip="cities"]')).toHaveText('巴黎');
   await expect(profile.locator('[data-profile-chip="languages"]')).toHaveText('英语');
   await expect(profile.locator('.profile-journey-stats dd')).toHaveText(status==='none'?['1','1']:['1','1','4.5']);

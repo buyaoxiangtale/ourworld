@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontFamily
@@ -439,6 +440,7 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
 }}
 
 @Composable fun Settings(vm:WorldModel){
+    val profileDetails=currentProfileDetails(vm)
     var name by remember{mutableStateOf(vm.user?.s("name").orEmpty())}
     var bio by remember{mutableStateOf(vm.user?.s("bio").orEmpty())}
     var tags by remember{mutableStateOf(vm.user?.a("tags")?.join(",").orEmpty())}
@@ -447,6 +449,10 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     var education by remember{mutableStateOf(currentProfileDetails(vm).s("educationLevel"))}
     var gender by remember { mutableStateOf(vm.user?.s("gender").orEmpty()) }
     var genderMenu by remember { mutableStateOf(false) }
+    val savedAge=profileDetails.optInt("age").takeIf{it>0}
+    var age by remember { mutableStateOf(savedAge?.toString().orEmpty()) }
+    val ageValue=age.toIntOrNull()
+    val invalidAge=age.isNotEmpty()&&(ageValue==null||ageValue !in 1..120)
     var educationMenu by remember{mutableStateOf(false)}
     var quote by remember{mutableStateOf(vm.user?.s("quote").orEmpty())}
     val portrait=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->uri?.let{vm.upload(it,"public"){file->vm.run{vm.user=vm.api.call("/me","PATCH",json("avatar" to file.s("url")))}}}}
@@ -468,6 +474,12 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
                 }
             }
         }
+        if(profileDetails.has("age")) OutlinedTextField(
+            value=age,onValueChange={age=it},label={Text(vm.t("年龄","Age"))},
+            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),
+            modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),singleLine=true,isError=invalidAge,
+            supportingText={Text(if(invalidAge)vm.t("请输入 1 到 120 的整数。","Enter a whole number from 1 to 120.") else vm.t("选填，填写后会在个人主页展示。","Optional. Shown on your profile when provided."))},
+        )
         Field(name,vm.t("姓名","Name")){name=it}
         Field(bio,vm.t("个人简介","Bio")){bio=it}
         Field(tags,vm.t("特长，逗号分隔","Skills, comma separated")){tags=it}
@@ -475,11 +487,12 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
         Field(school,vm.t("学校","School")){school=it.take(120)}
         Box{OutlinedButton(onClick={educationMenu=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.School,null);Spacer(Modifier.width(8.dp));Text(educationLabel(vm,education).ifBlank{vm.t("学历 · 暂不填写","Education · Prefer not to say")})};DropdownMenu(expanded=educationMenu,onDismissRequest={educationMenu=false}){(listOf("")+educationLevels).forEach{level->DropdownMenuItem(text={Text(educationLabel(vm,level).ifBlank{vm.t("暂不填写","Prefer not to say")})},onClick={education=level;educationMenu=false})}}}
         OutlinedButton(onClick={showCities=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Outlined.LocationOn,null);Spacer(Modifier.width(8.dp));Text(vm.t("服务城市","Service cities"),Modifier.weight(1f));Icon(Icons.Outlined.ChevronRight,null)}
-        Action(vm.t("保存资料","Save details")){
+        Action(vm.t("保存资料","Save details"),enabled=!invalidAge){
             vm.run {
                 val details = json("name" to name, "bio" to bio, "tags" to JSONArray(tags.split(',').map{it.trim()}.filter{it.isNotEmpty()}),
                     "school" to school.trim(), "educationLevel" to (education.ifBlank{null}?:JSONObject.NULL))
                 if (gender != vm.user?.s("gender").orEmpty()) details.put("gender", gender.ifBlank{null} ?: JSONObject.NULL)
+                if (profileDetails.has("age") && ageValue != savedAge) details.put("age", ageValue ?: JSONObject.NULL)
                 if (vm.user?.canOfferServices() == true) details.put("quote", quote)
                 vm.user = vm.api.call("/me", "PATCH", details)
                 vm.profile = vm.api.call("/users/${vm.user!!.s("id")}")

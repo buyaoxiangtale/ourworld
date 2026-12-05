@@ -62,6 +62,28 @@ test('gender is optional, public when set, and can be cleared independently',asy
  assert.equal((await profile()).json().user.gender,undefined);
 });
 
+test('age is optional, public when set, and only accepts whole years',async()=>{
+ const profile=()=>request('GET',`/users/${b}`);
+ assert.equal((await request('GET','/me',tokenB)).json().age,null);
+ assert.equal((await profile()).json().user.age,undefined);
+
+ const saved=await request('PATCH','/me',tokenB,{age:28});
+ assert.equal(saved.statusCode,200,saved.body);
+ assert.equal(saved.json().age,28);
+ assert.equal((await profile()).json().user.age,28);
+ for(const age of [0,121,28.5,'28']){
+  assert.equal((await request('PATCH','/me',tokenB,{age})).statusCode,400);
+ }
+ const otherField=await request('PATCH','/me',tokenB,{signature:'A walk by the river'});
+ assert.equal(otherField.json().age,28);
+
+ const cleared=await request('PATCH','/me',tokenB,{age:null});
+ assert.equal(cleared.statusCode,200,cleared.body);
+ assert.equal(cleared.json().age,null);
+ assert.equal(cleared.json().signature,'A walk by the river');
+ assert.equal((await profile()).json().user.age,undefined);
+});
+
 test('the city catalogue paginates completely and supports bilingual and alias search',async()=>{
  const expected=(await query("SELECT id FROM places WHERE kind='city' ORDER BY name->>'en',id")).map(row=>row.id);const collected:string[]=[];let offset=0;
  do{const result=await request('GET',`/places?kind=city&limit=7&offset=${offset}`);assert.equal(result.statusCode,200);const page=result.json();assert(page.items.length<=7);assert(page.items.every((place:any)=>place.kind==='city'));collected.push(...page.items.map((place:any)=>place.id));if(page.nextOffset===null)break;assert(page.nextOffset>offset);offset=page.nextOffset;}while(true);

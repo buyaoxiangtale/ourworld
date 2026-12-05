@@ -30,6 +30,15 @@ export function SaveClearButtons({pending,saveDisabled,onSave,onClear}:{
   </Button>
  </div>;
 }
+export function SaveCancelButtons({busy,saveDisabled,onCancel}:{
+ busy:boolean;saveDisabled?:boolean;onCancel:()=>void;
+}){
+ const {t}=useApp();
+ return <div className="form-columns">
+  <Button type="submit" busy={busy} disabled={saveDisabled}>{t('保存','Save')}</Button>
+  <Button type="button" kind="secondary" disabled={busy} onClick={onCancel}>{t('取消','Cancel')}</Button>
+ </div>;
+}
 export function IconButton({children,label,...props}:ButtonHTMLAttributes<HTMLButtonElement>&{label:string}){return <button {...props} className={`icon-button ${props.className||''}`} aria-label={label} title={label}>{children}</button>;}
 export function ProfileEditorBackdrop({children,onClose}:{children:ReactNode;onClose:()=>void}){
  const pointer=useDialogPointer(onClose);

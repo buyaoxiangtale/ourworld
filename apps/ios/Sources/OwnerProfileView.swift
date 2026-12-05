@@ -81,7 +81,13 @@ import UIKit
     private func infoChips(_ user: JSON) -> some View {
         let cities = s.profile.rows("places").filter { user.strings("cityIds").contains($0.str("id")) }.map { $0.localized("name", s.locale) }.joined(separator: " / ")
         let gender = profileGenderLabel(user.str("gender"), s.locale)
-        var values = [gender.isEmpty ? s.t("性别 +", "Gender +") : gender, cities.isEmpty ? s.t("服务城市 +", "Cities +") : cities]
+        var values = [gender.isEmpty ? s.t("性别 +", "Gender +") : gender]
+        if user["age"] != nil {
+            let age = profileAgeLabel(user, s.locale)
+            values.append(age.isEmpty ? s.t("年龄 +", "Age +") : age)
+        }
+        let cityIndex = values.count
+        values.append(cities.isEmpty ? s.t("服务城市 +", "Cities +") : cities)
         if canOfferServices(user) {
             values.append(user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年", "\(user.int("experienceYears")) yrs") : s.t("从业年限 +", "Experience +"))
         }
@@ -90,7 +96,7 @@ import UIKit
             values.append(user.has("priceRange") ? travelPriceRange(user.obj("priceRange"), s.locale) : s.t("报价区间 +", "Rates +"))
         }
         values.append(user.strings("tags").isEmpty ? s.t("专长 +", "Skills +") : user.strings("tags").prefix(3).joined(separator: " / "))
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), alignment: .leading)], alignment: .leading, spacing: 8) { ForEach(Array(values.enumerated()), id: \.offset) { index, value in Button { s.route = index == 1 ? "profile-cities" : "settings" } label: { Text(value).font(ourFont(12)).foregroundStyle(OWVisual.inkMuted).lineLimit(2).padding(.horizontal, 12).frame(minHeight: 40).frame(maxWidth: .infinity).background(OWVisual.raised, in: Capsule()) }.buttonStyle(.plain) } }
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), alignment: .leading)], alignment: .leading, spacing: 8) { ForEach(Array(values.enumerated()), id: \.offset) { index, value in Button { s.route = index == cityIndex ? "profile-cities" : "settings" } label: { Text(value).font(ourFont(12)).foregroundStyle(OWVisual.inkMuted).lineLimit(2).padding(.horizontal, 12).frame(minHeight: 40).frame(maxWidth: .infinity).background(OWVisual.raised, in: Capsule()) }.buttonStyle(.plain) } }
     }
 }
 

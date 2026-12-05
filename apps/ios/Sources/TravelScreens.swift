@@ -161,6 +161,12 @@ func profileGenderLabel(_ value: String, _ locale: String) -> String {
     }
 }
 
+func profileAgeLabel(_ user: JSON, _ locale: String) -> String {
+    let age = user.int("age")
+    guard age > 0 else { return "" }
+    return locale == "zh" ? "\(age) 岁" : "Age \(age)"
+}
+
 func canOfferServices(_ user: JSON) -> Bool {
     user.str("providerStatus") == "approved" && (["guide", "agency", "demo"].contains(user.str("accountType")) || user.flag("guideVerified") ||
         ["city-local-", "demo-", "load-"].contains { user.str("id").hasPrefix($0) })
@@ -273,6 +279,8 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
         var chips: [ProfileChip] = []
         let gender = profileGenderLabel(user.str("gender"), s.locale)
         if !gender.isEmpty { chips.append(ProfileChip(value: gender, placeholder: "", redDot: false)) }
+        let age = profileAgeLabel(user, s.locale)
+        if !age.isEmpty { chips.append(ProfileChip(value: age, placeholder: "", redDot: false)) }
         if cities.isEmpty { chips.append(ProfileChip(value: nil, placeholder: s.t("服务城市", "Service cities"), redDot: false)) } else { chips += cities.map { ProfileChip(value: $0, placeholder: "", redDot: false) } }
         if canOfferServices(user) {
             if user.has("experienceYears") { chips.append(ProfileChip(value: s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs experience"), placeholder: "", redDot: false)) } else { chips.append(ProfileChip(value: nil, placeholder: s.t("从业年限", "Years of experience"), redDot: false)) }

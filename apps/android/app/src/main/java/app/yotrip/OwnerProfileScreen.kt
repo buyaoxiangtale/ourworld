@@ -45,15 +45,17 @@ import androidx.compose.ui.unit.sp
             ProfileBadges(vm,user,showEmail=false)
             if(service&&!hasPrice||photos.size<3||prompts.size<2||user.s("bio").isBlank())Surface(onClick={vm.route="settings"},color=OWVisual.surface,shape=CircleShape){Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Icon(Icons.Outlined.ErrorOutline,null,Modifier.size(19.dp),tint=OWVisual.nope);Text(vm.t("请将您的个人资料填写完整","Complete your personal profile"),fontSize=14.sp,fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f));Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp))}}
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                val cityIndex=if(user.has("age")) 2 else 1
                 val chips = buildList {
                     add(genderLabel(vm,user.s("gender")).ifEmpty{vm.t("性别 +","Gender +")})
+                    if(user.has("age"))add(ageLabel(vm,user).ifEmpty{vm.t("年龄 +","Age +")})
                     add(cities.ifEmpty{vm.t("服务城市","Cities")})
                     if (service) add(if(user.isNull("experienceYears")) vm.t("从业年限 +","Experience +") else vm.t("${user.d("experienceYears").toInt()} 年","${user.d("experienceYears").toInt()} yrs"))
                     add(user.a("languages").let{a->(0 until a.length()).map{a.optString(it)}}.joinToString(" / ").ifEmpty{vm.t("语言 +","Languages +")})
                     if (service) add(if(hasPrice) priceRangeText(vm,user.o("priceRange")) else vm.t("报价区间 +","Rates +"))
                     add(tags.take(3).joinToString(" / ").ifEmpty{vm.t("专长 +","Skills +")})
                 }
-                chips.forEachIndexed{index,label->Surface(onClick={vm.route=if(index==1)"profile-cities" else "settings"},color=OWVisual.raised,shape=CircleShape){Text(label,Modifier.padding(horizontal=12.dp,vertical=10.dp),fontSize=12.sp,color=OWVisual.inkMuted)}}
+                chips.forEachIndexed{index,label->Surface(onClick={vm.route=if(index==cityIndex)"profile-cities" else "settings"},color=OWVisual.raised,shape=CircleShape){Text(label,Modifier.padding(horizontal=12.dp,vertical=10.dp),fontSize=12.sp,color=OWVisual.inkMuted)}}
             }
             Surface(onClick={vm.route="settings"},color=OWVisual.raised,shape=CircleShape){Row(Modifier.padding(horizontal=12.dp,vertical=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.School,null,Modifier.size(16.dp),tint=OWVisual.inkMuted);Text(educationText(vm,user).ifBlank{vm.t("学校与学历 +","School & education +")},fontSize=12.sp,color=OWVisual.inkMuted)}}
             Column(verticalArrangement=Arrangement.spacedBy(12.dp)){

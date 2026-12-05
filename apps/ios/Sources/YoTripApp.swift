@@ -367,6 +367,7 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var citiesOpen = false
     @State private var initialized = false
     @State private var gender = ""
+    @State private var age = ""
     @State private var quote = ""
     @State private var years = ""
     @State private var languages = ""
@@ -377,12 +378,21 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var avatar: PhotosPickerItem?
     var body: some View {
         let service = canOfferServices(s.user ?? [:])
+        let details = currentProfileDetails(s)
+        let savedAge = details.has("age") ? details.int("age") : nil
+        let ageValue = Int(age)
+        let invalidAge = !age.isEmpty && ageValue.map { (1...120).contains($0) } != true
         Page(s.t("设置与资料", "Settings & details")) {
             Photo(url: s.user?.str("avatar") ?? "", height: 160)
             PhotosPicker(selection: $avatar, matching: .images) { Text(s.t("更换头像", "Change portrait")) }
             Picker(s.t("性别", "Gender"), selection: $gender) {
                 Text(s.t("暂不填写", "Prefer not to say")).tag("")
                 ForEach(profileGenders, id: \.self) { value in Text(profileGenderLabel(value, s.locale)).tag(value) }
+            }
+            if details["age"] != nil {
+                TextField(s.t("年龄", "Age"), text: $age).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+                Text(invalidAge ? s.t("请输入 1 到 120 的整数。", "Enter a whole number from 1 to 120.") : s.t("选填，填写后会在个人主页展示。", "Optional. Shown on your profile when provided."))
+                    .font(ourFont(12)).foregroundStyle(invalidAge ? OWVisual.nope : OWVisual.inkMuted)
             }
             Input(label: s.t("姓名", "Name"), value: $name)
             Input(label: s.t("个人简介", "Bio"), value: $bio)
@@ -399,10 +409,13 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
             Input(label: s.t("学校", "School"), value: $school)
             Picker(s.t("学历", "Education level"), selection: $educationLevel) { Text(s.t("暂不填写", "Prefer not to say")).tag(""); ForEach(profileEducationLevels, id: \.self) { level in Text(profileEducationLabel(level, s.locale)).tag(level) } }
             Button { citiesOpen = true } label: { HStack { Label(s.t("服务城市", "Service cities"), systemImage: "mappin.and.ellipse"); Spacer(); Image(systemName: "chevron.right") }.frame(minHeight: 48) }
-            Action(s.t("保存资料", "Save details")) {
+            Action(s.t("保存资料", "Save details"), disabled: invalidAge) {
                 var payload: JSON = ["name": name, "bio": bio, "tags": tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }]
                 if gender != (s.user?.str("gender") ?? "") {
                     if gender.isEmpty { payload["gender"] = NSNull() } else { payload["gender"] = gender }
+                }
+                if details["age"] != nil, ageValue != savedAge {
+                    if let ageValue { payload["age"] = ageValue } else { payload["age"] = NSNull() }
                 }
                 payload["school"] = school.trimmingCharacters(in: .whitespacesAndNewlines)
                 if educationLevel.isEmpty { payload["educationLevel"] = NSNull() } else { payload["educationLevel"] = educationLevel }
@@ -424,6 +437,7 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
             guard !initialized else { return }; initialized = true
             name = s.user?.str("name") ?? ""; bio = s.user?.str("bio") ?? ""
             gender = s.user?.str("gender") ?? ""
+            age = savedAge.map { String($0) } ?? ""
             tags = s.user?.strings("tags").joined(separator: ",") ?? ""
             school = currentProfileDetails(s).str("school"); educationLevel = currentProfileDetails(s).str("educationLevel")
             quote = s.user?.str("quote") ?? ""

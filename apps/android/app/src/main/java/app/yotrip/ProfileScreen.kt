@@ -51,6 +51,8 @@ internal fun genderLabel(vm:WorldModel, value:String):String = when (value) {
     "other" -> vm.t("其他", "Other")
     else -> ""
 }
+internal fun ageLabel(vm:WorldModel,user:JSONObject):String =
+    user.optInt("age").takeIf{it>0}?.let{vm.t("$it 岁","Age $it")}.orEmpty()
 
 internal fun JSONObject.canOfferServices():Boolean =
     s("providerStatus") == "approved" && (s("accountType") in listOf("guide", "agency", "demo") || optBoolean("guideVerified") ||
@@ -105,6 +107,7 @@ private fun Modifier.dashedAccentEdge():Modifier=drawBehind{
             if(owner && completeness<100 && !bannerDismissed)ProfileCompletenessBanner(vm,completeness,!service||hasPrice,galleryPhotos.size>=3,promptAnswers.isNotEmpty()){bannerDismissed=true}
             ProfileChipRow(listOfNotNull(
                 ProfileChip(vm.t("性别","Gender"),genderLabel(vm,user.s("gender")).ifEmpty{null}){vm.route="settings"},
+                if(user.has("age"))ProfileChip(vm.t("年龄","Age"),ageLabel(vm,user).ifEmpty{null}){vm.route="settings"} else null,
                 ProfileChip(vm.t("服务城市","Service cities"),cities.joinToString(" · "){it.localized("name",vm.locale)}.ifEmpty{null},false){vm.route="settings"},
                 if(service)ProfileChip(vm.t("从业年限","Experience"),if(!user.isNull("experienceYears"))vm.t("${user.d("experienceYears").toInt()} 年","${user.d("experienceYears").toInt()} yrs") else null,false){vm.route="settings"} else null,
                 ProfileChip(vm.t("语言","Languages"),languages.joinToString(" / ").ifEmpty{null},false){vm.editProfileCard("gallery")},

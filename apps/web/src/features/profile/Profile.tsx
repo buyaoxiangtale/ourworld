@@ -4,9 +4,9 @@ import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Sparkles, Trophy, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Trophy, UserRound, Wallet } from 'lucide-react';
 import { type Conversation, type Page, type Place, type Post, type ProfileLayout, type ProfileStoryStats, type ServicePackage, type User } from '@yotrip/contracts';
-import { api, getSession, send, setSession, upload } from '../../api';
+import { api, getSession, send, upload } from '../../api';
 import { countryName, unitLabels } from '../../i18n';
 import { useApp } from '../../context';
 import { errorMessage, useLoad, useRealtime } from '../../hooks';
@@ -166,13 +166,13 @@ export function Profile({active}:{active:boolean}){
   <div inert={!!myStories}>
    <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onWriteStory={openComposer}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
    <button ref={journalButton} type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget)}><span><BookOpen size={19}/>{t('我发布的手记','My published stories')}</span><ArrowRight size={17}/></button>
-   {canOfferServices&&<button onClick={()=>setPackages(true)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button>}<button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved places')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
+   {canOfferServices&&<button onClick={()=>setPackages(true)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button>}<button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved cities')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
   </div>
   {myStories==='compose'?<StoryComposer onClose={closeMyStories} onDone={()=>{
    myStoriesTrigger.current=journalButton.current;
    closeMyStories();
   }}/>:myStories&&<PublishedStories userId={user.id} initialStory={myStories==='journal'?undefined:myStories} onClose={closeMyStories}/>}
-  {bioEditor&&resource.data&&<BiographyEditor initialUser={resource.data.user} onClose={()=>setBioEditor(false)} onDone={resource.reload}/>} {profileField&&(canOfferServices||profileField==='name'||profileField==='signature'||profileField==='gender')&&<BasicProfileEditor key={profileField} field={profileField} user={resource.data?.user??user}
+  {bioEditor&&resource.data&&<BiographyEditor initialUser={resource.data.user} onClose={()=>setBioEditor(false)} onDone={resource.reload}/>} {profileField&&(canOfferServices||profileField==='name'||profileField==='signature'||profileField==='gender'||profileField==='age')&&<BasicProfileEditor key={profileField} field={profileField} user={resource.data?.user??user}
    onClose={()=>setProfileField(null)} onSaved={()=>{setProfileField(null);resource.reload();}}/>}
   {guide&&<GuideVerificationDialog user={resource.data?.user??user}
    onClose={()=>setGuide(false)} onSubmitted={resource.reload}/>}
@@ -420,6 +420,8 @@ function ProfileInfoChips({resource,owner,compact=false}:{resource:ProfileResour
  const {t,locale}=useApp();const {user,places}=resource;const zh=locale==='zh';
  const chips:{key:string;icon:ReactNode;label:string;value:string;edit?:()=>void;requiresApproval?:boolean}[]=[
   {key:'gender',icon:<UserRound size={13}/>,label:t('性别','Gender'),value:genderText(user.gender,locale),edit:owner&&(()=>owner.openField('gender'))},
+  {key:'age',icon:<CalendarDays size={13}/>,label:t('年龄','Age'),value:user.age!=null?t(`${user.age} 岁`,`Age ${user.age}`):'',
+   edit:owner&&user.age!==undefined?()=>owner.openField('age'):undefined},
   {key:'cities',icon:<MapPin size={13}/>,label:t('服务城市','Cities'),value:places.filter(place=>user.cityIds.includes(place.id)).map(place=>place.name[locale]).join(' / '),edit:owner?.openCities},
   {key:'education',icon:<GraduationCap size={13}/>,label:t('学校与学历','School & education'),value:educationText(user,locale),edit:owner?.openEducation},
   {key:'years',icon:<Award size={13}/>,label:t('从业年限','Experience'),value:user.experienceYears!=null?(zh?`${user.experienceYears} 年`:`${user.experienceYears} yrs`):'',edit:owner&&(()=>owner.openField('years')),requiresApproval:true},
@@ -499,7 +501,32 @@ function PackageEditor({value,onClose,onDone}:{value:Partial<ServicePackage>;onC
  const {t,locale}=useApp();const [form,setForm]=useState(value);const [busy,setBusy]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [error,setError]=useState('');const places=useLoad(()=>loadPlaceCatalogue('city'),[]);const field=(key:keyof ServicePackage,value:unknown)=>setForm(f=>({...f,[key]:value}));
  return <><Modal profileEditor title={t('服务详情','Experience details')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();if(!form.cityIds?.length){setError(t('请至少选择一座服务城市','Choose at least one service city'));return;}setError('');setBusy(true);try{await send(value.id?`/packages/${value.id}`:'/packages',form,value.id?'PATCH':'POST');onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><label>{t('名称','Title')}<input value={form.title||''} onChange={e=>field('title',e.target.value)} required/></label><label>{t('服务内容','What we will do')}<textarea aria-label={t('服务内容','What we will do')} rows={5} value={form.description||''} onChange={e=>field('description',e.target.value)} required/></label><div className="form-columns"><label>{t('报价','Price')}<input value={form.price||''} onChange={e=>field('price',e.target.value)} required/></label><label>{t('币种','Currency')}<select value={form.currency||'USD'} onChange={e=>field('currency',e.target.value)}><option>USD</option><option>CNY</option><option>EUR</option><option>GBP</option><option>JPY</option></select></label><label>{t('计价单位','Per')}<select value={form.unit||'day'} onChange={e=>field('unit',e.target.value)}><option value="day">{t('天','Day')}</option><option value="hour">{t('小时','Hour')}</option><option value="experience">{t('次','Experience')}</option></select></label></div><div className="profile-detail-items"><button type="button" disabled={busy} onClick={()=>setCityPicker(true)} aria-label={t('选择服务城市','Choose service cities')}><span><MapPin size={18}/><span>{t('服务城市','Service cities')}<small>{form.cityIds?.length?(places.data?form.cityIds.map(id=>places.data?.find(city=>city.id===id)?.name[locale]).filter(Boolean).join(' / ')||t(`已选择 ${form.cityIds.length} 座城市`,`${form.cityIds.length} cities selected`):t(`已选择 ${form.cityIds.length} 座城市`,`${form.cityIds.length} cities selected`)):t('选择此套餐的服务城市','Choose cities for this experience')}</small></span></span><ArrowRight size={17}/></button></div>{form.image&&<Cover src={form.image} alt={form.title||''}/>}<label className="file-button"><ImagePlus size={17}/>{t('上传封面','Upload a cover')}<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(file)try{field('image',(await upload(file)).url);}catch(e){setError(errorMessage(e));}}}/></label><label>{t('保存方式','Visibility')}<select value={form.status||'draft'} onChange={e=>field('status',e.target.value)}><option value="draft">{t('保存草稿','Save as draft')}</option><option value="published">{t('公开发布（需审核通过）','Publish (approved providers)')}</option></select></label><ErrorBox message={error||places.error} retry={places.error?places.reload:undefined}/><Button busy={busy} type="submit">{t('保存服务','Save experience')}</Button></form></Modal>{cityPicker&&<CityPicker centered initialCityIds={form.cityIds||[]} minSelection={1} description={t('选择此套餐提供服务的城市，至少一座','Choose at least one city for this experience')} confirmText={count=>t(`确定所选城市（${count}）`,`Use selected cities (${count})`)} onClose={()=>setCityPicker(false)} onConfirm={cityIds=>{field('cityIds',cityIds);setCityPicker(false);}}/>}</>;
 }
-function SavedDialog({onClose}:{onClose:()=>void}){const {t,locale,toast}=useApp();const list=useLoad(()=>api<{items:Place[]}>('/favorites'),[]);const countries=useLoad(()=>loadPlaceCatalogue('country'),[]);return <Modal title={t('收藏的城市','Saved cities')} onClose={onClose}><ErrorBox message={list.error} retry={list.reload}/>{list.loading?<Loading/>:list.data?.items.length?list.data.items.map(place=><div key={place.id} className="place-result"><Cover src={place.image} alt={place.name[locale]}/><span><strong>{place.name[locale]}</strong><small>{countryName(place,countries.data,locale)}</small></span><IconButton label={t('取消收藏','Unsave')} onClick={async()=>{try{await send(`/favorites/${place.id}`,undefined,'DELETE');list.reload();window.dispatchEvent(new Event('yotrip:favorites'));}catch(e){toast(errorMessage(e),'error');}}}><Bookmark fill="currentColor" size={18}/></IconButton></div>):!list.error&&list.data&&<Empty title={t('收藏一个想去的地方','Save a place you would love to go')}/>}</Modal>;}
+function SavedDialog({onClose}:{onClose:()=>void}){
+ const {t,locale,toast}=useApp();
+ const list=useLoad(()=>api<{items:Place[]}>('/favorites'),[]);
+ const countries=useLoad(()=>loadPlaceCatalogue('country'),[]);
+ const items=list.data?.items;
+ return <Modal title={t('收藏的城市','Saved cities')} onClose={onClose}>
+  <ErrorBox message={list.error} retry={list.reload}/>
+  {list.loading?<Loading label={t('正在加载收藏','Loading saved cities')} showLabel/>:items?.map(place=>
+   <div key={place.id} className="place-result">
+    <Cover src={place.image} alt={place.name[locale]}/>
+    <span><strong>{place.name[locale]}</strong><small>{countryName(place,countries.data,locale)}</small></span>
+    <IconButton label={t('取消收藏','Unsave')} onClick={async()=>{
+     try{
+      await send(`/favorites/${place.id}`,undefined,'DELETE');
+      list.reload();
+      window.dispatchEvent(new Event('yotrip:favorites'));
+     }catch(e){toast(errorMessage(e),'error');}
+    }}><Bookmark fill="currentColor" size={18}/></IconButton>
+   </div>
+  )}
+  {!list.loading&&!list.error&&items?.length===0&&<Empty
+   title={t('还没有收藏的城市','No saved cities yet')}
+   description={t('在地球上打开想去的城市，点击收藏图标即可保存。','Open a city on the globe and tap the bookmark icon to save it here.')}/>
+  }
+ </Modal>;
+}
 
 function DemoProfileLinks(){
  const {t,locale,openProfile}=useApp();
