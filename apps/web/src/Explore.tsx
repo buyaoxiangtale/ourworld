@@ -1,5 +1,5 @@
 import {SlidePresence} from './SlidePresence';
-import { lazy, Suspense, useEffect, useRef, useState, useTransition, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useTransition, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
 import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, List, MapPin, MessageCircle, RotateCcw, Search, Trophy, Users, X } from 'lucide-react';
 import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation } from '@yotrip/contracts';
@@ -18,8 +18,12 @@ import {findCityAt,loadCityArea,type CityArea} from './features/explore/city-map
 
 const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
 type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean;cityLabel?:CityMapLabel};
+export type CityDestination={place:Place;view:'details'|'map'};
 
-export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;appViewport:RefObject<HTMLElement|null>;onEntranceFinished:()=>void}){
+export function Explore({active,appViewport,onEntranceFinished,cityDestination,onCityDestinationHandled}:{
+ active:boolean;appViewport:RefObject<HTMLElement|null>;onEntranceFinished:()=>void;
+ cityDestination:CityDestination|null;onCityDestinationHandled:()=>void;
+}){
  const {t,locale,user,requireAuth,toast}=useApp();
  const iframe=useRef<HTMLIFrameElement>(null);
  const [ready,setReady]=useState(false);const [globeError,setGlobeError]=useState(false);
@@ -215,14 +219,24 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
   };
   window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive);
  },[]);
- const locateSearchResult=async(place:Place)=>{
+ const openPlace=async(place:Place,view:CityDestination['view']='map')=>{
   if(place.kind!=='city'&&place.kind!=='country')return;
   const version=nextSelection();
-  setShowSearch(false);setUnknownCountry(null);setBrowsingCountry(null);setSelected(null);
+  setShowSearch(false);setUnknownCountry(null);setBrowsingCountry(null);setSearchDestination(null);
+  setSelected(view==='details'?place:null);
+  if(view==='details')return;
   setCitySelection(null);
   if(place.kind==='city')await locateCityArea(place,version);
   else setSearchDestination({place});
  };
+ useLayoutEffect(()=>{
+  if(!active||!cityDestination)return;
+  setPeopleCity(null);
+  setStoryCity(null);
+  setPlaceError('');
+  void openPlace(cityDestination.place,cityDestination.view);
+  onCityDestinationHandled();
+ },[active,cityDestination,onCityDestinationHandled]);
  const clearCountryFocus=()=>{setSearchDestination(null);setCitySelection(null);command('clearCountryFocus',{});};
  const openSearch=()=>{nextSelection();setSearchDestination(null);setShowSearch(true);};
  const leavePeople=()=>{
@@ -281,10 +295,10 @@ export function Explore({active,appViewport,onEntranceFinished}:{active:boolean;
     onClick={retryGlobe}><Globe2 size={120}/><span>{t('点击重新加载地球','Tap to reload the globe')}</span></button>}
   </div>
   {active&&placeLookup&&<div className="map-details-loading"><PlaceDetailsLoading key={placeLookup.version} kind={placeLookup.kind}/></div>}
-  {active&&<SlidePresence>{showSearch&&appViewport.current&&<ExploreSearch appViewport={appViewport.current} countries={catalog.data} onClose={()=>setShowSearch(false)} onChoose={locateSearchResult}/>}</SlidePresence>}
+  {active&&<SlidePresence>{showSearch&&appViewport.current&&<ExploreSearch appViewport={appViewport.current} countries={catalog.data} onClose={()=>setShowSearch(false)} onChoose={openPlace}/>}</SlidePresence>}
   {selected?.kind==='country'&&<CountryDialog key={selected.id} country={selected} detail={countryDetails.get(selected.id)} hidden={hideCountryInfo} onRetry={()=>loadCountry(selected)} onClose={()=>{setSelected(null);clearCountryFocus();}} onBrowse={country=>setBrowsingCountry({country,index:0})}/>}
   {unknownCountry&&<Modal title={unknownCountry.name[locale]} hidden={hideCountryInfo} className="country-info-modal" onClose={()=>{setUnknownCountry(null);clearCountryFocus();}} footer={<Button onClick={()=>setBrowsingCountry({country:unknownCountry,index:0})}>{t('浏览城市','Browse cities')}<ArrowRight size={18}/></Button>}><div className="unknown-country"><MapPin size={27}/><p>{t('这个国家的详细图片与介绍尚未收录。','Detailed images and information for this country are not available yet.')}</p><ErrorBox message={placeError||catalog.error}/><Button kind="secondary" onClick={()=>openSearch()}><Search size={16}/>{t('探索已收录地点','Explore available places')}</Button></div></Modal>}
-  <SlidePresence>{browsingCountry&&<CountryCities key={browsingCountry.country.id||browsingCountry.country.name.en} country={browsingCountry.country} hidden={hideCountryCities} active={active&&!hideCountryCities&&!showSearch} initialIndex={browsingCountry.index} favoriteIds={favoriteIds} saving={saving} backLabel={selected?.kind!=='country'&&!unknownCountry?t('返回地图','Back to map'):undefined} onIndexChange={index=>setBrowsingCountry(value=>value?{...value,index}:value)} onClose={()=>setBrowsingCountry(null)} onFavorite={favorite} onPeople={setPeopleCity} onStories={openCityStories} onMap={locateSearchResult} onSearch={openSearch}/>}</SlidePresence>
+  <SlidePresence>{browsingCountry&&<CountryCities key={browsingCountry.country.id||browsingCountry.country.name.en} country={browsingCountry.country} hidden={hideCountryCities} active={active&&!hideCountryCities&&!showSearch} initialIndex={browsingCountry.index} favoriteIds={favoriteIds} saving={saving} backLabel={selected?.kind!=='country'&&!unknownCountry?t('返回地图','Back to map'):undefined} onIndexChange={index=>setBrowsingCountry(value=>value?{...value,index}:value)} onClose={()=>setBrowsingCountry(null)} onFavorite={favorite} onPeople={setPeopleCity} onStories={openCityStories} onMap={openPlace} onSearch={openSearch}/>}</SlidePresence>
   {appViewport.current&&createPortal(<SlidePresence>{cityForDetails&&<div className="city-detail-layer" hidden={!showCityDetails}><CitySheet key={cityForDetails.id} place={cityForDetails} active={showCityDetails} countries={catalog.data} favorite={favoriteIds.includes(cityForDetails.id)} busy={saving} onFavorite={()=>void favorite(cityForDetails,!favoriteIds.includes(cityForDetails.id))} onClose={()=>setSelected(null)} onPeople={setPeopleCity} onStories={openCityStories}/></div>}</SlidePresence>,appViewport.current)}
   {peopleCity&&<PeopleCards city={peopleCity} onClose={()=>setPeopleCity(null)} onMap={returnToMap} onCityList={()=>returnToCityList(peopleCity)}/>}
   <Loading active={active&&openingStories} className="navigation-loading"/>

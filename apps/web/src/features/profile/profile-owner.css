@@ -2,6 +2,13 @@
 .mobile-app .tab-panel:has(>.owner-profile-page){scrollbar-width:none;overscroll-behavior-y:contain}
 .mobile-app .tab-panel:has(>.owner-profile-page)::-webkit-scrollbar{display:none;width:0;height:0}
 .profile-settings-dialog .settings-list{gap:16px}
+.saved-city-list{list-style:none;margin:0;padding:0}
+.saved-city-list>li{display:grid;gap:10px;padding:10px 0}
+.saved-city-list>li+li{border-top:1px solid var(--ow-line)}
+.saved-city-list .place-result{padding:0;border:0}
+.saved-city-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body:has(.app-shell) .saved-city-actions>.button{min-height:44px;padding-inline:6px;gap:5px;font-size:13px}
+.saved-city-actions svg{flex:none}
 .profile-settings-row{
  display:grid;
  grid-template-columns:38px minmax(0,1fr) auto;
@@ -37,9 +44,26 @@
 .profile-credits-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .profile-credits-list .profile-settings-row{min-height:72px}
 .profile-credits-index>.modal-header,.profile-credits-dialog>.modal-header{justify-content:flex-start;gap:12px}
-.profile-credits-dialog{height:min(760px,calc(var(--app-height,100dvh) - 28px))}
+.profile-credits-dialog{
+ height:min(820px,calc(var(--app-height,100dvh) - 48px));
+ background:var(--ow-bg)
+}
+body:has(.app-shell) .modal-backdrop>.profile-credits-dialog{width:min(100%,720px)}
+body:has(.app-shell) .profile-credits-dialog>.modal-header{
+ min-height:60px;padding:6px 16px;border-bottom:1px solid var(--ow-line)
+}
+.profile-credits-dialog>.modal-header .icon-button{min-width:44px;min-height:44px}
+.profile-credits-parent{font-size:14px;color:var(--ow-inkMuted)}
 .profile-credits-dialog>.modal-body{display:flex;flex:1;min-height:0;padding:0;overflow:hidden}
-.profile-credits-dialog iframe{display:block;flex:1;min-width:0;border:0}
+.profile-credits-dialog iframe{display:block;flex:1;min-width:0;border:0;visibility:hidden}
+.profile-credits-dialog iframe[data-loaded]{visibility:visible}
+@media(max-width:800px){
+ .modal-backdrop:has(>.profile-credits-dialog){padding:0}
+ body:has(.app-shell) .modal-backdrop>.profile-credits-dialog{
+  width:min(100%,540px);height:var(--app-height,100dvh);max-height:100%;border:0;border-radius:0
+ }
+ body:has(.app-shell) .profile-credits-dialog>.modal-header{padding-top:max(6px,env(safe-area-inset-top))}
+}
 .profile-stories{overscroll-behavior:contain}
 .public-profile-shell.profile-stories>.stories-page{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 .public-profile-shell.profile-stories .page-header h1{overflow-wrap:anywhere}

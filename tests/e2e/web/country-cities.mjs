@@ -14,7 +14,7 @@ try{
  for(const width of [390,1280]){
   let mode='many',fail=false,cityRequests=0;
   const savedIds=new Set(['city-paris']);
-  const user={id:'city-browser-fixture',name:'城市测试',verified:true,role:'user',cityIds:[],tags:[]};
+  const user={id:'city-browser-fixture',name:'城市测试',avatar:'',bio:'',verified:true,role:'user',cityIds:[],tags:[]};
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:true,locale:'zh-CN'});
   await context.addInitScript(user=>{
    localStorage.setItem('ourworld.locale','zh');
@@ -33,6 +33,7 @@ try{
     return route.fulfill({json:{ok:true}});
    }
    if(path.startsWith('/api/v1/fixture/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500"><rect width="700" height="500" fill="#294969"/><circle cx="500" cy="130" r="70" fill="#dfb76a"/><path d="M0 400V200H80V300H160V160H240V230H320V90H350V230H400V300H480V250H600V180H700V500H0" fill="#172840"/></svg>'});
+   if(path===`/api/v1/users/${user.id}`)return route.fulfill({json:{user,layout:null,places:[],posts:[]}});
    if(path.startsWith('/api/v1/users/'))return route.fulfill({status:404,json:{message:'No demo fixture'}});
    if(path==='/api/v1/places'){
     if(url.searchParams.has('parentId')){cityRequests++;if(fail){fail=false;return route.fulfill({status:503,json:{message:'城市暂时无法加载'}});}return route.fulfill({json:{items:mode==='empty'?[]:mode==='single'?cities.slice(0,1):cities}});}
@@ -170,6 +171,37 @@ try{
    await closeCards();
   }
   await page.emulateMedia({reducedMotion:'reduce'});await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();await page.keyboard.press('Escape');await page.locator('.country-cities-page').waitFor({state:'hidden'});check(await page.locator('[data-slide-exiting]').count()===0,`${width}: reduced motion closes the browser without an exit overlay`);
+
+  await page.getByRole('dialog',{name:'法国',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
+  if(width===390)await page.setViewportSize({width:320,height:844});
+  savedIds.add('city-nice');
+  const savedCities=page.getByRole('dialog',{name:'收藏的城市',exact:true});
+  const openSavedCities=async()=>{
+   await page.getByRole('button',{name:'我的',exact:true}).click();
+   await page.getByRole('button',{name:'收藏的城市',exact:true}).click();
+   await savedCities.getByRole('group',{name:'巴黎',exact:true}).waitFor();
+  };
+  await openSavedCities();
+  check(await savedCities.getByRole('button',{name:'取消收藏',exact:true}).count()===0,`${width}: saved cities offer navigation actions`);
+  check(await savedCities.locator('.saved-city-actions button').evaluateAll(buttons=>buttons.every(button=>{
+   const bounds=button.getBoundingClientRect();
+   return bounds.height>=44&&bounds.left>=0&&bounds.right<=innerWidth&&button.scrollWidth<=button.clientWidth;
+  })),`${width}: saved-city buttons fit and have a full touch target`);
+  await savedCities.getByRole('group',{name:'巴黎',exact:true}).getByRole('button',{name:'查看城市详情',exact:true}).click();
+  const savedCityDetails=page.getByRole('dialog',{name:'巴黎',exact:true});
+  await savedCityDetails.getByRole('button',{name:'取消收藏',exact:true}).waitFor();
+  await savedCities.waitFor({state:'hidden'});
+  await savedCityDetails.getByRole('button',{name:'返回地球',exact:true}).click();
+  await savedCityDetails.waitFor({state:'hidden'});
+  await openSavedCities();
+  await savedCities.getByRole('group',{name:'尼斯',exact:true}).getByRole('button',{name:'在地图上查看',exact:true}).click();
+  await savedCities.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>{
+   const commands=document.querySelector('.globe-frame')?.contentWindow?.__commands;
+   const focus=commands?.filter(command=>command.event==='focusPlace').at(-1);
+   return focus?.data.place.id==='city-nice'&&focus.data.locateOnly===true;
+  });
+  check(await page.getByRole('dialog').count()===0&&savedIds.has('city-paris')&&savedIds.has('city-nice'),`${width}: both saved-city actions navigate without changing saves`);
   await context.close();
  }
  check(errors.length===0,`no browser errors: ${errors.join('; ')}`);

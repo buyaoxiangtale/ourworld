@@ -6,65 +6,82 @@
   <meta name="color-scheme" content="dark">
   <title data-en="Earth imagery credits · YoTrip">地球影像来源 · YoTrip</title>
   <link rel="stylesheet" href="./starlight-tokens.css">
-  <style>
-    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--ow-bg);color:var(--ow-ink)}
-    *{box-sizing:border-box}body{margin:0;line-height:1.75}main{max-width:760px;margin:auto;padding:max(40px,env(safe-area-inset-top)) 24px max(48px,env(safe-area-inset-bottom))}
-    .eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ow-inkMuted)}h1{font-size:clamp(28px,6vw,40px);line-height:1.2;letter-spacing:-.035em;margin:12px 0 20px;font-weight:650}
-    .intro{font-size:16px;color:var(--ow-inkMuted);max-width:620px}.date{font-size:12px;color:var(--ow-inkMuted);margin:20px 0 32px}section{padding:26px 0;border-top:1px solid var(--ow-line)}h2{font-size:19px;letter-spacing:-.02em;margin:0 0 8px;font-weight:600}
-    p{margin:10px 0}a{color:var(--ow-accent);text-decoration:underline;text-underline-offset:4px}a:hover{color:var(--ow-ink)}a:focus-visible{outline:2px solid var(--ow-accent);outline-offset:5px;border-radius:2px}
-    .credit{color:var(--ow-inkMuted);font-size:14px;overflow-wrap:anywhere}.note{font-size:14px;color:var(--ow-inkMuted)}.links{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px}.year{font-size:12px;font-weight:400;color:var(--ow-inkMuted);margin-left:8px;white-space:nowrap}
-    footer{border-top:1px solid var(--ow-line);padding-top:24px;color:var(--ow-inkMuted);font-size:13px}footer p{margin:12px 0}.policy{display:flex;gap:8px 20px;flex-wrap:wrap;margin-top:20px}
-    @media(prefers-reduced-motion:no-preference){a{transition:color .15s ease}}@media print{:root{color-scheme:light;background:#F5F5F5;color:#111}a,.intro,.date,.credit,.note,footer,.eyebrow{color:#222}main{padding:20px}section,footer{border-color:#bbb}}
-  </style>
+  <link rel="stylesheet" href="./media-credits.css">
 </head>
-<body>
-  <main>
-    <section aria-labelledby="current"><h2 id="current"><span data-en="Current globe · Blue Marble imagery">当前地球 · 蔚蓝星球照片渲染</span></h2>
-    <p><span data-en="The globe combines the 2004 satellite composite below with a relief texture and a blue atmospheric glow. Clouds are part of the daytime imagery. The renderer does not use solar position, current time or night lights. The starfield is generated procedurally.">地表直接使用下列 2004 年卫星合成影像，叠加同源地形凹凸贴图与钴蓝大气辉光；云层已烘入日间影像。无昼夜分界，不使用太阳方向、当前时间或夜间灯光；星空背景为程序化绘制，非摄影素材。</span></p>
-    <p><span data-en="Boundary data: Natural Earth, distributed by ">轮廓数据：Natural Earth，经 </span><a href="https://github.com/topojson/world-atlas">world-atlas</a><span data-en=". Separate night-light and cloud textures were removed from the bundle on November 4, 2026. The relief texture was restored from the same source on November 6, 2026."> 提供。历史上的夜灯与云层独立纹理从未参与当前渲染，已于 2026-11-04 从打包资源中移除；地形贴图于 2026-11-06 依相同来源恢复。</span></p></section>
+<body class="credits-document">
+  <main class="credits-page">
+    <header class="credits-hero">
+      <div class="credits-hero-copy">
+        <h1 data-en="Earth imagery credits">地球影像来源</h1>
+        <p data-en="The globe uses historical satellite imagery. The surface imagery and terrain textures are bundled for offline viewing.">地球表面使用历史卫星合成影像，地表影像和地形纹理内置于应用，可离线查看。</p>
+      </div>
+      <img class="credits-hero-image" src="./textures/earth-preview.jpg" alt="" width="1024" height="512">
+    </header>
+    <nav class="credits-navigation" aria-label="本页目录" data-en-label="On this page">
+      <a href="#imagery" data-en="Satellite imagery and terrain">卫星影像与地形</a>
+      <a href="#map-data" data-en="Map data">地图数据</a>
+      <a href="#terms" data-en="Terms and files">许可与文件</a>
+    </nav>
 
-    <div class="eyebrow"><span data-en="YoTrip · Earth imagery">YoTrip · 地球影像</span></div>
-    <h1><span data-en="Earth imagery credits">地球影像来源</span></h1>
-    <p class="intro"><span data-en="The globe uses publicly available satellite composites. The textures are bundled with the app for offline use. Thanks to the data and visualization teams.">地球表面来自公开的卫星合成影像。纹理随应用保存，可离线展示。感谢原始数据团队与可视化作者。</span></p>
-    <p class="date"><span data-en="The imagery comes from historical composites. Sources checked on November 4, 2026.">以下为历史合成影像，不代表实时地表。资料核验：2026-11-04。</span></p>
+    <section id="imagery" class="credits-section" aria-labelledby="imagery-title">
+      <h2 id="imagery-title" data-en="Satellite imagery and terrain">卫星影像与地形</h2>
+      <article class="credits-card">
+        <h3><span data-en="Daytime surface">日间地表</span> <small data-en="July 2004">2004 年 7 月</small></h3>
+        <p data-en="Blue Marble: Next Generation combines multiple satellite observations and includes terrain shading. Clouds are part of the daytime imagery.">Blue Marble: Next Generation 将多次卫星观测合成为地表影像，包含地形阴影和云层。</p>
+        <p class="credits-credit" lang="en">NASA Earth Observatory / Reto Stöckli.<br>Blue Marble Next Generation, July 2004.</p>
+        <p class="credits-note" data-en="Source: 5400 × 2700. App texture: 4096 × 2048 baseline JPEG.">源图 5400 × 2700，应用内使用 4096 × 2048 JPEG（baseline 编码）。</p>
+        <div class="credits-links">
+          <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/" target="_blank" rel="noopener noreferrer" data-en="NASA documentation">NASA 资料说明</a>
+          <a href="https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/july/world.topo.200407.3x5400x2700.jpg" target="_blank" rel="noopener noreferrer" data-en="Original image">官方原图</a>
+        </div>
+      </article>
+      <article class="credits-card">
+        <h3><span data-en="Terrain relief">地形凹凸</span> <small>GEBCO_08</small></h3>
+        <p data-en="A grayscale image of land and seafloor relief gives the globe a sense of depth.">这张陆地与海床地形灰度图用于表现地球表面的凹凸。</p>
+        <p class="credits-credit" lang="en">NASA Earth Observatory / Jesse Allen; GEBCO_08, British Oceanographic Data Centre / GEBCO Compilation Group.</p>
+        <p class="credits-note" data-en="Source: 5400 × 2700. App texture: 2048 × 1024 grayscale PNG, used for visual relief only.">源图 5400 × 2700，应用内使用 2048 × 1024 灰度 PNG，仅作视觉凹凸。</p>
+        <div class="credits-links">
+          <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/" target="_blank" rel="noopener noreferrer" data-en="NASA terrain documentation">NASA 地形资料说明</a>
+          <a href="https://www.gebco.net/data-products/gridded-bathymetry/terms-of-use" target="_blank" rel="noopener noreferrer" data-en="GEBCO terms of use">GEBCO 使用条款</a>
+        </div>
+      </article>
+    </section>
 
-    <section aria-labelledby="day">
-      <h2 id="day"><span data-en="Daytime surface ">日间地表 </span><span class="year" data-en="July 2004">2004 年 7 月</span></h2>
-      <p><span data-en="Blue Marble: Next Generation combines multiple satellite observations and includes terrain shading.">Blue Marble: Next Generation。通过多次卫星观测合成的地表颜色，包含地形阴影。</span></p>
-      <p class="credit" lang="en">NASA Earth Observatory / Reto Stöckli.<br>Blue Marble Next Generation, July 2004.</p>
-      <p class="note"><span data-en="Source: 5400 × 2700. App texture: 4096 × 2048 baseline JPEG.">源图 5400 × 2700，应用内使用 4096 × 2048 JPEG（baseline 编码）。</span></p>
-      <div class="links">
-        <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/" target="_blank" rel="noopener noreferrer"><span data-en="NASA documentation">NASA 资料说明</span></a>
-        <a href="https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/july/world.topo.200407.3x5400x2700.jpg" target="_blank" rel="noopener noreferrer"><span data-en="Original image">官方原图</span></a>
+    <section id="map-data" class="credits-section" aria-labelledby="map-data-title">
+      <h2 id="map-data-title" data-en="Map data">地图数据</h2>
+      <div class="credits-card">
+        <p><span data-en="Overview boundaries come from Natural Earth, distributed by ">总览边界使用 Natural Earth 数据，由 </span><a href="https://github.com/topojson/world-atlas" target="_blank" rel="noopener noreferrer">world-atlas</a><span data-en="."> 提供。</span></p>
+        <p data-en="The web globe loads OpenFreeMap vectors for streets and other details when you zoom in. Those tiles include data from OpenStreetMap contributors.">网页地球放大后通过 OpenFreeMap 加载道路等矢量细节，瓦片包含 OpenStreetMap 贡献者提供的数据。</p>
+        <div class="credits-links">
+          <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" data-en="OpenStreetMap attribution">OpenStreetMap 署名与许可</a>
+        </div>
       </div>
     </section>
 
-    <section aria-labelledby="relief">
-      <h2 id="relief"><span data-en="Terrain relief ">地形凹凸 </span><span class="year">GEBCO_08</span></h2>
-      <p><span data-en="This grayscale image of land and seafloor relief gives the surface a sense of depth. It was rebuilt on November 6, 2026 from the previously verified source and has the same SHA-256 hash.">陆地与海床地形灰度图，用作地表凹凸贴图以产生纵深观感。2026-11-06 依与历史版本相同的已核验源图重建，成品逐字节一致（SHA256 相同）。</span></p>
-      <p class="credit" lang="en">NASA Earth Observatory / Jesse Allen; GEBCO_08, British Oceanographic Data Centre / GEBCO Compilation Group.</p>
-      <p class="note"><span data-en="Source: 5400 × 2700. App texture: 2048 × 1024 grayscale PNG, used for visual relief only.">源图 5400 × 2700；应用内使用 2048 × 1024 灰度 PNG。仅作视觉凹凸，非数值高程网格。</span></p>
-      <div class="links">
-        <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/" target="_blank" rel="noopener noreferrer"><span data-en="NASA terrain documentation">NASA 地形资料说明</span></a>
-        <a href="https://www.gebco.net/data-products/gridded-bathymetry/terms-of-use" target="_blank" rel="noopener noreferrer"><span data-en="GEBCO terms of use">GEBCO 使用条款</span></a>
+    <section id="terms" class="credits-section" aria-labelledby="terms-title">
+      <h2 id="terms-title" data-en="Terms and files">许可与文件</h2>
+      <div class="credits-card">
+        <p class="credits-credit" lang="en">Earth imagery: NASA Earth Observatory. Relief: GEBCO Compilation Group.</p>
+        <p data-en="NASA imagery is credited under its reuse guidelines. NASA does not endorse this app.">NASA 原创影像按官方复用指引保留来源。NASA 未对本应用作出背书。</p>
+        <div class="credits-links">
+          <a href="https://science.nasa.gov/earth/faq/" target="_blank" rel="noopener noreferrer" data-en="NASA Earth reuse guidelines">NASA Earth 复用说明</a>
+          <a href="https://www.nasa.gov/nasa-brand-center/images-and-media/" target="_blank" rel="noopener noreferrer" data-en="NASA imagery guidelines">NASA 影像使用指引</a>
+          <a href="textures/asset-manifest.json" data-en="File sources and SHA-256 hashes">文件来源与 SHA256</a>
+        </div>
+        <details>
+          <summary data-en="Texture and rendering notes">纹理处理与渲染说明</summary>
+          <p class="credits-note" data-en="Textures were resized and re-encoded. The starfield is generated procedurally. The renderer does not use solar position, current time, night lights or Apple Maps tiles.">纹理经过尺寸调整与编码转换。星空为程序化绘制。地球渲染不使用太阳方向、当前时间、夜间灯光或 Apple 地图瓦片。</p>
+          <p class="credits-note" data-en="Sources checked on November 4, 2026. Separate night-light and cloud textures were removed from the bundle on that date. The relief texture was restored from the same source on November 6, 2026 with the same SHA-256 hash.">资料核验日期为 2026-11-04。独立夜灯与云层纹理同日从打包资源中移除。地形贴图于 2026-11-06 按相同来源重建，成品 SHA256 不变。</p>
+        </details>
       </div>
     </section>
-
-    <footer>
-      <p lang="en">Earth imagery: NASA Earth Observatory. Relief: GEBCO Compilation Group.</p>
-      <p><span data-en="NASA imagery is credited under its reuse guidelines. NASA does not endorse this app.">NASA 原创影像按官方复用指引保留来源；NASA 未对本应用作出背书。</span></p>
-      <p><span data-en="The textures were resized and re-encoded. The app uses no Apple Maps tiles. This page works offline. Source links open external websites.">纹理仅作尺寸调整与编码转换；未使用 Apple 地图瓦片。本页无需联网即可阅读；点击官方资料链接时会访问外部网站。</span></p>
-      <div class="policy">
-        <a href="https://science.nasa.gov/earth/faq/" target="_blank" rel="noopener noreferrer"><span data-en="NASA Earth reuse guidelines">NASA Earth 复用说明</span></a>
-        <a href="https://www.nasa.gov/nasa-brand-center/images-and-media/" target="_blank" rel="noopener noreferrer"><span data-en="NASA imagery guidelines">NASA 影像使用指引</span></a>
-        <a href="textures/asset-manifest.json"><span data-en="File sources and SHA-256 hashes">文件来源与 SHA256</span></a>
-      </div>
-    </footer>
   </main>
   <script>
     if (new URLSearchParams(location.search).get('lang') === 'en') {
       document.documentElement.lang = 'en';
       for (const element of document.querySelectorAll('[data-en]')) element.textContent = element.dataset.en;
+      for (const element of document.querySelectorAll('[data-en-label]')) element.setAttribute('aria-label', element.dataset.enLabel);
     }
   </script>
 </body>

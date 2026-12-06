@@ -231,7 +231,7 @@ function StoryFeed({city,userId,community,ownJournal,savedJournal,query,revision
 const postPath=(id:string)=>`/posts/${encodeURIComponent(id)}`;
 const isMissing=(error:unknown)=>error instanceof ApiError&&error.status===404;
 const photoLimit=9;
-const storyWritingFields='.story-writing input,.story-writing textarea';
+const storyWritingFields='.story-writing input:not([readonly]),.story-writing textarea';
 
 function useStoryKeyboard(active=true,{composerLayer,readerLayer}:{
  composerLayer?:RefObject<HTMLDivElement|null>;readerLayer?:RefObject<HTMLDivElement|null>;
@@ -351,7 +351,10 @@ function useStoryKeyboard(active=true,{composerLayer,readerLayer}:{
    // WebKit can pan the page while it reveals a newly focused control.
    // Briefly suppress the control's paint while keeping its native hit area.
    const {scrollLeft,scrollTop}=field;
-   preview.textContent=field.value||field.placeholder;
+   if(preview instanceof HTMLInputElement){
+    preview.value=field.value;
+    preview.placeholder=field.placeholder;
+   }else preview.textContent=field.value||field.placeholder;
    field.dataset.focusPreview='';
    preview.scrollLeft=scrollLeft;
    preview.scrollTop=scrollTop;
@@ -597,7 +600,8 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
     <div className="story-writing-title">
      <input className="story-title-input" aria-label={t('标题','Title')} onFocus={()=>setWritingField('title')} placeholder={t('给手记起个标题','Give your story a title')}
       value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} disabled={busy} required/>
-     <div className="story-writing-preview" aria-hidden="true"/>
+     {/* A native mirror keeps WebKit's title baseline during focus. */}
+     <input className="story-writing-preview" readOnly inert aria-hidden="true"/>
     </div>
     <div className="story-writing-body">
      <textarea aria-label={t('正文','Story')} onFocus={()=>setWritingField('body')}

@@ -315,15 +315,12 @@ body:has(.app-shell) .story-writing :is(input,textarea) {
 }
 body:has(.app-shell) .story-writing-title > * {
   min-height: 56px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid color-mix(in srgb,var(--ow-accentEnd) 27%,var(--ow-surface));
   font-family: var(--serif);
   font-size: clamp(26px, 7.6vw, 36px);
   line-height: 1.35;
   letter-spacing: -.025em;
   font-weight: 500;
 }
-body:has(.app-shell) .story-writing-title:focus-within > * { border-bottom-color: var(--ow-accentEnd); }
 .story-writing-body {
   display: grid;
   position: relative;
@@ -353,11 +350,10 @@ body:has(.app-shell) .story-writing-body textarea {
   pointer-events: none;
   color: var(--ow-ink);
 }
-.story-writing-title .story-writing-preview { align-content: center; white-space: pre; }
+.story-writing-title .story-writing-preview { width: 100%; }
 .story-writing-body .story-writing-preview { overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; }
 .story-writing [data-focus-preview] { opacity: 0; }
 .story-writing [data-focus-preview] + .story-writing-preview { display: block; }
-.story-writing-title :placeholder-shown + .story-writing-preview { color: var(--ow-inkMuted); }
 .story-writing-body :placeholder-shown + .story-writing-preview { color: var(--ow-inkFaint); }
 body:has(.app-shell) .story-writing :is(input,textarea):focus-visible { outline: none; }
 body:has(.app-shell) .story-writing input::placeholder { color: var(--ow-inkMuted); }
@@ -598,7 +594,6 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
   .story-writing { padding-block: max(5px,calc(100cqh - 188px)) max(5px,calc(100cqh - 190px)); }
   body:has(.app-shell) .story-writing-title > * {
     min-height: max(36px,calc(100cqh - 144px));
-    padding-bottom: max(2px,calc(100cqh - 188px));
   }
   .story-writing-body { margin-top: max(6px,calc(100cqh - 184px)); }
 }

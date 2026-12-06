@@ -102,7 +102,7 @@ try{
   await expect(page.locator('.navigation-loading')).toHaveCount(0);
   chatModule.resolve();
   await nav('聊天').click();
-  await expect(page.getByRole('heading',{name:'聊天',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'消息',exact:true})).toBeVisible();
   await nav('地球').click();
   await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();
   await openLocatedFixture(page,page.getByRole('dialog',{name:'探索地点'}).locator('.place-result').first(),country);

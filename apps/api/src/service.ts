@@ -54,8 +54,12 @@ const friendRequestRow=`SELECT f.message_id,m.sender_id,f.accepted_at FROM frien
 function friendRequestShape(row:Row):FriendRequest {
  return {messageId:row.message_id,senderId:row.sender_id,acceptedAt:row.accepted_at?.toISOString()??null};
 }
-const directContacts=`SELECT CASE WHEN user_a=$1 THEN user_b ELSE user_a END AS id
- FROM conversations WHERE user_a=$1 OR user_b=$1`;
+const groupContactIds=`SELECT CASE WHEN v.user_a=$1 THEN v.user_b ELSE v.user_a END AS id
+ FROM conversations v
+ LEFT JOIN conversation_list_preferences l ON l.conversation_id=v.id AND l.user_id=$1
+ LEFT JOIN friend_requests f ON f.conversation_id=v.id AND f.accepted_at IS NOT NULL
+ WHERE v.kind='direct' AND (v.user_a=$1 OR v.user_b=$1)
+ AND (f.conversation_id IS NOT NULL OR ${conversationIsListed})`;
 const creationRequestId=z.string().regex(/^[a-f0-9]{32}$/i).transform(id=>id.toLowerCase()).optional();
 async function reserveCreation(c:PoolClient,actor:Row,operation:'group'|'post'|'comment'|'trip'|'report',requestId:string|undefined,payload:unknown){
  const id=randomUUID();
@@ -535,7 +539,7 @@ export class AppService {
   return row;
  }
  async groupContacts(actor:Row):Promise<{items:ConversationMember[]}> {
-  const users=await query(`SELECT u.* FROM users u JOIN (${directContacts}) contacts ON contacts.id=u.id
+  const users=await query(`SELECT u.* FROM users u JOIN (${groupContactIds}) contacts ON contacts.id=u.id
    WHERE u.active AND ${noBlock('$1','u.id')} ORDER BY lower(u.name),u.id`,[actor.id]);
   return {items:users.map(row=>this.groupMember(row))};
  }
@@ -551,9 +555,9 @@ export class AppService {
   return transaction(async c=>{
    const {id,created}=await reserveCreation(c,actor,'group',b.requestId,[b.title,invited]);
    if(!created)return this.groupShape(await this.conversation(actor,id,c),0);
-   const eligible=await c.query(`SELECT u.id FROM users u JOIN (${directContacts}) contacts ON contacts.id=u.id
+   const eligible=await c.query(`SELECT u.id FROM users u JOIN (${groupContactIds}) contacts ON contacts.id=u.id
     WHERE u.active AND u.id=ANY($2::text[])`,[actor.id,invited]);
-   assert(eligible.rowCount===invited.length,400,'INVALID_GROUP_CONTACTS','Choose active contacts from your private chats');
+   assert(eligible.rowCount===invited.length,400,'INVALID_GROUP_CONTACTS','Choose friends or contacts in your visible private chats');
    const blocked=await c.query('SELECT 1 FROM blocks WHERE user_id=ANY($1::text[]) AND blocked_id=ANY($1::text[]) LIMIT 1',[members]);
    assert(!blocked.rowCount,403,'GROUP_BLOCKED','Some selected members cannot join the same group');
    const {rows:[row]}=await c.query("INSERT INTO conversations(id,kind,title) VALUES($1,'group',$2) RETURNING *",[id,b.title]);

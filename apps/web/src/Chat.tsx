@@ -344,6 +344,11 @@ function CreateGroup({onClose,onCreated}:{onClose:()=>void;onCreated:(group:Grou
  const requests=useCreationRequests(),submitting=useRef(false);
  const [title,setTitle]=useState(''),[query,setQuery]=useState('');
  const [selected,setSelected]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{
+  if(!contacts.data)return;
+  const eligible=new Set(contacts.data.items.map(member=>member.id));
+  setSelected(current=>current.every(id=>eligible.has(id))?current:current.filter(id=>eligible.has(id)));
+ },[contacts.data]);
  const members=contacts.data?.items??[];
  const search=query.trim().toLowerCase();
  const matches=members.filter(member=>member.name.toLowerCase().includes(search));
@@ -365,7 +370,10 @@ function CreateGroup({onClose,onCreated}:{onClose:()=>void;onCreated:(group:Grou
    try{
     const group=await send<GroupConversation>('/conversations/group',{...payload,requestId:requests.idFor(payload)});
     requests.complete(payload);onCreated(group);
-   }catch(e){setError(errorMessage(e));}
+   }catch(e){
+    if(e instanceof ApiError&&['INVALID_GROUP_CONTACTS','GROUP_BLOCKED'].includes(e.code))contacts.reload();
+    setError(errorMessage(e));
+   }
    finally{submitting.current=false;setBusy(false);}
   }}>
    <div className="group-picker-identity">
@@ -392,7 +400,7 @@ function CreateGroup({onClose,onCreated}:{onClose:()=>void;onCreated:(group:Grou
    <div className="group-picker-results" ref={results}>
     <ErrorBox message={contacts.error} retry={contacts.reload}/>
     {contacts.loading&&!contacts.data?<Loading/>:contacts.data&&<div role="group" aria-labelledby={formId+'-members'} className="group-picker-list">
-     {members.length<2&&<p className="group-picker-note">{t('至少需要两位可邀请的私聊联系人。','You need at least two eligible chat contacts.')}</p>}
+     {members.length<2&&<p className="group-picker-note">{t('请从挚友和当前会话中的私聊联系人里选择至少两位。','Choose at least two friends or people in your current private chats.')}</p>}
      {members.length>0&&!matches.length&&<p className="group-picker-note">{t('没有找到匹配的联系人','No matching contacts')}</p>}
      {matches.map(member=>{
       const checked=selected.includes(member.id);

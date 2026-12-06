@@ -189,6 +189,9 @@ async function exercise(width,height,mobile){
    await bodyField.fill(longStory);
    await bodyField.blur();
    await bodyField.evaluate(el=>el.scrollTop=0);
+   const typedTitle=await titleField.inputValue();
+   await titleField.fill('');
+   await titleField.blur();
    const editorSelectors=['.modal-header','.story-editor-photos','.story-title-input','.story-writing-body'];
    const editorPositions=()=>composer.evaluate((el,selectors)=>selectors.map(selector=>{
     const bounds=el.querySelector(selector).getBoundingClientRect();
@@ -214,9 +217,16 @@ async function exercise(width,height,mobile){
      window.addEventListener(eventName,()=>{
       const bounds=el.getBoundingClientRect();
       const preview=el.nextElementSibling;
+      const inputStyle=getComputedStyle(el),previewStyle=getComputedStyle(preview);
+      const titleMirror=preview instanceof HTMLInputElement;
+      const mirroredText=titleMirror?preview.value||preview.placeholder:preview.textContent;
+      const stableTitleText=el.tagName!=='INPUT'||titleMirror&&preview.readOnly&&preview.inert&&
+       preview.getBoundingClientRect().height===bounds.height&&[
+       'paddingTop','paddingBottom','borderTopWidth','borderBottomWidth','font','letterSpacing',
+      ].every(property=>inputStyle[property]===previewStyle[property]);
       el.dataset.nativeFocusPreview=JSON.stringify({bounds:bounds.toJSON(),
-       transparent:getComputedStyle(el).opacity==='0',
-       textVisible:getComputedStyle(preview).display!=='none'&&preview.textContent===(el.value||el.placeholder),
+       transparent:inputStyle.opacity==='0',stableTitleText,
+       textVisible:previewStyle.display!=='none'&&mirroredText===(el.value||el.placeholder),
        hit:document.elementFromPoint(bounds.left+point.x,bounds.top+point.y)===el});
      },{once:true});
      el.addEventListener('click',event=>{
@@ -228,7 +238,7 @@ async function exercise(width,height,mobile){
     await expect(field).toHaveAttribute('data-native-tap','true');
     await expect(field).toBeFocused();
     assert.deepEqual(JSON.parse(await field.getAttribute('data-native-focus-preview')),
-     {bounds:previousBounds,transparent:true,textVisible:true,hit:true},'focus preview preserves field geometry and native hit testing');
+     {bounds:previousBounds,transparent:true,stableTitleText:true,textVisible:true,hit:true},'focus preview preserves text position, field geometry and native hit testing');
     await expect(field).toHaveCSS('opacity','1');
    };
    // Script focus can succeed even when WebKit leaves the soft keyboard closed.
@@ -273,6 +283,10 @@ async function exercise(width,height,mobile){
     await nativeFocus.evaluate(focus=>{HTMLElement.prototype.focus=focus;});
     await nativeFocus.dispose();
    }
+   await titleField.fill(typedTitle);
+   await titleField.blur();
+   await tapNativeField(titleField,{x:20,y:12});
+   await titleField.blur();
    // The title keyboard can fully close after the tap has already focused
    // the body, before the native keyboard starts opening for that field.
    await titleField.tap({position:{x:16,y:9}});

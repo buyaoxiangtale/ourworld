@@ -15,6 +15,11 @@ const prefix=`test-${randomUUID()}`;const a=`${prefix}-a`,b=`${prefix}-b`,c=`${p
 const all=[a,b,c,admin,unverified];let conversationId='';const testPlaces:string[]=[];
 const testIp=`198.18.${randomInt(256)}.${randomInt(256)}`;
 async function request(method:string,url:string,token?:string,payload?:any):Promise<any>{return instance.server.inject({method,url:`/api/v1${url}`,remoteAddress:testIp,headers:token?{authorization:`Bearer ${token}`}:{},...(payload!==undefined?{payload}:{})});}
+async function groupContactIds(token:string):Promise<string[]>{
+ const response=await request('GET','/conversations/group/contacts',token);
+ assert.equal(response.statusCode,200,response.body);
+ return response.json().items.map((person:any)=>person.id);
+}
 before(async()=>{
  await redis.connect().catch((e:any)=>{if(!e.message.includes('already'))throw e;});await initStorage();
  instance=await buildApp();const service=new AppService();const hash=await hashPassword('Integration password 2026!');const tokens=[];
@@ -586,10 +591,20 @@ test('profile story totals cover all visible pages and count each city once',asy
  }finally{await request('DELETE','/blocks/'+owner,tokenB);}
 });
 
-test('groups require private contacts and restrict history and sends to current members',async()=>{
+test('groups require eligible contacts and restrict history and sends to current members',async()=>{
  const direct=await request('POST','/conversations/direct',tokenA,{userId:c,cityId:'city-paris'});
  assert.equal(direct.statusCode,200);
  const groupInput={title:'Weekend travellers',memberIds:[b,c,c]};
+ assert((await groupContactIds(tokenA)).includes(c));
+ const {id:directId,lastSequence}=direct.json();
+ assert.equal((await request('PUT',`/conversations/${directId}/list-state`,tokenA,{state:'removed',sequence:lastSequence})).statusCode,200);
+ assert(!(await groupContactIds(tokenA)).includes(c));
+ assert((await groupContactIds(tokenC)).includes(a),'one participant cannot remove the other participant’s eligible contact');
+ const hiddenContact=await request('POST','/conversations/group',tokenA,groupInput);
+ assert.equal(hiddenContact.statusCode,400);
+ assert.equal(hiddenContact.json().code,'INVALID_GROUP_CONTACTS');
+ assert.equal((await request('POST','/conversations/direct',tokenA,{userId:c,restoreRemoved:true})).statusCode,200);
+ assert((await groupContactIds(tokenA)).includes(c));
  assert.equal((await request('POST','/conversations/group',tokenC,{title:'Non-contacts',memberIds:[a,admin]})).statusCode,400);
  await request('PUT','/blocks/'+c,tokenB);
  try{assert.equal((await request('POST','/conversations/group',tokenA,groupInput)).statusCode,403);}
@@ -681,6 +696,7 @@ test('conversation list preferences are private, preserve read positions, and do
  assert.equal(rejoined.json().listState,'removed');
  assert.equal(await listed(tokenA),undefined);
  assert.equal((await sendMessage('Restore the conversation')).statusCode,200);
+ assert((await groupContactIds(tokenA)).includes(c),'an incoming message makes the restored chat eligible');
  assert.equal((await state(tokenA,{state:'removed',sequence})).statusCode,200);
  const restored=await listed(tokenA);
  assert.equal(restored.unread,1);
@@ -962,6 +978,7 @@ test('a private chat friend request only becomes mutual after the recipient acce
 
  const remove=await request('PUT',`${thread}/list-state`,tokenA,{state:'removed',sequence:messages[1].sequence});
  assert.equal(remove.statusCode,200,remove.body);
+ assert(!(await groupContactIds(tokenA)).includes(b),'a pending friend request does not qualify a removed contact');
  const feedPath=`/cities/${cityA}/people-feed`;
  const pendingFeed=await request('GET',feedPath,tokenA);
  assert.equal(pendingFeed.statusCode,200,pendingFeed.body);
@@ -979,6 +996,11 @@ test('a private chat friend request only becomes mutual after the recipient acce
  assert.deepEqual(await friends(tokenA),[b]);
  assert.deepEqual(await friends(tokenB),[a]);
  assert.deepEqual(await friends(tokenC),[]);
+ const visibleChats=(await request('GET','/conversations',tokenA)).json().items;
+ assert(!visibleChats.some((chat:any)=>chat.id===direct.json().id),'acceptance leaves the chat removed');
+ assert.equal((await groupContactIds(tokenA)).filter(id=>id===b).length,1);
+ const groupWithFriend=await request('POST','/conversations/group',tokenA,{title:'Invite a friend with a removed chat',memberIds:[b,c]});
+ assert.equal(groupWithFriend.statusCode,200,groupWithFriend.body);
  for(const path of [feedPath,`${feedPath}?feedId=${pendingFeed.json().feedId}&cursor=0`]){
   const feed=await request('GET',path,tokenA);
   assert.equal(feed.statusCode,200,feed.body);
@@ -987,5 +1009,6 @@ test('a private chat friend request only becomes mutual after the recipient acce
  assert.equal((await request('PUT',`/blocks/${a}`,tokenB)).statusCode,200);
  assert.deepEqual(await friends(tokenA),[]);
  assert.deepEqual(await friends(tokenB),[]);
+ assert(!(await groupContactIds(tokenA)).includes(b),'a block still hides an accepted friend');
  assert.equal((await request('DELETE',`/blocks/${a}`,tokenB)).statusCode,200);
 });

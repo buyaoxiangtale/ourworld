@@ -70,6 +70,14 @@ try{
    await frame.getByRole('heading',{level:1,name,exact:true}).waitFor();
    assert.equal(await frame.locator('html').getAttribute('lang'),copy.lang);
    assert.equal(context.pages().length,1);
+   const jumps=frame.getByRole('navigation').getByRole('link');
+   await expect(jumps).toHaveCount(3);
+   const lastSection=jumps.last();
+   const anchor=await lastSection.getAttribute('href');
+   await lastSection.click();
+   await expect.poll(()=>frame.locator('body').evaluate(body=>body.ownerDocument.location.hash)).toBe(anchor);
+   assert.equal(context.pages().length,1);
+   assert(await frame.locator('main').evaluate(main=>main.scrollWidth<=main.clientWidth));
    await frame.locator('a[target="_blank"]').first().waitFor();
    await frame.locator('body').evaluate(body=>body.ownerDocument.defaultView.scrollTo(0,500));
    await credits.getByRole('button',{name:copy.locale==='zh'?'返回':'Back',exact:true}).click();
@@ -109,7 +117,7 @@ try{
   await verify.getByRole('button',{name:copy.close,exact:true}).click();
  }
 
- const ownerContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ const ownerContext=await browser.newContext({viewport:{width:320,height:740},reducedMotion:'reduce'});
  const owner={id:'credits-owner',name:'署名测试',avatar:'',role:'user',verified:true,bio:'',tags:[],cityIds:[]};
  await ownerContext.addInitScript(user=>{
   sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));

@@ -6,7 +6,7 @@ import { api, connectRealtime, getSession, send, setSession } from './api';
 import { AppContext, useApp, type ToastKind } from './context';
 import { readLocale, translator } from './i18n';
 import { Auth } from './Auth';
-import { Explore } from './Explore';
+import { Explore, type CityDestination } from './Explore';
 import { NavEarth } from './NavEarth';
 import { NavPlanet } from './NavPlanet';
 import { Button, ErrorBox, Loading, Modal } from './ui';
@@ -25,9 +25,12 @@ export function App(){
  const animateNav=useCallback(()=>setNavAnimated(true),[]);
  const [locale,setLanguage]=useState<Locale>(readLocale);const [user,setUser]=useState<User|null>(()=>getSession()?.user||null);const [tab,setTab]=useState<'earth'|'community'|'chat'|'profile'>(()=>{if(new URLSearchParams(location.search).get('story'))return 'community';const restored=sessionStorage.getItem('ourworld.frontend.tab');return restored==='community'||restored==='chat'||restored==='profile'?restored:'earth';});const [auth,setAuth]=useState(false);const [profileId,setProfileId]=useState<string|null>(null);const [notification,setNotification]=useState<{message:string;kind:ToastKind}|null>(null);const [newConversation,setNewConversation]=useState(false);const [emailAction,setEmailAction]=useState(()=>{const params=new URLSearchParams(location.search);const verify=params.get('verify');const reset=params.get('reset');const token=params.get('token');if(verify)return {token:verify,reset:false};if(reset)return {token:reset,reset:true};return token&&/verify|reset/.test(location.pathname)?{token,reset:location.pathname.includes('reset')}:null;});const pendingAction=useRef<(()=>void)|undefined>(undefined);const toastTimer=useRef<number|undefined>(undefined);const t=translator(locale);
  const [visited,setVisited]=useState(()=>({community:tab==='community',chat:tab==='chat',profile:tab==='profile'}));
+ const [cityDestination,setCityDestination]=useState<CityDestination|null>(null);
+ const clearCityDestination=useCallback(()=>setCityDestination(null),[]);
  const [navigating,startNavigation]=useTransition();
- const activateTab=(next:typeof tab)=>startNavigation(()=>{
+ const activateTab=(next:typeof tab,destination:CityDestination|null=null)=>startNavigation(()=>{
   setProfileId(null);
+  setCityDestination(destination);
   setTab(next);
  });
  useEffect(()=>{
@@ -225,11 +228,11 @@ export function App(){
  const account=getSession()?.clientId||'guest';
  return <AppContext.Provider value={{appViewport,user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);startNavigation(()=>setProfileId(id));},refreshUser,conversationAdded}}>{admin?<Suspense fallback={<Loading/>}><Admin key={account}/></Suspense>:<div className="app-shell starlight" inert={!!(profileId||auth||emailAction)}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
   <Suspense fallback={<div className="tab-panel"><Loading/></div>}>
-   <div className="tab-panel earth-panel" aria-hidden={tab!=='earth'||undefined} inert={tab!=='earth'}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>
+   <div className="tab-panel earth-panel" aria-hidden={tab!=='earth'||undefined} inert={tab!=='earth'}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav} cityDestination={cityDestination} onCityDestinationHandled={clearCityDestination}/></div>
    {(visited.community||tab==='community')&&<div className="tab-panel" style={{display:tab==='community'?'block':'none'}}><Stories key={account} active={tab==='community'}/></div>}
    {(visited.chat||tab==='chat')&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Chat key={account} active={tab==='chat'} covered={!!(profileId||auth||emailAction)}
     activityCounts={activityCounts} onActivityRead={activity.reload} onListSeen={()=>setNewConversation(false)}/></div>}
-   {(visited.profile||tab==='profile')&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Profile key={account} active={tab==='profile'}/></div>}
+   {(visited.profile||tab==='profile')&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Profile key={account} active={tab==='profile'} onOpenCity={destination=>{setNotification(null);activateTab('earth',destination);}}/></div>}
   </Suspense>
   <Loading active={navigating} className="navigation-loading"/>
   <nav className="bottom-nav" aria-label={t('主导航','Main navigation')}>
