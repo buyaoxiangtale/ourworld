@@ -391,8 +391,6 @@ extension Dictionary where Key == String, Value == Any { var travelID: String { 
     @State private var text = ""
     @State private var panel = ""
     @State private var photo: PhotosPickerItem?
-    @State private var contactLabel = "WhatsApp"
-    @State private var contactValue = ""
     @State private var tripTitle = ""
     @State private var tripEnd = Date().addingTimeInterval(86400)
     @State private var packages: [JSON] = []
@@ -455,8 +453,7 @@ extension Dictionary where Key == String, Value == Any { var travelID: String { 
         ScrollView { VStack(alignment: .leading, spacing: 16) {
             Text(s.t("分享旅途中的事", "Share something from your journey")).font(ourFont(22)).fontWeight(.semibold)
             switch panel {
-            case "attachments": PhotosPicker(selection: $photo, matching: .images) { Label(s.t("图片", "Photo"), systemImage: "photo").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }; ForEach([("contact", s.t("联系方式", "Contact details")), ("places", s.t("地点", "Place")), ("packages", s.t("我的服务", "My experiences")), ("trips", s.t("行程与评价", "Trips & reviews"))].filter { $0.0 != "packages" || canOfferServices(s.user ?? [:]) }, id: \.0) { item in Button(item.1) { panel = item.0 }.frame(minHeight: 48) }
-            case "contact": Input(label: s.t("类型", "Type"), value: $contactLabel); Input(label: s.t("账号或号码", "Handle or number"), value: $contactValue); Action(s.t("发送到当前对话", "Send to this chat"), disabled: contactValue.isEmpty) { s.send(contactValue, type: "contact", data: ["label": contactLabel, "value": contactValue]); contactValue = ""; panel = "" }
+            case "attachments": PhotosPicker(selection: $photo, matching: .images) { Label(s.t("图片", "Photo"), systemImage: "photo").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }; ForEach([("places", s.t("地点", "Place")), ("packages", s.t("我的服务", "My experiences")), ("trips", s.t("行程与评价", "Trips & reviews"))].filter { $0.0 != "packages" || canOfferServices(s.user ?? [:]) }, id: \.0) { item in Button(item.1) { panel = item.0 }.frame(minHeight: 48) }
             case "places": ForEach(s.places.filter { $0.str("kind") != "country" }, id: \.travelID) { place in Button(place.localized("name", s.locale)) { s.send(place.localized("name", s.locale), type: "place", data: ["placeId": place.str("id")]); panel = "" }.frame(minHeight: 48) }
             case "packages": if !panelError.isEmpty { Text(panelError) }; if packages.isEmpty { Text(s.t("你还没有已发布的服务。", "You have no published experiences.")) }; ForEach(packages, id: \.travelID) { item in Button(item.str("title")) { s.send(item.str("title"), type: "package", data: ["packageId": item.str("id")]); panel = "" }.frame(minHeight: 48) }
             case "trips": ForEach(s.trips, id: \.travelID) { TripView(trip: $0) }; Input(label: s.t("行程名称", "Trip title"), value: $tripTitle); DatePicker(s.t("结束时间", "End time"), selection: $tripEnd); Action(s.t("发送行程邀请", "Send trip invitation"), disabled: tripTitle.isEmpty) { s.createTrip(tripTitle, end: ISO8601DateFormatter().string(from: tripEnd)); tripTitle = "" }

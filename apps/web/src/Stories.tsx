@@ -181,14 +181,16 @@ function StoryFeed({city,userId,community,ownJournal,savedJournal,query,revision
   <div className="story-feed" inert={!!profileJournal&&!!detail}>
    <ErrorBox message={posts.error} retry={posts.reload}/>
    {posts.loading&&!posts.data?<Loading/>:visiblePosts?.length?<section aria-label={savedJournal?t('收藏的手记','Saved stories'):query?t('搜索结果','Search results'):t('最新手记','Latest stories')}>
-    <div className="story-grid" ref={grid}>{visiblePosts.map(post=>{
+    <div className="story-grid" ref={grid}>{visiblePosts.map((post,index)=>{
      const author=post.author?.name||t('旅行者','Traveller');
+     const priority=active&&!detail&&index<2;
      return <article className={`story-tile${post.images[0]?'':' story-tile-text'}`} key={post.id}>
       <button className="story-open" aria-label={post.title} aria-description={post.images.length>1?t(`共 ${post.images.length} 张照片`,`${post.images.length} photos`):undefined} onClick={event=>{
        detailTrigger.current=event.currentTarget;
        setDetail({id:post.id,post});
       }}>
-       {post.images[0]&&<span className="story-card-cover"><Cover src={post.images[0]} alt=""/>
+       {post.images[0]&&<span className="story-card-cover"><Cover src={post.images[0]} thumbnail={post.imagePreviews?.cover} alt=""
+        loading={priority?'eager':'lazy'} fetchPriority={priority?'high':undefined}/>
         {post.images.length>1&&<span className="story-album-count" aria-hidden="true"><Layers2 size={13}/>{post.images.length}</span>}
        </span>}
        <span className="story-title">{post.title}</span>
@@ -626,10 +628,11 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
  return inProfile?editor:createPortal(editor,appViewport.current??document.body);
 }
 
-function StoryGallery({images}:{images:string[]}){
+function StoryGallery({images,previews}:{images:string[];previews?: (string|null)[]}){
  const {t}=useApp();
  const track=useRef<HTMLDivElement>(null);
  const [active,setActive]=useState(0);
+ const [loaded,setLoaded]=useState<ReadonlySet<string>>(()=>new Set());
  const multiple=images.length>1;
  const goTo=(index:number)=>{
   const el=track.current;
@@ -646,7 +649,12 @@ function StoryGallery({images}:{images:string[]}){
     onKeyDown={e=>{
      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();goTo(active+(e.key==='ArrowRight'?1:-1));}
     }}>
-    {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-slide"><Cover src={src} alt={t(`手记照片 ${index+1}`,`Story photo ${index+1}`)}/></div>)}
+    {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-slide">
+     {(index===active||loaded.has(src)||loaded.has(images[active])&&Math.abs(index-active)===1)&&<Cover src={src}
+      thumbnail={previews?.[index]??undefined} alt={t(`手记照片 ${index+1}`,`Story photo ${index+1}`)}
+      loading="eager" fetchPriority={index===active?'high':'low'}
+      onLoad={()=>setLoaded(current=>current.has(src)?current:new Set([...current,src]))}/>}
+    </div>)}
    </div>
    {multiple&&<>
     <span className="story-photo-count" aria-live="polite">{active+1} / {images.length}</span>
@@ -918,7 +926,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  return <>{renderReader(<div ref={readerLayer} className={layerClass} hidden={editing} data-keyboard-open={keyboardOpen||undefined}><Modal title={post.title} back inert={editing||sharing||!!deleting} heading={authorHeading} onClose={onClose}
   className="story-detail-modal" footer={commentComposer}>
    <div className="story-reading">
-   {post.images.length>0&&<StoryGallery images={post.images}/>}
+   {post.images.length>0&&<StoryGallery images={post.images} previews={post.imagePreviews?.details}/>}
    <div className="story-detail-copy">
     <StoryText key={JSON.stringify([post.id, post.title, post.body, locale])} post={post}/>
    <div className="story-detail-byline">

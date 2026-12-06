@@ -2,11 +2,17 @@ import {chromium,devices,expect,webkit} from '@playwright/test';
 
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const useWebKit=process.env.YOTRIP_BROWSER==='webkit';
-const browser=await (useWebKit?webkit.launch():chromium.launch({args:['--no-proxy-server','--disable-gpu']}));
+const browser=await (useWebKit?webkit.launch({executablePath:process.env.YOTRIP_WEBKIT_BINARY}):chromium.launch({args:['--no-proxy-server','--disable-gpu']}));
 const city={id:'city-paris',name:{en:'Paris',zh:'巴黎'}};
 const image='/api/v1/fixture/landmark.svg';
+const puzzleImages=[image,'/api/v1/fixture/portrait.svg','/api/v1/fixture/landscape.svg'];
+const distantImages=Array.from({length:4},(_,index)=>`/api/v1/fixture/puzzle-${index}.svg`);
+const portraitImage='/api/v1/fixture/avatar.svg';
+const backgroundImage='/api/v1/fixture/background.svg';
+const photoPreviews=Object.fromEntries([...puzzleImages,...distantImages,portraitImage,backgroundImage].map(url=>[url,url+'?preview=cover']));
 const user={id:'older-profile',name:'旧账号',avatar:'',role:'user',bio:'我喜欢在河边散步。',cityIds:[city.id],tags:['城市漫步 City walks']};
-const demo={...user,id:'city-local-0123456789abcdef0123456789abcdef-1',name:'演示当地人',avatar:image,
+const demo={...user,id:'city-local-0123456789abcdef0123456789abcdef-1',name:'演示当地人',avatar:portraitImage,
+ bioBackground:{fileId:'background',image:backgroundImage,opacity:70},
  bio:'我的城市是巴黎。我喜欢在河边散步。',signature:'从街角认识巴黎',providerStatus:'none',
  accountType:'individual',priceRange:{min:80,max:120,currency:'CNY',unit:'day'},
  gender:'female',age:28,experienceYears:5,languages:['English'],quote:'含交通',rating:4.5};
@@ -28,14 +34,23 @@ try{
  const context=await browser.newContext({...devices['iPhone 13'],locale:'zh-CN',reducedMotion:'reduce'});
  await context.addInitScript(()=>localStorage.setItem('ourworld.locale','zh'));
  let delayLatestStory=false,finishDetails,finishComments;
+ const photoRequests=new Set();
  const detailsReady=new Promise(resolve=>{finishDetails=resolve;});
  const commentsReady=new Promise(resolve=>{finishComments=resolve;});
  await context.route('**/api/v1/**',async route=>{
   const url=new URL(route.request().url());
   const path=url.pathname.replace('/api/v1','');
-  if(path===image.replace('/api/v1',''))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="teal"/></svg>'});
+  const photo=puzzleImages.indexOf(url.pathname);
+  if(photo>=0||Object.hasOwn(photoPreviews,url.pathname)){
+   photoRequests.add(url.pathname+url.search);
+   if(url.pathname===backgroundImage&&url.search)return route.fulfill({status:404});
+   return route.fulfill({contentType:'image/svg+xml',body:photo===1
+   ?'<svg xmlns="http://www.w3.org/2000/svg" width="60" height="120"><rect width="60" height="120" fill="navy"/></svg>'
+   :'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="teal"/></svg>'});
+  }
   const author=[user,demo,empty].find(person=>path==='/users/'+person.id);
   if(author)return route.fulfill({json:{user:author,layout:author===demo?demoLayout:null,
+   photoPreviews:author===demo?photoPreviews:undefined,
    posts:author===empty?[]:entryStories.filter(post=>post.userId===author.id),places:[city],packages:[],
    reviews:author===demo?[{id:'review',rating:5,body:'很棒的旅程。',author:{name:'另一位旅人'}}]:[]}});
   if(delayLatestStory&&path==='/posts/'+legacyStory.id){
@@ -55,7 +70,8 @@ try{
  });
  const page=await context.newPage();
  const reader=page.locator('.story-detail-modal');
- const profile=page.locator('.public-profile-shell:not(.profile-stories)');
+ const profile=page.locator('.public-profile-shell:not(.profile-stories,.puzzle-photo-viewer)');
+ const puzzlePhoto=index=>profile.getByRole('button',{name:`查看第 ${index} 张拼图原图`,exact:true});
  async function openProfile(post){
   await page.goto(base+'/?story='+post.id);
   await expect(reader.getByRole('heading',{name:post.title,exact:true})).toBeVisible();
@@ -136,23 +152,79 @@ try{
  await expect(profile.locator('.profile-signature')).toHaveText(demo.signature);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1','4.5']);
  await expect(profile.getByRole('heading',{name:'我的足迹'})).toBeVisible();
+ await expect(profile.locator('.profile-portrait img')).toHaveAttribute('src',photoPreviews[portraitImage]);
+ await expect(profile.locator('.profile-portrait img')).toHaveAttribute('fetchpriority','high');
+ await expect(profile.locator('.life-puzzle-bio img')).toHaveAttribute('src',backgroundImage);
+ await expect(profile.locator('.photo-wall-image img')).toHaveAttribute('src',photoPreviews[image]);
  await expect(profile.locator('.photo-wall-image')).toHaveCount(1);
  await profile.locator('.profile-portrait').tap();
  await profile.locator('.photo-wall').getByRole('img',{name:'照片 1',exact:true}).tap();
  await expect(page.getByRole('dialog',{name:'我的照片',exact:true})).toHaveCount(0);
  await expect(profile.getByRole('heading',{name:'我的足迹'})).toBeVisible();
  await expect(profile.locator('.life-puzzle-viewport svg image')).toHaveCount(1);
+ const viewer=page.getByRole('dialog',{name:'拼图原图',exact:true});
+ await puzzlePhoto(1).tap();
+ await expect(viewer.getByRole('img',{name:'拼图照片 1',exact:true})).toHaveAttribute('src',image);
+ await expect(viewer.getByRole('button',{name:'下一张',exact:true})).toHaveCount(0);
+ await viewer.getByRole('button',{name:'关闭',exact:true}).tap();
+ await expect(puzzlePhoto(1)).toBeFocused();
  await expect(profile.getByText('照片说明',{exact:true})).toHaveCount(0);
  await expect(profile.locator('.profile-block-grid')).toHaveCount(0);
  await expect(profile.getByText(/如果只留半天|旧版经历展示/)).toHaveCount(0);
 
- demoLayout={...demoLayout,blocks:[...demoLayout.blocks,{id:'life-puzzle',type:'gallery',span:2,size:'expanded',refs:[image],
-  content:JSON.stringify([{id:'current-piece',caption:'新拼图的照片配文。'}])}]};
+ demoLayout={...demoLayout,blocks:[...demoLayout.blocks,{id:'life-puzzle',type:'gallery',span:2,size:'expanded',refs:puzzleImages,
+  content:JSON.stringify([{id:'current-piece',caption:'新拼图的照片配文。'},{id:'portrait',zoom:3,panY:80}])}]};
+ photoRequests.clear();
  await openProfile(demoStory);
- await expect(profile.locator('.life-puzzle-viewport svg image')).toHaveCount(1);
+ await expect(profile.locator('.life-puzzle-viewport svg image').first()).toHaveAttribute('href',photoPreviews[image]);
  await expect(profile.getByText('照片说明',{exact:true})).toHaveCount(0);
  await expect(profile.getByText('新拼图的照片配文。')).toHaveCount(0);
  await expect(profile.getByText('桥下还有积水。')).toHaveCount(0);
+ await puzzlePhoto(2).scrollIntoViewIfNeeded();
+ await expect.poll(()=>photoRequests.has(photoPreviews[puzzleImages[1]])).toBe(true);
+ if(photoRequests.has(puzzleImages[1]))throw Error('A puzzle original downloaded before opening the photo viewer');
+ const getPuzzleScroll=()=>scroller.evaluate(element=>element.scrollTop);
+ const puzzleScroll=await getPuzzleScroll();
+ await puzzlePhoto(2).tap();
+ await expect(profile).toHaveAttribute('inert','');
+ await expect(viewer.getByRole('status')).toHaveText('2 / 3');
+ const portrait=viewer.getByRole('img',{name:'拼图照片 2',exact:true});
+ await expect(portrait).toHaveAttribute('src',puzzleImages[1]);
+ await expect(portrait).toHaveCSS('object-fit','contain');
+ await expect(portrait).toHaveCSS('transform','none');
+ const track=viewer.locator('.puzzle-photo-track');
+ await expect.poll(()=>track.evaluate(element=>Math.round(element.scrollLeft/element.clientWidth))).toBe(1);
+ if(!useWebKit){
+  const box=await track.boundingBox(),cdp=await context.newCDPSession(page);
+  const swipe=(type,step)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:step===undefined?[]:
+   [{x:box.x+box.width*(.87-step*.066),y:box.y+box.height/2}]});
+  await swipe('touchStart',0);
+  for(let step=1;step<=10;step++)await swipe('touchMove',step);
+  await swipe('touchEnd');
+  await cdp.detach();
+ }else await viewer.getByRole('button',{name:'下一张',exact:true}).tap();
+ await expect(viewer.getByRole('status')).toHaveText('3 / 3');
+ await expect(viewer.getByRole('img',{name:'拼图照片 3',exact:true})).toHaveAttribute('src',puzzleImages[2]);
+ await expect(viewer.getByRole('button',{name:'下一张',exact:true})).toBeDisabled();
+ await viewer.getByRole('button',{name:'上一张',exact:true}).tap();
+ await expect(viewer.getByRole('status')).toHaveText('2 / 3');
+ await page.keyboard.press('ArrowLeft');
+ await expect(viewer.getByRole('status')).toHaveText('1 / 3');
+ await page.keyboard.press('Escape');
+ await expect(viewer).toHaveCount(0);
+ await expect(puzzlePhoto(2)).toBeFocused();
+ await expect.poll(getPuzzleScroll).toBe(puzzleScroll);
+
+ const puzzleBlock=demoLayout.blocks.at(-1);
+ puzzleBlock.refs=[...puzzleImages,...distantImages];
+ photoRequests.clear();
+ await openProfile(demoStory);
+ await expect(profile.locator('.life-puzzle-viewport svg image').first()).toHaveAttribute('href',photoPreviews[image]);
+ const last=distantImages.at(-1);
+ if(photoRequests.has(photoPreviews[last])||photoRequests.has(last))throw Error('An offscreen puzzle photo downloaded on entry');
+ await puzzlePhoto(puzzleBlock.refs.length).scrollIntoViewIfNeeded();
+ await expect.poll(()=>photoRequests.has(photoPreviews[last])).toBe(true);
+ if(photoRequests.has(last))throw Error('Scrolling the puzzle downloaded an original');
 
  for(const status of ['pending','rejected','approved','none']){
   demo.providerStatus=status;

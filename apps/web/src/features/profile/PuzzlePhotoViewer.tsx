@@ -1,0 +1,55 @@
+import {useLayoutEffect, useRef, useState} from 'react';
+import {ChevronLeft, ChevronRight, X} from 'lucide-react';
+import {useApp} from '../../context';
+import {Cover, IconButton} from '../../ui';
+import {useDialogFocus} from '../../useDialogFocus';
+
+export function PuzzlePhotoViewer({photos, initialIndex, blocked, onClose}: {
+ photos: string[];
+ initialIndex: number;
+ blocked: boolean;
+ onClose: () => void;
+}) {
+ const {t} = useApp();
+ const track = useRef<HTMLDivElement>(null);
+ const [index, setIndex] = useState(initialIndex);
+ const focus = useDialogFocus(onClose, !blocked);
+ const multiple = photos.length > 1;
+
+ useLayoutEffect(() => {
+  const element = track.current;
+  if (element) element.scrollTo({left: initialIndex * element.clientWidth, behavior: 'instant'});
+ }, [initialIndex]);
+
+ const move = (direction: number) => {
+  const element = track.current;
+  const next = Math.max(0, Math.min(photos.length - 1, index + direction));
+  if (element && next !== index) element.scrollTo({left: next * element.clientWidth});
+ };
+
+ return <section ref={focus} className="public-profile-shell puzzle-photo-viewer" role="dialog" aria-modal="true"
+  aria-label={t('拼图原图','Original puzzle photos')} inert={blocked} aria-hidden={blocked||undefined}
+  onKeyDown={event=>{
+   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+   event.preventDefault();
+   move(event.key === 'ArrowLeft' ? -1 : 1);
+  }}>
+  <header className="puzzle-photo-toolbar">
+   {multiple&&<span role="status">{index + 1} / {photos.length}</span>}
+   <IconButton type="button" label={t('关闭','Close')} onClick={onClose}><X size={22}/></IconButton>
+  </header>
+  <div className="puzzle-photo-track" ref={track} onScroll={event=>{
+   const {scrollLeft, clientWidth} = event.currentTarget;
+   if (clientWidth) setIndex(Math.max(0, Math.min(photos.length - 1, Math.round(scrollLeft / clientWidth))));
+  }}>
+   {photos.map((photo, position)=><div className="puzzle-photo-slide" key={`${photo}:${position}`} aria-hidden={position!==index||undefined}>
+    {Math.abs(position-index)<=1&&<Cover src={photo} alt={t(`拼图照片 ${position+1}`,`Puzzle photo ${position+1}`)}
+     loading={position===index?'eager':'lazy'} fetchPriority={position===index?'high':'low'}/>}
+   </div>)}
+  </div>
+  {multiple&&<footer className="puzzle-photo-controls">
+   <IconButton type="button" label={t('上一张','Previous photo')} disabled={index===0} onClick={()=>move(-1)}><ChevronLeft size={23}/></IconButton>
+   <IconButton type="button" label={t('下一张','Next photo')} disabled={index===photos.length-1} onClick={()=>move(1)}><ChevronRight size={23}/></IconButton>
+  </footer>}
+ </section>;
+}

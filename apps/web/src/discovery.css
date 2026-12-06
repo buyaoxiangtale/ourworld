@@ -470,7 +470,7 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
   flex:none;
   pointer-events:none;
  }
- .app-auth-layer:has(>.keyboard-form),#root>.keyboard-form:not([hidden]),.public-profile-shell:has(.keyboard-form){
+ .app-auth-layer:has(>.keyboard-form),:is(#root,.app-frame)>.keyboard-form:not([hidden]):not(.profile-editor-backdrop),.public-profile-shell:has(.keyboard-form){
   position:absolute;
   top:var(--app-viewport-page-top,0px);
   bottom:auto;

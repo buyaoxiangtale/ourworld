@@ -1,6 +1,7 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
 import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
+import {imagePreviewUrl,storyImagePreviews} from './image-previews.js';
 import { randomUUID, randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { query, one, transaction, emit, type Row } from './db.js';
@@ -29,8 +30,9 @@ const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
  EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=${viewer}) AS liked,
  EXISTS(SELECT 1 FROM post_saves s WHERE s.post_id=p.id AND s.user_id=${viewer}) AS saved`;
 function storyPost(r:Row):Post {
+ const images:string[]=/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images;
  return {id:r.id,userId:r.user_id,author:shapes.user(r.author),cityId:r.city_id,title:r.title,body:r.body,
-  images:/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images,
+  images,imagePreviews:storyImagePreviews(images,config.publicBase),
   likes:r.likes,liked:r.liked,saved:r.saved,saves:r.saves,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
 }
 const commentReactions=(viewer:string)=>`
@@ -298,7 +300,17 @@ export class AppService {
     return refs.length?[{...block,refs}]:[];
    });
   }
-  return {user:{...shapes.user({...account,rating:ratingRow?.rating},false,ownProfile),bioTranslations:account.translations},layout,packages:packages.items,posts:posts.items,
+  const user={...shapes.user({...account,rating:ratingRow?.rating},false,ownProfile),bioTranslations:account.translations};
+  const photoPreviews:Record<string,string>={};
+  if(!ownProfile){
+   const images=[user.avatar,user.bioBackground?.image,...(layout?.blocks.flatMap(block=>block.type==='gallery'?block.refs??[]:[])??[])];
+   for(const image of new Set<string>(images.filter(Boolean))){
+    const preview=imagePreviewUrl(image,config.publicBase,'cover');
+    if(preview)photoPreviews[image]=preview;
+   }
+  }
+  return {user,layout,packages:packages.items,posts:posts.items,
+   ...(Object.keys(photoPreviews).length?{photoPreviews}:{}),
    ...(ownProfile?{savedStoriesAvailable:true}:{}),
    ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true,
     hasVisibleDirectConversation:account.has_visible_direct_conversation===true}:{}),
@@ -803,6 +815,7 @@ export class AppService {
     assert(existing.conversation_id===id&&existing.same_payload,409,'MESSAGE_ID_CONFLICT','This message identifier was used with a different conversation or content');
     return this.messageShape(group?{...existing,sender_name:actor.name}:existing);
    }
+   assert(b.type!=='contact',400,'CONTACT_MESSAGE_NOT_ALLOWED','Contact cards can no longer be sent');
    assert(b.type!=='trip',400,'TRIP_MESSAGE_NOT_ALLOWED','Use the trip endpoints to share a proposal');
    if(b.type==='image')assert(fileId&&(await c.query("SELECT 1 FROM files WHERE id=$1 AND user_id=$2 AND purpose IN ('public','chat')",[fileId,actor.id])).rowCount,400,'INVALID_FILE','Image must be your upload');
    if(b.type==='package'){

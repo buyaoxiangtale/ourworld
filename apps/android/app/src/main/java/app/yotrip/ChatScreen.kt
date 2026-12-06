@@ -105,8 +105,6 @@ private fun messageTime(value: String, locale: String): String = runCatching {
     var menu by remember{mutableStateOf(false)}
     var panel by remember{mutableStateOf("")}
     var report by remember{mutableStateOf<JSONObject?>(null)}
-    var contactLabel by remember{mutableStateOf("WhatsApp")}
-    var contactValue by remember{mutableStateOf("")}
     var title by remember{mutableStateOf("")}
     var date by remember{mutableStateOf("")}
     var nearBottom by remember{mutableStateOf(true)}
@@ -187,9 +185,8 @@ private fun messageTime(value: String, locale: String): String = runCatching {
                 "attachments"->item{Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Text(vm.t("分享旅途中的事","Share something from your journey"),fontSize=22.sp,fontWeight=FontWeight.SemiBold)
                     Action(vm.t("图片","Photo")){panel="";imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}
-                    listOfNotNull("contact" to vm.t("联系方式","Contact details"),"places" to vm.t("地点","Place"),if(vm.user?.canOfferServices()==true) "packages" to vm.t("我的服务","My experiences") else null,"trips" to vm.t("行程与评价","Trips & reviews")).forEach{(key,label)->OutlinedButton(onClick={panel=key},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(label)}}
+                    listOfNotNull("places" to vm.t("地点","Place"),if(vm.user?.canOfferServices()==true) "packages" to vm.t("我的服务","My experiences") else null,"trips" to vm.t("行程与评价","Trips & reviews")).forEach{(key,label)->OutlinedButton(onClick={panel=key},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(label)}}
                 }}
-                "contact"->item{Column(verticalArrangement=Arrangement.spacedBy(14.dp)){Text(vm.t("分享联系方式","Share contact details"),fontSize=22.sp);Field(contactLabel,vm.t("类型","Type")){contactLabel=it};Field(contactValue,vm.t("账号或号码","Handle or number")){contactValue=it};Action(vm.t("发送到当前对话","Send to this chat"),contactValue.isNotBlank()){vm.send(contactValue,"contact",json("label" to contactLabel,"value" to contactValue));contactValue="";panel=""}}}
                 "places"->{item{Text(vm.t("分享地点","Share a place"),fontSize=22.sp)};items(vm.places.filter{it.s("kind")!="country"},key={it.s("id")}){place->TextButton(onClick={vm.send(place.localized("name",vm.locale),"place",json("placeId" to place.s("id")));panel=""},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(place.localized("name",vm.locale))}}}
                 "packages"->{item{Text(vm.t("分享服务","Share an experience"),fontSize=22.sp);if(panelLoading)EarthLoading(diameter=24.dp);if(panelError.isNotBlank())Text(panelError);if(!panelLoading && packages.isEmpty())Text(vm.t("你还没有已发布的服务。","You have no published experiences."))};items(packages,key={it.s("id")}){p->TextButton(onClick={vm.send(p.s("title"),"package",json("packageId" to p.s("id")));panel=""}){Text(p.s("title"))}}}
                 "trips"->{item{Text(vm.t("行程与评价","Trips & reviews"),fontSize=22.sp)};items(vm.trips,key={it.s("id")}){TripCard(vm,it)};item{Column(verticalArrangement=Arrangement.spacedBy(12.dp)){Field(title,vm.t("行程名称","Trip title")){title=it};EndDateField(vm,date){date=it};Action(vm.t("发送行程邀请","Send trip invitation"),title.isNotBlank() && date.isNotBlank()){vm.createTrip(title,date);title="";date=""}}}}

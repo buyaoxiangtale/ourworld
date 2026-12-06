@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type {ReactNode} from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeft, CalendarDays, Check, ChevronRight, Flag, ImagePlus, Link, List, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, Trash2, UserRound, UserRoundPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, ChevronRight, Flag, ImagePlus, List, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, Trash2, UserRound, UserRoundPlus, Users, X } from 'lucide-react';
 import {cityLocalReplyText} from '@yotrip/contracts';
 import type { ActivityCounts, ActivityItem, Conversation, ConversationMember, FriendRequest, FriendRequestState, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
 import { ApiError, api, getSession, send, upload } from './api';
@@ -570,7 +570,7 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
  const {t,locale,user,openProfile,toast}=useApp();
  const canOfferServices=canShowServiceDetails(user);
  const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
- const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[contact,setContact]=useState(false),[trips,setTrips]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
+ const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[trips,setTrips]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
  const group=isGroup(conversation), direct=isGroup(conversation)?null:conversation;
  const path=`/conversations/${conversation.id}`;
  const friendPath=path+'/friend-request';
@@ -877,8 +877,7 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
    <IconButton className="send-button" label={t('发送','Send')} type="submit" disabled={!text.trim()}><Send size={21}/></IconButton>
    <input ref={imageInput} hidden type="file" accept="image/*" disabled={uploading} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setUploading(true);try{const result=await upload(file,'chat');await deliver('image',result.url,{url:result.url,fileId:result.id});}catch(e){setError(errorMessage(e));}finally{setUploading(false);if(imageInput.current)imageInput.current.value='';}}}/>
   </form>
-  {attachment&&<Modal title={t('分享旅途中的事','Share something from your journey')} onClose={()=>setAttachment(false)}><div className="chat-attachments"><Button kind="secondary" disabled={uploading} onClick={()=>{setAttachment(false);imageInput.current?.click();}}><ImagePlus size={20}/>{t('图片','Photo')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setContact(true);}}><Link size={20}/>{t('联系方式','Contact details')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setShare('place');}}><MapPin size={20}/>{t('地点','Place')}</Button>{canOfferServices&&<Button kind="secondary" onClick={()=>{setAttachment(false);setShare('package');}}><MessageCircle size={20}/>{t('我的服务','My experiences')}</Button>}<Button kind="secondary" onClick={()=>{setAttachment(false);setTrips(true);}}><CalendarDays size={20}/>{t('行程与评价','Trips & reviews')}</Button></div></Modal>}
-  {contact&&<ContactDialog onClose={()=>setContact(false)} onSend={(label,value)=>{void deliver('contact',value,{label,value});setContact(false);}}/>}
+  {attachment&&<Modal title={t('分享旅途中的事','Share something from your journey')} onClose={()=>setAttachment(false)}><div className="chat-attachments"><Button kind="secondary" disabled={uploading} onClick={()=>imageInput.current?.click()}><ImagePlus size={20}/>{t('图片','Photo')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setShare('place');}}><MapPin size={20}/>{t('地点','Place')}</Button>{canOfferServices&&<Button kind="secondary" onClick={()=>{setAttachment(false);setShare('package');}}><MessageCircle size={20}/>{t('我的服务','My experiences')}</Button>}<Button kind="secondary" onClick={()=>{setAttachment(false);setTrips(true);}}><CalendarDays size={20}/>{t('行程与评价','Trips & reviews')}</Button></div></Modal>}
   <SlidePresence>{share==='place'&&<CityPicker mode="single" initialCityId="" title={t('分享地点','Share a place')}
    confirmText={city=>city?t(`发送「${city.name.zh}」`,`Send ${city.name.en}`):t('发送地点','Send place')}
    onClose={()=>setShare(null)} onConfirm={city=>{setShare(null);void deliver('place',city.name[locale],{placeId:city.id});}}/>}</SlidePresence>
@@ -911,7 +910,6 @@ function contactLabel(label:string,t:Translate){
   default:return label;
  }
 }
-function ContactDialog({onClose,onSend}:{onClose:()=>void;onSend:(label:string,value:string)=>void}){const {t}=useApp();const [label,setLabel]=useState('WhatsApp');const [value,setValue]=useState('');return <Modal keyboardForm title={t('分享你的联系方式','Share your contact details')} onClose={onClose}><form className="form-stack" onSubmit={e=>{e.preventDefault();onSend(label,value);}}><p className="muted">{t('仅向当前对话分享你填写的联系方式。','Only the details you enter will be shared in this conversation.')}</p><label>{t('联系方式类型','Contact type')}<select value={label} onChange={e=>setLabel(e.target.value)}>{['WhatsApp','WeChat','Telegram','Email','Phone','Other'].map(value=><option key={value} value={value}>{contactLabel(value,t)}</option>)}</select></label><label>{t('账号或号码','Handle or number')}<input value={value} onChange={e=>setValue(e.target.value)} required/></label><Button type="submit">{t('分享到当前对话','Share in this chat')}<Send size={16}/></Button></form></Modal>;}
 
 function TripsDialog({conversation,onClose}:{conversation:Conversation;onClose:()=>void}){
  const {t,locale,user,toast}=useApp();const requests=useCreationRequests();const list=useLoad(()=>api<{items:Trip[]}>(`/conversations/${conversation.id}/trips`),[conversation.id]);const cities=useLoad(()=>api<{items:Place[]}>('/places?kind=city'),[]);const [create,setCreate]=useState(false);const [title,setTitle]=useState('');const [cityId,setCityId]=useState(conversation.cityId||'');const [endAt,setEndAt]=useState('');const [busy,setBusy]=useState('');const [error,setError]=useState('');const [review,setReview]=useState<Trip|null>(null);const [editing,setEditing]=useState<Trip|null>(null);

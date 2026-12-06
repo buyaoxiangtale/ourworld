@@ -93,7 +93,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/verification','user',r=>s.verification(actor(r)));
  add('POST','/verification','verified',r=>s.submitVerification(actor(r),body(r)),[10,3600]);
  add('POST','/uploads','verified',async r=>{const part=await r.file();assert(part,400,'FILE_REQUIRED','Choose a file');const bytes=await part.toBuffer();const purpose=(part.fields.purpose as any)?.value||'public';return uploadFile(actor(r),bytes,part.mimetype,purpose);},[60,3600]);
- const sendMedia=(file:Awaited<ReturnType<typeof readMedia>>,reply:FastifyReply)=>{reply.header('Content-Type',file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control',file.private?'private, no-store':'public, max-age=3600');if(file.mime==='application/pdf')reply.header('Content-Disposition','attachment');return reply.send(file.body);};
+ const sendMedia=(file:Awaited<ReturnType<typeof readMedia>>,reply:FastifyReply)=>{reply.header('Content-Type',file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control',file.private?'private, no-store':file.preview?'public, max-age=86400':'public, max-age=3600');if(file.mime==='application/pdf')reply.header('Content-Disposition','attachment');return reply.send(file.body);};
  const media=async(r:Request,reply:FastifyReply)=>sendMedia(await readMedia(params(r).id,r.actor,qs(r)),reply);
  add('GET','/media/:id','optional',media);
  add('GET','/uploads/:id','optional',media);

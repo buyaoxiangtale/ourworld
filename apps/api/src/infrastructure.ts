@@ -5,6 +5,7 @@ import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { config, publicMediaUrl, requireSecret } from './config.js';
 import { assert } from './security.js';
 import { one, query, type Row } from './db.js';
+import {makeImagePreview, imagePreviewSize, type ImagePreviewSize} from './image-previews.js';
 
 export const redis = new Redis(config.redisUrl,{lazyConnect:true,maxRetriesPerRequest:1,retryStrategy:times=>Math.min(times*250,3000)});
 redis.on('error',()=>{});
@@ -50,11 +51,11 @@ export async function uploadFile(actor:Row,bytes:Buffer,mime:string,purpose:stri
  await query('INSERT INTO files(id,user_id,storage_key,mime,size,purpose) VALUES($1,$2,$3,$4,$5,$6)',[id,actor.id,key,mime,bytes.length,purpose]);
  return {id,url:mediaUrl(id,purpose)};
 }
-export async function readMedia(id:string,actor:Row|undefined,q:Record<string,unknown>):Promise<{body:any;mime:string;private:boolean}> {
+export async function readMedia(id:string,actor:Row|undefined,q:Record<string,unknown>):Promise<{body:any;mime:string;private:boolean;preview?:boolean}> {
  const file=await one('SELECT * FROM files WHERE id=$1',[id]);assert(file,404,'NOT_FOUND','File not found');
  const privileged=actor&&(actor.id===file.user_id||(actor.role==='admin'&&file.purpose==='verification'));
  assert(file.purpose==='public'||privileged||(file.purpose==='chat'&&validMediaSignature(id,q.expires,q.sig)),403,'FORBIDDEN','Private file access denied');
- return streamMedia(file,file.purpose!=='public');
+ return streamMedia(file,file.purpose!=='public',imagePreviewSize(q.preview));
 }
 export async function readReportedMedia(reportId:string){
  const file=await one(`SELECT f.* FROM reports r JOIN messages m ON r.target_type='message' AND r.target_id=m.id
@@ -64,8 +65,17 @@ export async function readReportedMedia(reportId:string){
  assert(file,404,'NOT_FOUND','Report image not found');
  return streamMedia(file,true);
 }
-async function streamMedia(file:Row,isPrivate:boolean){
- const object=await s3.send(new GetObjectCommand({Bucket:config.s3Bucket,Key:file.storage_key}));
+async function streamMedia(file:Row,isPrivate:boolean,preview?:ImagePreviewSize){
+ const load=()=>s3.send(new GetObjectCommand({Bucket:config.s3Bucket,Key:file.storage_key}));
+ if(!isPrivate&&preview&&file.mime.startsWith('image/')){
+  const output=await makeImagePreview(`upload:${file.id}`,preview,file.mime,async()=>{
+   const {Body}=await load();
+   assert(Body,404,'NOT_FOUND','File not found');
+   return Buffer.from(await Body.transformToByteArray());
+  });
+  if(output)return {...output,private:false,preview:true};
+ }
+ const object=await load();
  return {body:object.Body,mime:file.mime,private:isPrivate};
 }
 export async function sendMail(to:string,subject:string,text:string):Promise<void> { await mailTasks.add('mail',{to,subject,text},{attempts:4,backoff:{type:'exponential',delay:1500},removeOnComplete:100,removeOnFail:100}); }

@@ -1,6 +1,7 @@
 import {SignOutButton} from '../../SignOutButton';
 import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
+import {PuzzlePhotoViewer} from './PuzzlePhotoViewer';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trophy, UserRound, Wallet } from 'lucide-react';
@@ -27,7 +28,7 @@ import {useCityLocalProfileText} from './useCityLocalProfileText';
 import {ServiceLanguagesPage,serviceLanguagesText} from './ProfileLanguages';
 import {preparePhotoCredits} from './PhotoCreditsDocument';
 
-export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
+export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;photoPreviews?:Record<string,string>;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
@@ -288,6 +289,17 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
   return {viewerId,resource};
  },[userId,user?.id]);
  const resource=data.data?.resource.user.id===userId?data.data.resource:undefined;
+ const [puzzlePreview,setPuzzlePreview]=useState<{userId:string;index:number;photos:string[]}|null>(null);
+ const puzzle=puzzlePreview?.userId===userId?puzzlePreview:null;
+ const puzzleTrigger=useRef<SVGPathElement>(null);
+ const openPuzzle=(index:number,trigger:SVGPathElement,photos:string[])=>{
+  puzzleTrigger.current=trigger;
+  setPuzzlePreview({userId,index,photos});
+ };
+ const closePuzzle=()=>{
+  setPuzzlePreview(null);
+  requestAnimationFrame(()=>puzzleTrigger.current?.focus({preventScroll:true}));
+ };
  const [selectedStory,setSelectedStory]=useState<Post|null>(null);
  const story=selectedStory?.userId===userId?selectedStory:null;
  const [journalUserId,setJournalUserId]=useState<string|null>(null);
@@ -318,7 +330,7 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
  const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [more,setMore]=useState(false);
  const actions=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),actionId=useId();
  const closeActions=()=>{setMore(false);trigger.current?.focus({preventScroll:true});};
- const profileCovered=!!story||journalOpen||blocked;
+ const profileCovered=!!story||!!puzzle||journalOpen||blocked;
  const focus=useDialogFocus(more?closeActions:onClose,!profileCovered);
  useEffect(()=>{
   if(!more)return;
@@ -370,7 +382,7 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
    {data.loading&&!resource?<Loading/>:<>
     <ErrorBox message={data.error} retry={data.reload}/>
     {resource&&<>
-     <ProfileRenderer key={resource.user.id} resource={resource} onOpenStory={openStory} onBrowseStories={openJournal}/>
+     <ProfileRenderer key={resource.user.id} resource={resource} onOpenStory={openStory} onBrowseStories={openJournal} onOpenPuzzle={openPuzzle}/>
      {userId!==user?.id&&<div className="public-profile-actions">
       {joined?<span className="public-profile-chat-status" role="status"><Check size={18} aria-hidden="true"/>{t('已加入会话','Added to chats')}</span>
        :<Button busy={busy} onClick={()=>void connect()}><MessageCircle size={18}/>{t('加入对话','Add to chats')}</Button>}
@@ -380,6 +392,7 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
    {report&&<ReportDialog targetType="user" targetId={userId} onClose={()=>setReport(false)}/>}
   </div>
  </section>
+ {puzzle&&<PuzzlePhotoViewer photos={puzzle.photos} initialIndex={puzzle.index} blocked={blocked} onClose={closePuzzle}/>}
  {journalOpen&&resource&&<section ref={journalFocus} className="public-profile-shell profile-stories" role="dialog"
   aria-modal="true" aria-label={t(`${resource.user.name}的手记`,`${resource.user.name}’s stories`)}
   inert={blocked} aria-hidden={blocked||undefined}>
@@ -396,10 +409,10 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
  </>;
 }
 
-function ProfileRenderer({resource,onOpenStory,onBrowseStories}:{resource:ProfileResource;onOpenStory:(trigger:HTMLElement,post:Post)=>void;
- onBrowseStories:(trigger:HTMLButtonElement)=>void}){
+function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle}:{resource:ProfileResource;onOpenStory:(trigger:HTMLElement,post:Post)=>void;
+ onBrowseStories:(trigger:HTMLButtonElement)=>void;onOpenPuzzle:(index:number,trigger:SVGPathElement,photos:string[])=>void}){
  const {t}=useApp();
- const {user,layout,posts,places,storyStats}=resource;
+ const {user,layout,posts,places,storyStats,photoPreviews}=resource;
  const sectionId=useId();
  const {bio,textLanguage,translation,isDemo}=useCityLocalProfileText(user);
  const demoAccount=user.accountType==='demo'||/^(demo-|load-)/.test(user.id);
@@ -409,14 +422,22 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories}:{resource:Profil
  const signature=user.signature?.trim();
  const latestStory=posts[0];
  const galleryPhotos=profileGalleryPhotos(layout);
+ const portrait=user.avatar||galleryPhotos[0];
  // Seeded demos without a photo wall can use their existing public travel photos.
  const photos=galleryPhotos.length||!(isDemo||demoAccount)?galleryPhotos:
   [...new Set(posts.flatMap(post=>post.images))].filter(Boolean).slice(0,12);
+ const footprintPreviews={...photoPreviews};
+ if(!galleryPhotos.length&&photos.length){
+  for(const post of posts)post.imagePreviews?.details.forEach((detail,index)=>{
+   const thumbnail=(index===0&&post.imagePreviews?.cover)||detail;
+   if(thumbnail)footprintPreviews[post.images[index]]=thumbnail;
+  });
+ }
  return <div className={`profile-render theme-${layout?.theme||'nocturne'}`}
   style={{'--profile-accent':layout?.accent||'var(--ow-accent)'} as React.CSSProperties}>
   <div className="profile-identity compact-profile-identity">
    <div className="profile-portrait">
-    <Cover src={user.avatar||galleryPhotos[0]} alt={user.name}/>
+    <Cover src={portrait} thumbnail={portrait?photoPreviews?.[portrait]:undefined} alt={user.name} loading="eager" fetchPriority="high"/>
    </div>
    <div className="profile-identity-copy">
     <h2>{user.name}</h2>
@@ -431,9 +452,9 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories}:{resource:Profil
   </div>
   <ProfileInfoChips resource={resource} compact/>
   <ProfileJourneyStats stats={storyStats} rating={user.rating} showRating={serviceApproved||user.accountType!=='agency'&&user.rating!==undefined}/>
-  <ProfileAbout bio={bio} bioBackground={user.bioBackground} layout={layout}
-   headingId={sectionId+'-about'} language={textLanguage} translation={bio?translation:undefined}/>
-  <ProfilePhotoWall layout={layout} photos={photos} headingId={sectionId+'-photos'}/>
+  <ProfileAbout bio={bio} bioBackground={user.bioBackground} layout={layout} photoPreviews={photoPreviews}
+   headingId={sectionId+'-about'} language={textLanguage} translation={bio?translation:undefined} onPreview={onOpenPuzzle}/>
+  <ProfilePhotoWall layout={layout} photos={photos} photoPreviews={footprintPreviews} headingId={sectionId+'-photos'}/>
   {user.tags.length>0&&<section className="owner-section" aria-labelledby={sectionId+'-hobbies'}>
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-hobbies'}/>
   </section>}

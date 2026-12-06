@@ -6,9 +6,10 @@ import {photoWallPhotoKey, readPhotoWall, resolveMainPhotos} from './profile-con
 
 export type PhotoWallEditTarget = 'slogan';
 
-export function ProfilePhotoWall({layout, photos, headingId = 'owner-photos-title', onEdit}: {
+export function ProfilePhotoWall({layout, photos, photoPreviews, headingId = 'owner-photos-title', onEdit}: {
  layout: ProfileLayout | null;
  photos: string[];
+ photoPreviews?: Record<string,string>;
  headingId?: string;
  onEdit?: (target?: PhotoWallEditTarget) => void;
 }) {
@@ -26,7 +27,7 @@ export function ProfilePhotoWall({layout, photos, headingId = 'owner-photos-titl
  const photoCard = ({url, index}: {url: string; index: number}) => {
   const caption = captions.get(photoWallPhotoKey(url))?.trim();
   return <figure className="photo-wall-card" key={`${url}-${index}`} title={caption}>
-   <div className="photo-wall-image"><Cover src={url} alt={t(`照片 ${index + 1}`, `Photo ${index + 1}`)} /></div>
+   <div className="photo-wall-image"><Cover src={url} thumbnail={photoPreviews?.[url]} alt={t(`照片 ${index + 1}`, `Photo ${index + 1}`)} /></div>
    {caption && <figcaption className="photo-wall-caption">
     <span className="photo-wall-quote" aria-hidden="true">“</span>
     <span className="photo-wall-caption-text">{caption}</span>

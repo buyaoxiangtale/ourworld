@@ -57,7 +57,7 @@ const bodies={
  'POST /profile/jobs/:id/apply':object({revision:{type:'integer'}},['revision']),
  'POST /conversations/group':object({title:{type:'string',minLength:1,maxLength:80},memberIds:array(id),requestId},['title','memberIds']),
  'POST /conversations/direct':object({userId:id,cityId:id,restoreRemoved:{type:'boolean',description:'Explicitly restore a removed chat when the caller swipes right in discovery or chooses to join from the peer profile'}},['userId']),
- 'POST /conversations/:id/messages':object({clientMessageId:id,type:{enum:['text','image','contact','place','package']},body:string,data:object({})},['clientMessageId','type','body']),
+ 'POST /conversations/:id/messages':object({clientMessageId:id,type:{enum:['text','image','place','package']},body:string,data:object({})},['clientMessageId','type','body']),
  'PUT /conversations/:id/read':object({sequence:{type:'integer',minimum:0}},['sequence']),
  'PUT /conversations/:id/list-state':{oneOf:[
   object({state:{const:'default'}},['state']),
@@ -95,6 +95,7 @@ for(const [method,path]of routes){
  if(path==='/users/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({
   user:{allOf:[ref('User'),object({rating:{type:'number',minimum:1,maximum:5}})]},
   layout:{oneOf:[ref('ProfileLayout'),{type:'null'}]},packages:array(object({})),posts:array(ref('Post')),reviews:array(object({})),places:array(ref('Place')),
+  photoPreviews:{type:'object',additionalProperties:string,description:'Public profile photo thumbnails keyed by original image URL'},
   storyStats:object({storyCount:{type:'integer',minimum:0,description:'All visible published stories by the profile owner'},cityCount:{type:'integer',minimum:0,description:'Distinct cities across those stories'}},['storyCount','cityCount']),
   hasDirectConversation:{type:'boolean',description:'Whether the signed-in viewer and this profile owner already share a private conversation'},
   hasVisibleDirectConversation:{type:'boolean',description:'Whether that conversation appears in the signed-in viewer’s conversation list'},

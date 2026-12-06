@@ -2,7 +2,22 @@
 body:has(.app-shell){--app-frame-width:430px;background:var(--ow-bg);color:var(--ow-ink)}
 body:has(.app-shell) :is(.app-shell,.modal-backdrop,.toast){color:var(--ow-ink);font-family:Manrope,"Noto Sans SC",sans-serif}
 .app-shell{background:var(--ow-bg);background-image:none;padding:24px;min-height:100dvh}
-.mobile-app{background:var(--ow-bg);box-shadow:none;border:1px solid var(--ow-line);border-radius:28px;width:var(--app-frame-width);height:min(940px,calc(100dvh - 48px))}
+.mobile-app{background:var(--ow-bg);box-shadow:none}
+/* A desktop frame also contains fixed overlays. Touch viewports keep their keyboard positioning. */
+.app-frame{display:contents}
+@media (width > 800px) and ((height > 540px) or (not (pointer:coarse))){
+ #root:has(>.app-frame){display:grid;place-items:center;min-height:100dvh;padding:24px}
+ .app-frame{
+  display:block;position:relative;contain:layout paint;
+  width:var(--app-frame-width);height:min(940px,calc(100dvh - 48px));
+  border:1px solid var(--ow-line);border-radius:28px;
+ }
+ .app-frame>.app-shell{height:100%;min-height:0;padding:0}
+ .app-frame .mobile-app{width:100%;height:100%}
+ .app-frame .modal-backdrop>.modal{max-height:100%}
+ .app-frame>.profile-editor-backdrop:not([hidden]){inset:0;height:auto}
+ .app-frame>.toast{max-width:calc(100% - 40px)}
+}
 .mobile-app .paper-page,.mobile-app .full-overlay,.mobile-app .people-overlay{background:var(--ow-bg);color:var(--ow-ink)}
 body:has(.app-shell) :is(h1,h2,h3){font-family:Manrope,"Noto Sans SC",sans-serif;font-style:normal;letter-spacing:-.035em;color:inherit;overflow-wrap:anywhere}
 body:has(.app-shell) :is(p){font-size:16px;line-height:1.65}

@@ -4,6 +4,8 @@ Bundled media uses relative `/api/v1/seed/...` URLs so gateway port changes do n
 
 NestJS hosts the Fastify application, with PostgreSQL as the source of truth. Redis is used for bounded feed snapshots, distributed limits, BullMQ and cross-instance realtime notifications. There is no in-memory replacement for account, message or profile persistence.
 
+Public image previews are available for supported uploads and bundled photographs. Story and visitor profile responses advertise preview URLs alongside the originals. Private media keeps its existing access rules. New contact cards are rejected, and existing cards remain readable in the conversation history.
+
 ## Run
 
 From the repository root, install workspace dependencies and build contracts first. Local scripts load the root `.env` when present; injected environment variables take precedence.

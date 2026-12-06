@@ -6,9 +6,22 @@ try {
  const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'zh-CN'});
  const requests = [];
  const held = Promise.withResolvers();
+ const firstPhoto = Promise.withResolvers();
+ const photoRequests = [];
+ const photo = (kind,index)=>`/fixture/story-previews/${kind}-${index}.svg`;
+ const images = [1,2,3,4].map(index=>photo('original',index));
+ const imagePreviews={cover:photo('cover',1),details:images.map((_,index)=>photo('detail',index+1))};
  const items = (prefix,count) => Array.from({length:count},(_,i) => ({
-  id:prefix+i,title:prefix+i,body:'',images:[],userId:'author',author:{id:'author',name:'作者'},likes:0,liked:false
+  id:prefix+i,title:prefix+i,body:'',images:[],userId:'author',author:{id:'author',name:'作者'},likes:0,liked:false,
+  ...(prefix==='手记'&&i===0?{images,imagePreviews}:{})
  }));
+ await page.route('**/fixture/story-previews/*.svg',async route=>{
+  const path=new URL(route.request().url()).pathname;
+  photoRequests.push(path);
+  if(path===photo('detail',1))await firstPhoto.promise;
+  return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="480" height="280"><rect width="480" height="280" fill="navy"/></svg>'});
+ });
+ await page.route('**/api/v1/posts/'+encodeURIComponent('手记0'),route=>route.fulfill({json:items('手记',1)[0]}));
  await page.route('**/api/v1/posts?*',async route => {
   const params = new URL(route.request().url()).searchParams;
   const cursor = params.get('cursor'), query = params.get('q');
@@ -24,6 +37,24 @@ try {
  const cards = feed.locator('.story-tile');
  const scroll = y => feed.evaluate((el,top)=>{el.scrollTop=top??el.scrollHeight;},y);
  await expect(cards).toHaveCount(24);
+ await expect(cards.first().locator('.story-card-cover img')).toHaveAttribute('src',imagePreviews.cover);
+ await expect(cards.first().locator('.story-card-cover img')).toHaveAttribute('fetchpriority','high');
+ await cards.first().getByRole('button',{name:'手记0',exact:true}).click();
+ const album=page.getByRole('dialog',{name:'手记0',exact:true});
+ await expect(album.locator('.story-photo-slide')).toHaveCount(images.length);
+ await expect(album.locator('.story-photo-slide img')).toHaveCount(1);
+ await expect.poll(()=>photoRequests).toContain(photo('detail',1));
+ assert.deepEqual(photoRequests.filter(path=>path.includes('/detail-')),[photo('detail',1)]);
+ firstPhoto.resolve();
+ await expect.poll(()=>photoRequests).toContain(photo('detail',2));
+ assert(!photoRequests.some(path=>path.includes('/original-')||path===photo('detail',3)));
+ await album.locator('.story-photo-track').focus();
+ await page.keyboard.press('ArrowRight');
+ await expect(album.locator('.story-photo-count')).toHaveText('2 / 4');
+ await expect.poll(()=>photoRequests).toContain(photo('detail',3));
+ assert(!photoRequests.includes(photo('detail',4)));
+ await album.getByRole('button',{name:'返回',exact:true}).click();
+ await expect(album).toBeHidden();
  await expect(feed.getByRole('button',{name:'加载更多'})).toHaveCount(0);
  assert.deepEqual(requests,[]);
  await scroll(null);

@@ -4,6 +4,7 @@ import type {FastifyInstance} from 'fastify';
 import type {PoolClient} from 'pg';
 import type {PlaceImageCredit} from '@yotrip/contracts';
 import {DEMO_PROFILES} from './enriched-data.js';
+import {makeImagePreview, imagePreviewSize} from './image-previews.js';
 
 type Kind='avatar'|'city'|'country';
 type Credit={slug:string;title:string;file:string;source:string;author:string;license:string;licenseUrl:string};
@@ -52,9 +53,12 @@ export function photographicLayout(layout:any,userId:string):any{
  return {...layout,blocks:(layout.blocks||[]).map((block:any)=>block.type==='gallery'&&Array.isArray(block.refs)?{...block,refs:block.refs.map((url:string)=>upgradeSeedPhoto(url))}:block)};
 }
 export function registerPhotography(server:FastifyInstance):void {
- for(const kind of ['avatar','city','country','country-cover','city-cover'] as const)server.get<{Params:{id:string}}>(`/api/v1/seed/${kind}/:id.jpg`,async(request,reply)=>{
+ for(const kind of ['avatar','city','country','country-cover','city-cover'] as const)server.get<{Params:{id:string};Querystring:{preview?:string}}>(`/api/v1/seed/${kind}/:id.jpg`,async(request,reply)=>{
   const file=photoFile(kind,request.params.id);if(!file)return reply.code(404).send({code:'NOT_FOUND',message:'Photo unavailable'});
-  reply.type('image/jpeg').header('Cache-Control','public, max-age=86400').header('X-Content-Type-Options','nosniff');return readFile(file);
+  reply.header('Cache-Control','public, max-age=86400').header('X-Content-Type-Options','nosniff');
+  const size=imagePreviewSize(request.query.preview);
+  const preview=size?await makeImagePreview(file.href,size,'image/jpeg',()=>readFile(file)):undefined;
+  return preview?reply.type(preview.mime).send(preview.body):reply.type('image/jpeg').send(await readFile(file));
  });
  server.get<{Querystring:{lang?:string}}>('/api/v1/photo-credits',async(request,reply)=>{
   const en=request.query.lang==='en';

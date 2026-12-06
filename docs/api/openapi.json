@@ -1932,6 +1932,13 @@
                         "$ref": "#/components/schemas/Place"
                       }
                     },
+                    "photoPreviews": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Public profile photo thumbnails keyed by original image URL"
+                    },
                     "storyStats": {
                       "type": "object",
                       "properties": {
@@ -5121,7 +5128,6 @@
                     "enum": [
                       "text",
                       "image",
-                      "contact",
                       "place",
                       "package"
                     ]

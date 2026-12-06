@@ -6,7 +6,7 @@ import {useApp} from './context';
 import {Button,Modal} from './ui';
 
 export function SignOutButton({row=false,label,kind='secondary'}:{row?:boolean;label?:string;kind?:'secondary'|'ghost'}){
- const {t}=useApp();const [confirm,setConfirm]=useState(false);
+ const {t,appFrame}=useApp();const [confirm,setConfirm]=useState(false);
  const close=()=>setConfirm(false);
  const content=<><LogOut size={row?19:17}/>{label||t('退出登录','Sign out')}</>;
  return <>
@@ -16,6 +16,6 @@ export function SignOutButton({row=false,label,kind='secondary'}:{row?:boolean;l
     <Button kind="secondary" type="button" onClick={close}>{t('取消','Cancel')}</Button>
     <Button kind="danger" type="button" onClick={()=>{close();void signOut();}}>{t('确认退出','Sign out')}</Button>
    </div>
-  </Modal>,document.body)}
+  </Modal>,appFrame.current??document.body)}
  </>;
 }

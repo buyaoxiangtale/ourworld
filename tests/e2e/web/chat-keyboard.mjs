@@ -293,6 +293,16 @@ try{
   await expect(directRow.getByRole('img',{name:'未读消息'})).toBeVisible();
   await expect(directRow).toHaveAttribute('aria-expanded','false');
   await directRow.click();
+  await page.getByRole('button',{name:'添加附件',exact:true}).click();
+  const attachments=page.getByRole('dialog',{name:'分享旅途中的事',exact:true});
+  await expect(attachments.getByRole('button',{name:'联系方式',exact:true})).toHaveCount(0);
+  const choosePhoto=attachments.getByRole('button',{name:'图片',exact:true});
+  const [photoPicker]=await Promise.all([page.waitForEvent('filechooser'),choosePhoto.click()]);
+  await expect(attachments).toBeVisible();
+  await photoPicker.setFiles([]);
+  await expect(choosePhoto).toBeVisible();
+  await attachments.getByRole('button',{name:'关闭',exact:true}).click();
+  await expect(attachments).toBeHidden();
   const more=page.locator('.thread-header').getByRole('button',{name:'更多'});
   const actions=page.getByRole('group',{name:'私聊操作'});
   await more.click();
@@ -491,6 +501,7 @@ try{
   removedDirectOnServer=true;
   history.push(...Array.from({length:30},(_,i)=>({
    ...history[0],id:`direct-${i}`,senderId:peer.id,clientMessageId:`direct-${i}`,sequence:i+2,body:`私聊消息 ${i+2}`,
+   ...(i===29?{type:'contact',body:'local@example.test',data:{label:'Email',value:'local@example.test'}}:{}),
   })));
   await page.reload();
   await expect(groupRow).toBeVisible();
@@ -503,13 +514,14 @@ try{
   })),{conversationId:item.id,senderId});
   await notifyDirect(viewer.id);
   await expect(directRow).toHaveCount(0);
-  const reply={...history.at(-1),id:'direct-reply-after-removal',clientMessageId:'direct-reply-after-removal',sequence:32,body:'对方发来的新消息'};
+  const reply={...history.at(-2),id:'direct-reply-after-removal',clientMessageId:'direct-reply-after-removal',sequence:32,body:'对方发来的新消息'};
   history.push(reply);
   removedDirectOnServer=false;
   listedDirect={...listedDirect,lastMessage:reply.body,updatedAt:'2026-12-04T00:00:00Z'};
   await notifyDirect(peer.id);
   await expect(directRow).toBeVisible();
   await openAtLatest(directRow,32);
+  await expect(page.locator('[data-message-sequence="31"] .contact-card')).toContainText('local@example.test');
   await expect(page.locator('.thread-name')).toHaveText(peer.name);
   await expect(page.locator('[data-message-sequence="1"]')).toContainText('第10行');
   await expect(page.locator('[data-message-sequence="1"] .message-info')).toHaveCount(0);

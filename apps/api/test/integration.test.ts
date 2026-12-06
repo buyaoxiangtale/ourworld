@@ -1,10 +1,12 @@
 import { test,before,after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID,randomInt } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import { buildApp } from '../src/main.js';
 import { AppService } from '../src/service.js';
 import { pool,query,one } from '../src/db.js';
-import { redis,mailTasks,layoutTasks,queueConnection,initStorage,mediaUrl } from '../src/infrastructure.js';
+import { redis,mailTasks,layoutTasks,queueConnection,initStorage,mediaUrl,uploadFile } from '../src/infrastructure.js';
 import { hashPassword } from '../src/security.js';
 import { DEFAULT_LAYOUT } from '@yotrip/contracts';
 import { config } from '../src/config.js';
@@ -144,10 +146,23 @@ test('message retries are idempotent, ordered, and private even from administrat
  assert.equal((await query('SELECT id FROM messages WHERE sender_id=$1 AND client_message_id=$2',[a,payload.clientMessageId])).length,1);
  assert.equal((await request('GET',`/conversations/${conversationId}/messages`,tokenC)).statusCode,404);
  assert.equal((await request('GET',`/conversations/${conversationId}/messages`,tokenAdmin)).statusCode,404);
- const second=await request('POST',`/conversations/${conversationId}/messages`,tokenB,{clientMessageId:randomUUID(),type:'contact',body:'You can reach me by email',data:{label:'Email',value:'local@example.test'}});
- assert.equal(second.json().sequence,results[0].json().sequence+1);
- await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence:second.json().sequence});await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence:1});
- assert.equal((await one('SELECT sequence FROM read_positions WHERE conversation_id=$1 AND user_id=$2',[conversationId,a]))!.sequence,second.json().sequence);
+ const path=`/conversations/${conversationId}/messages`;
+ const contact={clientMessageId:randomUUID(),type:'contact',body:'You can reach me by email',data:{label:'Email',value:'local@example.test'}};
+ const rejected=await request('POST',path,tokenB,contact);
+ assert.equal(rejected.statusCode,400);
+ assert.equal(rejected.json().code,'CONTACT_MESSAGE_NOT_ALLOWED');
+ const firstSequence=results[0].json().sequence;
+ assert.equal((await one('SELECT last_sequence FROM conversations WHERE id=$1',[conversationId]))?.last_sequence,firstSequence);
+ const sequence=firstSequence+1;
+ const legacy=await one(`INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data)
+  VALUES($1,$2,$3,$4,'contact',$5,$6) RETURNING id`,[conversationId,b,contact.clientMessageId,sequence,contact.body,JSON.stringify(contact.data)]);
+ await query('UPDATE conversations SET last_sequence=$2 WHERE id=$1',[conversationId,sequence]);
+ const historical=(await request('GET',`${path}?after=${firstSequence}`,tokenA)).json().items[0];
+ assert.equal(historical.type,'contact');
+ assert.deepEqual(historical.data,contact.data);
+ assert.equal((await request('POST',path,tokenB,contact)).json().id,legacy?.id);
+ await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence});await request('PUT',`/conversations/${conversationId}/read`,tokenA,{sequence:1});
+ assert.equal((await one('SELECT sequence FROM read_positions WHERE conversation_id=$1 AND user_id=$2',[conversationId,a]))!.sequence,sequence);
 });
 test('retired peers disappear from both chat lists while active peers, groups and history remain',async()=>{
  const peerId=prefix+'-retired';
@@ -255,6 +270,7 @@ test('bio and photo stories save independently and publish only owned public pho
  const published=(await request('GET',`/users/${c}`)).json();assert.equal(published.user.bio,biography);
  assert.deepEqual(published.layout.blocks.find((block:any)=>block.id==='photo-caption'),caption);
  assert.deepEqual(published.layout.blocks.find((block:any)=>block.id===second.id),second);
+ assert.deepEqual(published.photoPreviews,{[mediaUrl(photo)]:`/api/v1/media/${photo}?preview=cover`});
  for(const id of [foreign,privatePhoto]){
   const invalid={...layout,blocks:[{...caption,refs:[mediaUrl(id)]}]};
   assert.equal((await request('PUT','/profile/draft',tokenC,{revision:saved.json().revision,layout:invalid})).statusCode,400);
@@ -270,6 +286,7 @@ test('bio and photo stories save independently and publish only owned public pho
  const removed=await request('PUT','/profile/draft',tokenC,{revision:removedOne.json().revision,layout:draft.layout});assert.equal(removed.statusCode,200,removed.body);
  assert.equal((await request('POST','/profile/publish',tokenC,{revision:removed.json().revision})).statusCode,200);
  const restored=(await request('GET',`/users/${c}`)).json();assert.deepEqual(restored.layout.blocks,draft.layout.blocks.filter((block:any)=>block.type!=='packages'&&block.type!=='reviews'));assert.equal(restored.user.bio,biography);
+ assert.equal(restored.photoPreviews?.[mediaUrl(photo)],undefined);
 });
 
 test('gallery references cannot expose private verification files or foreign media',async()=>{
@@ -350,11 +367,15 @@ test('guide documents require owner or reviewer access and approval controls the
  const privatePath=`/media/${privateFile.id}`;
  assert.equal(new URL(privateFile.url).search,'');
  assert.equal((await request('GET',privatePath)).statusCode,403);
+ assert.equal((await request('GET',privatePath+'?preview=cover')).statusCode,403);
  assert.equal((await request('GET',privatePath,tokenB)).statusCode,403);
  const reviewedFile=await request('GET',privatePath,tokenAdmin);
  assert.equal(reviewedFile.statusCode,200);
  assert.equal(reviewedFile.headers['cache-control'],'private, no-store');
  assert.equal((await request('GET',privatePath,tokenA)).statusCode,200);
+ const privatePreview=await request('GET',privatePath+'?preview=cover',tokenA);
+ assert.equal(privatePreview.headers['cache-control'],'private, no-store');
+ assert.deepEqual(privatePreview.rawPayload,png);
  const application={kind:'guide',name:'Guide fixture',description:'Guide verification test',guideDocuments:{licenseId:privateFile.id},consent:true};
  assert.equal((await request('POST','/verification',tokenA,{...application,consent:false})).statusCode,400);
  const submitted=await request('POST','/verification',tokenA,application);assert.equal(submitted.statusCode,200);
@@ -373,6 +394,30 @@ test('guide documents require owner or reviewer access and approval controls the
  const publicFile=await upload('public');assert(!publicFile.url.includes('sig='));assert.equal((await request('GET',`/media/${publicFile.id}`)).statusCode,200);
  const d=(await request('GET','/profile/draft',tokenA)).json();const layout={...DEFAULT_LAYOUT,blocks:[{id:'own-image',type:'gallery',span:2,size:'expanded',refs:[publicFile.url]}]};
  assert.equal((await request('PUT','/profile/draft',tokenA,{revision:d.revision,layout})).statusCode,200);
+});
+test('story covers and detail previews reduce photo transfers and retain the original',async()=>{
+ const original=await readFile(new URL('../assets/photos/places/marseille.jpg',import.meta.url));
+ const file=await uploadFile({id:a},original,'image/jpeg','public');
+ const external='https://images.example.test/trip.jpg';
+ const created=await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Photo previews',body:'Original travel photo',images:[file.url,external]});
+ assert.equal(created.statusCode,200,created.body);
+ const post=created.json();
+ assert.deepEqual(post.images,[file.url,external]);
+ const read=await request('GET',`/posts/${post.id}`);
+ const {cover,details}=read.json().imagePreviews;
+ assert.equal(details[1],null);
+ for(const [path,maxEdge] of [[cover,480],[details[0],1080]] as const){
+  const preview=await request('GET',path.replace(/^\/api\/v1/,''));
+  assert.equal(preview.statusCode,200);
+  assert.equal(preview.headers['content-type'],'image/webp');
+  assert.equal(preview.headers['cache-control'],'public, max-age=86400');
+  assert(preview.rawPayload.length<original.length/2);
+  const {width,height}=await sharp(preview.rawPayload).metadata();
+  assert.equal(Math.max(width!,height!),maxEdge);
+ }
+ assert.deepEqual((await request('GET',`/media/${file.id}`)).rawPayload,original);
+ const seed=await request('GET','/seed/city/marseille.jpg?preview=cover');
+ assert.equal(seed.headers['content-type'],'image/webp');
 });
 const countryId=`${prefix}-country`,cityA=`${prefix}-city-a`,cityB=`${prefix}-city-b`,attractionId=`${prefix}-attraction`;
 test('administrators maintain localized place hierarchies with coordinates and audit records',async()=>{

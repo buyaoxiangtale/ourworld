@@ -4,7 +4,7 @@ import {browseCityCard,openLocatedFixture} from './search-location.mjs';
 
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const engine=process.env.YOTRIP_BROWSER==='webkit'?webkit:chromium;
-const browser=await engine.launch(engine===chromium?{args:['--no-proxy-server','--disable-gpu']}:{});
+const browser=await engine.launch(engine===chromium?{args:['--no-proxy-server','--disable-gpu']}:{executablePath:process.env.YOTRIP_WEBKIT_BINARY});
 const user={id:'route-author',name:'同行者',bio:'',verified:true,role:'user',cityIds:[],tags:[]};
 const country={id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'},description:{zh:'城市与乡村。',en:'Cities and countryside.'}};
 const paris={...country,id:'city-paris',kind:'city',parentId:country.id,name:{zh:'巴黎',en:'Paris'}};
@@ -37,7 +37,7 @@ try{
    }else if(path==='/posts/'+post.id){
     await detail.promise;
     json=post;
-   }else if(path.startsWith('/users/'))json={user,layout:null,places:[],posts:[],packages:[],reviews:[]};
+   }else if(path.startsWith('/users/'))json={user,layout:null,places:[paris],posts:[post],packages:[],reviews:[]};
    else if(path==='/places'){
     if(searchParams.get('parentId')===country.id)citiesRequests++;
     json={items:searchParams.get('kind')==='country'?[country]:[paris,lyon]};
@@ -51,6 +51,14 @@ try{
   page.setDefaultTimeout(10_000);
   await page.goto(base);
   const nav=name=>page.getByRole('navigation').getByRole('button',{name,exact:true});
+  const fillPhoneFrame=async layer=>{
+   if(width<=800)return;
+   const viewport=page.locator('.mobile-app');
+   await expect.poll(async()=>{
+    const frame=await viewport.boundingBox(),bounds=await layer.boundingBox();
+    return frame&&bounds&&Object.keys(frame).every(key=>Math.abs(frame[key]-bounds[key])<=1);
+   },{message:'The page or overlay fills the desktop phone frame'}).toBe(true);
+  };
   const globe=page.locator('.globe-frame');
   await expect(globe).toBeVisible();
   const chunk=page.waitForRequest(/\/assets\/Stories-[^/]+\.js$/);
@@ -88,6 +96,22 @@ try{
   profileModule.resolve();
   const profile=page.getByRole('dialog',{name:'个人主页',exact:true});
   await expect(profile).toBeVisible();
+  await fillPhoneFrame(profile);
+  await profile.getByRole('button',{name:'查看全部手记',exact:true}).click();
+  const journal=page.getByRole('dialog',{name:`${user.name}的手记`,exact:true});
+  await expect(journal).toBeVisible();
+  await fillPhoneFrame(journal);
+  await journal.getByRole('button',{name:'返回',exact:true}).click();
+  await profile.getByRole('link',{name:new RegExp(post.title)}).click();
+  const profileStory=page.locator('.profile-story-window');
+  await expect(profileStory.getByRole('heading',{name:post.title,exact:true})).toBeVisible();
+  await fillPhoneFrame(profileStory);
+  await profileStory.getByRole('button',{name:'返回',exact:true}).click();
+  await profile.getByRole('button',{name:'加入对话',exact:true}).click();
+  const auth=page.getByRole('dialog',{name:'欢迎来到 YoTrip',exact:true});
+  await expect(auth).toBeVisible();
+  await fillPhoneFrame(page.locator('.app-auth-layer'));
+  await auth.getByRole('button',{name:'关闭',exact:true}).click();
   await profile.getByRole('button',{name:'返回'}).click();
   await expect(profile).toBeHidden();
   await expect.poll(scrollPosition).toBe(beforeProfile);
@@ -105,6 +129,7 @@ try{
   await expect(page.getByRole('heading',{name:'消息',exact:true})).toBeVisible();
   await nav('地球').click();
   await page.getByRole('button',{name:'搜索国家或城市',exact:true}).click();
+  await fillPhoneFrame(page.locator('.explore-search-layer'));
   await openLocatedFixture(page,page.getByRole('dialog',{name:'探索地点'}).locator('.place-result').first(),country);
   const card=await browseCityCard(page,'里昂');
   await card.getByRole('button',{name:'城市手记',exact:true}).click();
@@ -125,6 +150,7 @@ try{
   const loading=reader.getByRole('status',{name:'加载中'});
   await expect(loading).toBeVisible();
   const waiting=await reader.boundingBox();
+  if(width>800)assert.deepEqual(waiting,await shared.locator('.mobile-app').boundingBox(),'story detail fills the phone frame');
   await expect(loading.locator('.earth-spinner')).toBeVisible();
   const readerElement=await reader.elementHandle();
   detail.resolve();
