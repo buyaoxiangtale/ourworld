@@ -102,7 +102,7 @@ body:has(.app-shell) :is(.message.mine .message-bubble,.message-row.own .message
 body:has(.app-shell) :is(.composer){background:var(--ow-bg);border:0;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 body:has(.app-shell) :is(.composer textarea){background:var(--ow-raised);border-radius:24px;font-size:16px}
 body:has(.app-shell) :is(.send-button){background:var(--ow-accent);color:var(--ow-accentInk);min-width:44px;min-height:44px}
-body:has(.app-shell) :is(.contact-card,.trip-card,.notice){background:var(--ow-raised);color:var(--ow-ink);border:0;box-shadow:none;border-radius:16px}
+body:has(.app-shell) :is(.contact-card,.notice){background:var(--ow-raised);color:var(--ow-ink);border:0;box-shadow:none;border-radius:16px}
 body:has(.app-shell) :is(.notice,.error-box){font-size:14px;line-height:1.5}
 body:has(.app-shell) :is(.city-title-row h2){font-size:30px;font-weight:600;line-height:1.2}
 body:has(.app-shell) :is(.city-title-row .eyebrow){display:block;font-size:14px;letter-spacing:0;text-transform:none;color:var(--ow-inkMuted)}

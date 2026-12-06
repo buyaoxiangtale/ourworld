@@ -30,9 +30,10 @@ function PuzzleImage({piece, thumbnail, x, y, tileAspect, dragTravel}: {
   preserveAspectRatio={size ? 'none' : 'xMidYMid slice'}/>;
 }
 
-export function LifePuzzleBoard({pieces, photoPreviews, selected, select, preview, adjust, scrollContainer}: {
+export function LifePuzzleBoard({pieces, photoPreviews, lazyPhotos, selected, select, preview, adjust, scrollContainer}: {
  pieces: PuzzlePiece[];
  photoPreviews?: Record<string,string>;
+ lazyPhotos?: boolean;
  selected?: number;
  select?: (index: number) => void;
  preview?: (index: number, trigger: SVGPathElement) => void;
@@ -46,7 +47,7 @@ export function LifePuzzleBoard({pieces, photoPreviews, selected, select, previe
  const drag = useRef<{id: number; x: number; y: number; panX: number; panY: number; moved: boolean} | null>(null);
  const [tileAspect, setTileAspect] = useState(1);
  const [visibleTiles,setVisibleTiles]=useState<Set<number>>(()=>new Set());
- const deferPhotos=!!preview&&!select&&typeof IntersectionObserver!=='undefined';
+ const deferPhotos=!!lazyPhotos&&!select&&typeof IntersectionObserver!=='undefined';
  const slots = pieces.length + Number(Boolean(select));
  const columns = Math.ceil(slots / 2), rows = slots === 1 ? 1 : 2;
  const canScroll = columns > 1;

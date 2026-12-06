@@ -69,7 +69,7 @@ try{
    await page.locator('.bottom-nav button[data-tab="profile"]').click();
    await editMode.waitFor();
    const overview=page.locator('.owner-overview');
-   const editControls=overview.locator('.owner-field-trigger,.owner-avatar-edit,.life-puzzle-hit,.photo-wall-manage,.profile-hobby-card-edit');
+   const editControls=overview.locator('.owner-field-trigger,.owner-avatar-edit,.life-puzzle-hit:not([aria-haspopup]),.photo-wall-manage,.profile-hobby-card-edit');
    check(await overview.getAttribute('data-mode')==='preview'&&await editControls.count()===0,
     `${width}/${state}: profile opens in preview without editing prompts`);
    check(await overview.locator('.profile-signature').count()===0,'an empty signature is hidden in the owner preview');
@@ -82,8 +82,45 @@ try{
     check(await overview.locator('.owner-avatar img,.photo-wall-image img,.profile-hobby-card').count()>8,
      'saved photos and hobbies remain visible in preview');
    }
+   if(state==='filled'){
+    const firstPiece=overview.getByRole('button',{name:'查看第 1 张拼图原图',exact:true});
+    const gallery=page.getByRole('dialog',{name:'拼图原图',exact:true});
+    await firstPiece.scrollIntoViewIfNeeded();
+    const scrollBefore=await overview.evaluate(node=>node.closest('.tab-panel').scrollTop);
+    await firstPiece.click();
+    await expect(gallery.getByRole('status')).toHaveText('1 / 2');
+    await expect(gallery.getByRole('img',{name:'拼图照片 1',exact:true})).toHaveAttribute('src','/api/v1/fixture/caption-only.jpg');
+    await gallery.evaluate(dialog=>Promise.all(dialog.getAnimations().map(animation=>animation.finished)));
+    if(width>800){
+     const frame=await page.locator('.app-frame').boundingBox();
+     const viewer=await gallery.boundingBox();
+     check(viewer.x>=frame.x&&viewer.y>=frame.y&&viewer.x+viewer.width<=frame.x+frame.width&&viewer.y+viewer.height<=frame.y+frame.height,
+      'the own profile viewer stays inside the desktop phone frame');
+    }
+    const box=await gallery.locator('.puzzle-photo-track').boundingBox();
+    const touch=await context.newCDPSession(page);
+    const point=step=>[{x:box.x+box.width*(.85-step*.065),y:box.y+box.height*.5}];
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:point(0)});
+    for(let step=1;step<=10;step++)await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:point(step)});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await touch.detach();
+    await expect(gallery.getByRole('status')).toHaveText('2 / 2');
+    await expect(gallery.getByRole('img',{name:'拼图照片 2',exact:true})).toHaveAttribute('src','/api/v1/fixture/photo-0.jpg');
+    await gallery.getByRole('button',{name:'关闭',exact:true}).click();
+    await expect(gallery).toHaveCount(0);
+    await expect(firstPiece).toBeFocused();
+    check(await overview.evaluate(node=>node.closest('.tab-panel').scrollTop)===scrollBefore,'closing the own profile viewer restores focus without moving the profile');
+    const secondPiece=overview.getByRole('button',{name:'查看第 2 张拼图原图',exact:true});
+    await secondPiece.press('Enter');
+    await expect(gallery.getByRole('status')).toHaveText('2 / 2');
+    await page.keyboard.press('ArrowLeft');
+    await expect(gallery.getByRole('status')).toHaveText('1 / 2');
+    await page.keyboard.press('Escape');
+    await expect(secondPiece).toBeFocused();
+   }
    await editMode.click();
    await finishMode.waitFor();
+   check(await overview.locator('.life-puzzle-hit[aria-haspopup="dialog"]').count()===0,'edit mode uses the puzzle tiles for editing');
    check(await overview.locator('.owner-identity button:not(.profile-guide-badge)').count()===3,'the editing header offers avatar, nickname and signature actions');
    check(await overview.getByRole('button',{name:en?'Edit nickname':'编辑昵称',exact:true}).isVisible()&&await overview.locator('.owner-avatar-edit').isVisible(),
     `${width}/${state}: edit mode shows the separate personal details and avatar controls`);

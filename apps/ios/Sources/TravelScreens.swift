@@ -93,7 +93,6 @@ func travelSwipeDirection(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ veloci
         let demo = type == "demo" || ["demo-", "load-", "city-local-"].contains { person.str("id").hasPrefix($0) }
         let guide = type == "guide" || person.flag("guideVerified")
         let serviceApproved = person.str("providerStatus") == "approved" && (demo || type == "agency" || guide)
-        let showRating = person.has("rating") && (serviceApproved || type != "agency")
         let showPrice = serviceApproved && person.has("priceRange")
         let badge: String?
         if demo {
@@ -112,7 +111,6 @@ func travelSwipeDirection(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ veloci
                         if let badge { Text(badge).font(ourFont(12)) }
                         if showRating || showPrice {
                             let details = [
-                                showRating ? "★ \(travelNumber(person.dbl("rating")))" : "",
                                 showPrice ? travelPriceRange(person.obj("priceRange"), s.locale) : "",
                             ].filter { !$0.isEmpty }
                             Text(details.joined(separator: " · ")).font(ourFont(14)).fontWeight(.semibold)
@@ -180,7 +178,7 @@ func travelPriceRange(_ range: JSON, _ locale: String) -> String {
     return "\(range.str("currency")) \(value) / \(unitText)"
 }
 
-/// Collapses whole numbers so ratings and prices never render a trailing ".0".
+/// Collapses whole numbers so prices never render a trailing ".0".
 func travelNumber(_ value: Double) -> String { value.isFinite && value == value.rounded() ? String(Int(value)) : String(value) }
 
 @MainActor func visibleProfileBlock(_ resource: JSON, _ block: JSON) -> Bool {
@@ -221,7 +219,7 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(user.str("name")).font(ourFont(32)).fontWeight(.semibold)
                     headerBadges(user)
-                    if user.has("rating") || (service && user.has("experienceYears")) || !user.strings("languages").isEmpty { Text([user.has("rating") ? "\u{2605} \(travelNumber(user.dbl("rating")))" : "", service && user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs") : "", user.strings("languages").prefix(3).joined(separator: " / ")].filter { !$0.isEmpty }.joined(separator: " · ")).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted) }
+                    if (service && user.has("experienceYears")) || !user.strings("languages").isEmpty { Text([service && user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs") : "", user.strings("languages").prefix(3).joined(separator: " / ")].filter { !$0.isEmpty }.joined(separator: " · ")).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted) }
                     if service && user.has("priceRange") { Text(travelPriceRange(user.obj("priceRange"), s.locale)).font(ourFont(16)).fontWeight(.semibold).foregroundStyle(OWVisual.accent) }
                 }
                 if owner, !bannerDismissed, completeness(user) < 100 { completenessBanner(user) }
@@ -391,8 +389,6 @@ extension Dictionary where Key == String, Value == Any { var travelID: String { 
     @State private var text = ""
     @State private var panel = ""
     @State private var photo: PhotosPickerItem?
-    @State private var tripTitle = ""
-    @State private var tripEnd = Date().addingTimeInterval(86400)
     @State private var packages: [JSON] = []
     @State private var panelError = ""
     @State private var nearBottom = true
@@ -442,7 +438,7 @@ extension Dictionary where Key == String, Value == Any { var travelID: String { 
             switch message.str("type") {
             case "image": Photo(url: message.obj("data").str("url", message.str("body")), height: 220).frame(maxWidth: 240)
             case "contact": Text(message.obj("data").str("label", s.t("联系方式", "Contact"))).fontWeight(.semibold); Text(message.obj("data").str("value", message.str("body")))
-            case "trip": Button { panel = "trips" } label: { Label(message.str("body"), systemImage: "calendar").foregroundStyle(color) }
+            case "trip": Text(message.str("body")).foregroundStyle(color)
             case "place", "package": Text(message.str("type") == "place" ? s.t("分享地点", "Shared place") : s.t("服务体验", "Experience")).font(ourFont(12)); Text(message.str("body"))
             default: Text(message.str("body")).textSelection(.enabled)
             }
@@ -453,10 +449,9 @@ extension Dictionary where Key == String, Value == Any { var travelID: String { 
         ScrollView { VStack(alignment: .leading, spacing: 16) {
             Text(s.t("分享旅途中的事", "Share something from your journey")).font(ourFont(22)).fontWeight(.semibold)
             switch panel {
-            case "attachments": PhotosPicker(selection: $photo, matching: .images) { Label(s.t("图片", "Photo"), systemImage: "photo").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }; ForEach([("places", s.t("地点", "Place")), ("packages", s.t("我的服务", "My experiences")), ("trips", s.t("行程与评价", "Trips & reviews"))].filter { $0.0 != "packages" || canOfferServices(s.user ?? [:]) }, id: \.0) { item in Button(item.1) { panel = item.0 }.frame(minHeight: 48) }
+            case "attachments": PhotosPicker(selection: $photo, matching: .images) { Label(s.t("图片", "Photo"), systemImage: "photo").frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }; ForEach([("places", s.t("地点", "Place")), ("packages", s.t("我的服务", "My experiences"))].filter { $0.0 != "packages" || canOfferServices(s.user ?? [:]) }, id: \.0) { item in Button(item.1) { panel = item.0 }.frame(minHeight: 48) }
             case "places": ForEach(s.places.filter { $0.str("kind") != "country" }, id: \.travelID) { place in Button(place.localized("name", s.locale)) { s.send(place.localized("name", s.locale), type: "place", data: ["placeId": place.str("id")]); panel = "" }.frame(minHeight: 48) }
             case "packages": if !panelError.isEmpty { Text(panelError) }; if packages.isEmpty { Text(s.t("你还没有已发布的服务。", "You have no published experiences.")) }; ForEach(packages, id: \.travelID) { item in Button(item.str("title")) { s.send(item.str("title"), type: "package", data: ["packageId": item.str("id")]); panel = "" }.frame(minHeight: 48) }
-            case "trips": ForEach(s.trips, id: \.travelID) { TripView(trip: $0) }; Input(label: s.t("行程名称", "Trip title"), value: $tripTitle); DatePicker(s.t("结束时间", "End time"), selection: $tripEnd); Action(s.t("发送行程邀请", "Send trip invitation"), disabled: tripTitle.isEmpty) { s.createTrip(tripTitle, end: ISO8601DateFormatter().string(from: tripEnd)); tripTitle = "" }
             default: EmptyView()
             }
         }.padding(20).frame(maxWidth: .infinity, alignment: .leading) }.starlight().foregroundStyle(ink).tint(ink).task(id: panel) { if panel == "packages" { do { packages = try await s.api.call("/packages?userId=\(s.user?.str("id") ?? "")").rows().filter { $0.str("status") == "published" } } catch { panelError = error.localizedDescription } } }

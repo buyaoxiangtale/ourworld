@@ -38,8 +38,8 @@ try{
   await expect(overview.locator('[data-profile-chip]')).toHaveCount(5);
   await expect(overview.locator('[data-profile-chip="cities"]')).toHaveText('巴黎');
   await expect(overview.locator('[data-profile-chip="languages"]')).toHaveText('英语');
-  await expect(overview.locator('.profile-journey-stats dd')).toHaveCount(3);
-  await expect(overview.locator('.profile-reviews')).toHaveCount(1);
+  await expect(overview.locator('.profile-journey-stats dd')).toHaveCount(2);
+  await expect(overview.locator('.profile-reviews')).toHaveCount(0);
   const editProfile=page.getByRole('button',{name:'编辑主页',exact:true});
   const finishEditing=page.getByRole('button',{name:'完成编辑主页',exact:true});
   const suppliedPhotos=overview.locator('.owner-avatar img,.profile-bio-background,.life-puzzle-svg image,.photo-wall-image img');
@@ -64,9 +64,7 @@ try{
   for(const field of ['cities','languages']){
    await expect(overview.locator(`button[data-profile-chip="${field}"]`)).toHaveCSS('border-top-style','none');
   }
-  await expect(overview.locator('.profile-journey-stats dd').last()).toHaveText('4.5');
-  await overview.locator('.profile-reviews summary').click();
-  await expect(overview.getByText('体验很好',{exact:true})).toBeVisible();
+  await expect(overview.locator('.profile-reviews')).toHaveCount(0);
   const editable='textarea,input:not([type]),input[type=text],input[type=number],input[type=url],input[type=search]';
   const ownerPanel=page.locator('.tab-panel:has(>.owner-profile-page)');
   const screenTop=dialog=>dialog.evaluate(element=>Math.round(element.getBoundingClientRect().top-visualViewport.offsetTop));

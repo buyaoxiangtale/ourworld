@@ -133,10 +133,8 @@ import kotlin.math.abs
                                     else -> null
                                 }
                                 if (badge != null) Text(badge, fontSize = 12.sp, color = Color.White)
-                                val showRating = !p.isNull("rating") && (serviceApproved || p.s("accountType") != "agency")
                                 val showPrice = serviceApproved && !p.isNull("priceRange")
                                 val details = buildList {
-                                    if (showRating) add("★ ${p.d("rating").trim0()}")
                                     if (showPrice) {
                                         val price = p.o("priceRange")
                                         val unit = when (price.s("unit")) {

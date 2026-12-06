@@ -215,13 +215,6 @@ class MainActivity:ComponentActivity(){
     SubcomposeAsyncImage(model=request,contentDescription=description,modifier=modifier.background(OWVisual.raised),contentScale=ContentScale.Crop,alignment=Alignment.TopCenter,loading={Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){EarthLoading(diameter=24.dp)}},error={Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Icon(Icons.Outlined.ImageNotSupported,description,tint=OWVisual.inkMuted)}})
 }
 @Composable fun Picture(url:String,height:Int=180){if(url.isNotBlank())NativePhoto(url,Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(OWVisual.radii_card.dp)))}
-@Composable fun EndDateField(vm:WorldModel,value:String,onChange:(String)->Unit){
-    val context=LocalContext.current
-    val calendar=java.util.Calendar.getInstance()
-    val label=runCatching{java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))}.getOrDefault(vm.t("选择行程结束时间","Choose trip end time"))
-    OutlinedButton(onClick={android.app.DatePickerDialog(context,{_,year,month,day->android.app.TimePickerDialog(context,{_,hour,minute->onChange(java.time.ZonedDateTime.of(year,month+1,day,hour,minute,0,0,java.time.ZoneId.systemDefault()).toInstant().toString())},calendar.get(java.util.Calendar.HOUR_OF_DAY),calendar.get(java.util.Calendar.MINUTE),true).show()},calendar.get(java.util.Calendar.YEAR),calendar.get(java.util.Calendar.MONTH),calendar.get(java.util.Calendar.DAY_OF_MONTH)).show()},modifier=Modifier.fillMaxWidth()){Text(label)}
-}
-
 @Composable fun Explore(vm:WorldModel){
     val keyboard=LocalSoftwareKeyboardController.current
     LaunchedEffect(vm.query){if(vm.query.isNotBlank()){delay(300);vm.search()}}
@@ -340,39 +333,6 @@ class MainActivity:ComponentActivity(){
 
 @Composable fun ConversationView(vm:WorldModel){TravelChat(vm)}
 
-@Composable fun TripCard(vm:WorldModel,trip:JSONObject){
-    var review by remember{mutableStateOf("")}
-    var rating by remember{mutableIntStateOf(5)}
-    var editing by remember{mutableStateOf(false)}
-    var date by remember(trip.s("id")){mutableStateOf(trip.s("endAt"))}
-    OutlinedCard {
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(trip.s("title"),style=MaterialTheme.typography.titleMedium)
-            Text(trip.s("endAt"))
-            Text(trip.s("status")+if(trip.optBoolean("frozen"))" · "+vm.t("争议冻结","Frozen") else "")
-            when(trip.s("status")) {
-                "proposed" -> if(trip.s("creatorId")!=vm.user?.s("id"))Action(vm.t("接受行程","Accept trip")){vm.tripAction(trip,"accept")}
-                "active" -> if(!trip.optBoolean("frozen"))Action(vm.t("确认已结束","Confirm trip ended")){vm.tripAction(trip,"confirm-end")}
-                "reviewable" -> if(!trip.optBoolean("frozen")){
-                    Text(vm.t("线下行程评价","Trip review"))
-                    Row{(1..5).forEach{score->TextButton(onClick={rating=score}){Text(if(score<=rating)"★" else "☆")}}}
-                    Field(review,vm.t("服务评价","Review")){review=it}
-                    Action(vm.t("提交评价","Submit review")){vm.review(trip,rating,review)}
-                }
-            }
-            if(!trip.optBoolean("frozen") && trip.s("status")!="cancelled"){
-                TextButton(onClick={editing=!editing}){Text(vm.t("调整结束时间","Change end time"))}
-                if(editing){
-                    Text(vm.t("修改后需要对方重新确认","The other person must accept the revised trip."))
-                    EndDateField(vm,date){date=it}
-                    Action(vm.t("发送修改","Send revision")){vm.editTrip(trip,date);editing=false}
-                }
-            }
-            if(trip.s("status") in listOf("proposed","active"))TextButton(onClick={vm.tripAction(trip,"cancel")}){Text(vm.t("取消行程","Cancel trip"))}
-        }
-    }
-}
-
 @Composable fun OwnProfile(vm:WorldModel){
     if(vm.user==null){Auth(vm);return}
     LaunchedEffect(vm.user?.s("id")){vm.ownProfile()}
@@ -411,14 +371,13 @@ fun profileRows(blocks:List<JSONObject>):List<List<JSONObject>> {
                 "gallery" -> block.a("refs").let{refs->(0 until refs.length()).forEach{Picture(refs.optString(it))}}
                 "packages" -> referencedResources(resource.a("packages").objects(),refs){it.s("id")}.forEach{p->Text(p.s("title"));Text(p.s("description"));Text(p.s("price")+" "+p.s("currency")+" / "+p.s("unit"))}
                 "posts" -> referencedResources(resource.a("posts").objects(),refs){it.s("id")}.forEach{p->Text(p.s("title"));Text(p.s("body"))}
-                "reviews" -> referencedResources(resource.a("reviews").objects(),refs){it.s("id")}.forEach{r->Text("★ ${r.optInt("rating")}  ${r.s("body")}")}
                 "social" -> source.a("socialLinks").objects().forEach{link->Text(link.s("label")+" · "+link.s("url"))}
                 "experiences" -> Text(block.s("content",vm.t("编辑你的旅行故事","Add your travel story")))
             }
         }
     }
 }
-fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","About");"prompts"->vm.t("旅行问答","Travel prompts");"gallery"->vm.t("照片","Gallery");"experiences"->vm.t("旅行经历","Experiences");"skills"->vm.t("特长与兴趣","Skills");"cities"->vm.t("服务城市","Cities");"packages"->vm.t("服务套餐","Services");"posts"->vm.t("我的动态","Stories");"reviews"->vm.t("服务评价","Reviews");else->vm.t("社交链接","Social")}
+fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","About");"prompts"->vm.t("旅行问答","Travel prompts");"gallery"->vm.t("照片","Gallery");"experiences"->vm.t("旅行经历","Experiences");"skills"->vm.t("特长与兴趣","Skills");"cities"->vm.t("服务城市","Cities");"packages"->vm.t("服务套餐","Services");"posts"->vm.t("我的动态","Stories");else->vm.t("社交链接","Social")}
 
 @Composable fun Auth(vm:WorldModel){var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var name by remember{mutableStateOf("")};var token by remember{mutableStateOf("")};var mode by remember{mutableStateOf("login")};Form(vm,vm.t("欢迎来到 YoTrip","Welcome to YoTrip")){
     if(vm.tab==2 && vm.user==null){

@@ -174,22 +174,17 @@ async function run(){
    }finally{await action('start',cache);await client.close();if(reconnect)await reconnect.close();}
   });
 
-  await test('worker restart: catch up expired trip and relay queued outbox',async()=>{
-   const client=await connect(b.accessToken);const endAt=new Date(Date.now()+10000).toISOString();
-   const trip=await api(`/conversations/${conversation.id}/trips`,{method:'POST',token:a.accessToken,body:{cityId:city.id,title:`${runId}: scheduled catch-up`,endAt}});
-   await api(`/trips/${trip.id}/accept`,{method:'POST',token:b.accessToken,body:{expectedEndAt:endAt}});report.fixtures.tripId=trip.id;persist();
+  await test('worker restart: relay queued outbox',async()=>{
+   const client=await connect(b.accessToken);
    try{
     await action('stop',worker);
     const queued=await send(a.accessToken,conversation.id,'committed while worker was stopped');
-    await sleep(Math.max(0,Date.parse(endAt)+2000-Date.now()));checkInterrupted();
+    await sleep(500);checkInterrupted();
     assert.equal((await inspect(worker.id)).state.Running,false);
-    const during=(await api(`/conversations/${conversation.id}/trips`,{token:a.accessToken})).items.find(item=>item.id===trip.id);
-    assert.equal(during.status,'active','Another worker processed the schedule while Docker worker was stopped; isolate the worker tier before rerunning');
     assert(!client.events.some(messageEvent(queued.id)),'Another worker relayed outbox while Docker worker was stopped');
     const resumedAt=Date.now();await action('start',worker);
-    const completed=await until(async()=>{const current=(await api(`/conversations/${conversation.id}/trips`,{token:a.accessToken})).items.find(item=>item.id===trip.id);return current?.status==='reviewable'?current:false;},{timeout:30000,label:'scheduled trip catch-up'});
-    assert.equal(completed.openedBy,'scheduled');await client.waitEvent(messageEvent(queued.id));
-    return {container:worker.name,tripId:trip.id,endAt,statusWhileStopped:during.status,statusAfterRestart:completed.status,openedBy:completed.openedBy,relayedMessageId:queued.id,catchUpMs:Date.now()-resumedAt};
+    await client.waitEvent(messageEvent(queued.id));
+    return {container:worker.name,relayedMessageId:queued.id,catchUpMs:Date.now()-resumedAt};
    }finally{await action('start',worker);await client.close();}
   });
  }catch(error){report.preflightError=cleanError(error);console.error(report.preflightError);}

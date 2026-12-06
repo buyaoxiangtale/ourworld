@@ -1,7 +1,7 @@
 import {SignOutButton} from '../../SignOutButton';
 import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
-import {PuzzlePhotoViewer} from './PuzzlePhotoViewer';
+import {PuzzlePhotoViewer,usePuzzlePhotoPreview} from './PuzzlePhotoViewer';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trophy, UserRound, Wallet } from 'lucide-react';
@@ -21,14 +21,14 @@ import {canShowServiceDetails,profileGalleryPhotos} from './profile-content';
 import {ProfileAvatarEditor} from './ProfileAvatarEditor';
 import {InterestsDialog} from './ProfileHobbies';
 import {ProfileHobbyCards} from './ProfileHobbyCards';
-import {LatestProfileStory,ProfileJourneyStats,ProfileReviews,type ProfileReview} from './ProfileJournal';
+import {LatestProfileStory,ProfileJourneyStats} from './ProfileJournal';
 import {GuideVerificationDialog} from './GuideVerificationDialog';
 import {BasicProfileEditor,genderText,type BasicProfileField} from './ProfileFields';
 import {useCityLocalProfileText} from './useCityLocalProfileText';
 import {ServiceLanguagesPage,serviceLanguagesText} from './ProfileLanguages';
-import {preparePhotoCredits} from './PhotoCreditsDocument';
+import {MediaCredits} from './MediaCredits';
 
-export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;photoPreviews?:Record<string,string>;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
+export interface ProfileResource {user:User;layout:ProfileLayout|null;photoPreviews?:Record<string,string>;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
@@ -102,22 +102,7 @@ function ProfileSettings({onClose}:{onClose:()=>void}){
   </Modal>}
   {credits&&<Modal title={credits.title} heading={<span className="profile-credits-parent">{creditsTitle}</span>}
    onClose={closeCreditsPage} back wide className="profile-credits-dialog">
-   <iframe src={credits.url} title={credits.title} tabIndex={0} onLoad={event=>{
-    const frame=event.currentTarget;
-    const document=frame.contentDocument;
-    if(document){
-     if(credits.id==='photos')preparePhotoCredits(document,t('按照片类别查看','Browse photo categories'));
-     // Leave in-page jumps in the reader and open source documents in a new tab.
-     for(const link of document.querySelectorAll<HTMLAnchorElement>('a[href]:not([href^="#"])')){
-      link.target='_blank';
-      link.rel='noopener noreferrer';
-     }
-     document.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){event.preventDefault();closeCreditsPage();}
-     });
-    }
-    frame.dataset.loaded='';
-   }}/>
+   <MediaCredits key={credits.url} kind={credits.id} url={credits.url}/>
   </Modal>}
  </>;
 }
@@ -160,23 +145,26 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
   if(requireAuth(open))open();
  };
  const resource=useLoad(()=>user?loadProfileWithStoryStats(user.id):Promise.resolve(null),[user?.id]);
+ const {puzzle,openPuzzle,closePuzzle}=usePuzzlePhotoPreview(user?.id);
  const canOfferServices=canShowServiceDetails(resource.data?.user??user);
  const wasActive=useRef(active);
  useEffect(()=>{
   if(active&&!wasActive.current)resource.reload();
+  if(!active&&puzzle)closePuzzle();
   wasActive.current=active;
- },[active,resource.reload]);
+ },[active,resource.reload,puzzle,closePuzzle]);
  const settingsDialog=settings&&<ProfileSettings onClose={()=>setSettings(false)}/>;
  if(!user)return <section className="profile-page paper-page"><PageHeader title={t('我的','Profile')} eyebrow={t('属于你的世界','A LITTLE WORLD, ALL YOURS')} actions={<IconButton label={t('设置','Settings')} onClick={()=>setSettings(true)}><Settings size={21}/></IconButton>}/><div className="profile-welcome"><div className="profile-welcome-shape"><span>{t('你','you.')}</span></div><h2>{t('你的世界，','A little world,')}<br/><em>{t('由你来搭建。','made by you.')}</em></h2><p>{t('照片、故事、喜欢的事。把它们拼成独一无二的主页。','Your photographs. Your stories. The things you love. Arrange them into a place that feels like you.')}</p><Button onClick={openAuth}>{t('开始我的主页','Start my profile')}<ArrowRight size={17}/></Button><DemoProfileLinks/></div>{settingsDialog}</section>;
  return <section className="profile-page paper-page owner-profile-page">
-  <div inert={!!myStories}>
-   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onWriteStory={openComposer}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
+  <div inert={!!(myStories||puzzle)}>
+   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onWriteStory={openComposer} onOpenPuzzle={openPuzzle}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
    <button ref={journalButton} type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget)}><span><BookOpen size={19}/>{t('我发布的手记','My published stories')}</span><ArrowRight size={17}/></button>
    {resource.data.savedStoriesAvailable&&<button type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget,'saved')}>
     <span><Star size={19} aria-hidden="true"/>{t('我收藏的手记','My saved stories')}</span><ArrowRight size={17} aria-hidden="true"/>
    </button>}
    {canOfferServices&&<button onClick={()=>setPackages(true)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button>}<button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved cities')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
   </div>
+  {active&&puzzle&&<PuzzlePhotoViewer photos={puzzle.photos} initialIndex={puzzle.index} onClose={closePuzzle}/>}
   {myStories==='compose'?<StoryComposer onClose={closeMyStories} onDone={()=>{
    myStoriesTrigger.current=journalButton.current;
    closeMyStories();
@@ -204,7 +192,7 @@ function ProfileStories({userId,initialStory,savedJournal,onClose}:{userId:strin
 }
 
 /** The owner's profile has a fixed section order. */
-function OwnerProfile({resource,onSettings,openField,openGuide,openVerification,openCities,openEducation,openLanguages,openInterests,openEditor,onEditBio,onProfileSaved,onOpenStory,onWriteStory}:{resource:ProfileResource;onSettings:()=>void;openField:(field:BasicProfileField)=>void;openGuide:()=>void;openVerification:()=>void;openCities:()=>void;openEducation:()=>void;openLanguages:()=>void;openInterests:()=>void;openEditor:(target?:PhotoWallEditTarget)=>void;onEditBio:()=>void;onProfileSaved:()=>void;onOpenStory:(trigger:HTMLElement,post:Post)=>void;onWriteStory:(button:HTMLButtonElement)=>void}){
+function OwnerProfile({resource,onSettings,openField,openGuide,openVerification,openCities,openEducation,openLanguages,openInterests,openEditor,onEditBio,onProfileSaved,onOpenStory,onWriteStory,onOpenPuzzle}:{resource:ProfileResource;onSettings:()=>void;openField:(field:BasicProfileField)=>void;openGuide:()=>void;openVerification:()=>void;openCities:()=>void;openEducation:()=>void;openLanguages:()=>void;openInterests:()=>void;openEditor:(target?:PhotoWallEditTarget)=>void;onEditBio:()=>void;onProfileSaved:()=>void;onOpenStory:(trigger:HTMLElement,post:Post)=>void;onWriteStory:(button:HTMLButtonElement)=>void;onOpenPuzzle:ReturnType<typeof usePuzzlePhotoPreview>['openPuzzle']}){
  const {t,user:sessionUser}=useApp();const {user,layout}=resource;
  const [avatarEditor,setAvatarEditor]=useState(false);
  const [editing,setEditing]=useState(false);
@@ -219,8 +207,6 @@ function OwnerProfile({resource,onSettings,openField,openGuide,openVerification,
  const demo=user.accountType==='demo'||/^(city-local-|demo-|load-)/.test(user.id);
  const guideApproved=!demo&&user.providerStatus==='approved'&&(user.accountType==='guide'||user.guideVerified===true);
  const agencyApproved=!demo&&agency&&user.providerStatus==='approved';
- const serviceApproved=guideApproved||agencyApproved||demo&&user.providerStatus==='approved';
- const ratingPublic=serviceApproved||!agency;
  const toggleEditing=async()=>{
   if(!editing){setEditing(true);return;}
   if(await aboutEditor.current?.finish())setEditing(false);
@@ -267,16 +253,14 @@ function OwnerProfile({resource,onSettings,openField,openGuide,openVerification,
    </button>
   </div>}
   <ProfileInfoChips resource={resource} owner={owner} compact/>
-  <ProfileJourneyStats stats={resource.storyStats} rating={user.rating} showRating={serviceApproved||(ratingPublic||editing)&&user.rating!==undefined}
-   privateRating={!ratingPublic}/>
+  <ProfileJourneyStats stats={resource.storyStats}/>
   <ProfileAbout ref={aboutEditor} bio={user.bio} bioBackground={user.bioBackground} layout={layout}
-   onEditBio={editing?onEditBio:undefined} onBusyChange={setPuzzleBusy} onPublished={onProfileSaved}/>
+   onEditBio={editing?onEditBio:undefined} onPreview={editing?undefined:onOpenPuzzle} onBusyChange={setPuzzleBusy} onPublished={onProfileSaved}/>
   <ProfilePhotoWall layout={layout} photos={photos} onEdit={editing?openEditor:undefined}/>
   {(editing||user.tags.length>0)&&<section className="owner-section" aria-labelledby="owner-interests-title">
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} onEdit={editing?openInterests:undefined} headingId="owner-interests-title"/>
   </section>}
   {(editing||latestStory?.title)&&<LatestProfileStory post={latestStory?.title?latestStory:undefined} places={resource.places} onOpen={onOpenStory} onWrite={onWriteStory}/>}
-  {(editing||serviceApproved)&&<ProfileReviews reviews={resource.reviews} privateReviews={!serviceApproved}/>}
   {avatarEditor&&<ProfileAvatarEditor avatar={avatar} onClose={()=>setAvatarEditor(false)} onSaved={onProfileSaved}/>}
  </div>;
 }
@@ -289,17 +273,7 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
   return {viewerId,resource};
  },[userId,user?.id]);
  const resource=data.data?.resource.user.id===userId?data.data.resource:undefined;
- const [puzzlePreview,setPuzzlePreview]=useState<{userId:string;index:number;photos:string[]}|null>(null);
- const puzzle=puzzlePreview?.userId===userId?puzzlePreview:null;
- const puzzleTrigger=useRef<SVGPathElement>(null);
- const openPuzzle=(index:number,trigger:SVGPathElement,photos:string[])=>{
-  puzzleTrigger.current=trigger;
-  setPuzzlePreview({userId,index,photos});
- };
- const closePuzzle=()=>{
-  setPuzzlePreview(null);
-  requestAnimationFrame(()=>puzzleTrigger.current?.focus({preventScroll:true}));
- };
+ const {puzzle,openPuzzle,closePuzzle}=usePuzzlePhotoPreview(userId);
  const [selectedStory,setSelectedStory]=useState<Post|null>(null);
  const story=selectedStory?.userId===userId?selectedStory:null;
  const [journalUserId,setJournalUserId]=useState<string|null>(null);
@@ -451,15 +425,14 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle}:{re
    </div>
   </div>
   <ProfileInfoChips resource={resource} compact/>
-  <ProfileJourneyStats stats={storyStats} rating={user.rating} showRating={serviceApproved||user.accountType!=='agency'&&user.rating!==undefined}/>
-  <ProfileAbout bio={bio} bioBackground={user.bioBackground} layout={layout} photoPreviews={photoPreviews}
+  <ProfileJourneyStats stats={storyStats}/>
+  <ProfileAbout bio={bio} bioBackground={user.bioBackground} layout={layout} photoPreviews={photoPreviews} lazyPhotos
    headingId={sectionId+'-about'} language={textLanguage} translation={bio?translation:undefined} onPreview={onOpenPuzzle}/>
   <ProfilePhotoWall layout={layout} photos={photos} photoPreviews={footprintPreviews} headingId={sectionId+'-photos'}/>
   {user.tags.length>0&&<section className="owner-section" aria-labelledby={sectionId+'-hobbies'}>
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-hobbies'}/>
   </section>}
   <LatestProfileStory post={latestStory} places={places} headingId={sectionId+'-latest'} onOpen={onOpenStory} onBrowse={onBrowseStories} permalink/>
-  {serviceApproved&&<ProfileReviews reviews={resource.reviews}/>}
  </div>;
 }
 

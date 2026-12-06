@@ -19,11 +19,12 @@ export interface ProfileAboutEditor {
  finish: () => Promise<boolean>;
 }
 
-export function ProfileAbout({bio, bioBackground, layout, photoPreviews, headingId = 'owner-about-title', language, translation, ref, onEditBio, onPreview, onBusyChange, onPublished}: {
+export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPhotos, headingId = 'owner-about-title', language, translation, ref, onEditBio, onPreview, onBusyChange, onPublished}: {
  bio: string;
  bioBackground?: BioBackground;
  layout: ProfileLayout | null;
  photoPreviews?: Record<string,string>;
+ lazyPhotos?: boolean;
  headingId?: string;
  language?: string;
  translation?: ReactNode;
@@ -201,7 +202,7 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, heading
   <div className="life-puzzle-layout" data-columns={showBio && showPuzzle ? 2 : 1} ref={puzzleScroll} role="group"
    aria-labelledby={headingId} tabIndex={pieces.length+Number(Boolean(onEditBio))>2 ? 0 : undefined}>
    {showBio&&<article className={`life-puzzle-bio${bioBackground?' has-bio-background':''}`}>
-    {bioBackground&&<BioBackgroundImage background={bioBackground} thumbnail={photoPreviews?.[bioBackground.image]} lazy={!!onPreview}/>}
+    {bioBackground&&<BioBackgroundImage background={bioBackground} thumbnail={photoPreviews?.[bioBackground.image]} lazy={lazyPhotos}/>}
     <div className="life-puzzle-bio-heading">
      <h3>{t('简介','Bio')}</h3>
      {onEditBio&&<IconButton label={t('编辑个人简介','Edit bio')} onClick={onEditBio}><Pencil size={16}/></IconButton>}
@@ -209,7 +210,7 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, heading
     {(bio.trim()||onEditBio)&&<p lang={language} tabIndex={0}>{bio.trim() || t('介绍一下自己','Share a little about yourself')}</p>}
    </article>}
    {showPuzzle&&<div className="life-puzzle-gallery" ref={puzzleGallery}>
-    <LifePuzzleBoard pieces={pieces} photoPreviews={photoPreviews} selected={editing ? selected : undefined} select={onEditBio ? select : undefined}
+    <LifePuzzleBoard pieces={pieces} photoPreviews={photoPreviews} lazyPhotos={lazyPhotos} selected={editing ? selected : undefined} select={onEditBio ? select : undefined}
      preview={onPreview && ((index, trigger) => onPreview(index, trigger, pieces.map(piece => piece.photo)))}
      adjust={editing ? adjust : undefined} scrollContainer={puzzleScroll}/>
    </div>}

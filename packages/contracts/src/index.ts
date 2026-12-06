@@ -14,10 +14,10 @@ export type AccountType = 'individual'|'guide'|'agency'|'demo';
 export interface User { id: string; email?: string; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: AccountType; gender?: Gender; age?: number|null; priceRange?: PriceRange; experienceYears?: number; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
 export interface PlaceImageCredit { title: Localized; source: string; author: string; license: string; licenseUrl: string }
 export interface Place { id: string; kind: 'country'|'city'|'attraction'; parentId?: string; country: string; name: Localized; lat: number; lng: number; description: Localized; image: string; aliases?: string[]; imageCredit?: PlaceImageCredit }
-export interface Person extends User { rating?: number }
+export type Person = User;
 export interface Page<T> { items: T[]; nextCursor: string|null }
 export interface PeopleFeed extends Page<Person> { feedId: string; exhausted: boolean }
-export type BlockType = 'intro'|'prompts'|'gallery'|'experiences'|'skills'|'cities'|'packages'|'posts'|'reviews'|'social';
+export type BlockType = 'intro'|'prompts'|'gallery'|'experiences'|'skills'|'cities'|'packages'|'posts'|'social';
 export interface ProfileBlock { id: string; type: BlockType; span: 1|2; size: 'compact'|'expanded'; title?: string; content?: string; refs?: string[]; prompts?: {question:string;answer:string}[] }
 export interface ProfileLayout { schemaVersion: 1; theme: 'ocean'|'forest'|'nocturne'; accent: string; blocks: ProfileBlock[] }
 export interface ProfileDraft { revision: number; layout: ProfileLayout; publishedRevision: number|null }
@@ -45,17 +45,16 @@ export function cityLocalReplyText(accountId:string,body:string):string {
  if(!/^city-local-[a-f0-9]{32}-[1-5]$/.test(accountId))return body;
  return body.replace(/^(?:你好！我是演示账号，下面是自动回复。(?=我只能陪你|时间有限的话|不客气，|在)|Hi! I’m a fictional demo local\. This is an automated reply\. (?=I can chat about|For |You’re welcome\.))/u,'');
 }
-export interface Trip { id:string; proposalVersion?:number; conversationId:string; creatorId:string; peerId:string; cityId:string; endAt:string; status:'proposed'|'active'|'reviewable'|'cancelled'; frozen:boolean; confirmations:string[]; openedBy?:'scheduled'|'mutual'|'admin'; title:string }
 export interface LayoutJob { id:string; status:'queued'|'running'|'validating'|'ready'|'failed'|'cancelled'; baseRevision:number; layout?:ProfileLayout; error?:string }
 export interface RealtimeEvent { event:string; data:Record<string,unknown> }
 export type CityMapLabel={name:Localized;kind:'capital'|'city'|'regional'|'district'};
 export interface GlobeCommand { bridgeVersion:1; event:'focusPlace'|'clearCountryFocus'|'setMarkers'|'restoreCamera'|'setTheme'|'setActive'; data:Record<string,unknown> }
 export interface GlobeEvent { bridgeVersion:1; event:'rendererReady'|'countryLocked'|'placeSelected'|'cityAreaTapped'|'cameraChanged'|'rendererError'; data:Record<string,unknown> }
-export const BLOCK_TYPES: BlockType[] = ['intro','prompts','gallery','experiences','skills','cities','packages','posts','reviews','social'];
+export const BLOCK_TYPES: BlockType[] = ['intro','prompts','gallery','experiences','skills','cities','packages','posts','social'];
 export const PROFILE_THEMES = ['ocean','forest','nocturne'] as const;
 export const CURRENCIES: Currency[] = ['USD','CNY','EUR','GBP','JPY'];
 export const PRICE_UNITS: PriceUnit[] = ['hour','half-day','day','experience'];
-export const DEFAULT_LAYOUT: ProfileLayout = { schemaVersion:1, theme:'nocturne', accent:'#d9a670', blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'prompts',type:'prompts',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded'},{id:'skills',type:'skills',span:1,size:'compact'},{id:'cities',type:'cities',span:1,size:'compact'},{id:'packages',type:'packages',span:2,size:'expanded'},{id:'reviews',type:'reviews',span:2,size:'compact'}] };
+export const DEFAULT_LAYOUT: ProfileLayout = { schemaVersion:1, theme:'nocturne', accent:'#d9a670', blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'prompts',type:'prompts',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded'},{id:'skills',type:'skills',span:1,size:'compact'},{id:'cities',type:'cities',span:1,size:'compact'},{id:'packages',type:'packages',span:2,size:'expanded'}] };
 export const DESIGN_TOKENS = { colors:{night:'#071b26',paper:'#f7f5ed',ink:'#193936',coral:'#d9846a',mint:'#cbe8d4',rose:'#efc6c2'},radius:{card:26,button:18},motion:{card:260,focus:850} } as const;
 export interface PaymentProvider { createPayment(input:unknown):Promise<unknown>; getStatus(id:string):Promise<unknown>; refund(input:unknown):Promise<unknown>; settle(input:unknown):Promise<unknown>; verifyWebhook(input:unknown):Promise<boolean> }
 

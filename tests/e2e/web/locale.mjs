@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
-import {chromium} from 'playwright';
+import {chromium,webkit} from 'playwright';
 
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
-const browser=await chromium.launch({args:['--no-proxy-server','--disable-gpu']});
+const engine=process.env.YOTRIP_BROWSER==='webkit'?webkit:chromium;
+const browser=await engine.launch(engine===chromium?{args:['--no-proxy-server','--disable-gpu']}:{});
 const country={id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'},description:{zh:'法国介绍',en:'About France'},lat:46,lng:2,image:''};
 const city={...country,id:'city-paris',kind:'city',parentId:country.id,name:{zh:'巴黎',en:'Paris'},description:{zh:'巴黎介绍',en:'About Paris'}};
 try{
@@ -66,20 +67,30 @@ try{
    const link=creditsList.getByRole('link',{name,exact:true});
    await link.click();
    const credits=page.getByRole('dialog',{name,exact:true});
-   const frame=credits.frameLocator('iframe');
-   await frame.getByRole('heading',{level:1,name,exact:true}).waitFor();
-   assert.equal(await frame.locator('html').getAttribute('lang'),copy.lang);
+   const scroller=credits.locator('.modal-body');
+   const article=credits.locator('.credits-document');
+   await article.getByRole('heading',{level:1,name,exact:true}).waitFor();
+   assert.equal(await article.getAttribute('lang'),copy.lang);
    assert.equal(context.pages().length,1);
-   const jumps=frame.getByRole('navigation').getByRole('link');
+   await scroller.hover();
+   await page.mouse.wheel(0,400);
+   await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+   await scroller.evaluate(el=>{el.scrollTop=0;});
+   const jumps=article.getByRole('navigation').getByRole('link');
    await expect(jumps).toHaveCount(3);
    const lastSection=jumps.last();
    const anchor=await lastSection.getAttribute('href');
    await lastSection.click();
-   await expect.poll(()=>frame.locator('body').evaluate(body=>body.ownerDocument.location.hash)).toBe(anchor);
+   await expect(article.locator(anchor).getByRole('heading',{level:2})).toBeInViewport();
+   await expect(article.locator(anchor)).toBeFocused();
+   assert.equal(new URL(page.url()).hash,'');
    assert.equal(context.pages().length,1);
-   assert(await frame.locator('main').evaluate(main=>main.scrollWidth<=main.clientWidth));
-   await frame.locator('a[target="_blank"]').first().waitFor();
-   await frame.locator('body').evaluate(body=>body.ownerDocument.defaultView.scrollTo(0,500));
+   assert(await scroller.evaluate(el=>el.scrollWidth<=el.clientWidth));
+   await article.locator('a[target="_blank"]').first().waitFor();
+   await scroller.hover();
+   await page.mouse.wheel(0,await scroller.evaluate(el=>el.scrollHeight));
+   await expect.poll(()=>scroller.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop)).toBeLessThan(2);
+   await expect(credits.getByRole('button',{name:copy.locale==='zh'?'返回':'Back',exact:true})).toBeInViewport();
    await credits.getByRole('button',{name:copy.locale==='zh'?'返回':'Back',exact:true}).click();
    await expect(credits).toHaveCount(0);
    await expect(creditsList).toBeVisible();
@@ -117,7 +128,7 @@ try{
   await verify.getByRole('button',{name:copy.close,exact:true}).click();
  }
 
- const ownerContext=await browser.newContext({viewport:{width:320,height:740},reducedMotion:'reduce'});
+ const ownerContext=await browser.newContext({viewport:{width:320,height:740},isMobile:engine===chromium,hasTouch:true,reducedMotion:'reduce'});
  const owner={id:'credits-owner',name:'署名测试',avatar:'',role:'user',verified:true,bio:'',tags:[],cityIds:[]};
  await ownerContext.addInitScript(user=>{
   sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));
@@ -140,14 +151,35 @@ try{
  const ownerCreditsEntry=ownerSettings.getByRole('button',{name:'素材与署名',exact:true});
  await ownerCreditsEntry.click();
  const ownerCredits=ownerPage.getByRole('dialog',{name:'素材与署名',exact:true});
- const photosLink=ownerCredits.getByRole('link',{name:'摄影素材与来源',exact:true});
- await photosLink.click();
- const photos=ownerPage.getByRole('dialog',{name:'摄影素材与来源',exact:true});
- const source=photos.frameLocator('iframe').locator('a[target="_blank"]').first();
- await source.focus();
- await ownerPage.keyboard.press('Escape');
- await expect(photos).toHaveCount(0);
- await expect(photosLink).toBeFocused();
+ const touch=engine===chromium?await ownerContext.newCDPSession(ownerPage):null;
+ const ownerScroll=ownerPage.locator('.owner-profile-page').locator('..');
+ const profileTop=await ownerScroll.evaluate(el=>el.scrollTop);
+ for(const name of ['地球影像来源','摄影素材与来源']){
+  const link=ownerCredits.getByRole('link',{name,exact:true});
+  await link.tap();
+  const dialog=ownerPage.getByRole('dialog',{name,exact:true});
+  const scroller=dialog.locator('.modal-body');
+  await dialog.getByRole('heading',{name,level:1,exact:true}).waitFor();
+  if(touch){
+   const box=await scroller.boundingBox();
+   const point=step=>[{x:box.x+box.width*.55,y:box.y+box.height*(.8-step*.05)}];
+   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:point(0)});
+   for(let step=1;step<=10;step++)await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:point(step)});
+   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }else{
+   await scroller.hover();
+   await ownerPage.mouse.wheel(0,400);
+  }
+  await expect.poll(()=>scroller.evaluate(el=>el.scrollTop)).toBeGreaterThan(50);
+  await expect(dialog.getByRole('button',{name:'返回',exact:true})).toBeInViewport();
+  assert.equal(await ownerScroll.evaluate(el=>el.scrollTop),profileTop);
+  const source=dialog.locator('a[target="_blank"]').first();
+  await source.focus();
+  await ownerPage.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(link).toBeFocused();
+ }
+ await touch?.detach();
  await ownerPage.keyboard.press('Escape');
  await expect(ownerCredits).toHaveCount(0);
  await expect(ownerCreditsEntry).toBeFocused();

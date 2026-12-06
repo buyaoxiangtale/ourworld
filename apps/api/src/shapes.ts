@@ -19,7 +19,6 @@ export function user(row:Row,privateFields=false,ownProfile=false):any {
   ...(row.school?{school:row.school}:{}),...(row.education_level?{educationLevel:row.education_level}:{}),
   tags:row.tags||[],socialLinks:row.social_links||[],cityIds:row.city_ids||[],
   ...(row.languages?.length?{languages:row.languages}:{}),
-  ...(row.rating!=null&&(showService||privateFields||ownProfile||row.account_type!=='agency')?{rating:row.rating}:{}),
   ...(showService?{
    quote:row.quote||'',...(row.price_range?{priceRange:row.price_range}:{}),
    ...(row.experience_years!=null?{experienceYears:row.experience_years}:{}),
@@ -38,6 +37,5 @@ export function placeDetails(row:Row):Place {
  return cover?{...details,...cover}:details;
 }
 export function servicePackage(row:Row):any { return {id:row.id,userId:row.user_id,title:row.title,description:row.description,cityIds:row.city_ids,price:row.price,currency:row.currency,unit:row.unit,image:/^package-(demo-|load-)/.test(row.id)?upgradeSeedPhoto(row.image||''):row.image,status:row.status}; }
-export function trip(row:Row):any { return {id:row.id,proposalVersion:row.proposal_version,conversationId:row.conversation_id,creatorId:row.creator_id,peerId:row.peer_id,cityId:row.city_id,title:row.title,endAt:row.end_at.toISOString(),status:row.status,frozen:row.frozen,confirmations:row.confirmations,openedBy:row.opened_by||undefined}; }
 export function job(row:Row):any { return {id:row.id,status:row.status,baseRevision:row.base_revision,...(row.layout?{layout:row.layout}:{}),...(row.error?{error:row.error}:{})}; }
 export function cursor(value:unknown):string|undefined { return typeof value==='string'&&value.length<=300?value:undefined; }

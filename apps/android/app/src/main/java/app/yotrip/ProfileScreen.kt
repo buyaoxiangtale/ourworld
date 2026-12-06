@@ -95,7 +95,6 @@ private fun Modifier.dashedAccentEdge():Modifier=drawBehind{
                 Text(user.s("name"),fontSize=32.sp,fontWeight=FontWeight.SemiBold)
                 ProfileBadges(vm,user)
                 val meta=buildList{
-                    if(!user.isNull("rating"))add("★ ${user.d("rating").trim0()}")
                     if(service&&!user.isNull("experienceYears"))add(vm.t("${user.d("experienceYears").toInt()} 年经验","${user.d("experienceYears").toInt()} yrs"))
                     if(languages.isNotEmpty())add(languages.take(3).joinToString(" / "))
                 }.filter{it.isNotBlank()}.joinToString(" · ")

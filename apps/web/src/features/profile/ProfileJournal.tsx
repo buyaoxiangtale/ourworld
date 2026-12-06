@@ -6,30 +6,14 @@ import {useLoad} from '../../hooks';
 import {formatDate} from '../../i18n';
 import {Button,Cover} from '../../ui';
 
-export function ProfileJourneyStats({stats,rating,showRating,privateRating=false}:{stats?:ProfileStoryStats;rating?:number;showRating:boolean;privateRating?:boolean}){
+export function ProfileJourneyStats({stats}:{stats?:ProfileStoryStats}){
  const {t,locale}=useApp();
  const language=locale==='zh'?'zh-CN':'en';
  const count=(value:number|undefined)=>value===undefined?'—':value.toLocaleString(language);
- const score=rating===undefined?'—':rating.toLocaleString(language,{minimumFractionDigits:1,maximumFractionDigits:1});
  return <dl className="profile-journey-stats" aria-label={t('旅行记录','Travel activity')}>
   <div><dt>{t('城市足迹','Cities in stories')}</dt><dd>{count(stats?.cityCount)}</dd></div>
   <div><dt>{t('篇手记','Stories')}</dt><dd>{count(stats?.storyCount)}</dd></div>
-  {showRating&&<div className={privateRating?'profile-rating-private':undefined}><dt>{t('旅人评分','Traveller rating')}</dt><dd aria-label={rating===undefined?t('暂无评分','No rating yet'):undefined}>{score}</dd></div>}
  </dl>;
-}
-
-export interface ProfileReview {id:string;rating:number;body:string;author:{name:string}}
-
-export function ProfileReviews({reviews,privateReviews=false}:{reviews?:ProfileReview[];privateReviews?:boolean}){
- const {t}=useApp();
- if(!reviews?.length)return null;
- return <details className={`owner-section profile-reviews${privateReviews?' profile-edit-placeholder':''}`}>
-  <summary>{t('收到的评价','Reviews received')} ({reviews.length})</summary>
-  <ul>{reviews.map(review=><li key={review.id}>
-   <strong>{review.author.name}</strong> <span aria-label={t(`${review.rating} 分，满分 5 分`,`${review.rating} out of 5`)}>★ {review.rating}</span>
-   {review.body&&<p className="preserve-lines">{review.body}</p>}
-  </li>)}</ul>
- </details>;
 }
 
 export function LatestProfileStory({post,places,headingId='owner-latest-story-title',onOpen,onBrowse,onWrite,permalink=false}:{

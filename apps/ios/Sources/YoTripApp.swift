@@ -287,47 +287,7 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
 @MainActor struct ConversationsView: View { var body: some View { TravelConversationsView() } }
 @MainActor struct ChatView: View { var body: some View { TravelChatView() } }
 
-@MainActor struct TripView: View {
-    @EnvironmentObject var s: WorldStore
-    let trip: JSON
-    @State private var bodyText = ""
-    @State private var rating = 5
-    @State private var editing = false
-    @State private var end = Date()
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(trip.str("title")).font(ourFont(18, display: true))
-            Text(displayDate(trip.str("endAt"), locale: s.locale)).font(.caption)
-            Text(trip.str("status") + (trip.flag("frozen") ? " · " + s.t("争议冻结", "Frozen") : ""))
-            if trip.str("status") == "proposed", trip.str("creatorId") != s.user?.str("id") {
-                Action(s.t("接受行程", "Accept trip")) { s.tripAction(trip, "accept") }
-            }
-            if trip.str("status") == "active", !trip.flag("frozen") {
-                Action(s.t("确认行程结束", "Confirm trip ended")) { s.tripAction(trip, "confirm-end") }
-            }
-            if trip.str("status") == "reviewable", !trip.flag("frozen") {
-                Stepper("★ \(rating)", value: $rating, in: 1...5)
-                Input(label: s.t("线下行程评价", "Trip review"), value: $bodyText)
-                Action(s.t("提交评价", "Submit review")) {
-                    s.run { _ = try await s.api.call("/trips/\(trip.str("id"))/reviews", method: "POST", body: ["rating": rating, "body": bodyText]); s.notice = s.t("评价已提交", "Review submitted") }
-                }
-            }
-            if !trip.flag("frozen"), trip.str("status") != "cancelled" {
-                Button(s.t("调整结束时间", "Change end time")) { end = parseISODate(trip.str("endAt")) ?? Date(); editing.toggle() }
-                if editing {
-                    Text(s.t("修改后需要对方重新确认", "The other person must accept the revised trip.")).font(.caption)
-                    DatePicker(s.t("结束时间", "End time"), selection: $end, displayedComponents: [.date, .hourAndMinute])
-                    Action(s.t("发送修改", "Send revision")) { s.editTrip(trip, end: end); editing = false }
-                }
-            }
-            if ["proposed", "active"].contains(trip.str("status")) {
-                Button(s.t("取消行程", "Cancel trip")) { s.tripAction(trip, "cancel") }
-            }
-        }.padding(18).background(ink.opacity(0.06)).clipShape(RoundedRectangle(cornerRadius: 22))
-    }
-}
-
-@MainActor func blockTitle(_ type: String, _ s: WorldStore) -> String { switch type { case "intro": return s.t("关于我", "About"); case "gallery": return s.t("照片", "Gallery"); case "experiences": return s.t("旅行经历", "Experiences"); case "skills": return s.t("特长与兴趣", "Skills"); case "cities": return s.t("服务城市", "Cities"); case "packages": return s.t("服务套餐", "Services"); case "posts": return s.t("我的动态", "Stories"); case "reviews": return s.t("服务评价", "Reviews"); default: return s.t("社交链接", "Social") } }
+@MainActor func blockTitle(_ type: String, _ s: WorldStore) -> String { switch type { case "intro": return s.t("关于我", "About"); case "gallery": return s.t("照片", "Gallery"); case "experiences": return s.t("旅行经历", "Experiences"); case "skills": return s.t("特长与兴趣", "Skills"); case "cities": return s.t("服务城市", "Cities"); case "packages": return s.t("服务套餐", "Services"); case "posts": return s.t("我的动态", "Stories"); default: return s.t("社交链接", "Social") } }
 func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var half: JSON?; for block in blocks { if block.int("span") == 2 { if let half { rows.append([half]) }; half = nil; rows.append([block]) } else if let other = half { rows.append([other, block]); half = nil } else { half = block } }; if let half { rows.append([half]) }; return rows }
 
 @MainActor struct ProfileRenderer: View { @EnvironmentObject var s: WorldStore; let resource: JSON; var custom: JSON?; var publicView = false; var body: some View { let layout = custom ?? resource.obj("layout"); let rows = layoutRows(layout.rows("blocks").filter { !publicView || visibleProfileBlock(resource, $0) }); VStack(spacing: 12) { ForEach(Array(rows.enumerated()), id: \.offset) { _, row in HStack(alignment: .top, spacing: 12) { ForEach(Array(row.enumerated()), id: \.offset) { _, block in ProfileBlockView(block: block, resource: resource, layout: layout, publicView: publicView).frame(maxWidth: .infinity) }; if row.count == 1 && row[0].int("span") == 1 { Color.clear.frame(maxWidth: .infinity) } } } } } }
@@ -339,7 +299,6 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     case "cities": Text(referencedResources(resource.rows("places").filter { user.strings("cityIds").contains($0.str("id")) }, refs: block.strings("refs")).map { $0.localized("name", s.locale) }.joined(separator: " · "))
     case "packages": ForEach(Array(referencedResources(resource.rows("packages"), refs: block.strings("refs")).enumerated()), id: \.offset) { _, item in Text(item.str("title")).font(ourFont(18, display: true)); Text(item.str("description")); Text(item.str("price") + " " + item.str("currency") + " / " + item.str("unit")) }
     case "posts": ForEach(Array(referencedResources(resource.rows("posts"), refs: block.strings("refs")).enumerated()), id: \.offset) { _, item in Text(item.str("title")).font(ourFont(18, display: true)); Text(item.str("body")) }
-    case "reviews": ForEach(Array(referencedResources(resource.rows("reviews"), refs: block.strings("refs")).enumerated()), id: \.offset) { _, item in Text("★ \(item.int("rating"))  \(item.str("body"))") }
     case "social": ForEach(Array(user.rows("socialLinks").enumerated()), id: \.offset) { _, item in if let url = URL(string: item.str("url")), ["https", "http"].contains(url.scheme ?? "") { Link(item.str("label"), destination: url) } }
     default: EmptyView()
     } }.frame(maxWidth: .infinity, alignment: .leading).padding(publicView ? 0 : block.str("size") == "expanded" ? 24 : 16).background(publicView && layout.str("theme") == "nocturne" ? Color.clear : OWVisual.bg).clipShape(RoundedRectangle(cornerRadius: 24)) } }

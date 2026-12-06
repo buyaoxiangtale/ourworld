@@ -158,7 +158,7 @@ try{
   assert.equal(await page.locator('.message-row.mine .message-info').count(),0);
   await page.screenshot({animations:'disabled',path:resolve(output,`chat-${viewport.width}.png`)});
   await inspect(page,'chat',viewport.width);
-  await page.getByRole('button',{name:'添加附件',exact:true}).click();for(const name of ['图片','联系方式','地点','行程与评价'])assert(await page.getByRole('dialog').getByRole('button',{name,exact:true}).isVisible());
+  await page.getByRole('button',{name:'添加附件',exact:true}).click();for(const name of ['图片','地点'])assert(await page.getByRole('dialog').getByRole('button',{name,exact:true}).isVisible());
   assert.equal(await page.getByRole('dialog').getByRole('button',{name:'我的服务',exact:true}).count(),0);
   await page.screenshot({animations:'disabled',path:resolve(output,`attachments-${viewport.width}.png`)});await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
   if(viewport.width===390){

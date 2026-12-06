@@ -1,16 +1,15 @@
-:root {
+:root:has(>body.credits-document), .credits-document {
   color-scheme: dark;
   font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
   background: var(--ow-bg);
   color: var(--ow-ink);
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-body.credits-document {
+.credits-document, .credits-document *, .credits-document *::before, .credits-document *::after { box-sizing: border-box; }
+.credits-document {
   max-width: none;
   margin: 0;
   padding: 0;
-  font: inherit;
   line-height: 1.65;
   background: var(--ow-bg);
   color: var(--ow-ink);
@@ -121,8 +120,8 @@ body.credits-document {
 .photo-credit-list > li > a:last-child { display: inline-block; color: var(--ow-ink); }
 .photo-credit-list > li > a:hover { color: var(--ow-accentHover); }
 @media print {
-  :root { color-scheme: light; background: Canvas; color: CanvasText; }
-  body.credits-document, .credits-hero, .credits-card, .photo-credit-list > li {
+  :root:has(>body.credits-document), .credits-document { color-scheme: light; background: Canvas; color: CanvasText; }
+  .credits-hero, .credits-card, .photo-credit-list > li {
     background: Canvas;
     color: CanvasText;
     border-color: GrayText;

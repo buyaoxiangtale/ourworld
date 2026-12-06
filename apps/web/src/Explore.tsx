@@ -447,7 +447,6 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
  const agency=person?.accountType==='agency';
  const demo=person?.accountType==='demo'||/^(city-local-|demo-|load-)/.test(person?.id??'');
  const serviceApproved=person?.providerStatus==='approved'&&(guide||agency||demo);
- const rating=serviceApproved||person?.accountType!=='agency'?person?.rating:undefined;
  const priceRange=serviceApproved?person?.priceRange:undefined;
  const signature=person?.signature?.trim();
  const serviceBadge=demo?t('演示账号','Demo account'):
@@ -472,10 +471,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
       <div className="person-photo-name">
        <h2>{person.name}</h2>
        {serviceBadge&&<span>{serviceBadge}</span>}
-       {(rating!==undefined||priceRange)&&<p className="person-meta">{[
-        rating!==undefined?`★ ${rating}`:'',
-        priceRange?`${priceRange.currency} ${priceRange.min}–${priceRange.max} / ${t(...unitLabels[priceRange.unit])}`:'',
-       ].filter(Boolean).join(' · ')}</p>}
+       {priceRange&&<p className="person-meta">{priceRange.currency} {priceRange.min}–{priceRange.max} / {t(...unitLabels[priceRange.unit])}</p>}
        {signature&&<p className="person-signature">{signature}</p>}
       </div>
       <button className="person-details" aria-label={t('查看主页','View profile')} disabled={swipe.busy} onClick={()=>openProfile(person.id)}><Info size={24}/></button>

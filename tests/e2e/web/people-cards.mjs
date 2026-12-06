@@ -186,7 +186,7 @@ try{
   await page.getByRole('button',{name:'重试',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent==='Haruka');
   const localCard=page.locator('.deck-front .person-photo-name');
-  assert.equal(await localCard.locator('.person-meta').innerText(),'★ 4.5','an unapproved individual shows the traveller rating alone');
+  assert.equal(await localCard.locator('.person-meta').count(),0,'an unapproved individual has no service price or retired rating');
   assert.equal(await localCard.locator(':scope > span').count(),0,'an unapproved individual has no service badge');
   assert.doesNotMatch(await localCard.innerText(),/110|7 年|私人讲解/,'the card hides the unapproved service details');
   assert.equal(await localCard.locator('.person-signature').count(),0,'a missing signature leaves no caption line');

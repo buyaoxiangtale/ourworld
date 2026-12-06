@@ -150,7 +150,7 @@ try{
  await expect(profile.locator('[data-profile-chip="gender"] + [data-profile-chip="age"]')).toHaveText('28 岁');
  await expect(profile.locator('.profile-signature + .identity-badges')).toHaveText('演示账号');
  await expect(profile.locator('.profile-signature')).toHaveText(demo.signature);
- await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1','4.5']);
+ await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1']);
  await expect(profile.getByRole('heading',{name:'我的足迹'})).toBeVisible();
  await expect(profile.locator('.profile-portrait img')).toHaveAttribute('src',photoPreviews[portraitImage]);
  await expect(profile.locator('.profile-portrait img')).toHaveAttribute('fetchpriority','high');
@@ -235,12 +235,9 @@ try{
   await expect(profile.locator('[data-profile-chip]')).toHaveCount(status==='approved'?7:4);
   await expect(profile.locator('[data-profile-chip="cities"]')).toHaveText('巴黎');
   await expect(profile.locator('[data-profile-chip="languages"]')).toHaveText('英语');
-  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(status==='none'?['1','1']:['1','1','4.5']);
-  if(status==='approved'){
-   await expect(profile.getByText('含交通',{exact:true})).toBeVisible();
-   await profile.locator('.profile-reviews summary').click();
-   await expect(profile.getByText('很棒的旅程。',{exact:true})).toBeVisible();
-  }else await expect(profile.locator('.profile-reviews')).toHaveCount(0);
+  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1']);
+  if(status==='approved')await expect(profile.getByText('含交通',{exact:true})).toBeVisible();
+  await expect(profile.locator('.profile-reviews')).toHaveCount(0);
  }
 
  await openProfile(entryStories[2]);

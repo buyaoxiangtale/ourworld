@@ -61,7 +61,6 @@ class WorldModel(app:Application):AndroidViewModel(app) {
         val confirmed=messages.map{it.s("clientMessageId")}.toSet()
         return (messages+outgoing.values.filter{it.s("conversationId")==id && it.s("clientMessageId") !in confirmed}).sortedWith(compareBy<JSONObject>{it.optInt("sequence",Int.MAX_VALUE)}.thenBy{it.s("createdAt")})
     }
-    var trips by mutableStateOf(listOf<JSONObject>())
     var profile by mutableStateOf(JSONObject())
     var draft by mutableStateOf(JSONObject())
     var layout by mutableStateOf(JSONObject())
@@ -84,7 +83,6 @@ class WorldModel(app:Application):AndroidViewModel(app) {
                 "conversation.read" -> runCatching{refreshConversations()}
                 "message.created","conversation.created" -> runCatching{refreshConversations();if(conversation!=null)loadMessages()}
                 "people-feed.changed" -> if(route=="people" || route=="public" && profileReturnRoute=="people")resetPeopleFeed()
-                "trip.updated" -> runCatching{loadTrips()}
             }
         }}
         run {
@@ -166,7 +164,7 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     fun openProfile(id:String){notice="";val source=route;run{profile=api.call("/users/$id");profileReturnRoute=source;route="public"}}
     fun ownProfile(){if(!requireLogin())return;run{profile=api.call("/users/${user!!.s("id")}");route=""}}
     suspend fun refreshConversations(){val result=api.call("/conversations");conversations=result.a("items").objects();cache.put(CachedResource("conversations",result.toString()))}
-    fun openConversation(c:JSONObject){conversation=c;messages=emptyList();initializedMessagesId="";hasOlderMessages=false;messageError="";route="conversation";viewModelScope.launch{messagesLoading=true;try{cache.get("messages:${c.s("id")}")?.let{if(conversation?.s("id")==c.s("id"))messages=JSONObject(it).a("items").objects().sortedBy{it.optInt("sequence")}};loadMessages();loadTrips()}catch(e:Exception){messageError=e.message.orEmpty()}finally{messagesLoading=false}}}
+    fun openConversation(c:JSONObject){conversation=c;messages=emptyList();initializedMessagesId="";hasOlderMessages=false;messageError="";route="conversation";viewModelScope.launch{messagesLoading=true;try{cache.get("messages:${c.s("id")}")?.let{if(conversation?.s("id")==c.s("id"))messages=JSONObject(it).a("items").objects().sortedBy{it.optInt("sequence")}};loadMessages()}catch(e:Exception){messageError=e.message.orEmpty()}finally{messagesLoading=false}}}
     suspend fun loadMessages(){
         val id=conversation?.s("id")?:return
         val result=api.call("/conversations/$id/messages");if(conversation?.s("id")!=id)return
@@ -185,45 +183,6 @@ class WorldModel(app:Application):AndroidViewModel(app) {
         viewModelScope.launch{try{val result=api.call("/conversations/$id/messages","POST",json("clientMessageId" to clientId,"type" to type,"body" to body,"data" to (data?:JSONObject())));if(conversation?.s("id")==id)messages=(messages+result).distinctBy{it.s("id")}.sortedBy{it.optInt("sequence")};outgoing.remove(clientId);runCatching{refreshConversations()}}catch(e:Exception){outgoing[clientId]=JSONObject(pending.toString()).put("delivery","failed")}}
     }
     fun retryMessage(m:JSONObject){send(m.s("body"),m.s("type"),m.o("data"),m.s("clientMessageId"))}
-    suspend fun loadTrips(){conversation?.let{trips=api.call("/conversations/${it.s("id")}/trips").a("items").objects()}}
-    private val tripCreationRequests = mutableMapOf<List<String>, String>()
-    fun createTrip(title: String, date: String) {
-        val current = conversation ?: return
-        val conversationId = current.s("id")
-        val cityId = current.s("cityId").ifEmpty { city?.s("id").orEmpty() }
-        run {
-            val end = runCatching { Instant.parse(date) }.getOrElse {
-                throw IllegalArgumentException(t("请输入 UTC 时间，例如 2026-12-01T18:00:00Z", "Use ISO UTC, e.g. 2026-12-01T18:00:00Z"))
-            }.toString()
-            val name = title.trim()
-            val draft = listOf(conversationId, cityId, name, end)
-            val requestId = tripCreationRequests.getOrPut(draft) { UUID.randomUUID().toString().replace("-", "") }
-            api.call("/conversations/$conversationId/trips", "POST", json(
-                "cityId" to cityId, "title" to name, "endAt" to end, "requestId" to requestId
-            ))
-            tripCreationRequests.remove(draft)
-            loadTrips()
-        }
-    }
-    fun tripAction(trip: JSONObject, action: String) {
-        run {
-            val confirmation = JSONObject()
-            if (action == "accept") {
-                confirmation.put("expectedEndAt", trip.s("endAt"))
-                val proposalVersion = trip.optInt("proposalVersion")
-                if (proposalVersion > 0) confirmation.put("expectedVersion", proposalVersion)
-            }
-            try {
-                api.call("/trips/${trip.s("id")}/$action", "POST", confirmation)
-            } catch (error: Exception) {
-                runCatching { loadTrips() }
-                throw error
-            }
-            loadTrips()
-        }
-    }
-    fun editTrip(trip:JSONObject,date:String){run{api.call("/trips/${trip.s("id")}","PATCH",json("endAt" to date));loadTrips();notice=t("结束时间已修改，等待对方重新确认","End time updated; waiting for the other person to accept again.")}}
-    fun review(trip:JSONObject,rating:Int,body:String){run{api.call("/trips/${trip.s("id")}/reviews","POST",json("rating" to rating,"body" to body));notice=t("评价已提交","Review submitted")}}
     fun editProfileCard(section:String){if(!requireLogin() || section !in listOf("gallery","prompts"))return;run{draft=api.call("/profile/draft");layout=JSONObject(draft.o("layout").toString());route="profile-$section"}}
     suspend fun saveDraft(){draft=api.call("/profile/draft","PUT",json("revision" to draft.optInt("revision"),"layout" to layout));layout=JSONObject(draft.o("layout").toString())}
     fun loadPosts(){run{posts=api.call("/posts?cityId=${city?.s("id").orEmpty()}").a("items").objects();route="posts"}}

@@ -7,7 +7,7 @@ import { ApiError, assert, parse } from './security.js';
 import { limit, uploadFile, readMedia, readReportedMedia, redis, s3 } from './infrastructure.js';
 import { HeadBucketCommand } from '@aws-sdk/client-s3';
 import { config } from './config.js';
-import { getDraft, saveDraft, publishProfile, createLayoutJob, applyJob } from './profile-layout.js';
+import { getDraft, omitReviewBlocks, saveDraft, publishProfile, createLayoutJob, applyJob } from './profile-layout.js';
 import { job as jobShape } from './shapes.js';
 import type { Row } from './db.js';
 import { registerSeedAssets } from './seed-assets.js';
@@ -80,7 +80,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/profile/draft','user',r=>getDraft(actor(r).id));
  add('PUT','/profile/draft','verified',r=>{const b=parse(revisionSchema.extend({layout:z.unknown()}),body(r));return saveDraft(actor(r).id,b.revision,b.layout);},[60,60]);
  add('POST','/profile/publish','verified',r=>{const b=parse(revisionSchema,body(r));return publishProfile(actor(r).id,b.revision);},[20,60]);
- add('GET','/profile/history','user',async r=>({items:(await query('SELECT revision,layout,created_at AS "createdAt" FROM profile_history WHERE user_id=$1 ORDER BY revision DESC LIMIT 50',[actor(r).id]))}));
+ add('GET','/profile/history','user',async r=>({items:(await query('SELECT revision,layout,created_at AS "createdAt" FROM profile_history WHERE user_id=$1 ORDER BY revision DESC LIMIT 50',[actor(r).id])).map(row=>({...row,layout:omitReviewBlocks(row.layout)}))}));
  add('POST','/profile/restore','verified',async r=>{const b=parse(revisionSchema,body(r));const old=await one('SELECT layout FROM profile_history WHERE user_id=$1 AND revision=$2',[actor(r).id,b.revision]);assert(old,404,'NOT_FOUND','Published version not found');const d=await getDraft(actor(r).id);return saveDraft(actor(r).id,d.revision,old.layout);});
  add('POST','/profile/jobs','verified',r=>{const b=parse(z.object({prompt:z.string().trim().min(2).max(4000),baseRevision:z.number().int().positive()}),body(r));return createLayoutJob(actor(r),b.prompt,b.baseRevision);},[20,3600]);
  add('GET','/profile/jobs/:id','user',async r=>{const j=await one('SELECT * FROM layout_jobs WHERE id=$1 AND user_id=$2',[params(r).id,actor(r).id]);assert(j,404,'NOT_FOUND','Layout job not found');return jobShape(j);});
@@ -131,11 +131,6 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('POST','/conversations/:id/friend-request/:messageId/cancel','verified',r=>s.cancelFriendRequest(actor(r),params(r).id,params(r).messageId),[30,3600]);
  add('PUT','/conversations/:id/read','user',r=>s.read(actor(r),params(r).id,body(r)),[300,60]);
  add('PUT','/conversations/:id/list-state','user',r=>s.setConversationListState(actor(r),params(r).id,body(r)),[180,60]);
- add('GET','/conversations/:id/trips','user',r=>s.trips(actor(r),params(r).id));
- add('POST','/conversations/:id/trips','verified',r=>s.createTrip(actor(r),params(r).id,body(r)),[30,3600]);
- add('PATCH','/trips/:id','verified',r=>s.amendTrip(actor(r),params(r).id,body(r)),[30,3600]);
- for(const action of ['accept','confirm-end','cancel'] as const)add('POST',`/trips/:id/${action}`,'verified',r=>s.tripAction(actor(r),params(r).id,action,body(r)));
- add('POST','/trips/:id/reviews','verified',r=>s.review(actor(r),params(r).id,body(r)),[30,3600]);
  add('POST','/reports','verified',r=>s.report(actor(r),body(r)),[20,3600]);
  add('GET','/blocks','user',(r,reply)=>{
   reply.header('Cache-Control','private, no-store');
@@ -144,13 +139,12 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/blocks/:userId','user',r=>s.blockStatus(actor(r),params(r).userId));
  add('PUT','/blocks/:userId','user',r=>s.block(actor(r),params(r).userId,true));
  add('DELETE','/blocks/:userId','user',r=>s.block(actor(r),params(r).userId,false));
- for(const kind of ['overview','users','verifications','reports','trips','posts','places','audit'])add('GET',`/admin/${kind}`,'admin',r=>s.adminList(kind,qs(r)));
+ for(const kind of ['overview','users','verifications','reports','posts','places','audit'])add('GET',`/admin/${kind}`,'admin',r=>s.adminList(kind,qs(r)));
  add('POST','/admin/places','admin',r=>s.savePlace(actor(r),body(r)),[120,60]);
  add('PATCH','/admin/places/:id','admin',r=>s.savePlace(actor(r),body(r),params(r).id),[120,60]);
  add('POST','/admin/verifications/:id/decision','admin',r=>s.decideVerification(actor(r),params(r).id,body(r)));
  add('GET','/admin/reports/:id/media','admin',async(r,reply)=>sendMedia(await readReportedMedia(params(r).id),reply));
  add('POST','/admin/reports/:id/resolve','admin',r=>s.resolveReport(actor(r),params(r).id,body(r)));
- add('POST','/admin/trips/:id/action','admin',r=>s.adminTrip(actor(r),params(r).id,body(r)));
  add('POST','/admin/users/:id/action','admin',r=>s.adminUser(actor(r),params(r).id,body(r)));
  add('POST','/admin/posts/:id/action','admin',r=>s.adminPost(actor(r),params(r).id,body(r)));
  registerSeedAssets(server);

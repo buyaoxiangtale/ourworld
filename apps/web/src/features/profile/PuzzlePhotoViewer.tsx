@@ -1,13 +1,28 @@
-import {useLayoutEffect, useRef, useState} from 'react';
+import {useCallback, useLayoutEffect, useRef, useState} from 'react';
 import {ChevronLeft, ChevronRight, X} from 'lucide-react';
 import {useApp} from '../../context';
 import {Cover, IconButton} from '../../ui';
 import {useDialogFocus} from '../../useDialogFocus';
 
-export function PuzzlePhotoViewer({photos, initialIndex, blocked, onClose}: {
+export function usePuzzlePhotoPreview(userId?:string){
+ const [preview,setPreview]=useState<{userId:string;index:number;photos:string[]}|null>(null);
+ const trigger=useRef<SVGPathElement>(null);
+ const openPuzzle=(index:number,element:SVGPathElement,photos:string[])=>{
+  if(!userId)return;
+  trigger.current=element;
+  setPreview({userId,index,photos});
+ };
+ const closePuzzle=useCallback(()=>{
+  setPreview(null);
+  requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
+ },[]);
+ return {puzzle:preview?.userId===userId?preview:null,openPuzzle,closePuzzle};
+}
+
+export function PuzzlePhotoViewer({photos, initialIndex, blocked=false, onClose}: {
  photos: string[];
  initialIndex: number;
- blocked: boolean;
+ blocked?: boolean;
  onClose: () => void;
 }) {
  const {t} = useApp();

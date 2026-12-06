@@ -28,7 +28,7 @@ export function useRealtime(listener:(event:RealtimeEvent)=>void){const ref=useR
 export function errorMessage(e:unknown){
   const locale=readLocale(),t=translator(locale);
   const code=e&&typeof e==='object'&&'code' in e?String(e.code):'';
-  const labels:Record<string,string>={MODEL_NOT_CONFIGURED:'主页排版模型尚未配置。你仍可手动搭建和保存主页。',MODEL_TIMEOUT:'排版生成超时。当前草稿已保留，可以重试。',MODEL_ERROR:'模型服务暂时未能完成排版，请稍后重试。',REVISION_CONFLICT:'草稿已发生变化。请保留当前修改，重新载入或生成新的方案。',TRIP_CHANGED:'行程结束时间已更新，请查看新时间后重新确认。',INVALID_CREDENTIALS:'邮箱或密码不正确。',INVALID_TOKEN:'链接无效或已过期，请重新获取。',FEED_EXPIRED:'这一轮相遇已过期，请重新开始。',FEED_FILTER_CONFLICT:'城市范围已变化，请开始新一轮。',INVALID_REFERENCE:'部分内容引用已失效，请重新选择自己的照片或资料。'};
+  const labels:Record<string,string>={MODEL_NOT_CONFIGURED:'主页排版模型尚未配置。你仍可手动搭建和保存主页。',MODEL_TIMEOUT:'排版生成超时。当前草稿已保留，可以重试。',MODEL_ERROR:'模型服务暂时未能完成排版，请稍后重试。',REVISION_CONFLICT:'草稿已发生变化。请保留当前修改，重新载入或生成新的方案。',INVALID_CREDENTIALS:'邮箱或密码不正确。',INVALID_TOKEN:'链接无效或已过期，请重新获取。',FEED_EXPIRED:'这一轮相遇已过期，请重新开始。',FEED_FILTER_CONFLICT:'城市范围已变化，请开始新一轮。',INVALID_REFERENCE:'部分内容引用已失效，请重新选择自己的照片或资料。'};
   const message=e instanceof Error?e.message:String(e);
   if(e instanceof DOMException&&e.name==='TimeoutError')return t('请求超时，请重试。','The request timed out. Please retry.');
   if(e instanceof TypeError&&/fetch|network|load failed/i.test(message))return t('网络连接失败，请重试。','Could not connect. Please retry.');
@@ -49,7 +49,6 @@ export function errorMessage(e:unknown){
    case 'GROUP_BLOCKED':return t('所选成员中存在拉黑关系，请调整选择。','Some selected members cannot join the same group. Change your selection.');
    case 'GROUP_TEXT_ONLY':return t('群聊目前仅支持文字消息。','Group chats currently support text only.');
    case 'CREATION_REQUEST_CONFLICT':return t('这次提交的编号已用于其他内容，请重新打开表单。','This request ID was already used for different content. Reopen the form.');
-   case 'TRIP_VERSION_REQUIRED':return t('请刷新或更新客户端后确认新版行程。','Refresh or update your app before accepting this proposal.');
    case 'MESSAGE_ID_CONFLICT':return t('消息编号被重复用于不同内容，请重新发送。','This message ID was reused with different content. Send a new message.');
    case 'INVALID_REPORT_ACTION':return t('该举报不支持此处理方式。','This action is not available for the reported target.');
    case 'REPORT_ALREADY_RESOLVED':return t('这条举报已由管理员处理。','An administrator has already handled this report.');

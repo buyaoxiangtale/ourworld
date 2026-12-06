@@ -4,8 +4,7 @@ import { fileURLToPath } from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const text=readFileSync(resolve(root,'apps/api/src/routes.ts'),'utf8');
 const routes=[...text.matchAll(/add\('([A-Z]+)','([^']+)'/g)].map(m=>[m[1],m[2]]);
-for(const name of ['overview','users','verifications','reports','trips','posts','places','audit'])routes.push(['GET','/admin/'+name]);
-for(const action of ['accept','confirm-end','cancel'])routes.push(['POST','/trips/:id/'+action]);
+for(const name of ['overview','users','verifications','reports','posts','places','audit'])routes.push(['GET','/admin/'+name]);
 const string={type:'string'},id={type:'string',description:'Opaque resource identifier'},date={type:'string',format:'date-time'};
 const requestId={type:'string',pattern:'^[a-fA-F0-9]{32}$',description:'Reuse the same request ID to retry a creation with the same content.'};
 const activityId={type:'string',pattern:'^[1-9][0-9]{0,17}$'};
@@ -23,7 +22,7 @@ const schemas={
  Post:object({id,userId:id,author:ref('User'),cityId:id,title:string,body:string,images:array(string),likes:{type:'integer',minimum:0},liked:{type:'boolean'},saved:{type:'boolean'},saves:{type:'integer',minimum:0},createdAt:date,editedAt:{type:['string','null'],format:'date-time'},translations:object({zh:storyText,en:storyText})},['id','userId','cityId','title','body','images','likes','saves','createdAt']),
  PostComment:object({id,body:string,author:ref('User'),createdAt:date,editedAt:{type:['string','null'],format:'date-time'},likes:{type:'integer',minimum:0},liked:{type:'boolean'}},['id','body','createdAt','likes','liked']),
  Place:object({id,kind:{enum:['country','city','attraction']},parentId:id,country:string,name:localized,lat:{type:'number',minimum:-90,maximum:90},lng:{type:'number',minimum:-180,maximum:180},description:localized,image:string,aliases:array(string)},['id','kind','country','name','lat','lng','description','image']),
- ProfileBlock:object({id,type:{enum:['intro','prompts','gallery','experiences','skills','cities','packages','posts','reviews','social']},span:{enum:[1,2]},size:{enum:['compact','expanded']},title:string,content:string,refs:array(string),prompts:array(object({question:string,answer:string},['question','answer']))},['id','type','span','size']),
+ ProfileBlock:object({id,type:{enum:['intro','prompts','gallery','experiences','skills','cities','packages','posts','social']},span:{enum:[1,2]},size:{enum:['compact','expanded']},title:string,content:string,refs:array(string),prompts:array(object({question:string,answer:string},['question','answer']))},['id','type','span','size']),
  ProfileLayout:object({schemaVersion:{const:1},theme:{enum:['ocean','forest','nocturne']},accent:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},blocks:array(ref('ProfileBlock'))},['schemaVersion','theme','accent','blocks']),
  ProfileDraft:object({revision:{type:'integer'},layout:ref('ProfileLayout'),publishedRevision:{type:['integer','null']}},['revision','layout','publishedRevision']),
  LayoutJob:object({id,status:{enum:['queued','running','validating','ready','failed','cancelled']},baseRevision:{type:'integer'},layout:ref('ProfileLayout'),error:string},['id','status','baseRevision']),
@@ -34,7 +33,6 @@ const schemas={
  Conversation:object({id,peer:ref('User'),cityId:id,lastMessage:string,...listState,listState:{enum:['default','unread','removed',null]},isNew:{type:'boolean'},unread:{type:'integer'},createdAt:date,updatedAt:date},['id','peer','unread','createdAt','updatedAt']),
  Message:object({id,conversationId:id,senderId:id,senderName:string,clientMessageId:id,sequence:{type:'integer'},type:{enum:['text','image','contact','place','package','trip','friend-request']},body:string,data:object({}),createdAt:date},['id','conversationId','senderId','clientMessageId','sequence','type','body','createdAt']),
  FriendRequest:object({messageId:id,senderId:id,acceptedAt:{type:['string','null'],format:'date-time'}},['messageId','senderId','acceptedAt']),
- Trip:object({id,proposalVersion:{type:'integer',minimum:1},conversationId:id,creatorId:id,peerId:id,cityId:id,title:string,endAt:date,status:{enum:['proposed','active','reviewable','cancelled']},frozen:{type:'boolean'},confirmations:array(id),openedBy:{enum:['scheduled','mutual','admin']}},['id','conversationId','creatorId','peerId','cityId','title','endAt','status','frozen','confirmations']),
  Session:object({accessToken:string,refreshToken:string,user:ref('User')},['accessToken','refreshToken','user'])
 };
 const bodies={
@@ -64,12 +62,8 @@ const bodies={
   object({state:{const:'unread'},onlyIfUnset:{type:'boolean'}},['state']),
   object({state:{const:'removed'},sequence:{type:'integer',minimum:0},onlyIfUnset:{type:'boolean'}},['state','sequence']),
  ]},
- 'POST /conversations/:id/trips':object({cityId:id,title:string,endAt:date,requestId},['cityId','title','endAt']),
- 'PATCH /trips/:id':object({title:string,endAt:date,expectedVersion:{type:'integer',minimum:1}},['endAt']),
- 'POST /trips/:id/accept':object({expectedEndAt:date,expectedVersion:{type:'integer',minimum:1}}),
- 'POST /trips/:id/reviews':object({rating:{type:'integer',minimum:1,maximum:5},body:string},['rating','body']),
  'POST /admin/reports/:id/resolve':object({action:{enum:['resolve','dismiss','hide','suspend']},reason:string},['action','reason']),
- 'POST /reports':object({targetType:{enum:['user','post','message','review','trip']},targetId:id,reason:string,requestId},['targetType','targetId','reason']),
+ 'POST /reports':object({targetType:{enum:['user','post','message']},targetId:id,reason:string,requestId},['targetType','targetId','reason']),
  'POST /posts':object({cityId:id,title:string,body:string,images:array(string),requestId},['cityId','title','body']),
  'PATCH /posts/:id':{...object({cityId:id,title:{type:'string',maxLength:160},body:{type:'string',maxLength:15000},images:{...array(string),maxItems:9}}),minProperties:1,additionalProperties:false},
  'POST /posts/:id/comments':object({body:string,requestId},['body']),
@@ -93,14 +87,14 @@ for(const [method,path]of routes){
   imageCredit:object({title:localized,source:string,author:string,license:string,licenseUrl:string},['title','source','author','license','licenseUrl']),
  })]};
  if(path==='/users/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({
-  user:{allOf:[ref('User'),object({rating:{type:'number',minimum:1,maximum:5}})]},
-  layout:{oneOf:[ref('ProfileLayout'),{type:'null'}]},packages:array(object({})),posts:array(ref('Post')),reviews:array(object({})),places:array(ref('Place')),
+  user:ref('User'),
+  layout:{oneOf:[ref('ProfileLayout'),{type:'null'}]},packages:array(object({})),posts:array(ref('Post')),places:array(ref('Place')),
   photoPreviews:{type:'object',additionalProperties:string,description:'Public profile photo thumbnails keyed by original image URL'},
   storyStats:object({storyCount:{type:'integer',minimum:0,description:'All visible published stories by the profile owner'},cityCount:{type:'integer',minimum:0,description:'Distinct cities across those stories'}},['storyCount','cityCount']),
   hasDirectConversation:{type:'boolean',description:'Whether the signed-in viewer and this profile owner already share a private conversation'},
   hasVisibleDirectConversation:{type:'boolean',description:'Whether that conversation appears in the signed-in viewer’s conversation list'},
   savedStoriesAvailable:{const:true,description:'The private saved story feed is available to the profile owner'},
- },['user','layout','packages','posts','reviews','places','storyStats']);
+ },['user','layout','packages','posts','places','storyStats']);
  if(path==='/blocks/:userId'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({blockedByMe:{type:'boolean'}},['blockedByMe']);
  if(path==='/conversations'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array({oneOf:[ref('Conversation'),ref('GroupConversation')]}),groupsEnabled:{const:true},listStateSync:{const:true},friendsEnabled:{const:true},blockListEnabled:{const:true},nextCursor:{type:['string','null']}},['items']);
  if(path==='/conversations/group'&&method==='POST')operation.responses['200'].content['application/json'].schema=ref('GroupConversation');

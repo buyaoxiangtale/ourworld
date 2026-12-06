@@ -45,7 +45,6 @@ import SwiftUI
         let confirmed = Set(messages.map { $0.str("clientMessageId") })
         return (messages + outgoing.values.filter { $0.str("conversationId") == conversation?.str("id") && !confirmed.contains($0.str("clientMessageId")) }).sorted { a,b in a.int("sequence") == b.int("sequence") ? a.str("createdAt") < b.str("createdAt") : a.int("sequence") < b.int("sequence") }
     }
-    @Published var trips: [JSON] = []
     @Published var profile: JSON = [:]
     @Published var draft: JSON = [:]
     @Published var layout: JSON = [:]
@@ -67,7 +66,6 @@ import SwiftUI
             case "conversation.read": try? await self.refreshConversations()
             case "message.created", "conversation.created": try? await self.refreshConversations(); if self.conversation != nil { try? await self.loadMessages() }
             case "people-feed.changed": if self.route == "people" || self.route == "public" && self.profileReturnRoute == "people" { self.resetPeopleFeed() }
-            case "trip.updated": try? await self.loadTrips()
             default: break
         } } }
         run { self.places = self.cache.get("places")?.rows() ?? []; let value = try await self.api.call("/places"); self.places = value.rows(); self.cache.put("places", value)
@@ -138,7 +136,7 @@ import SwiftUI
     func openProfile(_ id: String) { notice = ""; let source = route; run { self.profile = try await self.api.call("/users/\(id)"); self.profileReturnRoute = source; self.route = "public" } }
     func ownProfile() { guard requireLogin(), let user else { return }; run { self.profile = try await self.api.call("/users/\(user.str("id"))"); self.route = "" } }
     func refreshConversations() async throws { let value = try await api.call("/conversations"); conversations = value.rows(); cache.put("conversations", value) }
-    func openConversation(_ value: JSON) { conversation = value; initializedMessagesId = ""; hasOlderMessages = false; messages = cache.get("messages:\(value.str("id"))")?.rows() ?? []; messageError = ""; route = "conversation"; Task { messagesLoading = true; defer { messagesLoading = false }; do { try await loadMessages(); try await loadTrips() } catch { messageError = error.localizedDescription } } }
+    func openConversation(_ value: JSON) { conversation = value; initializedMessagesId = ""; hasOlderMessages = false; messages = cache.get("messages:\(value.str("id"))")?.rows() ?? []; messageError = ""; route = "conversation"; Task { messagesLoading = true; defer { messagesLoading = false }; do { try await loadMessages() } catch { messageError = error.localizedDescription } } }
     func loadMessages() async throws { guard let conversation else { return }; let id = conversation.str("id"); let value = try await api.call("/conversations/\(id)/messages"); guard self.conversation?.str("id") == id else { return }; if initializedMessagesId != id { hasOlderMessages = value["nextCursor"] is String; initializedMessagesId = id }; let known = Set(messages.map { $0.str("id") }); messages = (messages + value.rows().filter { !known.contains($0.str("id")) }).sorted { $0.int("sequence") < $1.int("sequence") }; cache.put("messages:\(id)", value); for message in messages { outgoing.removeValue(forKey: message.str("clientMessageId")) }; if let last = messages.last { _ = try await api.call("/conversations/\(id)/read", method: "PUT", body: ["sequence": last.int("sequence")]) } }
     func history() { guard !historyLoading, let c = conversation, let first = messages.first else { return }; Task { historyLoading = true; defer { historyLoading = false }; do { let result = try await api.call("/conversations/\(c.str("id"))/messages?before=\(first.int("sequence"))"); guard conversation?.str("id") == c.str("id") else { return }; let oldIds = Set(messages.map { $0.str("id") }); messages = (result.rows().filter { !oldIds.contains($0.str("id")) } + messages).sorted { $0.int("sequence") < $1.int("sequence") }; hasOlderMessages = result["nextCursor"] is String } catch { messageError = error.localizedDescription } } }
     func send(_ body: String, type: String = "text", data: JSON = [:], clientId: String = UUID().uuidString) {
@@ -148,46 +146,6 @@ import SwiftUI
         Task { do { let result = try await api.call("/conversations/\(c.str("id"))/messages", method: "POST", body: ["clientMessageId": clientId, "type": type, "body": body, "data": data]); if conversation?.str("id") == c.str("id"), !messages.contains(where: { $0.str("id") == result.str("id") }) { messages.append(result); messages.sort { $0.int("sequence") < $1.int("sequence") } }; outgoing.removeValue(forKey: clientId); try? await refreshConversations() } catch { var failed = pending; failed["delivery"] = "failed"; outgoing[clientId] = failed } }
     }
     func retryMessage(_ message: JSON) { send(message.str("body"), type: message.str("type"), data: message.obj("data"), clientId: message.str("clientMessageId")) }
-    func loadTrips() async throws { guard let conversation else { return }; trips = try await api.call("/conversations/\(conversation.str("id"))/trips").rows() }
-    private var tripCreationRequests: [[String]: String] = [:]
-    func createTrip(_ title: String, end: String) {
-        guard let conversation else { return }
-        let conversationId = conversation.str("id")
-        let cityId = conversation.str("cityId", city?.str("id") ?? "")
-        run {
-            guard let date = ISO8601DateFormatter().date(from: end) else {
-                throw APIError(message: self.t("请输入 ISO UTC 时间", "Use ISO UTC time"))
-            }
-            let endAt = ISO8601DateFormatter().string(from: date)
-            let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            let draft = [conversationId, cityId, name, endAt]
-            let requestId = self.tripCreationRequests[draft] ?? UUID().uuidString.replacingOccurrences(of: "-", with: "")
-            self.tripCreationRequests[draft] = requestId
-            _ = try await self.api.call("/conversations/\(conversationId)/trips", method: "POST",
-                body: ["title": name, "cityId": cityId, "endAt": endAt, "requestId": requestId])
-            self.tripCreationRequests.removeValue(forKey: draft)
-            try await self.loadTrips()
-        }
-    }
-
-    func tripAction(_ trip: JSON, _ action: String) {
-        run {
-            var confirmation: JSON = [:]
-            if action == "accept" {
-                confirmation["expectedEndAt"] = trip.str("endAt")
-                let version = trip.int("proposalVersion")
-                if version > 0 { confirmation["expectedVersion"] = version }
-            }
-            do {
-                _ = try await self.api.call("/trips/\(trip.str("id"))/\(action)", method: "POST", body: confirmation)
-            } catch {
-                try? await self.loadTrips()
-                throw error
-            }
-            try await self.loadTrips()
-        }
-    }
-    func editTrip(_ trip: JSON, end: Date) { run { _ = try await self.api.call("/trips/\(trip.str("id"))", method: "PATCH", body: ["endAt": ISO8601DateFormatter().string(from: end)]); try await self.loadTrips(); self.notice = self.t("结束时间已修改，等待对方重新确认", "End time updated; waiting for the other person to accept again.") } }
     func editProfileCard(_ section: String) { guard ["gallery", "prompts"].contains(section), requireLogin() else { return }; run { self.draft = try await self.api.call("/profile/draft"); self.layout = self.draft.obj("layout"); self.route = "profile-" + section } }
     func saveDraft() async throws { draft = try await api.call("/profile/draft", method: "PUT", body: ["revision": draft.int("revision"), "layout": layout]); layout = draft.obj("layout") }
     func loadPosts() { run { self.posts = try await self.api.call("/posts?cityId=\(self.city?.str("id") ?? "")").rows(); self.route = "posts" } }
