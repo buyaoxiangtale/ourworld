@@ -219,7 +219,8 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(user.str("name")).font(ourFont(32)).fontWeight(.semibold)
                     headerBadges(user)
-                    if (service && user.has("experienceYears")) || !user.strings("languages").isEmpty { Text([service && user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs") : "", user.strings("languages").prefix(3).joined(separator: " / ")].filter { !$0.isEmpty }.joined(separator: " · ")).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted) }
+                    let languages = user.strings("languages").prefix(3).joined(separator: " / ")
+                    if !languages.isEmpty { Text(languages).font(ourFont(14)).foregroundStyle(OWVisual.inkMuted) }
                     if service && user.has("priceRange") { Text(travelPriceRange(user.obj("priceRange"), s.locale)).font(ourFont(16)).fontWeight(.semibold).foregroundStyle(OWVisual.accent) }
                 }
                 if owner, !bannerDismissed, completeness(user) < 100 { completenessBanner(user) }
@@ -280,9 +281,6 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
         let age = profileAgeLabel(user, s.locale)
         if !age.isEmpty { chips.append(ProfileChip(value: age, placeholder: "", redDot: false)) }
         if cities.isEmpty { chips.append(ProfileChip(value: nil, placeholder: s.t("服务城市", "Service cities"), redDot: false)) } else { chips += cities.map { ProfileChip(value: $0, placeholder: "", redDot: false) } }
-        if canOfferServices(user) {
-            if user.has("experienceYears") { chips.append(ProfileChip(value: s.t("\(user.int("experienceYears")) 年经验", "\(user.int("experienceYears")) yrs experience"), placeholder: "", redDot: false)) } else { chips.append(ProfileChip(value: nil, placeholder: s.t("从业年限", "Years of experience"), redDot: false)) }
-        }
         if languages.isEmpty { chips.append(ProfileChip(value: nil, placeholder: s.t("语言", "Languages"), redDot: false)) } else { chips += languages.map { ProfileChip(value: $0, placeholder: "", redDot: false) } }
         if canOfferServices(user) {
             if user.has("priceRange") { chips.append(ProfileChip(value: travelPriceRange(user.obj("priceRange"), s.locale), placeholder: "", redDot: false)) } else { chips.append(ProfileChip(value: nil, placeholder: s.t("报价区间", "Price range"), redDot: true)) }

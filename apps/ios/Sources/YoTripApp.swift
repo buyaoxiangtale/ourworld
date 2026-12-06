@@ -328,7 +328,6 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var gender = ""
     @State private var age = ""
     @State private var quote = ""
-    @State private var years = ""
     @State private var languages = ""
     @State private var priceMin = ""
     @State private var priceMax = ""
@@ -359,7 +358,6 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
             Input(label: s.t("语言，逗号分隔", "Languages, comma separated"), value: $languages)
             if service {
                 Input(label: s.t("展示报价", "Displayed quote"), value: $quote)
-                Input(label: s.t("从业年限（年）", "Years of experience"), value: $years)
                 Input(label: s.t("报价下限", "Price from"), value: $priceMin)
                 Input(label: s.t("报价上限", "Price to"), value: $priceMax)
                 Picker(s.t("币种", "Currency"), selection: $priceCurrency) { ForEach(["USD", "CNY", "EUR", "GBP", "JPY"], id: \.self) { code in Text(code).tag(code) } }
@@ -379,7 +377,6 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
                 payload["school"] = school.trimmingCharacters(in: .whitespacesAndNewlines)
                 if educationLevel.isEmpty { payload["educationLevel"] = NSNull() } else { payload["educationLevel"] = educationLevel }
                 if service { payload["quote"] = quote }
-                if service, let value = Int(years), (0...90).contains(value) { payload["experienceYears"] = value }
                 let languageList = languages.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 if !languageList.isEmpty { payload["languages"] = languageList }
                 if service, let minimum = Double(priceMin), let maximum = Double(priceMax), minimum >= 0, maximum >= minimum, maximum <= 1_000_000 { payload["priceRange"] = ["min": minimum, "max": maximum, "currency": priceCurrency, "unit": priceUnit] }
@@ -401,7 +398,6 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
             school = currentProfileDetails(s).str("school"); educationLevel = currentProfileDetails(s).str("educationLevel")
             quote = s.user?.str("quote") ?? ""
             let range = s.user?.obj("priceRange") ?? [:]
-            years = (s.user?.has("experienceYears") ?? false) ? String(s.user?.int("experienceYears") ?? 0) : ""
             languages = s.user?.strings("languages").joined(separator: ",") ?? ""
             priceMin = range.has("min") ? travelNumber(range.dbl("min")) : ""
             priceMax = range.has("max") ? travelNumber(range.dbl("max")) : ""

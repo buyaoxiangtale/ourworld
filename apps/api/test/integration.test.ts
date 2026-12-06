@@ -731,15 +731,15 @@ test('conversation list preferences are private, preserve read positions, and do
 test('profile cities and languages are public throughout service review',async()=>{
  const cityId='city-paris';
  const priceRange={min:0,max:120.25,currency:'CNY',unit:'day'};
- const settings={cityIds:[cityId],languages:['English'],experienceYears:0,priceRange,quote:'Includes transport'};
+ const settings={cityIds:[cityId],languages:['English'],priceRange,quote:'Includes transport'};
  const save=async(patch:unknown)=>{
   const response=await request('PATCH','/me',tokenC,patch);
   assert.equal(response.statusCode,200,response.body);
   return response.json();
  };
  await save({cityIds:settings.cityIds,languages:settings.languages,signature:'Walking notes'});
- await query('UPDATE users SET quote=$2,price_range=$3,experience_years=$4 WHERE id=$1',[c,settings.quote,JSON.stringify(priceRange),settings.experienceYears]);
- for(const patch of [{priceRange}, {quote:'Changed'}, {experienceYears:3}, {priceRange:null,name:'Rejected batch'}]){
+ await query('UPDATE users SET quote=$2,price_range=$3,experience_years=0 WHERE id=$1',[c,settings.quote,JSON.stringify(priceRange)]);
+ for(const patch of [{priceRange}, {quote:'Changed'}, {priceRange:null,name:'Rejected batch'}]){
   const denied=await request('PATCH','/me',tokenC,patch);
   assert.equal(denied.statusCode,403,denied.body);
   assert.equal(denied.json().code,'VERIFICATION_REQUIRED');
@@ -775,7 +775,8 @@ test('profile cities and languages are public throughout service review',async()
  const checkFields=(profile:any,serviceVisible:boolean)=>{
   assert.deepEqual(profile.cityIds,settings.cityIds);
   assert.deepEqual(profile.languages,settings.languages);
-  for(const key of ['experienceYears','priceRange','quote'] as const){
+  assert.equal(Object.hasOwn(profile,'experienceYears'),false);
+  for(const key of ['priceRange','quote'] as const){
    if(serviceVisible)assert.deepEqual(profile[key],settings[key]);
    else assert.equal(Object.hasOwn(profile,key),false,key);
   }
@@ -837,8 +838,9 @@ test('profile cities and languages are public throughout service review',async()
  assert.equal(await decide(await apply('guide'),'approved'),200);
  assert.equal(await decide(superseded,'approved'),409);
  await checkVisibility('approved','guide');
- assert.deepEqual((await save({...settings,experienceYears:1})).priceRange,priceRange);
- await save({experienceYears:settings.experienceYears});
+ const legacySave=await save({...settings,experienceYears:1});
+ checkFields(legacySave,true);
+ assert.equal((await one('SELECT experience_years FROM users WHERE id=$1',[c]))?.experience_years,0);
  const created=await request('POST','/packages',tokenC,service);
  assert.equal(created.statusCode,200,created.body);
  const draftId=created.json().id;
@@ -929,6 +931,45 @@ test('comments store @ as text and only notify the story author',async()=>{
  assert.equal(inbox.statusCode,200,inbox.body);
  assert.deepEqual(inbox.json(),{items:[],nextCursor:null});
  assert.equal((await request('GET','/activity/unread',tokenC)).json().comments,0);
+});
+
+test('story comment replies are threaded, idempotent and notify the comment author',async()=>{
+ const createStory=async()=>{
+  const result=await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Reply fixture',body:'Walking the river'});
+  assert.equal(result.statusCode,200,result.body);
+  return `/posts/${result.json().id}/comments`;
+ };
+ const path=await createStory();
+ const otherPath=await createStory();
+ const root=(await request('POST',path,tokenB,{body:'Can you recommend a route?'})).json();
+ const unrelated=(await request('POST',otherPath,tokenB,{body:'Different story'})).json();
+ const replyPath=`${path}/${root.id}/replies`;
+ const input={body:'Start by the river',requestId:randomUUID().replaceAll('-','')};
+ assert.equal((await request('POST',`${path}/${unrelated.id}/replies`,tokenC,input)).statusCode,404);
+ assert.equal((await request('POST',replyPath,tokenUnverified,input)).statusCode,403);
+ const response=await request('POST',replyPath,tokenC,input);
+ assert.equal(response.statusCode,200,response.body);
+ const reply=response.json();
+ assert.equal(reply.parentId,root.id);
+ assert.equal((await request('POST',replyPath,tokenC,input)).json().id,reply.id);
+ assert.equal((await request('POST',path,tokenC,input)).statusCode,409);
+ const nested=await request('POST',`${path}/${reply.id}/replies`,tokenB,{body:'Thank you!'});
+ assert.equal(nested.statusCode,200,nested.body);
+ assert.equal(nested.json().parentId,reply.id);
+ const page=(await request('GET',path+'?replies=1',tokenA)).json();
+ assert.equal(page.repliesEnabled,true);
+ assert.equal(page.total,3);
+ assert.deepEqual(page.items.map((comment: any)=>[comment.id,comment.parentId]),[[root.id,undefined],[reply.id,root.id],[nested.json().id,reply.id]]);
+ assert.deepEqual(await query('SELECT recipient_id,kind FROM user_activity WHERE comment_id=$1',[reply.id]),[
+  {recipient_id:b,kind:'comment'},
+ ]);
+ const inbox=(await request('GET','/activity?category=comments',tokenB)).json();
+ assert.deepEqual(inbox.items.find((item:any)=>item.comment?.id===reply.id).comment,{id:reply.id,body:input.body,parentId:root.id});
+ assert.equal((await request('DELETE',`${path}/${root.id}`,tokenB)).statusCode,200);
+ assert.equal((await request('POST',replyPath,tokenC,{body:'Reply to a deleted comment'})).statusCode,404);
+ const remaining=(await request('GET',path,tokenC)).json();
+ assert.equal(remaining.total,2);
+ assert.equal(remaining.items[0].id,reply.id);
 });
 
 test('a private chat friend request only becomes mutual after the recipient accepts it',async()=>{

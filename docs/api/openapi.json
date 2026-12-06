@@ -889,14 +889,6 @@
                       "unit"
                     ]
                   },
-                  "experienceYears": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "minimum": 0,
-                    "maximum": 90
-                  },
                   "languages": {
                     "type": "array",
                     "items": {
@@ -4042,6 +4034,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "replies",
+            "in": "query",
+            "schema": {
+              "const": "1"
+            },
+            "description": "Return the replies capability flag"
           }
         ],
         "responses": {
@@ -4068,6 +4068,9 @@
                       "type": "integer",
                       "minimum": 0,
                       "description": "Total comments visible to the viewer. Returned on the first page."
+                    },
+                    "repliesEnabled": {
+                      "const": true
                     }
                   },
                   "required": [
@@ -4122,6 +4125,101 @@
         "parameters": [
           {
             "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostComment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{32}$",
+                    "description": "Reuse the same request ID to retry a creation with the same content."
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{id}/comments/{commentId}/replies": {
+      "post": {
+        "operationId": "POST_posts_id_comments_commentId_replies",
+        "tags": [
+          "posts"
+        ],
+        "summary": "POST /posts/:id/comments/:commentId/replies",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
             "in": "path",
             "required": true,
             "schema": {
@@ -7153,11 +7251,6 @@
               "unit"
             ]
           },
-          "experienceYears": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 90
-          },
           "languages": {
             "type": "array",
             "items": {
@@ -7322,6 +7415,10 @@
           },
           "body": {
             "type": "string"
+          },
+          "parentId": {
+            "type": "string",
+            "description": "Opaque resource identifier"
           },
           "author": {
             "$ref": "#/components/schemas/User"
@@ -7714,6 +7811,10 @@
               },
               "body": {
                 "type": "string"
+              },
+              "parentId": {
+                "type": "string",
+                "description": "Opaque resource identifier"
               }
             },
             "required": [

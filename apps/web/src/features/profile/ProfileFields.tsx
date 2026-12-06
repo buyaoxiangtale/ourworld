@@ -7,14 +7,29 @@ import {errorMessage} from '../../hooks';
 import {unitLabels} from '../../i18n';
 import {Button,ErrorBox,Modal,SaveCancelButtons,SaveClearButtons,type SaveClearAction} from '../../ui';
 
-export type BasicProfileField='name'|'signature'|'gender'|'age'|'years'|'quote'|'price';
+export type BasicProfileField='name'|'signature'|'gender'|'age'|'quote'|'price';
 type DetailsPatch=Partial<Pick<User,'name'|'signature'|'quote'>> & {
- gender?:Gender|null;age?:number|null;experienceYears?:number|null;priceRange?:PriceRange|null;
+ gender?:Gender|null;age?:number|null;priceRange?:PriceRange|null;
 };
 const genderLabels:Record<Gender,Localized>={
  male:{zh:'男',en:'Male'},female:{zh:'女',en:'Female'},other:{zh:'其他',en:'Other'},
 };
 export const genderText=(value:Gender|undefined,locale:Locale)=>value?genderLabels[value]?.[locale]??'':'';
+
+export function PriceUnitSelect({value,onChange,disabled=false,allowEmpty=false}:{
+ value:string;onChange:(value:string)=>void;disabled?:boolean;allowEmpty?:boolean;
+}){
+ const {t,locale}=useApp();
+ const label=t('计价单位','Per');
+ const legacyUnit=value&&!PRICE_UNITS.some(unit=>unit===value);
+ return <label>{label}
+  <select aria-label={label} value={value} disabled={disabled} onChange={event=>onChange(event.target.value)}>
+   {allowEmpty&&<option value="">{t('选择计价单位','Choose a unit')}</option>}
+   {legacyUnit&&<option value={value} disabled>{value}</option>}
+   {PRICE_UNITS.map(unit=><option key={unit} value={unit}>{unitLabels[unit][locale==='zh'?0:1]}</option>)}
+  </select>
+ </label>;
+}
 
 export function ProfileFieldSheet({title,onClose,children,hidden=false}:{
  title:string;onClose:()=>void;children:ReactNode;hidden?:boolean;
@@ -75,9 +90,8 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
   signature:{label:t('个性签名','Profile signature'),value:user.signature??'',maxLength:100},
   gender:{label:t('性别','Gender'),value:user.gender??'',maxLength:0},
   age:{label:t('年龄','Age'),value:user.age?.toString()??'',maxLength:3},
-  years:{label:t('从业年限','Experience'),value:user.experienceYears?.toString()??'',maxLength:2},
-  quote:{label:t('服务报价说明','Rate note'),value:user.quote??'',maxLength:100},
-  price:{label:t('报价区间','Rates'),value:'',maxLength:0},
+  quote:{label:t('服务范围','Service scope'),value:user.quote??'',maxLength:100},
+  price:{label:t('服务价格','Service pricing'),value:'',maxLength:0},
  };
  const {label,value:initialValue,maxLength}=fields[field];
  const [value,setValue]=useState(initialValue);
@@ -104,32 +118,28 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
  };
  if(field==='price')return <ProfileRateEditor initial={user.priceRange} pending={pending} error={error}
   onSave={(rate,action)=>void save({priceRange:rate},action)} onClose={close}/>;
- const years=field==='years';
  const age=field==='age';
  const gender=field==='gender';
- const numeric=years||age;
- const minimum=age?1:0;
- const maximum=age?MAX_PROFILE_AGE:90;
  const cleaned=value.trim();
  const number=cleaned===''?null:Number(cleaned);
- const invalidNumber=numeric&&number!==null&&(!Number.isInteger(number)||number<minimum||number>maximum);
+ const invalidNumber=age&&number!==null&&(!Number.isInteger(number)||number<1||number>MAX_PROFILE_AGE);
  const invalid=field==='name'&&!cleaned||invalidNumber;
  const patch:DetailsPatch=gender?{gender:GENDERS.find(option=>option===value)??null}:
-  age?{age:number}:years?{experienceYears:number}:{[field]:cleaned};
- const clearPatch=age?{age:null}:years?{experienceYears:null}:field==='quote'?{quote:''}:undefined;
+  age?{age:number}:{[field]:cleaned};
+ const clearPatch=age?{age:null}:field==='quote'?{quote:''}:undefined;
  return <ProfileFieldSheet title={label} onClose={close}>
   <form className="form-stack" onSubmit={event=>{event.preventDefault();if(!invalid)void save(patch);}}>
    {gender?<select aria-label={label} value={value} disabled={busy} onChange={event=>setValue(event.target.value)}>
     <option value="">{t('暂不填写','Prefer not to say')}</option>
     {GENDERS.map(option=><option key={option} value={option}>{genderText(option,locale)}</option>)}
    </select>:<DockedProfileInput aria-label={label} value={value} disabled={busy} required={field==='name'} maxLength={maxLength}
-    placeholder={field==='quote'?t('例如：含交通与讲解','e.g. transport and guiding included'):undefined}
-    type={numeric?'number':'text'} min={numeric?minimum:undefined} max={numeric?maximum:undefined}
-    inputMode={numeric?'numeric':undefined} enterKeyHint="done" onChange={event=>setValue(event.target.value)}/>}
-   {invalidNumber&&<ErrorBox message={t(`请输入 ${minimum} 到 ${maximum} 的整数。`,`Enter a whole number from ${minimum} to ${maximum}.`)}/>}
+    placeholder={field==='quote'?t('例如：城市导览、路线规划','e.g. city tours and itinerary planning'):undefined}
+    type={age?'number':'text'} min={age?1:undefined} max={age?MAX_PROFILE_AGE:undefined}
+    inputMode={age?'numeric':undefined} enterKeyHint="done" onChange={event=>setValue(event.target.value)}/>}
+   {invalidNumber&&<ErrorBox message={t(`请输入 1 到 ${MAX_PROFILE_AGE} 的整数。`,`Enter a whole number from 1 to ${MAX_PROFILE_AGE}.`)}/>}
    <ErrorBox message={error}/>
    {clearPatch?<SaveClearButtons pending={pending} saveDisabled={invalid} onClear={()=>void save(clearPatch,'clear')}
-    clearLabel={age?t('清空','Clear'):undefined}/>:
+    clearLabel={t('清空','Clear')}/>:
     <SaveCancelButtons busy={busy} saveDisabled={invalid} onCancel={close}/>}
   </form>
  </ProfileFieldSheet>;
@@ -138,7 +148,7 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
 function ProfileRateEditor({initial,pending,error,onSave,onClose}:{
  initial?:PriceRange;pending:SaveClearAction|null;error:string;onSave:(rate:PriceRange|null,action?:SaveClearAction)=>void;onClose:()=>void;
 }){
- const {t,locale}=useApp();
+ const {t}=useApp();
  const busy=pending!==null;
  const [bounds,setBounds]=useState({min:initial?.min?.toString()??'',max:initial?.max?.toString()??''});
  const [currency,setCurrency]=useState<Currency|''>(initial?.currency??'');
@@ -156,7 +166,7 @@ function ProfileRateEditor({initial,pending,error,onSave,onClose}:{
   requestAnimationFrame(()=>boundTrigger.current?.focus({preventScroll:true}));
  };
  return <>
-  <ProfileFieldSheet title={t('报价区间','Rates')} onClose={onClose} hidden={!!editing}>
+  <ProfileFieldSheet title={t('服务价格','Service pricing')} onClose={onClose} hidden={!!editing}>
    <form className="form-stack" onSubmit={event=>{
     event.preventDefault();
     if(absent)onSave(null);
@@ -165,20 +175,18 @@ function ProfileRateEditor({initial,pending,error,onSave,onClose}:{
     <div className="profile-rate-actions">
      {(['min','max'] as const).map(bound=><Button key={bound} type="button" kind="secondary" disabled={busy} aria-haspopup="dialog"
       aria-label={boundLabels[bound]} onClick={event=>{boundTrigger.current=event.currentTarget;setDraft(bounds[bound]);setEditing(bound);}}>
-      <span>{boundLabels[bound]}</span><strong>{bounds[bound]||t('填写','Add')}</strong>
+      <span>{boundLabels[bound]}</span>{bounds[bound]&&<strong>{bounds[bound]}</strong>}
      </Button>)}
     </div>
     <div className="form-columns">
      <label>{t('币种','Currency')}<select aria-label={t('币种','Currency')} value={currency} disabled={busy} onChange={event=>setCurrency(event.target.value as Currency|'')}>
       <option value="">{t('选择币种','Choose currency')}</option>{CURRENCIES.map(code=><option key={code}>{code}</option>)}
      </select></label>
-     <label>{t('计价单位','Per')}<select aria-label={t('计价单位','Per')} value={unit} disabled={busy} onChange={event=>setUnit(event.target.value as PriceUnit|'')}>
-      <option value="">{t('选择计价单位','Choose a unit')}</option>{PRICE_UNITS.map(value=><option key={value} value={value}>{unitLabels[value][locale==='zh'?0:1]}</option>)}
-     </select></label>
+     <PriceUnitSelect value={unit} disabled={busy} allowEmpty onChange={value=>setUnit(value as PriceUnit|'')}/>
     </div>
     {invalid&&<ErrorBox message={t('请填写完整的区间、币种和计价单位，下限需小于或等于上限。','Complete the range, currency and unit. The minimum must not exceed the maximum.')}/>}
     <ErrorBox message={error}/>
-    <SaveClearButtons pending={pending} saveDisabled={invalid||absent&&!initial} onClear={()=>onSave(null,'clear')}/>
+    <SaveClearButtons pending={pending} saveDisabled={invalid||absent&&!initial} onClear={()=>onSave(null,'clear')} clearLabel={t('清空','Clear')}/>
    </form>
   </ProfileFieldSheet>
   {editing&&<ProfileFieldSheet title={boundLabels[editing]} onClose={closeBound}>

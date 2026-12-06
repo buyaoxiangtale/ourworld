@@ -10,6 +10,7 @@ import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, Pag
 import { formatDate } from './i18n';
 import { SlidePresence } from './SlidePresence';
 import { StoryText, CommentText } from './features/stories/StoryText';
+import { groupStoryComments } from './features/stories/comment-threads';
 import './stories.css';
 type StoriesProps={city?:Place;onClose?:()=>void;userId?:string;initialStory?:Post;active?:boolean;savedJournal?:boolean;
  profileJournal?:{name:string;onOpenProfile:(id:string)=>void}};
@@ -666,16 +667,16 @@ function StoryGallery({images,previews}:{images:string[];previews?: (string|null
  </div>;
 }
 
-function StoryCommentInput({value,onChange,onSend,keyboardOpen}:{
- value:string;onChange:(value:string)=>void;onSend:()=>void;keyboardOpen:boolean;
+function StoryCommentInput({value,onChange,onSend,keyboardOpen,replying}:{
+ value:string;onChange:(value:string)=>void;onSend:()=>void;keyboardOpen:boolean;replying:boolean;
 }){
  const {t}=useApp();
  const input=useRef<HTMLInputElement>(null);
  const webkitTouch=!!window.visualViewport&&navigator.maxTouchPoints>0&&CSS.supports('-webkit-touch-callout','none');
  const [phase,setPhase]=useState<'idle'|'opening'|'editing'>('idle');
  const keyboardWasOpen=useRef(false);
- const placeholder=t('说说你的想法…','Add a comment…');
- const label=t('写评论','Write a comment');
+ const placeholder=replying?t('写下你的回复…','Write a reply…'):t('说说你的想法…','Add a comment…');
+ const label=replying?t('写回复','Write a reply'):t('写评论','Write a comment');
  useLayoutEffect(()=>{
   if(!webkitTouch)return;
   if(!keyboardOpen&&keyboardWasOpen.current&&input.current===document.activeElement){
@@ -735,7 +736,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const details=useLoad(()=>initialPost&&initialPost.editedAt===undefined?Promise.resolve(initialPost):api<Post>(path),[postId,user?.id]);
  useLayoutEffect(()=>{if(details.data)onPostLoaded(details.data);},[details.data,onPostLoaded]);
  const commentsPath=path+'/comments';
- const comments=useLoad(()=>api<PostCommentsPage>(commentsPath),[postId,user?.id]);
+ const comments=useLoad(()=>api<PostCommentsPage>(commentsPath+'?replies=1'),[postId,user?.id]);
  const saveCountId=useId(),commentCountId=useId(),commentsHeadingId=useId();
  const [olderComments,setOlderComments]=useState<Page<PostComment>|null>(null);
  const [olderError,setOlderError]=useState(''),[olderBusy,setOlderBusy]=useState(false);
@@ -744,6 +745,9 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const [likingComments,setLikingComments]=useState<string[]>([]);
  const post=details.data??initialPost;
  const [body,setBody]=useState('');
+ const [replyDraft,setReplyDraft]=useState<{target:PostComment;body:string}|null>(null);
+ const composerField=useRef<HTMLDivElement>(null);
+ const commentBody=replyDraft?.body??body;
  const [savingPost,setSavingPost]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[report,setReport]=useState(false);
  const [editing,setEditing]=useState(false),[deleting,setDeleting]=useState<'post'|PostComment|null>(null);
@@ -752,7 +756,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const readerLayer=useRef<HTMLDivElement>(null);
  const {keyboardOpen}=useStoryKeyboard(!editing&&!unavailable&&!details.error,{readerLayer:inProfile?readerLayer:undefined});
  const commentsHeading=useRef<HTMLHeadingElement>(null);
- const revealSavedComment=useRef(false);
+ const revealSavedComment=useRef<string>(undefined);
  const revealedNotification=useRef(false);
  useLayoutEffect(()=>{
   if(!commentId||!comments.data||!post||revealedNotification.current)return;
@@ -773,10 +777,10 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
   });
  };
  useLayoutEffect(()=>{
-  if(!revealSavedComment.current||!comments.data)return;
-  revealSavedComment.current=false;
-  const scrollPanel=commentsHeading.current?.closest('.modal-body');
-  if(scrollPanel)scrollPanel.scrollTop=scrollPanel.scrollHeight;
+  const id=revealSavedComment.current;
+  if(!id||!comments.data)return;
+  revealSavedComment.current=undefined;
+  commentsHeading.current?.parentElement?.querySelector(`[data-comment-id="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
  },[comments.data]);
  const layerClass=`story-window story-reader-layer${inProfile?' profile-story-window':''}`;
  const renderReader=(reader:React.ReactNode)=>inProfile?reader:createPortal(reader,appViewport.current??document.body);
@@ -834,21 +838,32 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    if(isMissing(e)){refreshComments();details.reload();}
   }finally{pendingCommentLikes.current.delete(id);setLikingComments([...pendingCommentLikes.current]);}
  };
+ const startReply=(target:PostComment)=>{
+  if(busy||olderLoading.current||!requireAuth())return;
+  flushSync(()=>setReplyDraft(current=>current?.target.id===target.id?current:{target,body:''}));
+  const trigger=composerField.current?.querySelector<HTMLButtonElement>('.story-comment-trigger:not([aria-hidden])');
+  if(trigger)trigger.click();
+  else composerField.current?.querySelector('input')?.focus({preventScroll:true});
+ };
  const saveComment=async()=>{
-  if(!body.trim()||busy||savingComment.current||olderLoading.current||!requireAuth())return;
+  if(!commentBody.trim()||busy||savingComment.current||olderLoading.current||!requireAuth())return;
   savingComment.current=true;setBusy(true);setError('');
   try{
-   const data={body:body.trim()};
-   const saved=await send<PostComment>(commentsPath,{...data,requestId:requests.idFor(data)});
-   requests.complete(data);
-   revealSavedComment.current=true;
+   const parentId=replyDraft?.target.id;
+   const endpoint=parentId?`${commentsPath}/${encodeURIComponent(parentId)}/replies`:commentsPath;
+   const data={body:commentBody.trim()};
+   const request={...data,parentId};
+   const saved=await send<PostComment>(endpoint,{...data,requestId:requests.idFor(request)});
+   requests.complete(request);
+   revealSavedComment.current=saved.id;
    comments.setData(current=>{
     if(!current)return current;
     const exists=current.items.some(item=>item.id===saved.id)||olderComments?.items.some(item=>item.id===saved.id);
     return {...current,items:[...current.items.filter(item=>item.id!==saved.id),saved],
      total:current.total===undefined||exists?current.total:current.total+1};
    });
-   setBody('');
+   if(parentId)setReplyDraft(current=>current?.target.id===parentId&&current.body===commentBody?null:current);
+   else setBody(current=>current===commentBody?'':current);
   }catch(e){
    setError(errorMessage(e));
    if(isMissing(e)){details.reload();refreshComments();}
@@ -861,6 +876,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    await send(deleting==='post'?path:`${commentsPath}/${encodeURIComponent(deleting.id)}`,undefined,'DELETE');
    if(deleting==='post'){onPostRemoved();return;}
    removeComment(deleting.id);
+   setReplyDraft(current=>current?.target.id===deleting.id?null:current);
    setDeleting(null);
   }catch(e){
    if(isMissing(e)&&deleting==='post'){setUnavailable(true);setDeleting(null);onReload();}
@@ -882,10 +898,17 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  </Modal>;
  const commentComposer=<div className="story-comment-composer">
   <ErrorBox message={deleting?'':error}/>
+  {replyDraft&&<div className="story-reply-context">
+   <span>{t(`回复 ${authorName(replyDraft.target.author)}`,`Replying to ${authorName(replyDraft.target.author)}`)}</span>
+   <IconButton type="button" label={t('取消回复','Cancel reply')} disabled={busy} onClick={()=>setReplyDraft(null)}><X size={16}/></IconButton>
+  </div>}
   <div className="story-interactions">
-   {comments.data&&!comments.error&&<div className="comment-form">
-   <StoryCommentInput value={body} onChange={setBody} onSend={()=>void saveComment()} keyboardOpen={keyboardOpen}/>
-   {body.trim()&&<IconButton type="button" onClick={()=>void saveComment()} disabled={busy||olderBusy} label={t('发送','Send')}><Send size={18}/></IconButton>}
+   {comments.data&&!comments.error&&<div className="comment-form" ref={composerField}>
+   <StoryCommentInput value={commentBody} onChange={value=>{
+    if(replyDraft)setReplyDraft({...replyDraft,body:value});
+    else setBody(value);
+   }} onSend={()=>void saveComment()} keyboardOpen={keyboardOpen} replying={!!replyDraft}/>
+   {commentBody.trim()&&<IconButton type="button" onClick={()=>void saveComment()} disabled={busy||olderBusy} label={t('发送','Send')}><Send size={18}/></IconButton>}
   </div>}
    <button className="story-detail-like" aria-label={t('喜欢','Like')} aria-pressed={!!reaction.liked} disabled={liking||(inProfile&&!!user&&details.loading)} onClick={()=>onLike(reaction)}>
     <Heart size={20} fill={reaction.liked?'currentColor':'none'}/>{reaction.likes}
@@ -942,18 +965,23 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    <ErrorBox message={comments.error} retry={refreshComments}/>
    {olderCursor&&!comments.error&&<Button kind="ghost" busy={olderBusy} disabled={busy} onClick={()=>void loadOlder()}>{t('加载较早的评论','Load earlier comments')}</Button>}
    <ErrorBox message={olderError}/>
-   {visibleComments.map(item=>{
+   {groupStoryComments(visibleComments).map(({item,parent,indented})=>{
     const authorId=item.author?.id;
     const name=authorName(item.author);
     const avatar=<Avatar src={item.author?.avatar} name={name} size="small"/>;
-    return <div className="comment" key={item.id} data-comment-id={item.id} data-activity-target={item.id===commentId||undefined}>
+    return <div className={`comment${indented?' story-thread-reply':''}`} key={item.id} data-comment-id={item.id} data-activity-target={item.id===commentId||undefined}>
      {authorId?<button type="button" className="story-comment-avatar"
       aria-label={t(`查看 ${name} 的主页`,`View ${name}’s profile`)} onClick={()=>openAuthorProfile(authorId)}>{avatar}</button>:
       <span className="story-comment-avatar">{avatar}</span>}
      <div className="story-comment-content">
       <strong>{name}</strong>
+      {item.parentId&&<span className="story-reply-to">{parent?t(`回复 ${authorName(parent.author)}`,`Reply to ${authorName(parent.author)}`):t('回复评论','Reply to a comment')}</span>}
       <CommentText id={item.id} body={item.body}/>
-      <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
+      <div className="story-comment-byline">
+       <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
+       {comments.data?.repliesEnabled&&<button className="story-reply-action" type="button" disabled={busy||olderBusy}
+        onClick={()=>startReply(item)}>{t('回复','Reply')}</button>}
+      </div>
      </div>
      {item.likes!==undefined&&<button type="button" className="story-comment-like" aria-pressed={!!item.liked}
       aria-label={t(`点赞评论，${item.likes} 个赞`,`Like comment, ${item.likes} likes`)}

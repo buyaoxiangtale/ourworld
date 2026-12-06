@@ -187,14 +187,14 @@ try{
   await educationChip.getByText('学校与学历',{exact:true}).waitFor();
   check(await educationChip.evaluate(el=>getComputedStyle(el).borderTopStyle)==='dashed',`${width}: cleared education shows a dashed placeholder`);
   for(const [chipKey,title,patch] of [
-   ['cities','所在城市',{cityIds:[]}],['years','从业年限',{experienceYears:null}],
-   ['languages','服务语言',{languages:[]}],['price','报价区间',{priceRange:null}],['quote','服务报价说明',{quote:''}],
+   ['cities','所在城市',{cityIds:[]}],
+   ['languages','语言',{languages:[]}],['price','服务价格',{priceRange:null}],['quote','服务范围',{quote:''}],
   ]){
    const chip=page.locator(`button[data-profile-chip="${chipKey}"]`);
    check(await chip.evaluate(el=>!el.classList.contains('is-empty')),`${width}: ${chipKey} starts filled`);
    await chip.click();
    const dialog=page.getByRole('dialog',{name:title,exact:true});
-   const clearAction=dialog.getByRole('button',{name:['cities','languages'].includes(chipKey)?'清空':'清空资料',exact:true});
+   const clearAction=dialog.getByRole('button',{name:'清空',exact:true});
    await dialog.evaluate(element=>Promise.allSettled(element.getAnimations().map(animation=>animation.finished)));
    const [left,right]=await Promise.all([dialog.getByRole('button',{name:'保存',exact:true}).boundingBox(),clearAction.boundingBox()]);
    check(left.x+left.width<right.x&&Math.abs(left.y-right.y)<1,`${width}: ${chipKey} uses the same two-button layout`);

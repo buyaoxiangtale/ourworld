@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import sharp from 'sharp';
 import {chromium,webkit} from 'playwright';
 import {expect} from '@playwright/test';
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';const out=resolve('artifacts/profile-sheet-position');await mkdir(out,{recursive:true});
@@ -35,7 +36,8 @@ try{
   });
   const page=await context.newPage();page.setDefaultTimeout(10000);await page.goto(base);await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
   const overview=page.locator('.owner-overview');
-  await expect(overview.locator('[data-profile-chip]')).toHaveCount(5);
+  await expect(overview.locator('[data-profile-chip]')).toHaveCount(4);
+  await expect(overview.locator('[data-profile-chip="years"]')).toHaveCount(0);
   await expect(overview.locator('[data-profile-chip="cities"]')).toHaveText('巴黎');
   await expect(overview.locator('[data-profile-chip="languages"]')).toHaveText('英语');
   await expect(overview.locator('.profile-journey-stats dd')).toHaveCount(2);
@@ -60,7 +62,7 @@ try{
   await expect(editProfile).toBeVisible();
   await checkPhotos('leaving edit mode');
   await editProfile.click();
-  await expect(overview.locator('button:is([data-profile-chip="years"],[data-profile-chip="price"],[data-profile-chip="quote"])')).toHaveCount(3);
+  await expect(overview.locator('button:is([data-profile-chip="price"],[data-profile-chip="quote"])')).toHaveCount(2);
   for(const field of ['cities','languages']){
    await expect(overview.locator(`button[data-profile-chip="${field}"]`)).toHaveCSS('border-top-style','none');
   }
@@ -228,17 +230,10 @@ try{
    await expect(signatureDialog).toBeHidden();
    assert.deepEqual(patches.slice(-2),Array(2).fill({signature:'留在输入框的签名'}));
 
-   await page.getByRole('button',{name:'编辑 从业年限'}).click();
-   const [yearsDialog,years]=await centeredField('从业年限','spinbutton');
-   await years.fill('8');
-   await yearsDialog.getByRole('button',{name:'关闭',exact:true}).click();
-   await expect(yearsDialog).toBeHidden();
-   assert.equal(user.experienceYears,4);
-   assert.equal(patches.length,2);
-
-   await page.getByRole('button',{name:'编辑 报价区间'}).click();
-   const rates=page.getByRole('dialog',{name:'报价区间',exact:true});
+   await page.getByRole('button',{name:'编辑 服务价格'}).click();
+   const rates=page.getByRole('dialog',{name:'服务价格',exact:true});
    await checkCentered(rates);
+   await expect(rates.getByLabel('计价单位',{exact:true}).locator('option:not([value=""])')).toHaveText(['小时','半日','天','次']);
    for(const [title,value] of [['报价下限','200'],['报价上限','250.25']]){
     await rates.getByRole('button',{name:title,exact:true}).click();
     const [dialog,field]=await centeredField(title,'spinbutton');
@@ -251,8 +246,8 @@ try{
    await rates.getByRole('button',{name:'保存',exact:true}).click();
    await expect(rates).toBeHidden();
    assert.deepEqual(patches.at(-1),{priceRange:{min:200,max:250.25,currency:'CNY',unit:'day'}});
-   check(true,'signature, years and rate bounds stay centered through keyboard transitions, with independent and atomic saves');
-   for(const [button,title] of [['编辑 语言','服务语言'],['编辑 所在城市','所在城市']]){
+   check(true,'signature and rate bounds stay centered through keyboard transitions, with independent and atomic saves');
+   for(const [button,title] of [['编辑 语言','语言'],['编辑 所在城市','所在城市']]){
     await page.getByRole('button',{name:button,exact:true}).click();
     const picker=page.getByRole('dialog',{name:title,exact:true});
     await checkKeyboard(picker);
@@ -274,6 +269,27 @@ try{
    await page.getByRole('button',{name:'我的服务套餐',exact:true}).click();
    await page.getByRole('button',{name:'发布服务',exact:true}).click();
    const service=page.getByRole('dialog',{name:'服务详情',exact:true});
+   const packageManager=page.locator('.service-packages-dialog');
+   await expect(packageManager).toHaveCSS('visibility','visible');
+   const packageTitle=service.getByLabel('名称',{exact:true});
+   await packageTitle.tap();
+   await setKeyboardViewport(390,42,'resize');
+   await checkCentered(service);
+   await expect(packageManager).toHaveCSS('visibility','hidden');
+   const keyboardEdge=await page.evaluate(()=>{
+    const frame=document.querySelector('.app-frame');
+    const shield=getComputedStyle(frame,'::after');
+    const pageColor=getComputedStyle(document.querySelector('.owner-profile-page')).backgroundColor;
+    return {top:parseFloat(shield.top),height:parseFloat(shield.height),color:shield.backgroundColor,pageColor};
+   });
+   assert.equal(keyboardEdge.top,432);
+   assert.ok(keyboardEdge.height>=844-390);
+   assert.equal(keyboardEdge.color,keyboardEdge.pageColor);
+   const patch=await page.screenshot({scale:'css',clip:{x:Math.floor(width/2),y:449,width:1,height:1}});
+   const pixel=await sharp(patch).removeAlpha().raw().toBuffer();
+   assert.deepEqual([...pixel],keyboardEdge.pageColor.match(/\d+/g).map(Number),'the area below the form is painted with the opaque app background');
+   await packageTitle.blur();await resetKeyboardViewport();await waitForRestingViewport();
+   await expect(packageManager).toHaveCSS('visibility','visible');
    await checkKeyboard(service);
    await service.getByRole('button',{name:'选择服务城市',exact:true}).click();
    const packageCities=page.getByRole('dialog',{name:'服务城市',exact:true});
@@ -281,7 +297,7 @@ try{
    await packageCities.getByRole('button',{name:'返回',exact:true}).click();
    await packageCities.waitFor({state:'hidden'});
    await service.getByRole('button',{name:'关闭',exact:true}).click();
-   await page.getByRole('dialog',{name:'可以一起体验的事',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
+   await page.getByRole('dialog',{name:'我的服务套餐',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
    await page.getByRole('button',{name:'编辑第 1 块拼图',exact:true}).click();
    const puzzle=page.locator('.life-puzzle-editor');
    await expect(puzzle.getByRole('slider',{name:'缩放'})).toBeEnabled();

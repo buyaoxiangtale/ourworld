@@ -21,7 +21,6 @@ export function user(row:Row,privateFields=false,ownProfile=false):any {
   ...(row.languages?.length?{languages:row.languages}:{}),
   ...(showService?{
    quote:row.quote||'',...(row.price_range?{priceRange:row.price_range}:{}),
-   ...(row.experience_years!=null?{experienceYears:row.experience_years}:{}),
   }:{}),
  };
 }

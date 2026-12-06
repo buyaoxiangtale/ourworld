@@ -1,4 +1,4 @@
-import {useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref} from 'react';
+import {useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref} from 'react';
 import {ImagePlus, Pencil, Trash2} from 'lucide-react';
 import type {BioBackground, ProfileDraft, ProfileLayout} from '@yotrip/contracts';
 import {api, send, upload} from '../../api';
@@ -19,15 +19,15 @@ export interface ProfileAboutEditor {
  finish: () => Promise<boolean>;
 }
 
-export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPhotos, headingId = 'owner-about-title', language, translation, ref, onEditBio, onPreview, onBusyChange, onPublished}: {
+export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPhotos, headingId, heading, language, ref, onEditBio, onPreview, onBusyChange, onPublished}: {
  bio: string;
  bioBackground?: BioBackground;
  layout: ProfileLayout | null;
  photoPreviews?: Record<string,string>;
  lazyPhotos?: boolean;
- headingId?: string;
+ headingId: string;
+ heading: string;
  language?: string;
- translation?: ReactNode;
  ref?: Ref<ProfileAboutEditor>;
  onEditBio?: () => void;
  onPreview?: (index: number, trigger: SVGPathElement, photos: string[]) => void;
@@ -195,9 +195,8 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPho
  if (!showBio && !showPuzzle) return null;
 
  return <section className="owner-section owner-about" aria-labelledby={headingId}>
-  <header className={`owner-section-heading${translation ? ' profile-translatable-heading' : ''}`}>
-   <h2 id={headingId}>{t('关于我','About me')}</h2>
-   {translation}
+  <header className="owner-section-heading">
+   <h2 id={headingId}>{heading}</h2>
   </header>
   <div className="life-puzzle-layout" data-columns={showBio && showPuzzle ? 2 : 1} ref={puzzleScroll} role="group"
    aria-labelledby={headingId} tabIndex={pieces.length+Number(Boolean(onEditBio))>2 ? 0 : undefined}>

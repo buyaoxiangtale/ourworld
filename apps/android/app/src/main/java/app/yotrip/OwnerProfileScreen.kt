@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.sp
                     add(genderLabel(vm,user.s("gender")).ifEmpty{vm.t("性别 +","Gender +")})
                     if(user.has("age"))add(ageLabel(vm,user).ifEmpty{vm.t("年龄 +","Age +")})
                     add(cities.ifEmpty{vm.t("服务城市","Cities")})
-                    if (service) add(if(user.isNull("experienceYears")) vm.t("从业年限 +","Experience +") else vm.t("${user.d("experienceYears").toInt()} 年","${user.d("experienceYears").toInt()} yrs"))
                     add(user.a("languages").let{a->(0 until a.length()).map{a.optString(it)}}.joinToString(" / ").ifEmpty{vm.t("语言 +","Languages +")})
                     if (service) add(if(hasPrice) priceRangeText(vm,user.o("priceRange")) else vm.t("报价区间 +","Rates +"))
                     add(tags.take(3).joinToString(" / ").ifEmpty{vm.t("专长 +","Skills +")})

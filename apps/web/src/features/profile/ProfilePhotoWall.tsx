@@ -6,11 +6,12 @@ import {photoWallPhotoKey, readPhotoWall, resolveMainPhotos} from './profile-con
 
 export type PhotoWallEditTarget = 'slogan';
 
-export function ProfilePhotoWall({layout, photos, photoPreviews, headingId = 'owner-photos-title', onEdit}: {
+export function ProfilePhotoWall({layout, photos, photoPreviews, headingId, heading, onEdit}: {
  layout: ProfileLayout | null;
  photos: string[];
  photoPreviews?: Record<string,string>;
- headingId?: string;
+ headingId: string;
+ heading: string;
  onEdit?: (target?: PhotoWallEditTarget) => void;
 }) {
  const {t} = useApp();
@@ -37,7 +38,7 @@ export function ProfilePhotoWall({layout, photos, photoPreviews, headingId = 'ow
 
  return <section className="owner-section photo-wall" aria-labelledby={headingId}>
   <div className="photo-wall-header">
-   <h2 id={headingId}>{t('我的足迹', 'My footprints')}</h2>
+   <h2 id={headingId}>{heading}</h2>
    {onEdit&&<button type="button" className="photo-wall-manage" aria-label={t('编辑我的足迹', 'Edit my footprints')} onClick={() => onEdit()}>
     <Pencil size={17} aria-hidden="true" />
    </button>}

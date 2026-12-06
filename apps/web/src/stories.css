@@ -170,6 +170,20 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
 .story-discussion h3 { font-size: 16px; display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .story-comments-empty { color: var(--ow-inkMuted); font-size: 14px; margin: 15px 0 8px; }
 .story-reading .comment { margin: 0; padding: 12px 0; border: 0; }
+.story-reading .comment.story-thread-reply{
+ margin-inline-start:18px;padding-inline-start:10px;border-inline-start:1px solid var(--ow-line)
+}
+.story-reading .story-thread-reply .story-comment-avatar{width:28px;height:28px}
+.story-thread-reply .story-comment-avatar>.avatar{width:100%;height:100%}
+.story-comment-byline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.story-reply-action{min-height:36px;padding:0 4px;color:var(--ow-accent);font-size:12px}
+.story-reply-to{display:block;margin-top:2px;color:var(--ow-inkMuted);font-size:12px}
+.story-reply-context{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ padding-inline-start:12px;margin-bottom:4px;background:var(--ow-raised);border-radius:10px;
+ color:var(--ow-inkMuted);font-size:13px
+}
+.story-reply-context>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .story-comment-avatar {
   display: grid;
   place-items: center;

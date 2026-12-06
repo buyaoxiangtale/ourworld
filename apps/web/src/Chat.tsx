@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type {ReactNode} from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeft, Check, ChevronRight, Flag, ImagePlus, List, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Trash2, UserRound, UserRoundPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Flag, ImagePlus, LayoutGrid, List, MapPin, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Trash2, UserRound, UserRoundPlus, Users, X } from 'lucide-react';
 import {cityLocalReplyText} from '@yotrip/contracts';
-import type { ActivityCounts, ActivityItem, Conversation, ConversationMember, FriendRequest, FriendRequestState, GroupConversation, Message, Page, Place, ServicePackage } from '@yotrip/contracts';
+import type { ActivityCounts, ActivityItem, Conversation, ConversationMember, FriendRequest, FriendRequestState, GroupConversation, Message, Page, Place } from '@yotrip/contracts';
 import { ApiError, api, getSession, send, upload } from './api';
 import type {Translate} from './i18n';
 import { useApp } from './context';
@@ -16,6 +16,9 @@ import { ActivityStoryReader, ReportDialog } from './Stories';
 import { ActivityCategories, ActivityInbox, type InboxSection } from './features/chat/ActivityInbox';
 import { FriendRequestCard, FriendsList } from './features/chat/Friends';
 import { BlockList } from './features/chat/BlockList';
+import { SharePackageDialog } from './features/chat/SharePackageDialog';
+import { PackageMessageCard } from './features/chat/PackageMessageCard';
+import { sharedPackageId, useChatPackageDetails } from './features/chat/chat-packages';
 import { ConversationSwipeRow } from './ConversationSwipeRow';
 import { conversationListKey, readConversationListState, saveConversationListState, type ConversationListState } from './conversation-list-state';
 import './group-picker.css';
@@ -572,6 +575,7 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
  const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
  const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
  const group=isGroup(conversation), direct=isGroup(conversation)?null:conversation;
+ const chatPackages=useChatPackageDetails(messages,locale,user?.id,direct?.peer.id);
  const path=`/conversations/${conversation.id}`;
  const friendPath=path+'/friend-request';
  const friendship=useLoad(()=>direct&&active&&friendsEnabled?api<FriendRequestState>(friendPath):Promise.resolve(undefined),[direct?.id,active,friendsEnabled]);
@@ -833,20 +837,27 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
     const mine=message.senderId===user?.id;
     const sender=mine?user:direct?.peer??members.data?.items.find(member=>member.id===message.senderId);
     const name=sender?.name||message.senderName||t('群成员','Group member');
+    const packageId=sharedPackageId(message);
+    const packageDetails=packageId?chatPackages.byId.get(packageId):undefined;
     return <Fragment key={message.id}>
      <MessageTime at={message.createdAt} previous={messages[index-1]?.createdAt}/>
      <div className={`message-row${mine?' mine':''}`} data-message-sequence={message.delivery?undefined:message.sequence}>
       <ChatProfileAvatar userId={message.senderId} src={sender?.avatar} name={name}/>
       <div className="message-content">
        {group&&!mine&&<span className="group-message-sender">{name}</span>}
-       <div className={message.type==='friend-request'?'message-bubble friend-request-bubble':'message-bubble'}
+       <div className={`message-bubble${message.type==='friend-request'?' friend-request-bubble':message.type==='package'?' package-message-bubble':''}`}
         onContextMenu={e=>{e.preventDefault();if(!message.delivery)setReport({type:'message',id:message.id});}}
         onPointerDown={e=>{if(message.delivery||(e.target as HTMLElement).closest('button,a'))return;cancelLongPress();longPress.current={x:e.clientX,y:e.clientY,timer:window.setTimeout(()=>setReport({type:'message',id:message.id}),550)};}}
         onPointerMove={e=>{if(longPress.current&&Math.hypot(e.clientX-longPress.current.x,e.clientY-longPress.current.y)>8)cancelLongPress();}} onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress}>
         {message.type==='friend-request'?<FriendRequestCard message={message} mine={mine} state={friendship.data} loading={friendship.loading} busy={friendBusy}
          onAccept={()=>void updateFriendship({messageId:message.id,type:'accept'})}
          onCancel={()=>void updateFriendship({messageId:message.id,type:'cancel'})}/>:
-         message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{contactLabel(String(message.data?.label||'Contact'),t)}</strong><p>{String(message.data?.value||message.body)}</p></div>:message.type==='trip'?<div><div className="message-share-title">{t('旧行程','Past trip')}</div><p>{message.body}</p></div>:message.type==='place'||message.type==='package'?<div><div className="message-share-title">{message.type==='place'?t('分享地点','Shared place'):t('服务体验','Experience')}</div><p>{message.type==='place'&&typeof message.data?.placeId==='string'?<SharedPlaceName id={message.data.placeId}/>:message.body}</p></div>:<p>{message.type==='text'&&message.clientMessageId?.startsWith('local-reply-')?cityLocalReplyText(message.senderId,message.body):message.body}</p>}
+         message.type==='package'?<PackageMessageCard item={packageDetails?.userId===message.senderId?packageDetails:undefined} fallbackTitle={message.body} cityNames={chatPackages.cityNames}/>:
+         message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:
+         message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{contactLabel(String(message.data?.label||'Contact'),t)}</strong><p>{String(message.data?.value||message.body)}</p></div>:
+         message.type==='trip'?<div><div className="message-share-title">{t('旧行程','Past trip')}</div><p>{message.body}</p></div>:
+         message.type==='place'?<div><div className="message-share-title">{t('分享地点','Shared place')}</div><p>{typeof message.data?.placeId==='string'?<SharedPlaceName id={message.data.placeId}/>:message.body}</p></div>:
+         <p>{message.type==='text'&&message.clientMessageId?.startsWith('local-reply-')?cityLocalReplyText(message.senderId,message.body):message.body}</p>}
        </div>
        {message.delivery==='failed'?<div className="message-info"><span>{t('发送失败','Send failed')}</span><button onClick={()=>void deliver(message.type,message.body,message.data,message.clientMessageId)}>{t('重试','Retry')}</button></div>
         :message.delivery==='sending'?<span className="message-info">{t('发送中','Sending')}</span>
@@ -877,11 +888,18 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
    <IconButton className="send-button" label={t('发送','Send')} type="submit" disabled={!text.trim()}><Send size={21}/></IconButton>
    <input ref={imageInput} hidden type="file" accept="image/*" disabled={uploading} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setUploading(true);try{const result=await upload(file,'chat');await deliver('image',result.url,{url:result.url,fileId:result.id});}catch(e){setError(errorMessage(e));}finally{setUploading(false);if(imageInput.current)imageInput.current.value='';}}}/>
   </form>
-  {attachment&&<Modal title={t('分享旅途中的事','Share something from your journey')} onClose={()=>setAttachment(false)}><div className="chat-attachments"><Button kind="secondary" disabled={uploading} onClick={()=>imageInput.current?.click()}><ImagePlus size={20}/>{t('图片','Photo')}</Button><Button kind="secondary" onClick={()=>{setAttachment(false);setShare('place');}}><MapPin size={20}/>{t('地点','Place')}</Button>{canOfferServices&&<Button kind="secondary" onClick={()=>{setAttachment(false);setShare('package');}}><MessageCircle size={20}/>{t('我的服务','My experiences')}</Button>}</div></Modal>}
+  {attachment&&<Modal title={t('分享旅途中的事','Share something from your journey')} onClose={()=>setAttachment(false)}>
+   <div className="chat-attachments">
+    <Button kind="secondary" disabled={uploading} onClick={()=>imageInput.current?.click()}><ImagePlus size={20}/>{t('图片','Photo')}</Button>
+    <Button kind="secondary" onClick={()=>{setAttachment(false);setShare('place');}}><MapPin size={20}/>{t('地点','Place')}</Button>
+    {canOfferServices&&<Button kind="secondary" onClick={()=>{setAttachment(false);setShare('package');}}><LayoutGrid size={20} aria-hidden="true"/>{t('服务套餐','Experiences')}</Button>}
+   </div>
+  </Modal>}
   <SlidePresence>{share==='place'&&<CityPicker mode="single" initialCityId="" title={t('分享地点','Share a place')}
    confirmText={city=>city?t(`发送「${city.name.zh}」`,`Send ${city.name.en}`):t('发送地点','Send place')}
    onClose={()=>setShare(null)} onConfirm={city=>{setShare(null);void deliver('place',city.name[locale],{placeId:city.id});}}/>}</SlidePresence>
-  {canOfferServices&&share==='package'&&<SharePackageDialog onClose={()=>setShare(null)} onSend={item=>{setShare(null);void deliver('package',item.title,{packageId:item.id});}}/>}
+  {canOfferServices&&user&&share==='package'&&<SharePackageDialog key={user.id} userId={user.id} onClose={()=>setShare(null)}
+   onSend={item=>{setShare(null);void deliver('package',item.title,{packageId:item.id});}}/>}
   {showMembers&&group&&<GroupMembers id={conversation.id} members={members} onClose={()=>setShowMembers(false)} onLeft={()=>{for(const [key,message] of outbox)if(message.conversationId===conversation.id)outbox.delete(key);onBack();}}/>}
   {report&&<ReportDialog targetType={report.type} targetId={report.id} onClose={()=>setReport(null)}/>}
  </section>;
@@ -890,14 +908,6 @@ function SharedPlaceName({id}:{id:string}){
  const {locale,t}=useApp();
  const place=useLoad(()=>api<Place>(`/places/${encodeURIComponent(id)}`),[id]);
  return place.data?.name[locale]||(place.loading?'…':t('地点详情暂不可用','Place details unavailable'));
-}
-function SharePackageDialog({onClose,onSend}:{onClose:()=>void;onSend:(item:ServicePackage)=>void}){
- const {t,user}=useApp();
- const data=useLoad(async()=>(await api<{items:ServicePackage[]}>(`/packages?userId=${encodeURIComponent(user!.id)}`)).items.filter(p=>p.status==='published'),[user?.id]);
- return <Modal title={t('分享服务','Share an experience')} onClose={onClose}>
-  <ErrorBox message={data.error} retry={data.reload}/>
-  {data.loading?<Loading/>:data.data?.length?<div className="chat-attachments">{data.data.map(item=><Button kind="secondary" key={item.id} onClick={()=>onSend(item)}>{item.title}</Button>)}</div>:!data.error&&data.data&&<p>{t('暂无可分享的内容','Nothing to share yet')}</p>}
- </Modal>;
 }
 function AuthedImage({src,alt}:{src:string;alt:string}){const [url,setUrl]=useState('');useEffect(()=>{let alive=true;let objectUrl='';const source=new URL(src,location.href);if(source.origin!==location.origin){setUrl(src);return;}const controller=new AbortController();fetch(source,{headers:getSession()?{Authorization:`Bearer ${getSession()!.accessToken}`}:{},signal:controller.signal}).then(r=>{if(!r.ok)throw new Error('Image unavailable');return r.blob();}).then(blob=>{objectUrl=URL.createObjectURL(blob);if(alive)setUrl(objectUrl);}).catch(()=>{if(alive)setUrl('');});return()=>{alive=false;controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};},[src]);return url?<a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt={alt}/></a>:<span className="muted">{alt} · …</span>;}
 function contactLabel(label:string,t:Translate){

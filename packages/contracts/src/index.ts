@@ -11,7 +11,7 @@ export const GENDERS = ['male','female','other'] as const;
 export type Gender = typeof GENDERS[number];
 export const MAX_PROFILE_AGE = 120;
 export type AccountType = 'individual'|'guide'|'agency'|'demo';
-export interface User { id: string; email?: string; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: AccountType; gender?: Gender; age?: number|null; priceRange?: PriceRange; experienceYears?: number; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
+export interface User { id: string; email?: string; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: AccountType; gender?: Gender; age?: number|null; priceRange?: PriceRange; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
 export interface PlaceImageCredit { title: Localized; source: string; author: string; license: string; licenseUrl: string }
 export interface Place { id: string; kind: 'country'|'city'|'attraction'; parentId?: string; country: string; name: Localized; lat: number; lng: number; description: Localized; image: string; aliases?: string[]; imageCredit?: PlaceImageCredit }
 export type Person = User;
@@ -24,8 +24,8 @@ export interface ProfileDraft { revision: number; layout: ProfileLayout; publish
 export interface ProfileStoryStats { storyCount: number; cityCount: number }
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
 export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; imagePreviews?:{cover?:string;details:(string|null)[]}; likes:number; liked?:boolean; saved?:boolean; saves?:number; createdAt:string; editedAt?:string|null }
-export interface PostComment { id:string; body:string; author?:User; createdAt:string; editedAt?:string|null; likes?:number; liked?:boolean }
-export interface PostCommentsPage extends Page<PostComment> { total?:number }
+export interface PostComment { id:string; body:string; parentId?:string; author?:User; createdAt:string; editedAt?:string|null; likes?:number; liked?:boolean }
+export interface PostCommentsPage extends Page<PostComment> { total?:number; repliesEnabled?:true }
 export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; lastSequence?:number; listState?:'default'|'unread'|'removed'|null; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
 export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
 export interface ConversationMember { id:string; name:string; avatar:string }
@@ -35,7 +35,7 @@ export type ActivityKind = 'like'|'save'|'comment';
 export type ActivityCounts = Record<ActivityCategory,number>;
 export interface ActivityItem {
  id:string; kind:ActivityKind; actor:ConversationMember; createdAt:string; unread:boolean;
- post?:{id:string;title:string;image?:string}; comment?:{id:string;body:string};
+ post?:{id:string;title:string;image?:string}; comment?:{id:string;body:string;parentId?:string};
 }
 export interface Message { id:string; conversationId:string; senderId:string; senderName?:string; clientMessageId:string; sequence:number; type:'text'|'image'|'contact'|'place'|'package'|'trip'|'friend-request'; body:string; data?:Record<string,unknown>; createdAt:string }
 export interface FriendRequest { messageId:string; senderId:string; acceptedAt:string|null }

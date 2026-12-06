@@ -94,11 +94,8 @@ private fun Modifier.dashedAccentEdge():Modifier=drawBehind{
             Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text(user.s("name"),fontSize=32.sp,fontWeight=FontWeight.SemiBold)
                 ProfileBadges(vm,user)
-                val meta=buildList{
-                    if(service&&!user.isNull("experienceYears"))add(vm.t("${user.d("experienceYears").toInt()} 年经验","${user.d("experienceYears").toInt()} yrs"))
-                    if(languages.isNotEmpty())add(languages.take(3).joinToString(" / "))
-                }.filter{it.isNotBlank()}.joinToString(" · ")
-                if(meta.isNotEmpty())Text(meta,fontSize=14.sp,color=OWVisual.inkMuted)
+                val languageSummary=languages.take(3).joinToString(" / ")
+                if(languageSummary.isNotBlank())Text(languageSummary,fontSize=14.sp,color=OWVisual.inkMuted)
                 if(hasPrice)Text(priceRangeText(vm,user.o("priceRange")),fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=OWVisual.accent)
                 else if(service) Text(if(owner)vm.t("价格待定 · 补充报价","Price not set · Add pricing") else vm.t("价格待定","Price not set"),fontSize=14.sp,color=OWVisual.inkFaint,modifier=if(owner)Modifier.clickable{vm.editProfileCard("gallery")} else Modifier)
                 if(blocks.none{it.s("type")=="intro"})Text(user.s("bio"),fontSize=16.sp)
@@ -108,7 +105,6 @@ private fun Modifier.dashedAccentEdge():Modifier=drawBehind{
                 ProfileChip(vm.t("性别","Gender"),genderLabel(vm,user.s("gender")).ifEmpty{null}){vm.route="settings"},
                 if(user.has("age"))ProfileChip(vm.t("年龄","Age"),ageLabel(vm,user).ifEmpty{null}){vm.route="settings"} else null,
                 ProfileChip(vm.t("服务城市","Service cities"),cities.joinToString(" · "){it.localized("name",vm.locale)}.ifEmpty{null},false){vm.route="settings"},
-                if(service)ProfileChip(vm.t("从业年限","Experience"),if(!user.isNull("experienceYears"))vm.t("${user.d("experienceYears").toInt()} 年","${user.d("experienceYears").toInt()} yrs") else null,false){vm.route="settings"} else null,
                 ProfileChip(vm.t("语言","Languages"),languages.joinToString(" / ").ifEmpty{null},false){vm.editProfileCard("gallery")},
                 if(service)ProfileChip(vm.t("报价区间","Price range"),if(hasPrice)priceRangeText(vm,user.o("priceRange")) else null,true){vm.editProfileCard("gallery")} else null,
                 ProfileChip(vm.t("学校与学历","School & education"),educationText(vm,user).ifBlank{null},false){vm.route="settings"},

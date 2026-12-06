@@ -88,9 +88,6 @@ import UIKit
         }
         let cityIndex = values.count
         values.append(cities.isEmpty ? s.t("服务城市 +", "Cities +") : cities)
-        if canOfferServices(user) {
-            values.append(user.has("experienceYears") ? s.t("\(user.int("experienceYears")) 年", "\(user.int("experienceYears")) yrs") : s.t("从业年限 +", "Experience +"))
-        }
         values.append(user.strings("languages").isEmpty ? s.t("语言 +", "Languages +") : user.strings("languages").joined(separator: " / "))
         if canOfferServices(user) {
             values.append(user.has("priceRange") ? travelPriceRange(user.obj("priceRange"), s.locale) : s.t("报价区间 +", "Rates +"))

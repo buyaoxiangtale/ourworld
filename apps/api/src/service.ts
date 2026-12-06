@@ -39,7 +39,7 @@ const commentReactions=(viewer:string)=>`
  EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=${viewer}) AS liked`;
 function storyComment(r:Row,author:Row):PostComment {
  return {id:r.id,body:r.body,author:shapes.user(author),createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null,
-  likes:r.likes,liked:r.liked};
+  likes:r.likes,liked:r.liked,...(r.parent_comment_id&&{parentId:r.parent_comment_id})};
 }
 const isConversationParticipant=`(v.user_a=$2 OR v.user_b=$2 OR EXISTS(
  SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$2 AND m.left_at IS NULL
@@ -149,22 +149,23 @@ export class AppService {
  }
  async logout(input:unknown):Promise<any> { const b=parse(z.object({refreshToken:text(300)}),input);await transaction(async c=>{const r=(await c.query('UPDATE sessions SET revoked=true WHERE refresh_hash=$1 RETURNING id,user_id',[sha256(b.refreshToken)])).rows[0];if(r)await emit(c,[r.user_id],'session.revoked',{sessionId:r.id});});return {ok:true}; }
  async editMe(actor:Row,input:unknown):Promise<any> {
-  const b=parse(z.object({name:text(80).optional(),bio:z.string().max(5000).optional(),signature:z.string().trim().max(100).optional(),gender:z.enum(GENDERS).nullable().optional(),age:z.number().int().min(1).max(MAX_PROFILE_AGE).nullable().optional(),bioBackground:bioBackground.nullable().optional(),tags:z.array(text(40)).max(20).optional(),cityIds:ids.optional(),quote:z.string().max(100).optional(),avatar:url.optional(),socialLinks:z.array(z.object({label:text(50),url:url.refine(Boolean)})).max(10).optional(),priceRange:priceRange.nullable().optional(),experienceYears:z.number().int().min(0).max(90).nullable().optional(),languages:z.array(text(30)).max(12).optional(),school:z.string().trim().max(120).nullable().optional(),educationLevel:z.enum(EDUCATION_LEVELS).nullable().optional()}).strict(),input);
+  // Older clients send the retired field with other profile changes.
+  const {experienceYears:_legacyExperienceYears,...b}=parse(z.object({name:text(80).optional(),bio:z.string().max(5000).optional(),signature:z.string().trim().max(100).optional(),gender:z.enum(GENDERS).nullable().optional(),age:z.number().int().min(1).max(MAX_PROFILE_AGE).nullable().optional(),bioBackground:bioBackground.nullable().optional(),tags:z.array(text(40)).max(20).optional(),cityIds:ids.optional(),quote:z.string().max(100).optional(),avatar:url.optional(),socialLinks:z.array(z.object({label:text(50),url:url.refine(Boolean)})).max(10).optional(),priceRange:priceRange.nullable().optional(),experienceYears:z.number().int().min(0).max(90).nullable().optional(),languages:z.array(text(30)).max(12).optional(),school:z.string().trim().max(120).nullable().optional(),educationLevel:z.enum(EDUCATION_LEVELS).nullable().optional()}).strict(),input);
   if(b.cityIds) await this.validCities(b.cityIds);
   const u=await transaction(async c=>{
    const {rows:[saved]}=await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
-   if(b.quote!==undefined||b.priceRange!==undefined||b.experienceYears!==undefined)
+   if(b.quote!==undefined||b.priceRange!==undefined)
     assert(shapes.canOfferServices(saved),403,'VERIFICATION_REQUIRED','Service approval is required to edit professional details');
-   const current={name:saved.name,bio:saved.bio,signature:saved.signature,gender:saved.gender??null,age:saved.age??null,tags:saved.tags,cityIds:saved.city_ids,quote:saved.quote,avatar:saved.avatar,socialLinks:saved.social_links,priceRange:saved.price_range??null,experienceYears:saved.experience_years??null,languages:saved.languages||[],school:saved.school??null,educationLevel:saved.education_level??null,...b};
+   const current={name:saved.name,bio:saved.bio,signature:saved.signature,gender:saved.gender??null,age:saved.age??null,tags:saved.tags,cityIds:saved.city_ids,quote:saved.quote,avatar:saved.avatar,socialLinks:saved.social_links,priceRange:saved.price_range??null,languages:saved.languages||[],school:saved.school??null,educationLevel:saved.education_level??null,...b};
    if(b.bioBackground){
     const image=await c.query("SELECT 1 FROM files WHERE id=$1 AND user_id=$2 AND purpose='public' AND mime IN ('image/jpeg','image/png','image/webp')",[b.bioBackground.fileId,actor.id]);
     assert(image.rowCount,400,'INVALID_FILE','Choose one of your uploaded images');
    }
    const row=(await c.query(`UPDATE users SET name=$2,bio=$3,tags=$4,city_ids=$5,quote=$6,avatar=$7,social_links=$8,
-    price_range=$9,experience_years=$10,languages=$11,school=$12,education_level=$13,
-    bio_background=CASE WHEN $14 THEN $15::jsonb ELSE bio_background END,signature=$16,gender=$17,age=$18 WHERE id=$1 RETURNING *`,
+    price_range=$9,languages=$10,school=$11,education_level=$12,
+    bio_background=CASE WHEN $13 THEN $14::jsonb ELSE bio_background END,signature=$15,gender=$16,age=$17 WHERE id=$1 RETURNING *`,
     [actor.id,current.name,current.bio,JSON.stringify(current.tags),current.cityIds,current.quote,current.avatar,JSON.stringify(current.socialLinks),
-     current.priceRange?JSON.stringify(current.priceRange):null,current.experienceYears??null,current.languages,current.school||null,current.educationLevel,
+     current.priceRange?JSON.stringify(current.priceRange):null,current.languages,current.school||null,current.educationLevel,
      b.bioBackground!==undefined,b.bioBackground?JSON.stringify(b.bioBackground):null,current.signature,current.gender,current.age])).rows[0];
    return row;
   });
@@ -469,7 +470,7 @@ export class AppService {
    return {saved,saves:count.saves};
   });
  }
- async comments(actor:Row|undefined,id:string,before:unknown):Promise<PostCommentsPage> {
+ async comments(actor:Row|undefined,id:string,before:unknown,repliesRequested=false):Promise<PostCommentsPage> {
   assert(before===undefined||typeof before==='string'&&before.length>0&&before.length<=100,400,'INVALID_CURSOR','Invalid comments cursor');
   const visibleReplies=`FROM comments c JOIN users a ON a.id=c.user_id
     WHERE c.post_id=$1 AND ${visibleComment('$2')}`;
@@ -488,15 +489,23 @@ export class AppService {
   const newest=rows.filter(row=>row.id!==null);
   const page=newest.slice(0,200);
   const nextCursor=newest.length>200?page.at(-1)!.id:null;
-  return {items:page.reverse().map(row=>storyComment(row,row.author)),nextCursor,...(before===undefined?{total:rows[0].total}:{})};
+  return {items:page.reverse().map(row=>storyComment(row,row.author)),nextCursor,
+   ...(before===undefined?{total:rows[0].total}:{}),...(repliesRequested?{repliesEnabled:true}:{})};
  }
- async comment(actor:Row,id:string,input:unknown):Promise<PostComment> {
+ async comment(actor:Row,id:string,input:unknown,parentId?:string):Promise<PostComment> {
   const b=parse(commentFields.extend({requestId:creationRequestId}),input);
   return transaction(async c=>{
-   const claim=await reserveCreation(c,actor,'comment',b.requestId,[id,b.body]);
-   const recipient=await this.lockVisiblePost(c,actor,id);
+   const claim=await reserveCreation(c,actor,'comment',b.requestId,parentId===undefined?[id,b.body]:[id,b.body,parentId]);
+   let recipient=await this.lockVisiblePost(c,actor,id);
+   if(claim.created&&parentId!==undefined){
+    const {rows:[parent]}=await c.query(`SELECT c.user_id FROM comments c JOIN users a ON a.id=c.user_id
+     WHERE c.id=$1 AND c.post_id=$2 AND ${visibleComment('$3')}`,[parentId,id,actor.id]);
+    assert(parent,404,'NOT_FOUND','Comment not found');
+    recipient=parent.user_id;
+   }
    const result=claim.created?
-    await c.query('INSERT INTO comments(id,post_id,user_id,body) VALUES($1,$2,$3,$4) RETURNING *,0 AS likes,false AS liked',[claim.id,id,actor.id,b.body]):
+    await c.query('INSERT INTO comments(id,post_id,user_id,body,parent_comment_id) VALUES($1,$2,$3,$4,$5) RETURNING *,0 AS likes,false AS liked',
+     [claim.id,id,actor.id,b.body,parentId??null]):
     await c.query(`SELECT c.*,${commentReactions('$3')} FROM comments c
       WHERE c.id=$1 AND c.post_id=$2 AND c.user_id=$3 AND c.deleted_at IS NULL`,[claim.id,id,actor.id]);
    const row=result.rows[0];

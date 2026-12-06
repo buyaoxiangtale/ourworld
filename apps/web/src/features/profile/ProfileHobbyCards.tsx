@@ -41,13 +41,13 @@ function HobbyGallery({photos,label}:{photos:HobbyPhoto[];label:string}){
  </div>;
 }
 
-export function ProfileHobbyCards({userId,tags,layout,onEdit,headingId}:{userId:string;tags:string[];layout?:ProfileLayout|null;onEdit?:()=>void;headingId?:string}){
+export function ProfileHobbyCards({userId,tags,layout,onEdit,headingId,heading}:{userId:string;tags:string[];layout?:ProfileLayout|null;onEdit?:()=>void;headingId:string;heading:string}){
  const {t,locale}=useApp();
  const groups=groupSelectedHobbies(tags);
  const {photos:savedPhotos,intros}=readHobbyDetails(layout);
  const editButton=onEdit&&<button type="button" className="profile-hobby-card-edit owner-interest-card" onClick={onEdit} aria-label={t('编辑爱好','Edit hobbies')}><Pencil size={17}/></button>;
  return <>
-  {headingId?<div className="owner-section-heading profile-hobby-heading"><h2 id={headingId}>{t('我的爱好','My hobbies')}</h2>{editButton}</div>:editButton}
+  <div className="owner-section-heading profile-hobby-heading"><h2 id={headingId}>{heading}</h2>{editButton}</div>
   {groups.length>0&&<div className="profile-hobby-cards" role="group" tabIndex={groups.length>2?0:undefined}
    aria-label={t('爱好分类卡片','Hobby category cards')} onKeyDown={event=>scrollBySlide(event,'x')}>
    {groups.map(group=>{

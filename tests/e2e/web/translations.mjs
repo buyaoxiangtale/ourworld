@@ -63,13 +63,12 @@ try {
  assert.equal(await readingPosition(),scroll);
  await reader.locator('.modal-header .story-author').click();
  await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
- await profile.getByRole('button',{name:'翻译成中文'}).click();await expect(profile.locator('.life-puzzle-bio p')).toHaveText('我喜欢画桥。');
+ await expect(profile.getByRole('button',{name:/翻译成中文|查看原文/})).toHaveCount(0);
+ await expect(profile.getByText('我喜欢画桥。',{exact:true})).toHaveCount(0);
  await expect(profile.getByText('演示账号',{exact:true})).toHaveCount(0);
- await profile.getByRole('button',{name:'查看原文'}).click();await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
  assert.equal(external,1);
  // A known identical translation should have no control or empty action row on first render.
  post.translations.zh={title:post.title,body:post.body};
- user.bioTranslations.zh=user.bio;
  commentTranslation=comment.body;
  await pg.reload();
  await pg.locator('[data-tab=community]').click();
@@ -81,7 +80,7 @@ try {
  await expect(commentRow(comment.body)).toBeVisible();
  await reader.locator('.modal-header .story-author').click();
  await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
- await expect(profile.locator('.profile-translate')).toHaveCount(0);
+ await expect(profile.locator('.profile-translation-action')).toHaveCount(0);
  await pg.evaluate(()=>localStorage.setItem('ourworld.locale','en'));
  await pg.reload();
  await pg.locator('[data-tab=community]').click();

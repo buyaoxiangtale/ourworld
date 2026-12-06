@@ -336,7 +336,7 @@ try{
     }
    }else check(await page.locator('.owner-avatar img').count()===0,`${width}: an owner without an avatar sees a placeholder`);
 
-   const rates=page.getByRole('dialog',{name:en?'Rates':'报价区间',exact:true});
+   const rates=page.getByRole('dialog',{name:en?'Service pricing':'服务价格',exact:true});
    const openRates=()=>overview.locator('button[data-profile-chip="price"]').click();
    const openBound=async bound=>{
     const title=bound==='min'?(en?'Rate from':'报价下限'):(en?'Rate to':'报价上限');
@@ -352,6 +352,7 @@ try{
    };
    const closeRates=()=>rates.getByRole('button',{name:en?'Close':'关闭',exact:true}).click();
    await openRates();
+   if(state==='empty')await expect(rates.locator('.profile-rate-actions button')).toHaveText(['报价下限','报价上限']);
    for(const [bound,initial] of [['min','80'],['max','120']]){
     const {dialog,input}=await openBound(bound);
     check(await input.inputValue()===(state==='empty'?'':initial),'each rate bound opens a separate editor with its saved or empty value');
@@ -362,11 +363,12 @@ try{
     'currency is prefilled only for saved rates');
    await closeRates();
    await overview.locator('button[data-profile-chip="languages"]').click();
-   const languageGroup=page.getByRole('dialog',{name:en?'Service languages':'服务语言',exact:true});await languageGroup.waitFor();
-   check(await languageGroup.getByRole('searchbox').count()===1&&await languageGroup.getByRole('checkbox').count()>=20,`${width}/${state}: service languages have an independent searchable page`);
+   const languageGroup=page.getByRole('dialog',{name:en?'Languages':'语言',exact:true});await languageGroup.waitFor();
+   await expect(languageGroup.getByText(en?'Choose up to 12 languages you know':'选择你掌握的语言，最多 12 种',{exact:true})).toBeVisible();
+   check(await languageGroup.getByRole('searchbox').count()===1&&await languageGroup.getByRole('checkbox').count()>=20,`${width}/${state}: profile languages have an independent searchable page`);
    check(await languageGroup.getByRole('checkbox',{name:en?'Mandarin Chinese':'中文（普通话）',exact:true}).getAttribute('aria-checked')==='true'&&await languageGroup.getByRole('checkbox',{name:'地方话',exact:true}).getAttribute('aria-checked')==='true',`${width}/${state}: existing language aliases and unlisted languages remain selected`);
    const japanese=languageGroup.getByRole('checkbox',{name:en?'Japanese':'日语',exact:true});await japanese.click();
-   check(await japanese.getAttribute('aria-checked')==='true',`${width}/${state}: service languages support multiple selections`);
+   check(await japanese.getAttribute('aria-checked')==='true',`${width}/${state}: profile languages support multiple selections`);
    const search=languageGroup.getByRole('searchbox');await search.fill('Francais');
    check(await languageGroup.getByRole('checkbox').count()===1,`${width}/${state}: language search ignores French accents`);
    await search.fill('mandarin');check(await languageGroup.getByRole('checkbox').count()===1,`${width}/${state}: aliases are searchable`);
@@ -617,7 +619,7 @@ try{
     await rates.getByLabel('币种',{exact:true}).selectOption('CNY');await rates.getByLabel('计价单位',{exact:true}).selectOption('day');
     await saveRate.click();await rates.waitFor({state:'hidden'});
     check(Object.keys(patches.at(-1)).join(',')==='priceRange','the rate editor saves the complete range in a single patch');
-    await overview.locator('button[data-profile-chip="languages"]').click();const languages=page.getByRole('dialog',{name:'服务语言',exact:true});await languages.waitFor();
+    await overview.locator('button[data-profile-chip="languages"]').click();const languages=page.getByRole('dialog',{name:'语言',exact:true});await languages.waitFor();
     while(await languages.locator('[role=checkbox][aria-checked=true]').count()<12)await languages.locator('[role=checkbox][aria-checked=false]:not([disabled])').first().click();
     check(await languages.locator('[role=checkbox][aria-checked=false]:not([disabled])').count()===0,'language options enforce the API limit of twelve selected languages');
     while(await languages.locator('[role=checkbox][aria-checked=true]').count())await languages.locator('[role=checkbox][aria-checked=true]').first().click();
@@ -626,12 +628,12 @@ try{
     failLanguageOnce=true;await languages.getByRole('button',{name:'保存',exact:true}).click();await languages.getByRole('alert').waitFor();
     check(await languages.getByRole('checkbox').getAttribute('aria-checked')==='true','language save failure retains selections and search');
     await languages.getByRole('button',{name:'保存',exact:true}).click();await languages.waitFor({state:'hidden'});
-    check(Object.keys(patches.at(-1)).join(',')==='languages','the language page saves only service languages');
+    check(Object.keys(patches.at(-1)).join(',')==='languages','the language page saves only profile languages');
     await page.waitForFunction(()=>document.querySelector('.owner-name h1')?.textContent==='林予 · 更新');
     check(await page.locator('.owner-name h1').innerText()==='林予 · 更新','personal-details entry saves and refreshes the profile name');
     check(user.priceRange.min===0&&user.priceRange.max===1000000&&user.priceRange.currency==='CNY','zero rates and the explicitly chosen currency are saved accurately');
-    check(JSON.stringify(user.languages.slice().sort())===JSON.stringify(['中文 Chinese','English','粤语 Cantonese','日本語','地方话'].sort()),'selected service languages persist without typed comma-separated text');
-    await page.getByRole('button',{name:'编辑 语言',exact:true}).click();const savedLanguages=page.getByRole('dialog',{name:'服务语言',exact:true});
+    check(JSON.stringify(user.languages.slice().sort())===JSON.stringify(['中文 Chinese','English','粤语 Cantonese','日本語','地方话'].sort()),'selected profile languages persist without typed comma-separated text');
+    await page.getByRole('button',{name:'编辑 语言',exact:true}).click();const savedLanguages=page.getByRole('dialog',{name:'语言',exact:true});
     check(await savedLanguages.locator('[role=checkbox][aria-checked=true]').count()===5,'saved language selections are restored through the direct profile language entry');await savedLanguages.getByRole('button',{name:'返回',exact:true}).click();
     await savedLanguages.waitFor({state:'hidden'});
    }

@@ -193,7 +193,7 @@ body:has(.app-shell) .profile-chip{display:inline-flex;align-items:center;gap:6p
 body:has(.app-shell) .profile-chip svg{color:var(--ow-inkMuted);flex-shrink:0}
 body:has(.app-shell) .profile-chip[data-profile-chip="cities"]{background:var(--ow-upload);color:var(--ow-photoMat)}
 body:has(.app-shell) .profile-chip[data-profile-chip="price"]:not(.is-empty){color:var(--ow-photoMat)}
-body:has(.app-shell) .profile-chip:is([data-profile-chip="cities"],[data-profile-chip="education"],[data-profile-chip="years"],[data-profile-chip="price"])>svg:first-child{color:var(--ow-accentEnd)}
+body:has(.app-shell) .profile-chip:is([data-profile-chip="cities"],[data-profile-chip="education"],[data-profile-chip="price"])>svg:first-child{color:var(--ow-accentEnd)}
 body:has(.app-shell) .profile-chip[data-profile-chip="languages"]>svg:first-child{color:color-mix(in srgb,var(--ow-starSoft) 62%,var(--ow-inkFaint))}
 body:has(.app-shell) .profile-chip[data-profile-chip].is-empty:not([data-profile-chip="price"]){background:var(--ow-surface);color:var(--ow-inkMuted);border:1px dashed var(--ow-controlOutline)}
 body:has(.app-shell) .profile-chip[data-profile-chip].is-empty>svg:last-of-type{color:var(--ow-accent)}

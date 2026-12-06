@@ -81,7 +81,6 @@ test('new cities and guide, traveler and agency fixtures use valid data referenc
    assert(profile.service.description.includes('演示'));
    assert(Number(profile.service.price)>0);
    assert(profile.priceRange&&profile.priceRange.min>=0&&profile.priceRange.max>=profile.priceRange.min);
-   assert(profile.experienceYears!=null&&profile.experienceYears>=0);
    assert(profile.languages?.length);
   }
   if(profile.kind==='agency'){

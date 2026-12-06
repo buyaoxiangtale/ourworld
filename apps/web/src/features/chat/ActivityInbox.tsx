@@ -82,7 +82,7 @@ export function ActivityInbox({category,visible,onBack,onRead,onOpenStory}:{cate
     {feed.data.items.map(item=>{
      const action=item.kind==='like'?item.comment?t('赞了你的评论','Liked your comment'):t('赞了你的手记','Liked your story'):
       item.kind==='save'?t('收藏了你的手记','Saved your story'):
-      t('评论了你的手记','Commented on your story');
+      item.comment?.parentId?t('回复了你的评论','Replied to your comment'):t('评论了你的手记','Commented on your story');
      return <li key={item.id} className="message-activity-row">
       <button type="button" className="message-activity-avatar" aria-label={t(`查看 ${item.actor.name} 的主页`,`View ${item.actor.name}’s profile`)}
        onClick={()=>openProfile(item.actor.id)}><Avatar src={item.actor.avatar} name={item.actor.name}/></button>

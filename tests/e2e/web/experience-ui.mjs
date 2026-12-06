@@ -159,7 +159,7 @@ try{
   await page.screenshot({animations:'disabled',path:resolve(output,`chat-${viewport.width}.png`)});
   await inspect(page,'chat',viewport.width);
   await page.getByRole('button',{name:'添加附件',exact:true}).click();for(const name of ['图片','地点'])assert(await page.getByRole('dialog').getByRole('button',{name,exact:true}).isVisible());
-  assert.equal(await page.getByRole('dialog').getByRole('button',{name:'我的服务',exact:true}).count(),0);
+  assert.equal(await page.getByRole('dialog').getByRole('button',{name:'服务套餐',exact:true}).count(),0);
   await page.screenshot({animations:'disabled',path:resolve(output,`attachments-${viewport.width}.png`)});await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
   if(viewport.width===390){
    await page.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('dialog').getByRole('group',{name:'界面语言'}).getByRole('button',{name:'English',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();

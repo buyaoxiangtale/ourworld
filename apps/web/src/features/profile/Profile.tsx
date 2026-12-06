@@ -4,14 +4,14 @@ import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
 import {PuzzlePhotoViewer,usePuzzlePhotoPreview} from './PuzzlePhotoViewer';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trophy, UserRound, Wallet } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, Compass, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trophy, UserRound, Wallet } from 'lucide-react';
 import { type Conversation, type Page, type Place, type Post, type ProfileLayout, type ProfileStoryStats, type ServicePackage, type User } from '@yotrip/contracts';
 import { api, getSession, send, upload } from '../../api';
 import { countryName, unitLabels } from '../../i18n';
 import { useApp } from '../../context';
 import type { CityDestination } from '../../Explore';
 import { errorMessage, useLoad, useRealtime } from '../../hooks';
-import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
+import { Avatar, Button, Cover, EarthSpinner, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
 import { ProfileStoryReader, ReportDialog, Stories, StoryComposer } from '../../Stories';
 import {ProfileCardsEditor} from './ProfileCardsEditor';
 import {EducationDialog,ServiceCitiesPage,educationText} from './ProfileItems';
@@ -23,12 +23,13 @@ import {InterestsDialog} from './ProfileHobbies';
 import {ProfileHobbyCards} from './ProfileHobbyCards';
 import {LatestProfileStory,ProfileJourneyStats} from './ProfileJournal';
 import {GuideVerificationDialog} from './GuideVerificationDialog';
-import {BasicProfileEditor,genderText,type BasicProfileField} from './ProfileFields';
-import {useCityLocalProfileText} from './useCityLocalProfileText';
-import {ServiceLanguagesPage,serviceLanguagesText} from './ProfileLanguages';
+import {BasicProfileEditor,genderText,PriceUnitSelect,type BasicProfileField} from './ProfileFields';
+import {cityLocalProfileBio,cityLocalProfileLanguage} from './city-local-profile';
+import {ProfileLanguagesPage,profileLanguagesText} from './ProfileLanguages';
 import {MediaCredits} from './MediaCredits';
+import {ProfileServicePackages,servicePackagePrice} from './ProfileServicePackages';
 
-export interface ProfileResource {user:User;layout:ProfileLayout|null;photoPreviews?:Record<string,string>;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
+export interface ProfileResource {user:User;layout:ProfileLayout|null;photoPreviews?:Record<string,string>;posts:Post[];packages?:ServicePackage[];storyStats?:ProfileStoryStats;places:Place[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
@@ -157,7 +158,7 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
  if(!user)return <section className="profile-page paper-page"><PageHeader title={t('我的','Profile')} eyebrow={t('属于你的世界','A LITTLE WORLD, ALL YOURS')} actions={<IconButton label={t('设置','Settings')} onClick={()=>setSettings(true)}><Settings size={21}/></IconButton>}/><div className="profile-welcome"><div className="profile-welcome-shape"><span>{t('你','you.')}</span></div><h2>{t('你的世界，','A little world,')}<br/><em>{t('由你来搭建。','made by you.')}</em></h2><p>{t('照片、故事、喜欢的事。把它们拼成独一无二的主页。','Your photographs. Your stories. The things you love. Arrange them into a place that feels like you.')}</p><Button onClick={openAuth}>{t('开始我的主页','Start my profile')}<ArrowRight size={17}/></Button><DemoProfileLinks/></div>{settingsDialog}</section>;
  return <section className="profile-page paper-page owner-profile-page">
   <div inert={!!(myStories||puzzle)}>
-   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onWriteStory={openComposer} onOpenPuzzle={openPuzzle}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
+   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onBrowseStories={openMyStories} onWriteStory={openComposer} onOpenPuzzle={openPuzzle}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
    <button ref={journalButton} type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget)}><span><BookOpen size={19}/>{t('我发布的手记','My published stories')}</span><ArrowRight size={17}/></button>
    {resource.data.savedStoriesAvailable&&<button type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget,'saved')}>
     <span><Star size={19} aria-hidden="true"/>{t('我收藏的手记','My saved stories')}</span><ArrowRight size={17} aria-hidden="true"/>
@@ -174,7 +175,7 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
    onClose={()=>setProfileField(null)} onSaved={()=>{setProfileField(null);resource.reload();}}/>}
   {guide&&<GuideVerificationDialog user={resource.data?.user??user}
    onClose={()=>setGuide(false)} onSubmitted={resource.reload}/>}
-  {cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ServiceLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>} {canOfferServices&&packages&&<PackagesDialog onClose={()=>setPackages(false)} onChanged={resource.reload}/>} {interests&&<InterestsDialog initialUser={resource.data?.user} layout={resource.data?.layout} onClose={()=>setInterests(false)} onDone={()=>{setInterests(false);resource.reload();}}/>}{saved&&<SavedDialog active={active} onClose={()=>setSaved(false)} onOpenCity={destination=>{
+  {cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>} {canOfferServices&&packages&&<PackagesDialog onClose={()=>setPackages(false)} onChanged={resource.reload}/>} {interests&&<InterestsDialog initialUser={resource.data?.user} layout={resource.data?.layout} onClose={()=>setInterests(false)} onDone={()=>{setInterests(false);resource.reload();}}/>}{saved&&<SavedDialog active={active} onClose={()=>setSaved(false)} onOpenCity={destination=>{
    if(destination.view==='map')setSaved(false);
    onOpenCity(destination);
   }}/>}
@@ -191,27 +192,32 @@ function ProfileStories({userId,initialStory,savedJournal,onClose}:{userId:strin
  </section>;
 }
 
-/** The owner's profile has a fixed section order. */
-function OwnerProfile({resource,onSettings,openField,openGuide,openVerification,openCities,openEducation,openLanguages,openInterests,openEditor,onEditBio,onProfileSaved,onOpenStory,onWriteStory,onOpenPuzzle}:{resource:ProfileResource;onSettings:()=>void;openField:(field:BasicProfileField)=>void;openGuide:()=>void;openVerification:()=>void;openCities:()=>void;openEducation:()=>void;openLanguages:()=>void;openInterests:()=>void;openEditor:(target?:PhotoWallEditTarget)=>void;onEditBio:()=>void;onProfileSaved:()=>void;onOpenStory:(trigger:HTMLElement,post:Post)=>void;onWriteStory:(button:HTMLButtonElement)=>void;onOpenPuzzle:ReturnType<typeof usePuzzlePhotoPreview>['openPuzzle']}){
- const {t,user:sessionUser}=useApp();const {user,layout}=resource;
+type ProfileEditingActions=ProfileOwnerActions&{
+ openGuide:()=>void;
+ openVerification:()=>void;
+ openInterests:()=>void;
+ openEditor:(target?:PhotoWallEditTarget)=>void;
+ onEditBio:()=>void;
+ onWriteStory:(button:HTMLButtonElement)=>void;
+};
+
+function OwnerProfile({resource,onSettings,onProfileSaved,onOpenStory,onBrowseStories,onOpenPuzzle,...actions}:ProfileEditingActions&{
+ resource:ProfileResource;
+ onSettings:()=>void;
+ onProfileSaved:()=>void;
+ onOpenStory:(trigger:HTMLElement,post:Post)=>void;
+ onBrowseStories:(trigger:HTMLButtonElement)=>void;
+ onOpenPuzzle:ReturnType<typeof usePuzzlePhotoPreview>['openPuzzle'];
+}){
+ const {t}=useApp();
  const [avatarEditor,setAvatarEditor]=useState(false);
  const [editing,setEditing]=useState(false);
  const [puzzleBusy,setPuzzleBusy]=useState(false);
  const aboutEditor=useRef<ProfileAboutEditor>(null);
- const avatar=sessionUser?.id===user.id?sessionUser.avatar:user.avatar;
- const owner=editing?{openField,openCities,openEducation,openLanguages}:undefined;
- const photos=profileGalleryPhotos(layout);
- const latestStory=resource.posts[0];
- const signature=user.signature?.trim();
- const agency=user.accountType==='agency';
- const demo=user.accountType==='demo'||/^(city-local-|demo-|load-)/.test(user.id);
- const guideApproved=!demo&&user.providerStatus==='approved'&&(user.accountType==='guide'||user.guideVerified===true);
- const agencyApproved=!demo&&agency&&user.providerStatus==='approved';
  const toggleEditing=async()=>{
   if(!editing){setEditing(true);return;}
   if(await aboutEditor.current?.finish())setEditing(false);
  };
- const portrait=avatar?<Cover src={avatar} alt=""/>:<span className="owner-avatar-empty">{user.name.slice(0,1)}</span>;
  return <div className="owner-overview" data-mode={editing?'edit':'preview'}>
   <div className="owner-toolbar">
    <IconButton type="button" className="owner-toolbar-edit" label={editing?t('完成编辑主页','Finish editing profile'):t('编辑主页','Edit profile')}
@@ -220,48 +226,10 @@ function OwnerProfile({resource,onSettings,openField,openGuide,openVerification,
    </IconButton>
    <IconButton label={t('设置','Settings')} onClick={onSettings}><Settings size={22}/></IconButton>
   </div>
-  <header className="owner-identity">
-   <div className="owner-avatar" aria-hidden={!editing||undefined}>
-    {portrait}
-    {editing&&<button type="button" className="owner-avatar-trigger" onClick={()=>setAvatarEditor(true)}
-     aria-label={avatar?t('更换头像','Change profile photo'):t('上传头像','Upload profile photo')}>
-     <span className="owner-avatar-edit" aria-hidden="true">{avatar?<Pencil size={12}/>:<ImagePlus size={14}/>}</span>
-    </button>}
-   </div>
-   <div className="owner-identity-copy">
-    <div className="owner-name"><h1>{editing?<button type="button" className="owner-field-trigger profile-edit-placeholder" aria-haspopup="dialog"
-     aria-label={t('编辑昵称','Edit nickname')} onClick={()=>openField('name')}>{user.name}</button>:user.name}</h1></div>
-    {editing?<button type="button" className="profile-signature owner-field-trigger profile-edit-placeholder"
-     aria-label={t('编辑个性签名','Edit profile signature')} aria-haspopup="dialog" onClick={()=>openField('signature')}>
-     {signature||t('个性签名','Profile signature')}
-    </button>:signature&&<p className="profile-signature">{signature}</p>}
-    {!editing&&!demo&&!guideApproved&&!agencyApproved&&<span className="profile-traveller-badge">{t('旅行者','Traveller')}</span>}
-    {guideApproved&&(editing?<button type="button" className="profile-guide-badge" aria-haspopup="dialog" onClick={openGuide}>
-     <BadgeCheck size={14} aria-hidden="true"/>{t('专业向导','Professional guide')}
-    </button>:<span className="profile-guide-badge"><BadgeCheck size={14} aria-hidden="true"/>{t('专业向导','Professional guide')}</span>)}
-   </div>
-  </header>
-  {agencyApproved&&<span className="owner-provider"><Trophy size={14}/>{t('认证旅行社','Certified agency')}</span>}
-  {demo&&<span className="owner-provider">{t('演示账号','Demo account')}</span>}
-  {editing&&!demo&&<div className="profile-edit-actions">
-   {!agencyApproved&&!guideApproved&&<span>{t('旅行者','Traveller')}</span>}
-   {!guideApproved&&<button type="button" className="owner-field-trigger profile-edit-placeholder" aria-haspopup="dialog"
-    onClick={openGuide}><BadgeCheck size={14} aria-hidden="true"/>{t('认证向导','Guide verification')}</button>}
-   <button type="button" className={`owner-field-trigger${agencyApproved?'':' profile-edit-placeholder'}`} aria-haspopup="dialog" onClick={openVerification}>
-    <ShieldCheck size={14} aria-hidden="true"/>
-    {t('旅行社资质认证','Agency verification')}
-   </button>
-  </div>}
-  <ProfileInfoChips resource={resource} owner={owner} compact/>
-  <ProfileJourneyStats stats={resource.storyStats}/>
-  <ProfileAbout ref={aboutEditor} bio={user.bio} bioBackground={user.bioBackground} layout={layout}
-   onEditBio={editing?onEditBio:undefined} onPreview={editing?undefined:onOpenPuzzle} onBusyChange={setPuzzleBusy} onPublished={onProfileSaved}/>
-  <ProfilePhotoWall layout={layout} photos={photos} onEdit={editing?openEditor:undefined}/>
-  {(editing||user.tags.length>0)&&<section className="owner-section" aria-labelledby="owner-interests-title">
-   <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} onEdit={editing?openInterests:undefined} headingId="owner-interests-title"/>
-  </section>}
-  {(editing||latestStory?.title)&&<LatestProfileStory post={latestStory?.title?latestStory:undefined} places={resource.places} onOpen={onOpenStory} onWrite={onWriteStory}/>}
-  {avatarEditor&&<ProfileAvatarEditor avatar={avatar} onClose={()=>setAvatarEditor(false)} onSaved={onProfileSaved}/>}
+  <ProfileRenderer resource={resource} onOpenStory={onOpenStory} onBrowseStories={onBrowseStories} onOpenPuzzle={onOpenPuzzle}
+   owner={{aboutEditor,onProfileSaved,onPuzzleBusy:setPuzzleBusy}}
+   editor={editing?{...actions,openAvatar:()=>setAvatarEditor(true)}:undefined}/>
+  {avatarEditor&&<ProfileAvatarEditor avatar={resource.user.avatar} onClose={()=>setAvatarEditor(false)} onSaved={onProfileSaved}/>}
  </div>;
 }
 
@@ -383,22 +351,29 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
  </>;
 }
 
-function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle}:{resource:ProfileResource;onOpenStory:(trigger:HTMLElement,post:Post)=>void;
- onBrowseStories:(trigger:HTMLButtonElement)=>void;onOpenPuzzle:(index:number,trigger:SVGPathElement,photos:string[])=>void}){
+function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,owner,editor}:{
+ resource:ProfileResource;
+ onOpenStory:(trigger:HTMLElement,post:Post)=>void;
+ onBrowseStories:(trigger:HTMLButtonElement)=>void;
+ onOpenPuzzle:ReturnType<typeof usePuzzlePhotoPreview>['openPuzzle'];
+ owner?:{aboutEditor:React.Ref<ProfileAboutEditor>;onProfileSaved:()=>void;onPuzzleBusy:(busy:boolean)=>void};
+ editor?:ProfileEditingActions&{openAvatar:()=>void};
+}){
  const {t}=useApp();
  const {user,layout,posts,places,storyStats,photoPreviews}=resource;
- const sectionId=useId();
- const {bio,textLanguage,translation,isDemo}=useCityLocalProfileText(user);
- const demoAccount=user.accountType==='demo'||/^(demo-|load-)/.test(user.id);
- const serviceApproved=canShowServiceDetails(user);
- const agency=user.accountType==='agency'&&serviceApproved&&!isDemo&&!demoAccount;
- const guide=user.accountType!=='agency'&&serviceApproved&&!isDemo&&!demoAccount;
+ const instanceId=useId();
+ const sectionId=owner?'owner':instanceId;
+ const textLanguage=cityLocalProfileLanguage(user);
+ const bio=cityLocalProfileBio(user.bio,textLanguage);
+ const demo=user.accountType==='demo'||/^(city-local-|demo-|load-)/.test(user.id);
+ const approved=!demo&&canShowServiceDetails(user);
+ const agency=approved&&user.accountType==='agency';
+ const guide=approved&&!agency;
  const signature=user.signature?.trim();
- const latestStory=posts[0];
+ const latestStory=posts.find(post=>post.title?.trim()||post.body?.trim());
  const galleryPhotos=profileGalleryPhotos(layout);
- const portrait=user.avatar||galleryPhotos[0];
- // Seeded demos without a photo wall can use their existing public travel photos.
- const photos=galleryPhotos.length||!(isDemo||demoAccount)?galleryPhotos:
+ // Demo accounts can fill an empty footprint with their published travel photos.
+ const photos=galleryPhotos.length||!demo||editor?galleryPhotos:
   [...new Set(posts.flatMap(post=>post.images))].filter(Boolean).slice(0,12);
  const footprintPreviews={...photoPreviews};
  if(!galleryPhotos.length&&photos.length){
@@ -407,32 +382,59 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle}:{re
    if(thumbnail)footprintPreviews[post.images[index]]=thumbnail;
   });
  }
- return <div className={`profile-render theme-${layout?.theme||'nocturne'}`}
+ const avatar=user.avatar||(demo&&!editor?galleryPhotos[0]:undefined);
+ const guideLabel=t('专业向导','Professional guide');
+ const badge=demo?<span className="owner-provider">{t('演示账号','Demo account')}</span>
+  :agency?<span className="owner-provider"><Trophy size={14} aria-hidden="true"/>{t('认证旅行社','Certified agency')}</span>
+  :guide?(editor?<button type="button" className="profile-guide-badge" aria-haspopup="dialog" onClick={editor.openGuide}>
+   <BadgeCheck size={14} aria-hidden="true"/>{guideLabel}
+  </button>:<span className="profile-guide-badge"><BadgeCheck size={14} aria-hidden="true"/>{guideLabel}</span>)
+  :<span className="profile-traveller-badge">{t('旅行者','Traveller')}</span>;
+ return <div className={`profile-render profile-content theme-${layout?.theme||'nocturne'}`}
   style={{'--profile-accent':layout?.accent||'var(--ow-accent)'} as React.CSSProperties}>
-  <div className="profile-identity compact-profile-identity">
-   <div className="profile-portrait">
-    <Cover src={portrait} thumbnail={portrait?photoPreviews?.[portrait]:undefined} alt={user.name} loading="eager" fetchPriority="high"/>
+  <header className="owner-identity">
+   <div className={owner?'owner-avatar':'owner-avatar profile-portrait'} aria-hidden={owner&&!editor||undefined}>
+    {avatar?<Cover src={avatar} thumbnail={photoPreviews?.[avatar]} alt={owner?'':user.name} loading="eager" fetchPriority="high"/>:
+     <span className="owner-avatar-empty" aria-hidden="true">{user.name.slice(0,1)}</span>}
+    {editor&&<button type="button" className="owner-avatar-trigger" onClick={editor.openAvatar}
+     aria-label={user.avatar?t('更换头像','Change profile photo'):t('上传头像','Upload profile photo')}>
+     <span className="owner-avatar-edit" aria-hidden="true">{user.avatar?<Pencil size={12}/>:<ImagePlus size={14}/>}</span>
+    </button>}
    </div>
    <div className="profile-identity-copy">
-    <h2>{user.name}</h2>
-    {signature&&<p className="profile-signature">{signature}</p>}
-    <div className="identity-badges">
-     {(isDemo||demoAccount)&&<span>{t('演示账号','Demo account')}</span>}
-     {guide&&<span className="profile-guide-badge"><BadgeCheck size={13}/>{t('专业向导','Professional guide')}</span>}
-     {agency&&<span><Trophy size={13}/>{t('认证旅行社','Certified agency')}</span>}
-     {!isDemo&&!demoAccount&&!guide&&!agency&&<span className="profile-traveller-badge">{t('旅行者','Traveller')}</span>}
-    </div>
+    {owner?<div className="owner-name"><h1>{editor?<button type="button" className="owner-field-trigger profile-edit-placeholder" aria-haspopup="dialog"
+     aria-label={t('编辑昵称','Edit nickname')} onClick={()=>editor.openField('name')}>{user.name}</button>:user.name}</h1></div>:<h2>{user.name}</h2>}
+    {editor?<button type="button" className="profile-signature owner-field-trigger profile-edit-placeholder"
+     aria-label={t('编辑个性签名','Edit profile signature')} aria-haspopup="dialog" onClick={()=>editor.openField('signature')}>
+     {signature||t('个性签名','Profile signature')}
+    </button>:signature&&<p className="profile-signature">{signature}</p>}
+    {!editor&&<div className="identity-badges">{badge}</div>}
    </div>
-  </div>
-  <ProfileInfoChips resource={resource} compact/>
+  </header>
+  {editor&&<div className="profile-edit-actions">
+   {badge}
+   {!demo&&!guide&&<button type="button" className="owner-field-trigger profile-edit-placeholder" aria-haspopup="dialog"
+    onClick={editor.openGuide}><BadgeCheck size={14} aria-hidden="true"/>{t('认证向导','Guide verification')}</button>}
+   {!demo&&<button type="button" className={`owner-field-trigger${agency?'':' profile-edit-placeholder'}`} aria-haspopup="dialog" onClick={editor.openVerification}>
+    <ShieldCheck size={14} aria-hidden="true"/>{t('旅行社资质认证','Agency verification')}
+   </button>}
+  </div>}
+  <ProfileInfoChips resource={resource} owner={editor} compact/>
   <ProfileJourneyStats stats={storyStats}/>
-  <ProfileAbout bio={bio} bioBackground={user.bioBackground} layout={layout} photoPreviews={photoPreviews} lazyPhotos
-   headingId={sectionId+'-about'} language={textLanguage} translation={bio?translation:undefined} onPreview={onOpenPuzzle}/>
-  <ProfilePhotoWall layout={layout} photos={photos} photoPreviews={footprintPreviews} headingId={sectionId+'-photos'}/>
-  {user.tags.length>0&&<section className="owner-section" aria-labelledby={sectionId+'-hobbies'}>
-   <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-hobbies'}/>
+  <ProfileAbout ref={owner?.aboutEditor} bio={editor?user.bio:bio} bioBackground={user.bioBackground} layout={layout}
+   photoPreviews={photoPreviews} lazyPhotos={!owner} headingId={sectionId+'-about-title'}
+   heading={owner?t('关于我','About me'):t('个人简介','About')} language={textLanguage}
+   onEditBio={editor?.onEditBio} onPreview={editor?undefined:onOpenPuzzle}
+   onBusyChange={owner?.onPuzzleBusy} onPublished={owner?.onProfileSaved}/>
+  {approved&&<ProfileServicePackages packages={resource.packages??[]} places={places} userId={user.id} headingId={sectionId+'-packages-title'}/>}
+  <ProfilePhotoWall layout={layout} photos={photos} photoPreviews={footprintPreviews} headingId={sectionId+'-photos-title'}
+   heading={owner?t('我的足迹','My footprints'):t('旅行足迹','Footprints')} onEdit={editor?.openEditor}/>
+  {(editor||user.tags.length>0)&&<section className="owner-section" aria-labelledby={sectionId+'-interests-title'}>
+   <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-interests-title'}
+    heading={owner?t('我的爱好','My hobbies'):t('兴趣爱好','Interests')} onEdit={editor?.openInterests}/>
   </section>}
-  <LatestProfileStory post={latestStory} places={places} headingId={sectionId+'-latest'} onOpen={onOpenStory} onBrowse={onBrowseStories} permalink/>
+  <LatestProfileStory post={latestStory} places={places} headingId={sectionId+'-latest-story-title'} onOpen={onOpenStory}
+   onBrowse={onBrowseStories} onWrite={editor?.onWriteStory} permalink/>
  </div>;
 }
 
@@ -449,10 +451,9 @@ function ProfileInfoChips({resource,owner,compact=false}:{resource:ProfileResour
   {key:'age',icon:<CalendarDays size={13}/>,label:t('年龄','Age'),value:user.age!=null?t(`${user.age} 岁`,`Age ${user.age}`):'',
    edit:owner&&user.age!==undefined?()=>owner.openField('age'):undefined},
   {key:'education',icon:<GraduationCap size={13}/>,label:t('学校与学历','School & education'),value:educationText(user,locale),edit:owner?.openEducation},
-  {key:'years',icon:<Award size={13}/>,label:t('从业年限','Experience'),value:user.experienceYears!=null?(zh?`${user.experienceYears} 年`:`${user.experienceYears} yrs`):'',edit:owner&&(()=>owner.openField('years')),requiresApproval:true},
-  {key:'languages',icon:<Languages size={13}/>,label:t('语言','Languages'),value:serviceLanguagesText(user.languages||[],locale),edit:owner?.openLanguages},
-  {key:'price',icon:<Wallet size={13}/>,label:t('报价区间','Rates'),value:user.priceRange?formatPrice(user.priceRange,zh):'',edit:owner&&(()=>owner.openField('price')),requiresApproval:true},
-  {key:'quote',icon:<BookOpen size={13}/>,label:t('服务报价说明','Rate note'),value:user.quote?.trim()??'',edit:owner&&(()=>owner.openField('quote')),requiresApproval:true}];
+  {key:'languages',icon:<Languages size={13}/>,label:t('语言','Languages'),value:profileLanguagesText(user.languages||[],locale),edit:owner?.openLanguages},
+  {key:'price',icon:<Wallet size={13}/>,label:t('服务价格','Service pricing'),value:user.priceRange?formatPrice(user.priceRange,zh):'',edit:owner&&(()=>owner.openField('price')),requiresApproval:true},
+  {key:'quote',icon:<BookOpen size={13}/>,label:t('服务范围','Service scope'),value:user.quote?.trim()??'',edit:owner&&(()=>owner.openField('quote')),requiresApproval:true}];
  const showService=canShowServiceDetails(user);
  const visible=chips.filter(chip=>(showService||!chip.requiresApproval)&&(chip.edit||chip.value));
  if(!visible.length)return null;
@@ -518,13 +519,169 @@ function AgencyVerificationDialog({user,onClose,onSubmitted}:{user:User;onClose:
  </Modal>;
 }
 
+type PackageSaveStatus=Extract<ServicePackage['status'],'draft'|'published'>;
+
 function PackagesDialog({onClose,onChanged}:{onClose:()=>void;onChanged:()=>void}){
- const {t,user,toast}=useApp();const list=useLoad(()=>api<{items:ServicePackage[]}>(`/packages?userId=${user!.id}`),[user!.id]);const [editing,setEditing]=useState<Partial<ServicePackage>|null>(null);const [error,setError]=useState('');const [busy,setBusy]=useState('');
- return <Modal title={t('可以一起体验的事','Things to experience together')} onClose={onClose} wide><p className="muted">{t('展示你的服务内容和报价，通过聊天沟通具体安排。','Share an experience and price, then arrange the details in conversation.')}</p><Button onClick={()=>setEditing({title:'',description:'',cityIds:user!.cityIds,price:'',currency:'USD',unit:'day',status:'draft',image:''})}><Plus size={17}/>{t('发布服务','Create an experience')}</Button><ErrorBox message={error||list.error} retry={list.reload}/>{list.loading?<Loading/>:<div className="package-list">{list.data?.items.filter(p=>p.status!=='archived').map(item=><article className="package-management-card" key={item.id}><Cover src={item.image} alt={item.title}/><div><span className="eyebrow">{item.status==='published'?t('已发布','PUBLISHED'):t('草稿','DRAFT')}</span><h3>{item.title}</h3><p>{item.description}</p><strong>{item.currency} {item.price} / {item.unit}</strong><div className="inline-actions"><Button kind="secondary" onClick={()=>setEditing(item)}>{t('编辑','Edit')}</Button><Button kind="ghost" busy={busy===item.id} onClick={async()=>{setBusy(item.id);try{await send(`/packages/${item.id}`,undefined,'DELETE');list.reload();onChanged();}catch(e){setError(errorMessage(e));}finally{setBusy('');}}}>{t('下架','Archive')}</Button></div></div></article>)}</div>}{!list.loading&&!list.error&&list.data?.items.length===0&&<Empty title={t('把你熟悉的城市，分享给别人','Share a place you know by heart')}/>} {editing&&<PackageEditor value={editing} onClose={()=>setEditing(null)} onDone={()=>{setEditing(null);list.reload();onChanged();toast(t('服务已保存','Experience saved'));}}/>}</Modal>;
+ const {t,locale,user,toast}=useApp();
+ const list=useLoad(()=>api<{items:ServicePackage[]}>(`/packages?userId=${user!.id}`),[user!.id]);
+ const [editing,setEditing]=useState<Partial<ServicePackage>|null>(null);
+ const [error,setError]=useState('');
+ const [archiving,setArchiving]=useState<string|null>(null);
+ const editorTrigger=useRef<HTMLButtonElement>(null);
+ const items=list.data?.items.filter(item=>item.status!=='archived')??[];
+ const openEditor=(trigger:HTMLButtonElement,value:Partial<ServicePackage>)=>{
+  editorTrigger.current=trigger;
+  setEditing(value);
+ };
+ const closeEditor=()=>{
+  setEditing(null);
+  requestAnimationFrame(()=>editorTrigger.current?.focus({preventScroll:true}));
+ };
+ const archive=async(item:ServicePackage)=>{
+  setArchiving(item.id);
+  setError('');
+  try{
+   await send(`/packages/${item.id}`,undefined,'DELETE');
+   list.setData(current=>current&&{items:current.items.filter(saved=>saved.id!==item.id)});
+   list.reload();
+   onChanged();
+  }catch(cause){setError(errorMessage(cause));}
+  finally{setArchiving(null);}
+ };
+ return <>
+  <Modal title={t('我的服务套餐','My experiences')} className="service-packages-dialog" onClose={onClose} inert={!!editing}
+   footer={<Button type="button" disabled={!!archiving} onClick={event=>openEditor(event.currentTarget,{
+    title:'',description:'',cityIds:user!.cityIds,price:'',currency:'USD',unit:'day',image:'',
+   })}><Plus size={18} aria-hidden="true"/>{t('发布服务','Create an experience')}</Button>}>
+   <ErrorBox message={list.error} retry={list.reload}/>
+   <ErrorBox message={error}/>
+   {list.loading&&!list.data&&<div className="package-management-loading"><Loading label={t('正在加载服务套餐','Loading experiences')} showLabel/></div>}
+   {list.data&&!list.error&&!items.length&&<div className="package-management-empty">
+    <span className="package-empty-icon" aria-hidden="true"><Compass size={24}/></span>
+    <div>
+     <h3>{t('还没有服务套餐','No experiences yet')}</h3>
+     <p>{t('添加服务内容、价格和城市。具体安排可在聊天里确认。','Add what you offer, your price and cities. Confirm the details in chat.')}</p>
+    </div>
+   </div>}
+   {!!items.length&&<ul className="package-list">{items.map(item=>{
+    const published=item.status==='published';
+    const isArchiving=archiving===item.id;
+    const cityCount=item.cityIds.length;
+    return <li className="package-management-card" key={item.id}>
+     <div className="package-management-summary">
+      {item.image&&<Cover src={item.image} alt=""/>}
+      <div className="package-management-copy">
+       <div className="package-management-title">
+        <h3>{item.title}</h3>
+        <span className={`package-management-status${published?' is-published':''}`}>{published?t('已发布','Published'):t('草稿','Draft')}</span>
+       </div>
+       <p>{item.description}</p>
+       <div className="package-management-meta">
+        <strong>{servicePackagePrice(item,locale)}</strong>
+        {cityCount>0&&<span><MapPin size={13} aria-hidden="true"/>{t(`${cityCount} 座城市`,cityCount===1?'1 city':`${cityCount} cities`)}</span>}
+       </div>
+      </div>
+     </div>
+     <div className="package-management-actions">
+      <IconButton type="button" label={t('编辑','Edit')} disabled={!!archiving} onClick={event=>openEditor(event.currentTarget,item)}>
+       <Pencil size={18} aria-hidden="true"/>
+      </IconButton>
+      <IconButton type="button" className="package-archive-button" label={published?t('下架','Unpublish'):t('归档','Archive')}
+       disabled={!!archiving} aria-busy={isArchiving||undefined} onClick={()=>void archive(item)}>
+       {isArchiving?<EarthSpinner small/>:<Archive size={18} aria-hidden="true"/>}
+      </IconButton>
+     </div>
+    </li>;
+   })}</ul>}
+  </Modal>
+  {editing&&<PackageEditor value={editing} onClose={closeEditor} onDone={status=>{
+   closeEditor();
+   list.reload();
+   onChanged();
+   toast(status==='published'?t('服务已公开发布','Experience published'):t('草稿已保存','Draft saved'));
+  }}/>}
+ </>;
 }
-function PackageEditor({value,onClose,onDone}:{value:Partial<ServicePackage>;onClose:()=>void;onDone:()=>void}){
- const {t,locale}=useApp();const [form,setForm]=useState(value);const [busy,setBusy]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [error,setError]=useState('');const places=useLoad(()=>loadPlaceCatalogue('city'),[]);const field=(key:keyof ServicePackage,value:unknown)=>setForm(f=>({...f,[key]:value}));
- return <><Modal profileEditor title={t('服务详情','Experience details')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();if(!form.cityIds?.length){setError(t('请至少选择一座服务城市','Choose at least one service city'));return;}setError('');setBusy(true);try{await send(value.id?`/packages/${value.id}`:'/packages',form,value.id?'PATCH':'POST');onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><label>{t('名称','Title')}<input value={form.title||''} onChange={e=>field('title',e.target.value)} required/></label><label>{t('服务内容','What we will do')}<textarea aria-label={t('服务内容','What we will do')} rows={5} value={form.description||''} onChange={e=>field('description',e.target.value)} required/></label><div className="form-columns"><label>{t('报价','Price')}<input value={form.price||''} onChange={e=>field('price',e.target.value)} required/></label><label>{t('币种','Currency')}<select value={form.currency||'USD'} onChange={e=>field('currency',e.target.value)}><option>USD</option><option>CNY</option><option>EUR</option><option>GBP</option><option>JPY</option></select></label><label>{t('计价单位','Per')}<select value={form.unit||'day'} onChange={e=>field('unit',e.target.value)}><option value="day">{t('天','Day')}</option><option value="hour">{t('小时','Hour')}</option><option value="experience">{t('次','Experience')}</option></select></label></div><div className="profile-detail-items"><button type="button" disabled={busy} onClick={()=>setCityPicker(true)} aria-label={t('选择服务城市','Choose service cities')}><span><MapPin size={18}/><span>{t('服务城市','Service cities')}<small>{form.cityIds?.length?(places.data?form.cityIds.map(id=>places.data?.find(city=>city.id===id)?.name[locale]).filter(Boolean).join(' / ')||t(`已选择 ${form.cityIds.length} 座城市`,`${form.cityIds.length} cities selected`):t(`已选择 ${form.cityIds.length} 座城市`,`${form.cityIds.length} cities selected`)):t('选择此套餐的服务城市','Choose cities for this experience')}</small></span></span><ArrowRight size={17}/></button></div>{form.image&&<Cover src={form.image} alt={form.title||''}/>}<label className="file-button"><ImagePlus size={17}/>{t('上传封面','Upload a cover')}<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(file)try{field('image',(await upload(file)).url);}catch(e){setError(errorMessage(e));}}}/></label><label>{t('保存方式','Visibility')}<select value={form.status||'draft'} onChange={e=>field('status',e.target.value)}><option value="draft">{t('保存草稿','Save as draft')}</option><option value="published">{t('公开发布（需审核通过）','Publish (approved providers)')}</option></select></label><ErrorBox message={error||places.error} retry={places.error?places.reload:undefined}/><Button busy={busy} type="submit">{t('保存服务','Save experience')}</Button></form></Modal>{cityPicker&&<CityPicker centered initialCityIds={form.cityIds||[]} minSelection={1} description={t('选择此套餐提供服务的城市，至少一座','Choose at least one city for this experience')} confirmText={count=>t(`确定所选城市（${count}）`,`Use selected cities (${count})`)} onClose={()=>setCityPicker(false)} onConfirm={cityIds=>{field('cityIds',cityIds);setCityPicker(false);}}/>}</>;
+function PackageEditor({value,onClose,onDone}:{value:Partial<ServicePackage>;onClose:()=>void;onDone:(status:PackageSaveStatus)=>void}){
+ const {t,locale}=useApp();
+ const [form,setForm]=useState(value);
+ const [pending,setPending]=useState<'cover'|PackageSaveStatus|null>(null);
+ const [cityPicker,setCityPicker]=useState(false);
+ const [error,setError]=useState('');
+ const formElement=useRef<HTMLFormElement>(null);
+ const fileInput=useRef<HTMLInputElement>(null);
+ const places=useLoad(()=>loadPlaceCatalogue('city'),[]);
+ const cities=form.cityIds??[];
+ const cityNames=cities.map(id=>places.data?.find(city=>city.id===id)?.name[locale]).filter(Boolean).join(' / ');
+ const citySummary=cityNames||(cities.length?t(`已选择 ${cities.length} 座城市`,`${cities.length} cities selected`):
+  t('选择此套餐的服务城市','Choose cities for this experience'));
+ const busy=pending!==null;
+ const coverLabel=form.image?t('更换封面','Replace cover'):t('上传封面','Upload a cover');
+ const field=<Key extends keyof ServicePackage,>(key:Key,next:ServicePackage[Key])=>setForm(current=>({...current,[key]:next}));
+ const uploadCover=async(file:File)=>{
+  if(busy)return;
+  setPending('cover');
+  setError('');
+  try{field('image',(await upload(file)).url);}
+  catch(cause){setError(errorMessage(cause));}
+  finally{setPending(null);}
+ };
+ const save=async(status:PackageSaveStatus)=>{
+  if(busy||!formElement.current?.reportValidity())return;
+  if(!cities.length){setError(t('请至少选择一座服务城市','Choose at least one service city'));return;}
+  setPending(status);
+  setError('');
+  try{
+   await send(value.id?`/packages/${value.id}`:'/packages',{...form,status},value.id?'PATCH':'POST');
+   onDone(status);
+  }catch(cause){setError(errorMessage(cause));}
+  finally{setPending(null);}
+ };
+ return <>
+  <Modal profileEditor title={t('服务详情','Experience details')} onClose={onClose} className="package-editor"
+   footer={<>
+    <ErrorBox message={error||places.error} retry={places.error?places.reload:undefined}/>
+    <div className="package-editor-actions">
+     <Button kind="secondary" busy={pending==='draft'} disabled={busy} type="button" onClick={()=>void save('draft')}>{t('保存草稿','Save draft')}</Button>
+     <Button busy={pending==='published'} disabled={busy} type="button" onClick={()=>void save('published')}>{t('公开发布','Publish publicly')}</Button>
+    </div>
+   </>}>
+   <form ref={formElement} className="form-stack" onSubmit={event=>event.preventDefault()}>
+    <label>{t('名称','Title')}<input value={form.title||''} onChange={event=>field('title',event.target.value)} required/></label>
+    <label>{t('服务内容','What we will do')}<textarea aria-label={t('服务内容','What we will do')} rows={5}
+     value={form.description||''} onChange={event=>field('description',event.target.value)} required/></label>
+    <div className="form-columns">
+     <label>{t('报价','Price')}<input value={form.price||''} onChange={event=>field('price',event.target.value)} required/></label>
+     <label>{t('币种','Currency')}<select value={form.currency||'USD'} onChange={event=>field('currency',event.target.value)}>
+      <option>USD</option><option>CNY</option><option>EUR</option><option>GBP</option><option>JPY</option>
+     </select></label>
+     <PriceUnitSelect value={form.unit||'day'} disabled={busy} onChange={next=>field('unit',next)}/>
+    </div>
+    <div className="profile-detail-items">
+     <button type="button" disabled={busy} onClick={()=>setCityPicker(true)} aria-label={t('选择服务城市','Choose service cities')}>
+      <span><MapPin size={18}/><span>{t('服务城市','Service cities')}<small>{citySummary}</small></span></span><ArrowRight size={17}/>
+     </button>
+    </div>
+    <input ref={fileInput} type="file" accept="image/*" hidden disabled={busy} onChange={event=>{
+     const file=event.currentTarget.files?.[0];
+     event.currentTarget.value='';
+     if(file)void uploadCover(file);
+    }}/>
+    <button type="button" className={form.image?'package-cover-edit':'file-button package-cover-upload'} disabled={busy}
+     onClick={()=>fileInput.current?.click()}>
+     {form.image&&<Cover src={form.image} alt=""/>}
+     <span className="package-cover-action">
+      {form.image?<Pencil size={15} aria-hidden="true"/>:<ImagePlus size={17} aria-hidden="true"/>}
+      {pending==='cover'?t('正在上传…','Uploading…'):coverLabel}
+     </span>
+    </button>
+   </form>
+  </Modal>
+  {cityPicker&&<CityPicker centered initialCityIds={cities} minSelection={1}
+   description={t('选择此套餐提供服务的城市，至少一座','Choose at least one city for this experience')}
+   confirmText={count=>t(`确定所选城市（${count}）`,`Use selected cities (${count})`)}
+   onClose={()=>setCityPicker(false)} onConfirm={cityIds=>{field('cityIds',cityIds);setCityPicker(false);}}/>}
+ </>;
 }
 function SavedDialog({active,onClose,onOpenCity}:{active:boolean;onClose:()=>void;onOpenCity:(destination:CityDestination)=>void}){
  const {t,locale}=useApp();

@@ -22,13 +22,13 @@ const visibleActivity=`FROM user_activity n
 export async function activityPage(recipient:string,category:unknown,before:unknown):Promise<Page<ActivityItem>>{
  const selected=parse(z.enum(ACTIVITY_CATEGORIES),category);
  const cursor=parse(activityId.optional(),before);
- const rows=await query(`SELECT n.*,a.name,a.avatar,p.title,p.images->>0 AS image,c.body
+ const rows=await query(`SELECT n.*,a.name,a.avatar,p.title,p.images->>0 AS image,c.body,c.parent_comment_id
   ${visibleActivity} AND n.kind=ANY($2::text[]) AND ($3::bigint IS NULL OR n.id<$3)
   ORDER BY n.id DESC LIMIT 31`,[recipient,kinds[selected],cursor??null]);
  const items=rows.slice(0,30).map(row=>({id:row.id,kind:row.kind,actor:{id:row.actor_id,name:row.name,avatar:row.avatar},
   createdAt:row.created_at.toISOString(),unread:!row.read_at,
   ...(row.post_id&&{post:{id:row.post_id,title:row.title,image:row.image||undefined}}),
-  ...(row.comment_id&&{comment:{id:row.comment_id,body:row.body}})}));
+  ...(row.comment_id&&{comment:{id:row.comment_id,body:row.body,...(row.parent_comment_id&&{parentId:row.parent_comment_id})}})}));
  return {items,nextCursor:rows.length>30?items.at(-1)!.id:null};
 }
 

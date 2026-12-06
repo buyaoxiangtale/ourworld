@@ -85,10 +85,10 @@ try{
  await expect(profile.locator('.profile-identity-copy h2 + .identity-badges')).toHaveText('旅行者');
  await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1']);
- await expect(profile.getByRole('heading',{name:'我的爱好'})).toBeVisible();
+ await expect(profile.getByRole('heading',{name:'兴趣爱好'})).toBeVisible();
  await expect(profile.locator('.profile-hobby-card-tags')).toContainText('城市漫步');
  await expect(profile.getByText('这个小世界，正在搭建')).toHaveCount(0);
- await expect(profile.getByRole('heading',{name:'我的足迹'})).toHaveCount(0);
+ await expect(profile.getByRole('heading',{name:'旅行足迹'})).toHaveCount(0);
  const latest=profile.getByRole('link',{name:/沿河散步/});
  await expect(latest).toHaveAttribute('href','/?story='+legacyStory.id);
  await latest.scrollIntoViewIfNeeded();
@@ -148,10 +148,11 @@ try{
  await openProfile(demoStory);
  await expect(profile.locator('[data-profile-chip]').first()).toHaveAttribute('data-profile-chip','cities');
  await expect(profile.locator('[data-profile-chip="gender"] + [data-profile-chip="age"]')).toHaveText('28 岁');
+ await expect(profile.locator('[data-profile-chip="years"]')).toHaveCount(0);
  await expect(profile.locator('.profile-signature + .identity-badges')).toHaveText('演示账号');
  await expect(profile.locator('.profile-signature')).toHaveText(demo.signature);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1']);
- await expect(profile.getByRole('heading',{name:'我的足迹'})).toBeVisible();
+ await expect(profile.getByRole('heading',{name:'旅行足迹'})).toBeVisible();
  await expect(profile.locator('.profile-portrait img')).toHaveAttribute('src',photoPreviews[portraitImage]);
  await expect(profile.locator('.profile-portrait img')).toHaveAttribute('fetchpriority','high');
  await expect(profile.locator('.life-puzzle-bio img')).toHaveAttribute('src',backgroundImage);
@@ -160,7 +161,7 @@ try{
  await profile.locator('.profile-portrait').tap();
  await profile.locator('.photo-wall').getByRole('img',{name:'照片 1',exact:true}).tap();
  await expect(page.getByRole('dialog',{name:'我的照片',exact:true})).toHaveCount(0);
- await expect(profile.getByRole('heading',{name:'我的足迹'})).toBeVisible();
+ await expect(profile.getByRole('heading',{name:'旅行足迹'})).toBeVisible();
  await expect(profile.locator('.life-puzzle-viewport svg image')).toHaveCount(1);
  const viewer=page.getByRole('dialog',{name:'拼图原图',exact:true});
  await puzzlePhoto(1).tap();
@@ -232,7 +233,7 @@ try{
   if(status==='none')demo.accountType='agency';
   await openProfile(demoStory);
   await expect(profile.locator('.profile-signature')).toHaveText(demo.signature);
-  await expect(profile.locator('[data-profile-chip]')).toHaveCount(status==='approved'?7:4);
+  await expect(profile.locator('[data-profile-chip]')).toHaveCount(status==='approved'?6:4);
   await expect(profile.locator('[data-profile-chip="cities"]')).toHaveText('巴黎');
   await expect(profile.locator('[data-profile-chip="languages"]')).toHaveText('英语');
   await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1']);
@@ -244,7 +245,7 @@ try{
  await expect(profile.locator('.profile-signature')).toHaveCount(0);
  await expect(profile.getByRole('heading',{name:'最新手记'})).toHaveCount(0);
  await expect(profile.getByRole('button',{name:'查看全部手记',exact:true})).toHaveCount(0);
- await expect(profile.getByRole('heading',{name:'我的爱好'})).toHaveCount(0);
+ await expect(profile.getByRole('heading',{name:'兴趣爱好'})).toHaveCount(0);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['0','0']);
  console.log('Public profile compatibility passed in '+(useWebKit?'WebKit':'Chromium'));
 }finally{await browser.close();}

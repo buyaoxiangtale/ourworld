@@ -57,7 +57,11 @@ try{
   const openBio=async()=>{await page.getByRole('button',{name:'编辑个人简介',exact:true}).click();return dialog('编辑个人简介');};
   let target=await openBio();await closeEditor(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'bio cancel');
   target=await openBio();await closeEditor(target,()=>page.keyboard.press('Escape'),'bio Escape');
-  target=await openBio();await closeEditor(target,()=>page.mouse.click(width/2,8),'bio backdrop');
+  target=await openBio();await closeEditor(target,async()=>{
+   const backdrop=target.locator('..');
+   const center=await backdrop.evaluate(element=>element.clientWidth/2);
+   await backdrop.click({position:{x:center,y:8}});
+  },'bio backdrop');
   target=await openBio();await target.getByRole('textbox',{name:'个人简介',exact:true}).fill('更新后的个人简介');failBio=true;await target.getByRole('button',{name:'保存',exact:true}).click();await target.getByRole('alert').waitFor();
   check(await target.getAttribute('data-slide-exiting')===null&&user.bio==='原有个人简介',`${width}: failed saves keep the editor open`);
   await closeEditor(target,()=>target.getByRole('button',{name:'保存',exact:true}).click(),'bio save');check(user.bio==='更新后的个人简介',`${width}: saved bio survives the exit`);
@@ -67,7 +71,7 @@ try{
    await target.waitFor({state:'hidden'});
    check(await page.locator('[data-slide-exiting]').count()===0,`${width}: hobby modal closes after ${action} without a sliding overlay`);
   }
-  for(const [trigger,title,save] of [['编辑 所在城市','所在城市','保存'],['编辑 语言','服务语言','保存']]){
+  for(const [trigger,title,save] of [['编辑 所在城市','所在城市','保存'],['编辑 语言','语言','保存']]){
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);
    check(await target.evaluate(async panel=>{
     await Promise.all(panel.getAnimations().map(animation=>animation.finished));
@@ -82,8 +86,8 @@ try{
    await closeEditor(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),`${title} back`);
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);await target.getByRole('button',{name:save,exact:true}).waitFor();await closeEditor(target,()=>target.getByRole('button',{name:save,exact:true}).click(),`${title} save`);
   }
-  await page.getByRole('button',{name:'我的服务套餐',exact:true}).click();await dialog('可以一起体验的事').getByRole('button',{name:'编辑',exact:true}).click();await dialog('服务详情').getByRole('button',{name:'选择服务城市',exact:true}).click();target=dialog('服务城市');await closeEditor(target,()=>target.getByRole('button',{name:'确定所选城市（1）',exact:true}).click(),'package cities confirm');
-  await dialog('服务详情').getByRole('button',{name:'关闭',exact:true}).click();await dialog('可以一起体验的事').getByRole('button',{name:'关闭',exact:true}).click();
+  await page.getByRole('button',{name:'我的服务套餐',exact:true}).click();await dialog('我的服务套餐').getByRole('button',{name:'编辑',exact:true}).click();await dialog('服务详情').getByRole('button',{name:'选择服务城市',exact:true}).click();target=dialog('服务城市');await closeEditor(target,()=>target.getByRole('button',{name:'确定所选城市（1）',exact:true}).click(),'package cities confirm');
+  await dialog('服务详情').getByRole('button',{name:'关闭',exact:true}).click();await dialog('我的服务套餐').getByRole('button',{name:'关闭',exact:true}).click();
   target=await openBio();await closeEditor(target,()=>target.getByRole('button',{name:'取消',exact:true}).evaluate(button=>button.click()),'close during entrance');
   target=await openBio();await target.getByRole('textbox',{name:'个人简介',exact:true}).fill('取消后不应保留的草稿');await target.evaluate(element=>element.dataset.previousEditor='true');await target.getByRole('button',{name:'取消',exact:true}).evaluate(button=>button.click());await target.waitFor({state:'hidden'});await page.getByRole('button',{name:'编辑个人简介',exact:true}).evaluate(button=>button.click());target=dialog('编辑个人简介');
   check(await target.getAttribute('data-previous-editor')===null&&await target.getByRole('textbox',{name:'个人简介',exact:true}).inputValue()===user.bio,`${width}: reopening after cancel starts a fresh editor without cancelled input`);await closeEditor(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'reopened editor cancel');
