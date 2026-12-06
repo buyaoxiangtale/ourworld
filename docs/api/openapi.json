@@ -1955,6 +1955,10 @@
                       "type": "boolean",
                       "description": "Whether the signed-in viewer and this profile owner already share a private conversation"
                     },
+                    "hasVisibleDirectConversation": {
+                      "type": "boolean",
+                      "description": "Whether that conversation appears in the signed-in viewer’s conversation list"
+                    },
                     "savedStoriesAvailable": {
                       "const": true,
                       "description": "The private saved story feed is available to the profile owner"
@@ -4473,8 +4477,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {}
+                  "$ref": "#/components/schemas/Conversation"
                 }
               }
             }
@@ -4522,6 +4525,10 @@
                   "cityId": {
                     "type": "string",
                     "description": "Opaque resource identifier"
+                  },
+                  "restoreRemoved": {
+                    "type": "boolean",
+                    "description": "Explicitly restore a removed chat when the caller swipes right in discovery or chooses to join from the peer profile"
                   }
                 },
                 "required": [
@@ -4548,15 +4555,6 @@
         "parameters": [
           {
             "name": "includeGroups",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
-          },
-          {
-            "name": "includeRemoved",
             "in": "query",
             "required": false,
             "schema": {
@@ -4601,6 +4599,9 @@
                       "const": true
                     },
                     "friendsEnabled": {
+                      "const": true
+                    },
+                    "blockListEnabled": {
                       "const": true
                     },
                     "nextCursor": {
@@ -5186,11 +5187,15 @@
                     },
                     "canInteract": {
                       "type": "boolean"
+                    },
+                    "canCancelRequests": {
+                      "const": true
                     }
                   },
                   "required": [
                     "request",
-                    "canInteract"
+                    "canInteract",
+                    "canCancelRequests"
                   ]
                 }
               }
@@ -5326,6 +5331,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FriendRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/conversations/{id}/friend-request/{messageId}/cancel": {
+      "post": {
+        "operationId": "POST_conversations_id_friend_request_messageId_cancel",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "POST /conversations/:id/friend-request/:messageId/cancel",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
                 }
               }
             }
@@ -5996,6 +6073,72 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    "/blocks": {
+      "get": {
+        "operationId": "GET_blocks",
+        "tags": [
+          "blocks"
+        ],
+        "summary": "GET /blocks",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConversationMember"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
           }
         }
       }
@@ -8308,6 +8451,7 @@
             "enum": [
               "default",
               "unread",
+              "removed",
               null
             ]
           },

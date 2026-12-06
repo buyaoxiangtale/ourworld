@@ -31,7 +31,7 @@ const schemas={
  ConversationMember:object({id,name:string,avatar:string},['id','name','avatar']),
  ActivityItem:object({id:activityId,kind:{enum:['like','save','comment']},actor:ref('ConversationMember'),createdAt:date,unread:{type:'boolean'},
   post:object({id,title:string,image:string},['id','title']),comment:object({id,body:string},['id','body'])},['id','kind','actor','createdAt','unread']),
- Conversation:object({id,peer:ref('User'),cityId:id,lastMessage:string,...listState,isNew:{type:'boolean'},unread:{type:'integer'},createdAt:date,updatedAt:date},['id','peer','unread','createdAt','updatedAt']),
+ Conversation:object({id,peer:ref('User'),cityId:id,lastMessage:string,...listState,listState:{enum:['default','unread','removed',null]},isNew:{type:'boolean'},unread:{type:'integer'},createdAt:date,updatedAt:date},['id','peer','unread','createdAt','updatedAt']),
  Message:object({id,conversationId:id,senderId:id,senderName:string,clientMessageId:id,sequence:{type:'integer'},type:{enum:['text','image','contact','place','package','trip','friend-request']},body:string,data:object({}),createdAt:date},['id','conversationId','senderId','clientMessageId','sequence','type','body','createdAt']),
  FriendRequest:object({messageId:id,senderId:id,acceptedAt:{type:['string','null'],format:'date-time'}},['messageId','senderId','acceptedAt']),
  Trip:object({id,proposalVersion:{type:'integer',minimum:1},conversationId:id,creatorId:id,peerId:id,cityId:id,title:string,endAt:date,status:{enum:['proposed','active','reviewable','cancelled']},frozen:{type:'boolean'},confirmations:array(id),openedBy:{enum:['scheduled','mutual','admin']}},['id','conversationId','creatorId','peerId','cityId','title','endAt','status','frozen','confirmations']),
@@ -56,7 +56,7 @@ const bodies={
  'POST /profile/jobs':object({prompt:{type:'string',minLength:2,maxLength:4000},baseRevision:{type:'integer'}},['prompt','baseRevision']),
  'POST /profile/jobs/:id/apply':object({revision:{type:'integer'}},['revision']),
  'POST /conversations/group':object({title:{type:'string',minLength:1,maxLength:80},memberIds:array(id),requestId},['title','memberIds']),
- 'POST /conversations/direct':object({userId:id,cityId:id},['userId']),
+ 'POST /conversations/direct':object({userId:id,cityId:id,restoreRemoved:{type:'boolean',description:'Explicitly restore a removed chat when the caller swipes right in discovery or chooses to join from the peer profile'}},['userId']),
  'POST /conversations/:id/messages':object({clientMessageId:id,type:{enum:['text','image','contact','place','package']},body:string,data:object({})},['clientMessageId','type','body']),
  'PUT /conversations/:id/read':object({sequence:{type:'integer',minimum:0}},['sequence']),
  'PUT /conversations/:id/list-state':{oneOf:[
@@ -82,8 +82,8 @@ for(const [method,path]of routes){
  if(path.startsWith('/assets')||path.startsWith('/seed'))continue;
  const target=path.replace(/:(\w+)/g,'{$1}');
  const parameters=[...path.matchAll(/:(\w+)/g)].map(m=>({name:m[1],in:'path',required:true,schema:string}));
- const queries=path==='/places'?['q','kind','parentId','limit','offset']:path.includes('people-feed')?['feedId','cursor','cityIds','coverage']:path.endsWith('/messages')&&method==='GET'?['before','after']:path==='/posts/:id/comments'&&method==='GET'?['before']:path==='/posts'&&method==='GET'?['cityId','userId','cursor','q']:path==='/me/saved-posts'?['cursor']:path==='/admin/reports'?['status','cursor']:path==='/admin/verifications'?['kind','status','cursor']:path==='/packages'?['userId']:path==='/conversations'&&method==='GET'?['includeGroups','includeRemoved','cursor']:[];
- parameters.push(...queries.map(name=>({name,in:'query',required:false,schema:name==='limit'?{type:'integer',minimum:1,maximum:250,default:250}:name==='offset'?{type:'integer',minimum:0,maximum:1000000,default:0}:name==='coverage'?{type:'string',enum:['any','all']}:['includeGroups','includeRemoved'].includes(name)?{type:'boolean',default:false}:string})));
+ const queries=path==='/places'?['q','kind','parentId','limit','offset']:path.includes('people-feed')?['feedId','cursor','cityIds','coverage']:path.endsWith('/messages')&&method==='GET'?['before','after']:path==='/posts/:id/comments'&&method==='GET'?['before']:path==='/posts'&&method==='GET'?['cityId','userId','cursor','q']:path==='/me/saved-posts'?['cursor']:path==='/admin/reports'?['status','cursor']:path==='/admin/verifications'?['kind','status','cursor']:path==='/packages'?['userId']:path==='/conversations'&&method==='GET'?['includeGroups','cursor']:[];
+ parameters.push(...queries.map(name=>({name,in:'query',required:false,schema:name==='limit'?{type:'integer',minimum:1,maximum:250,default:250}:name==='offset'?{type:'integer',minimum:0,maximum:1000000,default:0}:name==='coverage'?{type:'string',enum:['any','all']}:name==='includeGroups'?{type:'boolean',default:false}:string})));
  const optional=path.startsWith('/auth/')||['/health','/ready','/places','/places/:id','/posts','/posts/:id','/posts/:id/comments','/packages','/users/:id'].includes(path)&&method==='GET'||path.includes('people-feed');
  const operation={operationId:(method+'_'+path).replace(/[^a-zA-Z0-9]+/g,'_'),tags:[path.split('/')[1]],summary:method+' '+path,security:optional?[{},{bearerAuth:[]}]:[{bearerAuth:[]}],parameters,responses:{'200':{description:'Resource or page; see docs/api/contract.md',content:{'application/json':{schema:object({})}}},'400':{description:'Invalid request',content:{'application/json':{schema:ref('Error')}}},'401':{description:'Authentication required'},'403':{description:'Not authorized'},'404':{description:'Unavailable resource'},'409':{description:'Version/state conflict'},'429':{description:'Rate limit exceeded'},'503':{description:'Dependency or model unavailable'}}};
  if(['/admin/reports','/admin/verifications'].includes(path))operation.responses['200'].content['application/json'].schema=object({items:array(object({})),nextCursor:{type:['string','null']}},['items','nextCursor']);
@@ -97,17 +97,20 @@ for(const [method,path]of routes){
   layout:{oneOf:[ref('ProfileLayout'),{type:'null'}]},packages:array(object({})),posts:array(ref('Post')),reviews:array(object({})),places:array(ref('Place')),
   storyStats:object({storyCount:{type:'integer',minimum:0,description:'All visible published stories by the profile owner'},cityCount:{type:'integer',minimum:0,description:'Distinct cities across those stories'}},['storyCount','cityCount']),
   hasDirectConversation:{type:'boolean',description:'Whether the signed-in viewer and this profile owner already share a private conversation'},
+  hasVisibleDirectConversation:{type:'boolean',description:'Whether that conversation appears in the signed-in viewer’s conversation list'},
   savedStoriesAvailable:{const:true,description:'The private saved story feed is available to the profile owner'},
  },['user','layout','packages','posts','reviews','places','storyStats']);
  if(path==='/blocks/:userId'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({blockedByMe:{type:'boolean'}},['blockedByMe']);
- if(path==='/conversations'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array({oneOf:[ref('Conversation'),ref('GroupConversation')]}),groupsEnabled:{const:true},listStateSync:{const:true},friendsEnabled:{const:true},nextCursor:{type:['string','null']}},['items']);
+ if(path==='/conversations'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array({oneOf:[ref('Conversation'),ref('GroupConversation')]}),groupsEnabled:{const:true},listStateSync:{const:true},friendsEnabled:{const:true},blockListEnabled:{const:true},nextCursor:{type:['string','null']}},['items']);
  if(path==='/conversations/group'&&method==='POST')operation.responses['200'].content['application/json'].schema=ref('GroupConversation');
+ if(path==='/conversations/direct'&&method==='POST')operation.responses['200'].content['application/json'].schema=ref('Conversation');
  if(['/conversations/group/contacts','/conversations/:id/members'].includes(path)&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('ConversationMember'))},['items']);
- if(path==='/me/friends')operation.responses['200'].content['application/json'].schema=object({items:array(ref('ConversationMember'))},['items']);
+ if(['/me/friends','/blocks'].includes(path)&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('ConversationMember'))},['items']);
  if(path==='/conversations/:id/friend-request'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({
-  request:{anyOf:[ref('FriendRequest'),{type:'null'}]},canInteract:{type:'boolean'},
- },['request','canInteract']);
+  request:{anyOf:[ref('FriendRequest'),{type:'null'}]},canInteract:{type:'boolean'},canCancelRequests:{const:true},
+ },['request','canInteract','canCancelRequests']);
  if(['/conversations/:id/friend-request','/conversations/:id/friend-request/:messageId/accept'].includes(path)&&method==='POST')operation.responses['200'].content['application/json'].schema=ref('FriendRequest');
+ if(path==='/conversations/:id/friend-request/:messageId/cancel'&&method==='POST')operation.responses['200'].content['application/json'].schema=ref('Message');
  if(['/posts','/me/saved-posts'].includes(path)&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('Post')),nextCursor:{type:['string','null']}},['items','nextCursor']);
  if(path==='/posts/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema=ref('Post');
  if(path==='/posts/:id/comments'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('PostComment')),nextCursor:{type:['string','null']},total:{type:'integer',minimum:0,description:'Total comments visible to the viewer. Returned on the first page.'}},['items','nextCursor']);

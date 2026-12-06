@@ -68,7 +68,7 @@ if [[ ${YOTRIP_NPM_OFFLINE:-false} == true ]]; then
     npm_build_args+=(--build-arg NPM_CONFIG_OFFLINE=true)
 fi
 
-docker build "${npm_build_args[@]}" --file "$work_dir/source/scripts/deploy/backend.Dockerfile" --target api \
+docker build "${npm_build_args[@]}" --target api \
     --label "org.opencontainers.image.revision=$revision" \
     --iidfile "$work_dir/image-id" "$work_dir/source" 9>&-
 docker build "${npm_build_args[@]}" --target frontend-release --label "org.opencontainers.image.revision=$revision" \

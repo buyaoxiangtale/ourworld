@@ -38,6 +38,7 @@ try{
   const history=[];
   let blockedByMe=false;
   let listedGroup=group;
+  let listedDirect=item;
   let waitForOlderPage;
   let waitForEarlierMessages;
   let hasNewGroupMessage=false;
@@ -51,11 +52,12 @@ try{
    if(path.endsWith('/me'))json=viewer;
    if(path.endsWith('/conversations')){
     const params=new URL(r.request().url()).searchParams;
+    assert.equal(params.has('includeRemoved'),false,'search uses the visible list endpoint on every page');
     const cursor=params.get('cursor');
     if(cursor&&waitForOlderPage)await waitForOlderPage;
     json=removedDirectOnServer
-     ?{items:params.get('includeRemoved')==='true'?[item,listedGroup]:[listedGroup],groupsEnabled:true,listStateSync:true,nextCursor:null}
-     :{items:cursor?[listedGroup]:[item],groupsEnabled:true,nextCursor:cursor?null:'older'};
+     ?{items:[listedGroup],groupsEnabled:true,blockListEnabled:true,listStateSync:true,nextCursor:null}
+     :{items:cursor?[listedGroup]:[listedDirect],groupsEnabled:true,blockListEnabled:true,nextCursor:cursor?null:'older'};
    }
    if(path.endsWith('/'+group.id+'/members'))json={items:[viewer,member]};
    if(path.endsWith('/conversations/group/contacts'))json={items:contacts};
@@ -143,7 +145,17 @@ try{
   await search.press('Escape');
   await expect(page.getByRole('region',{name:'赞和收藏',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'返回会话',exact:true}).click();
-  await page.getByRole('button',{name:'新建群聊'}).click();
+  const messageMore=page.getByRole('button',{name:'更多操作',exact:true});
+  const messageActions=page.getByRole('group',{name:'消息操作',exact:true});
+  await messageMore.click();
+  await expect(messageActions).toBeInViewport({ratio:1});
+  await expect(messageActions.getByRole('button')).toHaveText(['新建群聊','查看黑名单']);
+  await messageActions.getByRole('button',{name:'查看黑名单',exact:true}).focus();
+  await page.keyboard.press('Escape');
+  await expect(messageActions).toBeHidden();
+  await expect(messageMore).toBeFocused();
+  await messageMore.click();
+  await messageActions.getByRole('button',{name:'新建群聊',exact:true}).click();
   const picker=page.getByRole('dialog',{name:'新建群聊'});
   const groupName=picker.getByRole('textbox',{name:'群聊名称'});
   const contactSearch=picker.getByRole('searchbox',{name:'搜索联系人'});
@@ -263,6 +275,12 @@ try{
   await expect(page.getByText('从一座城市，认识一个人')).toBeVisible();
   await openSearch.click();
   await search.fill(peer.name);
+  await expect(page.getByText('没有找到匹配的联系人或群聊')).toBeVisible();
+  await expect(directRow).toHaveCount(0);
+  listedDirect={...item,updatedAt:'2026-12-03T00:00:00Z'};
+  await page.evaluate(({conversationId,senderId})=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{
+   detail:{event:'message.created',data:{conversationId,senderId}},
+  })),{conversationId:item.id,senderId:peer.id});
   await expect(directRow).toBeVisible();
   await search.press('Enter');
   await directRow.click();
@@ -452,17 +470,15 @@ try{
   await page.getByRole('button',{name:'删除',exact:true}).click();
   await confirmation.getByRole('button',{name:'确认删除',exact:true}).click();
   await expect(confirmation).toBeHidden();
-  await expect(groupRow).toBeVisible();
+  await expect(groupRow).toHaveCount(0);
   await page.reload();
   await page.getByRole('button',{name:'加载更多会话'}).click();
   await expect(page.getByRole('button',{name:'加载更多会话'})).toBeHidden();
   await expect(groupRow).toHaveCount(0);
   await openSearch.click();
   await search.fill('群聊');
-  await expect(groupRow).toBeVisible();
-  await groupRow.click();
-  await expect(lastMessage).toBeInViewport();
-  await page.locator('.thread-header').getByRole('button',{name:'返回'}).click();
+  await expect(page.getByText('没有找到匹配的联系人或群聊')).toBeVisible();
+  await expect(groupRow).toHaveCount(0);
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await expect(groupRow).toHaveCount(0);
   listedGroup={...group,updatedAt:'2026-12-03T00:00:00Z',unread:1};
@@ -481,14 +497,25 @@ try{
   await expect(directRow).toHaveCount(0);
   await openSearch.click();
   await search.fill(peer.name);
+  await expect(page.getByText('没有找到匹配的联系人或群聊')).toBeVisible();
+  const notifyDirect=senderId=>page.evaluate(data=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{
+   detail:{event:'message.created',data},
+  })),{conversationId:item.id,senderId});
+  await notifyDirect(viewer.id);
+  await expect(directRow).toHaveCount(0);
+  const reply={...history.at(-1),id:'direct-reply-after-removal',clientMessageId:'direct-reply-after-removal',sequence:32,body:'对方发来的新消息'};
+  history.push(reply);
+  removedDirectOnServer=false;
+  listedDirect={...listedDirect,lastMessage:reply.body,updatedAt:'2026-12-04T00:00:00Z'};
+  await notifyDirect(peer.id);
   await expect(directRow).toBeVisible();
-  await openAtLatest(directRow,31);
+  await openAtLatest(directRow,32);
   await expect(page.locator('.thread-name')).toHaveText(peer.name);
   await expect(page.locator('[data-message-sequence="1"]')).toContainText('第10行');
   await expect(page.locator('[data-message-sequence="1"] .message-info')).toHaveCount(0);
   await page.locator('.thread-header').getByRole('button',{name:'返回'}).click();
   await page.getByRole('button',{name:'取消',exact:true}).click();
-  await expect(directRow).toHaveCount(0);
+  await expect(directRow).toBeVisible();
   console.log('PASS group picker, swipe actions, chat search, keyboard, sending and avatar profile navigation at '+width+'px');
   await context.close();
  }

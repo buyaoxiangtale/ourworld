@@ -2,11 +2,11 @@ import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useEffect, useRef, useState, useTransition, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
 import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, List, MapPin, MessageCircle, RotateCcw, Search, Trophy, Users, X } from 'lucide-react';
-import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation, RealtimeEvent } from '@yotrip/contracts';
-import { api, getSession, send } from './api';
+import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation } from '@yotrip/contracts';
+import { ApiError, api, getSession, send } from './api';
 import { countryName, unitLabels } from './i18n';
 import { useApp } from './context';
-import { errorMessage, useLoad } from './hooks';
+import { errorMessage, useLoad, useRealtime } from './hooks';
 import { Avatar, Button, Cover, EarthSpinner, ErrorBox, IconButton, Loading, Modal, PageHeader, Sheet } from './ui';
 import { useSwipeDeck } from './useSwipeDeck';
 import {CountryDialog} from './features/explore/CountryDialog';
@@ -328,7 +328,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
   reset=reset||feedAccount.current!==account;
   const requestGeneration=reset?++generation.current:generation.current;
   setLoading(true);setFeedError('');
-  if(reset){feedAccount.current=account;setFeed(null);setIndex(0);loadedCursor.current=null;}
+  if(reset){feedAccount.current=account;joiningPerson.current=undefined;setFeed(null);setIndex(0);loadedCursor.current=null;}
   try{
    const query=!reset&&feed
     ?`?feedId=${encodeURIComponent(feed.feedId)}&cursor=${encodeURIComponent(feed.nextCursor||'')}`
@@ -350,23 +350,35 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
   }
  };
  useEffect(()=>{void load(true);},[city.id]);
- useEffect(()=>{
-  const onConversation=(event:Event)=>{
-   const detail=(event as CustomEvent<RealtimeEvent>).detail;
-   const viewer=getSession()?.user.id;
-   if(!viewer||detail?.event!=='conversation.created')return;
-   const {peerId:localPeer,participantIds}=detail.data;
-   const peer=typeof localPeer==='string'?localPeer
-    :Array.isArray(participantIds)&&participantIds.includes(viewer)?participantIds.find(id=>id!==viewer):undefined;
-   if(typeof peer!=='string')return;
-   contactIds().add(peer);
-   // A right swipe already advances this card after its exit animation.
-   if(joiningPerson.current===peer)return;
-   setFeed(current=>current&&{...current,items:current.items.filter((item,position)=>position<index||item.id!==peer)});
-  };
-  window.addEventListener('yotrip:realtime',onConversation);
-  return()=>window.removeEventListener('yotrip:realtime',onConversation);
- },[index]);
+ useRealtime(detail=>{
+  const viewer=getSession()?.user.id;
+  if(!viewer||!detail)return;
+  if(detail.event==='people-feed.changed'){
+   setError('');
+   void load(true);
+   return;
+  }
+  if(detail.event==='auth.ready'){
+   if(feed&&!joiningPerson.current){contactIds().clear();void load(true);}
+   return;
+  }
+  if(!['conversation.created','conversation.list-state','message.created','friendship.changed'].includes(detail.event))return;
+  const {peerId,participantIds,senderId,state}=detail.data;
+  if(detail.event==='message.created'&&senderId===viewer)return;
+  const peer=typeof peerId==='string'?peerId:
+   Array.isArray(participantIds)&&participantIds.includes(viewer)?participantIds.find(id=>id!==viewer):
+   detail.event==='message.created'?senderId:undefined;
+  if(typeof peer!=='string'||peer===viewer)return;
+  if(detail.event==='conversation.list-state'&&state==='removed'){
+   contactIds().delete(peer);
+   void load(true);
+   return;
+  }
+  contactIds().add(peer);
+  // A right swipe already advances this card after its exit animation.
+  if(joiningPerson.current===peer)return;
+  setFeed(current=>current&&{...current,items:current.items.filter((item,position)=>position<index||item.id!==peer)});
+ });
  useEffect(()=>{if(feed&&feed.items.length-index<=3&&feed.nextCursor&&loadedCursor.current!==feed.nextCursor&&!loading){loadedCursor.current=feed.nextCursor;void load();}},[index,feed,loading]);
  // Warm the next portraits while the current card is on screen so a swipe never
  // waits on a fresh image request (demo photos used to take seconds to appear).
@@ -376,7 +388,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
  const people=feed?.items??[];
  const roundComplete=people.length>0;
  const waitingForPeople=loading||(!feedError&&!!feed?.nextCursor&&loadedCursor.current!==feed.nextCursor);
- const advance=()=>{setError('');if(feedAccount.current!==getSession()?.user.id){void load(true);return;}setIndex(n=>n+1);};
+ const advance=()=>{joiningPerson.current=undefined;setError('');if(feedAccount.current!==getSession()?.user.id){void load(true);return;}setIndex(n=>n+1);};
  const restart=()=>{setError('');void load(true);};
  const join=async()=>{
   if(!person)return false;
@@ -393,16 +405,19 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
      reject(reason);
     },8000);
    });
-   const body=JSON.stringify({userId:person.id,cityId:city.id});
+   const body=JSON.stringify({userId:person.id,cityId:city.id,restoreRemoved:true});
    const conversation=await Promise.race([api<Conversation>('/conversations/direct',{method:'POST',body,signal:controller.signal}),deadline]);
-   contactIds().add(person.id);
-   conversationAdded(conversation.id);
+   if(requestGeneration===generation.current)contactIds().add(person.id);
+   conversationAdded(conversation.id,person.id);
    toast(t('已加入对话，继续认识下一位','Added to chats. Keep exploring.'));
    return requestGeneration===generation.current;
   }catch(e){
-   if(requestGeneration===generation.current&&contactIds().has(person.id))return true;
-   joiningPerson.current=undefined;
-   if(requestGeneration===generation.current)setError(errorMessage(e));
+   if(requestGeneration===generation.current){
+    if(e instanceof ApiError&&e.code==='BLOCKED'){void load(true);return false;}
+    if(contactIds().has(person.id))return true;
+    joiningPerson.current=undefined;
+    setError(errorMessage(e));
+   }
    return false;
   }finally{window.clearTimeout(timer);}
  };

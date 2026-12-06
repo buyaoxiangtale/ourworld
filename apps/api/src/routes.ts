@@ -69,7 +69,10 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/favorites','user',r=>s.favorites(actor(r)));
  add('PUT','/favorites/:cityId','verified',r=>s.favorite(actor(r),params(r).cityId,true),[180,60]);
  add('DELETE','/favorites/:cityId','verified',r=>s.favorite(actor(r),params(r).cityId,false),[180,60]);
- add('GET','/cities/:cityId/people-feed','optional',r=>s.feed(r.actor,params(r).cityId,qs(r)),[180,60]);
+ add('GET','/cities/:cityId/people-feed','optional',(r,reply)=>{
+  reply.header('Cache-Control','private, no-store');
+  return s.feed(r.actor,params(r).cityId,qs(r));
+ },[180,60]);
  add('GET','/users/:id','optional',(r,reply)=>{
   reply.header('Cache-Control','private, no-store');
   return s.publicProfile(params(r).id,r.actor);
@@ -110,8 +113,8 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('DELETE','/posts/:id/comments/:commentId','verified',r=>s.deleteComment(actor(r),params(r).id,params(r).commentId));
  add('POST','/conversations/direct','verified',r=>s.direct(actor(r),body(r)),[60,60]);
  add('GET','/conversations','user',r=>{
-  const {includeGroups,cursor,includeRemoved}=qs(r);
-  return s.conversations(actor(r),includeGroups==='true',cursor,includeRemoved==='true');
+  const {includeGroups,cursor}=qs(r);
+  return s.conversations(actor(r),includeGroups==='true',cursor);
  });
  add('GET','/conversations/group/contacts','verified',r=>s.groupContacts(actor(r)));
  add('POST','/conversations/group','verified',r=>s.createGroup(actor(r),body(r)),[20,3600]);
@@ -125,6 +128,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  });
  add('POST','/conversations/:id/friend-request','verified',r=>s.sendFriendRequest(actor(r),params(r).id),[30,3600]);
  add('POST','/conversations/:id/friend-request/:messageId/accept','verified',r=>s.acceptFriendRequest(actor(r),params(r).id,params(r).messageId),[30,3600]);
+ add('POST','/conversations/:id/friend-request/:messageId/cancel','verified',r=>s.cancelFriendRequest(actor(r),params(r).id,params(r).messageId),[30,3600]);
  add('PUT','/conversations/:id/read','user',r=>s.read(actor(r),params(r).id,body(r)),[300,60]);
  add('PUT','/conversations/:id/list-state','user',r=>s.setConversationListState(actor(r),params(r).id,body(r)),[180,60]);
  add('GET','/conversations/:id/trips','user',r=>s.trips(actor(r),params(r).id));
@@ -133,6 +137,10 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  for(const action of ['accept','confirm-end','cancel'] as const)add('POST',`/trips/:id/${action}`,'verified',r=>s.tripAction(actor(r),params(r).id,action,body(r)));
  add('POST','/trips/:id/reviews','verified',r=>s.review(actor(r),params(r).id,body(r)),[30,3600]);
  add('POST','/reports','verified',r=>s.report(actor(r),body(r)),[20,3600]);
+ add('GET','/blocks','user',(r,reply)=>{
+  reply.header('Cache-Control','private, no-store');
+  return s.blocks(actor(r));
+ });
  add('GET','/blocks/:userId','user',r=>s.blockStatus(actor(r),params(r).userId));
  add('PUT','/blocks/:userId','user',r=>s.block(actor(r),params(r).userId,true));
  add('DELETE','/blocks/:userId','user',r=>s.block(actor(r),params(r).userId,false));

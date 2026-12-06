@@ -83,6 +83,7 @@ class WorldModel(app:Application):AndroidViewModel(app) {
                 "disconnected" -> {online=false;delay(3000);if(user!=null)api.connect()}
                 "conversation.read" -> runCatching{refreshConversations()}
                 "message.created","conversation.created" -> runCatching{refreshConversations();if(conversation!=null)loadMessages()}
+                "people-feed.changed" -> if(route=="people" || route=="public" && profileReturnRoute=="people")resetPeopleFeed()
                 "trip.updated" -> runCatching{loadTrips()}
             }
         }}
@@ -126,7 +127,8 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     suspend fun refreshFavorites(){favorites=api.call("/favorites").a("items").objects().map{it.s("id")}.toSet()}
     fun favorite(){if(!requireLogin())return;city?.let{c->run{api.call("/favorites/${c.s("id")}",if(c.s("id") in favorites)"DELETE" else "PUT");refreshFavorites()}}}
     fun startPeople(){feedCities=setOf(city?.s("id").orEmpty()).filter{it.isNotBlank()}.toSet();coverage="any";restartPeople()}
-    fun restartPeople(){feedGeneration++;people=emptyList();personIndex=0;feedId="";cursor=null;exhausted=false;peopleError="";pendingConnect=null;resumeConnectId="";route="people";viewModelScope.launch{loadPeople()}}
+    fun restartPeople(){route="people";resetPeopleFeed()}
+    private fun resetPeopleFeed(){feedGeneration++;people=emptyList();personIndex=0;feedId="";cursor=null;exhausted=false;peopleError="";pendingConnect=null;resumeConnectId="";viewModelScope.launch{loadPeople()}}
     fun retryPeople(){viewModelScope.launch{loadPeople()}}
     private suspend fun loadPeople(){
         val generation=feedGeneration
@@ -156,7 +158,7 @@ class WorldModel(app:Application):AndroidViewModel(app) {
         val personCities=p.a("cityIds").let{a->(0 until a.length()).map{a.optString(it)}}
         val cityId=feedCities.firstOrNull{it in personCities}?:city?.s("id")
         val generation=feedGeneration
-        return try{api.call("/conversations/direct","POST",json("userId" to personId,"cityId" to cityId));newConversation=true;notice=t("已加入对话，继续探索","Added to chats. Keep exploring.");viewModelScope.launch{runCatching{refreshConversations()}};true}
+        return try{api.call("/conversations/direct","POST",json("userId" to personId,"cityId" to cityId,"restoreRemoved" to true));newConversation=true;notice=t("已加入对话，继续探索","Added to chats. Keep exploring.");viewModelScope.launch{runCatching{refreshConversations()}};true}
         catch(e:Exception){if(generation==feedGeneration)peopleError=e.message.orEmpty();false}
         finally{connecting.remove(personId);if(connectingPerson==personId)connectingPerson=""}
     }

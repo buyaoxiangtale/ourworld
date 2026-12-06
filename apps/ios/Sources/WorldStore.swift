@@ -66,6 +66,7 @@ import SwiftUI
             case "disconnected": self.online = false; try? await Task.sleep(nanoseconds: 3_000_000_000); if self.user != nil { self.api.connect() }
             case "conversation.read": try? await self.refreshConversations()
             case "message.created", "conversation.created": try? await self.refreshConversations(); if self.conversation != nil { try? await self.loadMessages() }
+            case "people-feed.changed": if self.route == "people" || self.route == "public" && self.profileReturnRoute == "people" { self.resetPeopleFeed() }
             case "trip.updated": try? await self.loadTrips()
             default: break
         } } }
@@ -104,7 +105,8 @@ import SwiftUI
     func refreshFavorites() async throws { favorites = Set(try await api.call("/favorites").rows().map { $0.str("id") }) }
     func favorite() { guard requireLogin(), let city else { return }; run { _ = try await self.api.call("/favorites/\(city.str("id"))", method: self.favorites.contains(city.str("id")) ? "DELETE" : "PUT"); try await self.refreshFavorites() } }
     func startPeople() { feedCities = Set([city?.str("id") ?? ""].filter { !$0.isEmpty }); coverage = "any"; restartPeople() }
-    func restartPeople() { feedGeneration += 1; people = []; personIndex = 0; feedId = ""; cursor = nil; exhausted = false; peopleError = ""; pendingConnect = nil; resumeConnectId = ""; route = "people"; Task { await loadPeople() } }
+    func restartPeople() { route = "people"; resetPeopleFeed() }
+    private func resetPeopleFeed() { feedGeneration += 1; people = []; personIndex = 0; feedId = ""; cursor = nil; exhausted = false; peopleError = ""; pendingConnect = nil; resumeConnectId = ""; Task { await loadPeople() } }
     func loadPeople() async {
         let generation = feedGeneration
         guard loadingGeneration != generation, let city else { return }
@@ -129,7 +131,7 @@ import SwiftUI
         connecting.insert(id); connectingPerson = id; peopleError = ""
         defer { connecting.remove(id); if connectingPerson == id { connectingPerson = "" } }
         let cityId = feedCities.sorted().first { person.strings("cityIds").contains($0) } ?? city?.str("id") ?? person.strings("cityIds").first ?? ""
-        do { _ = try await api.call("/conversations/direct", method: "POST", body: ["userId": id, "cityId": cityId]); newConversation = true; notice = t("已加入对话，继续探索", "Added to chats. Keep exploring."); Task { try? await refreshConversations() }; return true }
+        do { _ = try await api.call("/conversations/direct", method: "POST", body: ["userId": id, "cityId": cityId, "restoreRemoved": true]); newConversation = true; notice = t("已加入对话，继续探索", "Added to chats. Keep exploring."); Task { try? await refreshConversations() }; return true }
         catch { if generation == feedGeneration { peopleError = error.localizedDescription }; return false }
     }
     func connect(_ person: JSON) { guard ensureConnectAuth(person) else { return }; let generation = feedGeneration; Task { if await connectForSwipe(person) { if route == "people" { advancePerson(person.str("id"), generation: generation) } } else if route != "people" { error = peopleError } } }

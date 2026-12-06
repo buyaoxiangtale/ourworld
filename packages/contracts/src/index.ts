@@ -26,7 +26,7 @@ export interface ServicePackage { id:string; userId:string; title:string; descri
 export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; saved?:boolean; saves?:number; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; author?:User; createdAt:string; editedAt?:string|null; likes?:number; liked?:boolean }
 export interface PostCommentsPage extends Page<PostComment> { total?:number }
-export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; lastSequence?:number; listState?:'default'|'unread'|null; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
+export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; lastSequence?:number; listState?:'default'|'unread'|'removed'|null; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
 export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
 export interface ConversationMember { id:string; name:string; avatar:string }
 export const ACTIVITY_CATEGORIES = ['reactions','comments'] as const;
@@ -39,7 +39,7 @@ export interface ActivityItem {
 }
 export interface Message { id:string; conversationId:string; senderId:string; senderName?:string; clientMessageId:string; sequence:number; type:'text'|'image'|'contact'|'place'|'package'|'trip'|'friend-request'; body:string; data?:Record<string,unknown>; createdAt:string }
 export interface FriendRequest { messageId:string; senderId:string; acceptedAt:string|null }
-export interface FriendRequestState { request:FriendRequest|null; canInteract:boolean }
+export interface FriendRequestState { request:FriendRequest|null; canInteract:boolean; canCancelRequests?:boolean }
 // Older city-local replies and conversation previews contain this fixed introduction.
 export function cityLocalReplyText(accountId:string,body:string):string {
  if(!/^city-local-[a-f0-9]{32}-[1-5]$/.test(accountId))return body;

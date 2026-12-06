@@ -1,5 +1,5 @@
 import {ArrowLeft,Check,ChevronRight,UserRoundPlus} from 'lucide-react';
-import type {ConversationMember,FriendRequestState} from '@yotrip/contracts';
+import type {ConversationMember,FriendRequestState,Message} from '@yotrip/contracts';
 import {api} from '../../api';
 import {useApp} from '../../context';
 import {useLoad,useRealtime} from '../../hooks';
@@ -31,19 +31,24 @@ export function FriendsList({onBack,active}:{onBack:()=>void;active:boolean}){
  </section>;
 }
 
-export function FriendRequestCard({messageId,mine,state,busy,onAccept}:{
- messageId:string;mine:boolean;state?:FriendRequestState;busy:boolean;onAccept:()=>void;
+export function FriendRequestCard({message,mine,state,loading,busy,onAccept,onCancel}:{
+ message:Message;mine:boolean;state?:FriendRequestState;loading:boolean;busy:boolean;onAccept:()=>void;onCancel:()=>void;
 }){
  const {t}=useApp();
- const known=state?.request?.messageId===messageId;
+ const known=state?.request?.messageId===message.id;
  const accepted=known&&!!state.request?.acceptedAt;
+ const cancelled=message.data?.friendRequestCancelled===true||!known&&!loading&&state?.canCancelRequests===true;
  return <div className="friend-request-card">
   <div className="friend-request-heading">
    <span>{accepted?<Check size={20} aria-hidden="true"/>:<UserRoundPlus size={20} aria-hidden="true"/>}</span>
    <strong>{t('好友申请','Friend request')}</strong>
   </div>
-  {accepted?<p role="status">{t('已成为挚友','You’re now friends')}</p>:
-   mine?<p>{t('已发送好友申请，等待对方同意','Friend request sent. Waiting for their response.')}</p>:
+  {cancelled?<p role="status">{t('好友申请已取消','Friend request cancelled')}</p>:
+   accepted?<p role="status">{t('已成为挚友','You’re now friends')}</p>:
+   mine?<>
+    <p>{t('已发送好友申请，等待对方同意','Friend request sent. Waiting for their response.')}</p>
+    {known&&state.canCancelRequests&&<Button type="button" kind="secondary" busy={busy} onClick={onCancel}>{t('取消申请','Cancel request')}</Button>}
+   </>:
    known&&state.canInteract?<Button type="button" busy={busy} onClick={onAccept}>{t('同意','Accept')}</Button>:
    known?<p>{t('当前无法同意此申请','This request can’t be accepted right now')}</p>:null}
  </div>;

@@ -43,6 +43,13 @@ function storyComment(r:Row,author:Row):PostComment {
 const isConversationParticipant=`(v.user_a=$2 OR v.user_b=$2 OR EXISTS(
  SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$2 AND m.left_at IS NULL
 ))`;
+const incomingAfter=(conversation:string,viewer:string,sequence:string)=>`EXISTS (
+ SELECT 1 FROM messages m WHERE m.conversation_id=${conversation} AND m.sequence>${sequence} AND m.sender_id<>${viewer}
+)`;
+const conversationIsListed=`l.state IS DISTINCT FROM 'removed' OR ${incomingAfter('l.conversation_id','l.user_id','l.removed_sequence')}`;
+function emitDirectMessage(c:PoolClient,participantIds:string[],message:Message){
+ return emit(c,participantIds,'message.created',{...message,participantIds});
+}
 const friendRequestRow=`SELECT f.message_id,m.sender_id,f.accepted_at FROM friend_requests f JOIN messages m ON m.id=f.message_id WHERE f.conversation_id=$1`;
 function friendRequestShape(row:Row):FriendRequest {
  return {messageId:row.message_id,senderId:row.sender_id,acceptedAt:row.accepted_at?.toISOString()??null};
@@ -211,10 +218,14 @@ export class AppService {
   await this.validCities([cityId]);const owner=actor?.id||'anonymous';let feedId=typeof q.feedId==='string'?q.feedId:undefined;let list:string[];
   const eligible=(viewer:string)=>`
    u.id NOT LIKE 'demo-%' AND u.id NOT LIKE 'load-%' AND u.id<>${viewer}
-   AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=${viewer} AND b.blocked_id=u.id) OR (b.blocked_id=${viewer} AND b.user_id=u.id))
+   AND ${noBlock(viewer,'u.id')}
    AND NOT EXISTS(
-    SELECT 1 FROM conversations c WHERE c.kind='direct'
-     AND c.user_a=LEAST(${viewer}::text,u.id) AND c.user_b=GREATEST(${viewer}::text,u.id)
+    SELECT 1 FROM conversations v
+    LEFT JOIN conversation_list_preferences l ON l.conversation_id=v.id AND l.user_id=${viewer}
+    LEFT JOIN friend_requests f ON f.conversation_id=v.id AND f.accepted_at IS NOT NULL
+    WHERE v.kind='direct'
+     AND v.user_a=LEAST(${viewer}::text,u.id) AND v.user_b=GREATEST(${viewer}::text,u.id)
+     AND (f.conversation_id IS NOT NULL OR ${conversationIsListed})
    )`;
   assert(q.cityIds===undefined||typeof q.cityIds==='string',400,'INVALID_CITIES','cityIds must be comma-separated city identifiers');
   assert(q.coverage===undefined||q.coverage==='all'||q.coverage==='any',400,'INVALID_COVERAGE','coverage must be all or any');
@@ -251,11 +262,13 @@ export class AppService {
  }
  async publicProfile(id:string,viewer?:Row):Promise<any> {
   const account=await one(`SELECT u.*,
-   $2::text IS NOT NULL AND EXISTS(
-    SELECT 1 FROM conversations c WHERE c.kind='direct'
-     AND c.user_a=LEAST(u.id,$2::text) AND c.user_b=GREATEST(u.id,$2::text)
-   ) AS has_direct_conversation
-   FROM users u WHERE u.id=$1 AND u.active=true`,[id,viewer?.id??null]);assert(account,404,'NOT_FOUND','User not found');
+   v.id IS NOT NULL AS has_direct_conversation,
+   v.id IS NOT NULL AND (${conversationIsListed}) AS has_visible_direct_conversation
+   FROM users u
+   LEFT JOIN conversations v ON $2::text IS NOT NULL AND v.kind='direct'
+    AND v.user_a=LEAST(u.id,$2::text) AND v.user_b=GREATEST(u.id,$2::text)
+   LEFT JOIN conversation_list_preferences l ON l.conversation_id=v.id AND l.user_id=$2
+   WHERE u.id=$1 AND u.active=true`,[id,viewer?.id??null]);assert(account,404,'NOT_FOUND','User not found');
   const ownProfile=viewer?.id===id;
   const approved=shapes.canOfferServices(account);
   const canSeeReviews=ownProfile||approved;
@@ -283,7 +296,8 @@ export class AppService {
   }
   return {user:{...shapes.user({...account,rating:ratingRow?.rating},false,ownProfile),bioTranslations:account.translations},layout,packages:packages.items,posts:posts.items,
    ...(ownProfile?{savedStoriesAvailable:true}:{}),
-   ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true}:{}),
+   ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true,
+    hasVisibleDirectConversation:account.has_visible_direct_conversation===true}:{}),
    storyStats:{storyCount:storyTotals?.story_count??0,cityCount:storyTotals?.city_count??0},
    reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
  }
@@ -574,7 +588,7 @@ export class AppService {
   return rows.map(row=>row.user_id);
  }
  async direct(actor:Row,input:unknown):Promise<any>{
-  const b=parse(z.object({userId:text(100),cityId:text(100).optional()}),input);assert(b.userId!==actor.id,400,'INVALID_PEER','Cannot chat with yourself');
+  const b=parse(z.object({userId:text(100),cityId:text(100).optional(),restoreRemoved:z.boolean().optional()}),input);assert(b.userId!==actor.id,400,'INVALID_PEER','Cannot chat with yourself');
   if(b.cityId)await this.validCities([b.cityId]);const peer=await one('SELECT * FROM users WHERE id=$1 AND active',[b.userId]);assert(peer,404,'NOT_FOUND','User not found');
   const [a,other]=[actor.id,b.userId].sort();
   const result=await transaction(async c=>{
@@ -582,11 +596,18 @@ export class AppService {
    const inserted=(await c.query('INSERT INTO conversations(user_a,user_b,city_id) VALUES($1,$2,$3) ON CONFLICT(user_a,user_b) DO NOTHING RETURNING *',[a,other,b.cityId||null])).rows[0];
    if(inserted){await emit(c,[a,other],'conversation.created',{conversationId:inserted.id,participantIds:[a,other]});return inserted;}
    const {rows:[row]}=await c.query('SELECT * FROM conversations WHERE user_a=$1 AND user_b=$2 FOR UPDATE',[a,other]);
-   const restored=await c.query(`UPDATE conversation_list_preferences SET state='default',removed_sequence=NULL
-    WHERE conversation_id=$1 AND user_id=$2 AND state='removed'`,[row.id,actor.id]);
-   if(restored.rowCount)await emit(c,[actor.id],'conversation.list-state',{conversationId:row.id});
-   return row;
-  });return this.conversationShape(actor,result);
+   if(b.restoreRemoved){
+    const restored=await c.query(`UPDATE conversation_list_preferences SET state='default',removed_sequence=NULL
+     WHERE conversation_id=$1 AND user_id=$2 AND state='removed'`,[row.id,actor.id]);
+    if(restored.rowCount)await emit(c,[actor.id],'conversation.list-state',{conversationId:row.id,state:'default',peerId:b.userId});
+    return row;
+   }
+   const {rowCount}=await c.query(`SELECT 1 FROM conversation_list_preferences l
+    WHERE l.conversation_id=$1 AND l.user_id=$2 AND NOT (${conversationIsListed})`,[row.id,actor.id]);
+   return {...row,hidden:!!rowCount};
+  });
+  const conversation=await this.conversationShape(actor,result);
+  return result.hidden?{...conversation,listState:'removed'}:conversation;
  }
  private baseConversationShape(r:Row,unread:number){
   let preview=r.last_message;
@@ -606,7 +627,7 @@ export class AppService {
   const peer=(await one('SELECT * FROM users WHERE id=$1',[r.user_a===actor.id?r.user_b:r.user_a]))!;
   return {...this.baseConversationShape(r,unread?.n||0),peer:shapes.user(peer),cityId:r.city_id||undefined};
  }
- async conversations(actor:Row,includeGroups=false,cursor?:unknown,includeRemoved=false){
+ async conversations(actor:Row,includeGroups=false,cursor?:unknown){
   const [updatedAt,id]=readTimeCursor(cursor,'conversation');
   const limit=includeGroups?50:200;
   const rows=await query(`SELECT v.*,to_char(v.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,
@@ -621,9 +642,9 @@ export class AppService {
     SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$1 AND m.left_at IS NULL)))
    -- Retired accounts retain their foreign-key identity for history.
    AND (v.kind='group' OR peer.email <> ('retired:' || peer.id))
-   AND ($6::boolean OR l.state IS DISTINCT FROM 'removed' OR l.removed_sequence<v.last_sequence)
+   AND (${conversationIsListed})
    AND ($3::timestamptz IS NULL OR (v.updated_at,v.id)<($3::timestamptz,$4::text))
-   ORDER BY v.updated_at DESC,v.id DESC LIMIT $5`,[actor.id,includeGroups,updatedAt,id,limit+(includeGroups?1:0),includeRemoved]);
+   ORDER BY v.updated_at DESC,v.id DESC LIMIT $5`,[actor.id,includeGroups,updatedAt,id,limit+(includeGroups?1:0)]);
   const page=rows.slice(0,limit);
   const items=page.map(r=>({
    ...(r.kind==='group'?this.groupShape(r,r.unread):{...this.baseConversationShape(r,r.unread),peer:shapes.user(r.peer),cityId:r.city_id||undefined}),
@@ -632,7 +653,7 @@ export class AppService {
   if(!includeGroups)return {items,listStateSync:true};
   const last=page.at(-1);
   const nextCursor=last&&rows.length>limit?Buffer.from(JSON.stringify([last.cursor_time,last.id])).toString('base64url'):null;
-  return {items,groupsEnabled:true,listStateSync:true,friendsEnabled:true,nextCursor};
+  return {items,groupsEnabled:true,listStateSync:true,friendsEnabled:true,blockListEnabled:true,nextCursor};
  }
  async setConversationListState(actor:Row,id:string,input:unknown):Promise<{ok:true}> {
   const b=parse(z.discriminatedUnion('state',[
@@ -644,13 +665,19 @@ export class AppService {
    const conv=await this.conversation(actor,id,c,true);
    const removedSequence=b.state==='removed'?b.sequence:null;
    assert(removedSequence===null||removedSequence<=conv.last_sequence,400,'INVALID_SEQUENCE','List state exceeds message history');
-   if(removedSequence!==null&&removedSequence<conv.last_sequence)return;
-   const saved=await c.query(`INSERT INTO conversation_list_preferences(conversation_id,user_id,state,removed_sequence)
+   if(removedSequence!==null&&removedSequence<conv.last_sequence){
+    const {rows:[newer]}=await c.query(`SELECT ${incomingAfter('$1','$2','$3')} AS incoming`,[id,actor.id,removedSequence]);
+    if(newer.incoming)return;
+   }
+   const saved=await c.query(`INSERT INTO conversation_list_preferences AS l(conversation_id,user_id,state,removed_sequence)
     VALUES($1,$2,$3,$4) ON CONFLICT(conversation_id,user_id) DO UPDATE SET state=EXCLUDED.state,removed_sequence=EXCLUDED.removed_sequence
-    WHERE NOT $5::boolean AND (conversation_list_preferences.state,conversation_list_preferences.removed_sequence)
+    WHERE NOT $5::boolean AND (EXCLUDED.state='removed' OR ${conversationIsListed}) AND (l.state,l.removed_sequence)
       IS DISTINCT FROM (EXCLUDED.state,EXCLUDED.removed_sequence)`,
    [id,actor.id,b.state,removedSequence,'onlyIfUnset' in b&&b.onlyIfUnset===true]);
-   if(saved.rowCount)await emit(c,[actor.id],'conversation.list-state',{conversationId:id});
+   if(saved.rowCount){
+    const peerId=conv.kind==='direct'?(conv.user_a===actor.id?conv.user_b:conv.user_a):undefined;
+    await emit(c,[actor.id],'conversation.list-state',{conversationId:id,state:b.state,peerId});
+   }
   });
   return {ok:true};
  }
@@ -674,7 +701,7 @@ export class AppService {
    one(friendRequestRow,[id]),
    one(`SELECT 1 FROM users u WHERE u.id=$2 AND u.active AND ${noBlock('$1','u.id')}`,[actor.id,peer]),
   ]);
-  return {request:request?friendRequestShape(request):null,canInteract:!!actor.verified&&!!contactable};
+  return {request:request?friendRequestShape(request):null,canInteract:!!actor.verified&&!!contactable,canCancelRequests:true};
  }
  async sendFriendRequest(actor:Row,id:string):Promise<FriendRequest>{
   return transaction(async c=>{
@@ -690,7 +717,7 @@ export class AppService {
     VALUES($1,$2,$3,$4,'friend-request','好友申请 / Friend request') RETURNING *`,[id,actor.id,`friend-request:${randomUUID()}`,sequence]);
    await c.query('INSERT INTO friend_requests(conversation_id,message_id) VALUES($1,$2)',[id,message.id]);
    await c.query("UPDATE conversations SET last_sequence=$2,last_message='[friend-request]',updated_at=now() WHERE id=$1",[id,sequence]);
-   await emit(c,[actor.id,peer],'message.created',this.messageShape(message));
+   await emitDirectMessage(c,[actor.id,peer],this.messageShape(message));
    return {messageId:message.id,senderId:actor.id,acceptedAt:null};
   });
  }
@@ -706,8 +733,32 @@ export class AppService {
    if(request.accepted_at)return friendRequestShape(request);
 
    const {rows:[accepted]}=await c.query('UPDATE friend_requests SET accepted_at=now() WHERE conversation_id=$1 RETURNING accepted_at',[id]);
-   await emit(c,[actor.id,peer],'friendship.changed',{conversationId:id});
+   const participantIds=[actor.id,peer];
+   await emit(c,participantIds,'friendship.changed',{conversationId:id,participantIds});
    return friendRequestShape({...request,accepted_at:accepted.accepted_at});
+  });
+ }
+ async cancelFriendRequest(actor:Row,id:string,messageId:string):Promise<Message>{
+  return transaction(async c=>{
+   const conv=await this.conversation(actor,id,c,true);
+   assert(conv.kind==='direct',404,'NOT_FOUND','Conversation not found');
+   const {rows:[message]}=await c.query(`SELECT * FROM messages WHERE conversation_id=$1 AND id=$2 AND type='friend-request'`,[id,messageId]);
+   assert(message,404,'NOT_FOUND','Friend request not found');
+   assert(message.sender_id===actor.id,403,'FRIEND_REQUEST_SENDER_ONLY','Only the sender can cancel this friend request');
+   if(message.data.friendRequestCancelled===true)return this.messageShape(message);
+
+   const {rows:[request]}=await c.query(friendRequestRow,[id]);
+   assert(request?.message_id===messageId,404,'NOT_FOUND','Friend request not found');
+   assert(!request.accepted_at,409,'FRIEND_REQUEST_ACCEPTED','This friend request has already been accepted');
+   await c.query('DELETE FROM friend_requests WHERE conversation_id=$1 AND message_id=$2',[id,messageId]);
+   const {rows:[cancelled]}=await c.query(`UPDATE messages SET body='好友申请已取消 / Friend request cancelled',
+    data=data||'{"friendRequestCancelled":true}'::jsonb WHERE id=$1 RETURNING *`,[messageId]);
+   if(message.sequence===conv.last_sequence){
+    await c.query("UPDATE conversations SET last_message='[friend-request-cancelled]' WHERE id=$1",[id]);
+   }
+   const updated=this.messageShape(cancelled);
+   await emit(c,[conv.user_a,conv.user_b],'friendship.changed',{conversationId:id,message:updated});
+   return updated;
   });
  }
  async messages(actor:Row,id:string,q:Record<string,any>):Promise<any>{
@@ -764,7 +815,7 @@ export class AppService {
    if(group)await emit(c,await this.activeGroupMemberIds(id,c),'group.message.created',{conversationId:id,sequence});
    else {
     const participants=[conv.user_a,conv.user_b];
-    await emit(c,participants,'message.created',message);
+    await emitDirectMessage(c,participants,message);
     const peer=conv.user_a===actor.id?conv.user_b:conv.user_a;
     const persona=localPersonaIndex(peer);
     if(b.type==='text'&&persona!==null){
@@ -774,7 +825,7 @@ export class AppService {
       const {rows:[reply]}=await c.query(`INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body)
        VALUES($1,$2,$3,$4,'text',$5) RETURNING *`,[id,peer,'local-reply-'+r.id,sequence+1,body]);
       await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3 WHERE id=$1',[id,reply.sequence,body.slice(0,200)]);
-      await emit(c,participants,'message.created',this.messageShape(reply));
+      await emitDirectMessage(c,participants,this.messageShape(reply));
      }
     }
    }
@@ -818,7 +869,7 @@ export class AppService {
    const {rows:[message]}=await c.query(`INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data)
     VALUES($1,$2,$3,$4,'trip',$5,$6) RETURNING *`,[id,actor.id,`trip:${trip.id}`,sequence,b.title,JSON.stringify({tripId:trip.id})]);
    await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3,updated_at=now() WHERE id=$1',[id,sequence,`[trip] ${b.title}`]);
-   await emit(c,[actor.id,peer],'message.created',this.messageShape(message));
+   await emitDirectMessage(c,[actor.id,peer],this.messageShape(message));
    await emit(c,[actor.id,peer],'trip.updated',shapes.trip(trip));
    return shapes.trip(trip);
   });
@@ -838,7 +889,7 @@ export class AppService {
    const sequence=conv.last_sequence+1;
    const message=(await c.query("INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body,data) VALUES($1,$2,$3,$4,'trip',$5,$6) RETURNING *",[conv.id,actor.id,`trip-amendment:${id}:${randomUUID()}`,sequence,`行程变更 / Trip updated: ${row.title}`,JSON.stringify({tripId:id,amendment:true,previousEndAt:current.end_at.toISOString(),previousTitle:current.title})])).rows[0];
    await c.query('UPDATE conversations SET last_sequence=$2,last_message=$3,updated_at=now() WHERE id=$1',[conv.id,sequence,`[trip] ${row.title}`]);
-   await emit(c,[actor.id,peer],'message.created',this.messageShape(message));await emit(c,[actor.id,peer],'trip.updated',shapes.trip(row));return shapes.trip(row);
+   await emitDirectMessage(c,[actor.id,peer],this.messageShape(message));await emit(c,[actor.id,peer],'trip.updated',shapes.trip(row));return shapes.trip(row);
   });
  }
  async tripAction(actor:Row,id:string,action:'accept'|'confirm-end'|'cancel',input:unknown={}):Promise<any>{const acceptance=action==='accept'?parse(z.object({expectedEndAt:iso.optional(),expectedVersion:proposalVersion.optional()}).strict(),input):{};return transaction(async c=>{
@@ -871,6 +922,11 @@ export class AppService {
   assert(!await this.blocked(userId,peer,c),403,'BLOCKED','This conversation is blocked');
   assert((await c.query('SELECT 1 FROM users WHERE id=$1 AND active',[peer])).rowCount,403,'PEER_UNAVAILABLE','This account is unavailable');
  }
+ async blocks(actor:Row):Promise<{items:ConversationMember[]}> {
+  const rows=await query(`SELECT u.id,u.name,u.avatar,u.bio FROM blocks b
+   JOIN users u ON u.id=b.blocked_id WHERE b.user_id=$1 ORDER BY lower(u.name),u.id`,[actor.id]);
+  return {items:rows.map(row=>this.groupMember(row))};
+ }
  async blockStatus(actor:Row,id:string){
   return {blockedByMe:!!await one('SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2',[actor.id,id])};
  }
@@ -880,7 +936,11 @@ export class AppService {
    assert((await c.query('SELECT id FROM users WHERE id=$1',[id])).rowCount,404,'NOT_FOUND','User not found');
    const change=add?await c.query('INSERT INTO blocks(user_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]):
     await c.query('DELETE FROM blocks WHERE user_id=$1 AND blocked_id=$2',[actor.id,id]);
-   if(change.rowCount)await emit(c,[actor.id,id],'activity.changed',{});
+   if(change.rowCount){
+    const viewers=[actor.id,id];
+    await emit(c,viewers,'activity.changed',{});
+    await emit(c,viewers,'people-feed.changed',{});
+   }
   });
   return {ok:true};
  }

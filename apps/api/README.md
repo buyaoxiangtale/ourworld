@@ -34,7 +34,9 @@ Seed creates the base catalogue of 50 cities and 200 illustrative attractions, t
 
 Uploads accept verified JPEG, PNG, WebP and verification-only PDF up to 10 MB. Chat media can use short-lived signed URLs. Verification documents require an authenticated applicant or administrator. Guide applications require consent and a licence document. Public profiles show the approved guide status without exposing documents. Profile galleries accept only the owner's public uploads.
 
-Public profiles return the independent signature, guide status and counts of visible stories and their distinct cities. Conversation-list preferences are per account. Removing a row uses the last message sequence, and a newer message restores it. The account's WebSocket sessions receive updates when the preference changes.
+Public profiles return the signature, guide status and counts of visible stories and cities. The signed-in viewer also receives the visibility of their private chat with the profile owner. Removing a chat hides it from that account's list and search. A new message from another participant or an explicit restore via `POST /conversations/direct` makes it visible again. List preferences are per account and changes reach that account's WebSocket sessions.
+
+Private-chat participants can send and accept friend requests. The sender can cancel a pending request, and the updated card remains in chat history. `GET /me/friends` lists accepted friends. `GET /blocks` lists only users the signed-in account blocked, and `DELETE /blocks/:userId` unblocks an individual user.
 
 ## Verification
 
@@ -53,4 +55,4 @@ Administrators can create places with `POST /api/v1/admin/places` and partially 
 
 `PATCH /api/v1/trips/:id {endAt,title?}` resets an unreviewed, unfrozen, uncancelled trip to a proposal. The modifying participant becomes the inviter and the other participant must accept again. Previous confirmations are cleared, and a trip amendment message preserves the previous agreement without deleting history. Acceptance supports `{expectedEndAt}` and compares UTC instants under the row lock; a stale displayed date returns `409 TRIP_CHANGED`. Old callers that omit the field remain compatible, while current clients should always include the displayed date.
 
-People feeds optionally accept `cityIds=id1,id2&coverage=all|any`. Eligibility uses service-city intersection or full coverage, followed by the same random shuffle. The snapshot fixes these conditions; paginated calls may omit them, while explicitly changing them within the same `feedId` returns `409 FEED_FILTER_CONFLICT`. Single-city callers remain unchanged. Tags and quotes never influence this feed.
+People feeds optionally accept `cityIds=id1,id2&coverage=all|any`. The feed matches the saved cities, excludes accounts with a block in either direction, and excludes accepted friends and peers whose private chat is visible in the viewer's list. Removing a private chat makes a qualifying peer eligible again. Pagination rechecks eligibility against the original city filter. Explicitly changing that filter under the same `feedId` returns `409 FEED_FILTER_CONFLICT`.

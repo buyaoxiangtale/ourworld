@@ -210,8 +210,14 @@ body:has(.app-shell) .chat-page .message-header-icon{
  background:var(--ow-surface);
  color:var(--ow-ink)
 }
-body:has(.app-shell) .chat-page .message-group-action{color:var(--ow-accent)}
+body:has(.app-shell) .chat-page .message-actions-trigger{color:var(--ow-accent)}
 body:has(.app-shell) .chat-page .message-header-icon:focus-visible{outline:2px solid var(--ow-focus);outline-offset:2px}
+.block-list-dialog>.modal-body{padding-block-start:0}
+.block-list{list-style:none;padding:0;margin:0}
+.block-list>li{display:flex;align-items:center;gap:12px;padding:10px 0}
+.block-list>li+li{border-top:1px solid var(--ow-line)}
+.block-list>li>strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.block-list>li>.button{flex:none;min-height:44px;padding-inline:12px;white-space:nowrap}
 .message-search-header{
  display:grid;
  grid-template-columns:minmax(0,1fr) auto;

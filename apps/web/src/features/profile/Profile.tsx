@@ -25,7 +25,7 @@ import {BasicProfileEditor,genderText,type BasicProfileField} from './ProfileFie
 import {useCityLocalProfileText} from './useCityLocalProfileText';
 import {ServiceLanguagesPage,serviceLanguagesText} from './ProfileLanguages';
 
-export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean;savedStoriesAvailable?:boolean}
+export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
@@ -301,11 +301,10 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
   setSelectedStory(null);
   requestAnimationFrame(()=>storyTrigger.current?.focus({preventScroll:true}));
  };
- const [joinedHere,setJoinedHere]=useState<{viewerId:string;peerId:string}>();
- const joined=!!user&&(
-  (data.data?.viewerId===user.id&&resource?.hasDirectConversation===true)||
-  (joinedHere?.viewerId===user.id&&joinedHere.peerId===userId)
- );
+ const [chatVisibility,setChatVisibility]=useState<{viewerId:string;peerId:string;visible:boolean}>();
+ const joined=!!user&&(chatVisibility?.viewerId===user.id&&chatVisibility.peerId===userId
+  ?chatVisibility.visible
+  :data.data?.viewerId===user.id&&(resource?.hasVisibleDirectConversation??resource?.hasDirectConversation)===true);
  const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [more,setMore]=useState(false);
  const actions=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),actionId=useId();
  const closeActions=()=>{setMore(false);trigger.current?.focus({preventScroll:true});};
@@ -318,10 +317,16 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
   return ()=>document.removeEventListener('pointerdown',outside,true);
  },[more]);
  useRealtime(event=>{
-  if(!user||event.event!=='conversation.created')return;
-  const {participantIds}=event.data;
-  if(Array.isArray(participantIds)&&participantIds.includes(user.id)&&participantIds.includes(userId)){
-   setJoinedHere({viewerId:user.id,peerId:userId});
+  if(!user||user.id===userId)return;
+  const {participantIds,peerId,senderId,state}=event.data;
+  const samePair=Array.isArray(participantIds)&&participantIds.includes(user.id)&&participantIds.includes(userId);
+  if(event.event==='conversation.list-state'&&peerId===userId){
+   setChatVisibility({viewerId:user.id,peerId:userId,visible:state!=='removed'});
+  }else if(event.event==='conversation.created'&&(samePair||peerId===userId)||event.event==='message.created'&&senderId===userId){
+   setChatVisibility({viewerId:user.id,peerId:userId,visible:true});
+  }else if(event.event==='auth.ready'){
+   setChatVisibility(undefined);
+   data.reload();
   }
  });
  const connect=async()=>{
@@ -330,8 +335,8 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
   if(!viewerId)return;
   setBusy(true);
   try{
-   const conversation=await send<Conversation>('/conversations/direct',{userId,cityId:resource?.user.cityIds[0]});
-   setJoinedHere({viewerId,peerId:userId});
+   const conversation=await send<Conversation>('/conversations/direct',{userId,cityId:resource?.user.cityIds[0],restoreRemoved:true});
+   setChatVisibility({viewerId,peerId:userId,visible:true});
    conversationAdded(conversation.id,userId);
    toast(t('已加入聊天列表','Added to your conversations'));
   }catch(e){toast(errorMessage(e),'error');}

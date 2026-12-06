@@ -27,6 +27,7 @@ try{
  for(const viewport of [{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
   const context=await browser.newContext({viewport,locale:'zh-CN',hasTouch:true});let failConnect=false,connects=0,missingPhoto=false,favorite=false,pendingConnect;
   const joinedPeers=new Set();
+  const blockedLocals=new Set();
   if(context.routeWebSocket)await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
   await context.route('**/globe/index.html',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><script>window.YoTripGlobe={ready:true,receive(){}};</script>'}));
   await context.route('**/assets/mount-miniature-*.js',route=>route.abort());
@@ -44,7 +45,7 @@ try{
     assert.equal(path,`/cities/${city.id}/people-feed`);
     assert.ok(!u.searchParams.has('cityIds')&&!u.searchParams.has('coverage'));
     data=u.searchParams.has('cursor')
-     ?{feedId:'visual-fixture',items:people,nextCursor:null,exhausted:true}
+     ?{feedId:'visual-fixture',items:people.filter(person=>!blockedLocals.has(person.id)),nextCursor:null,exhausted:true}
      :{feedId:'visual-fixture',items:[
       {...people[0],id:'demo-guide-cairo',name:'Amira · 演示当地人'},
       {...people[1],id:'load-0003',name:'压测演示账号'},
@@ -52,9 +53,11 @@ try{
    }
    else if(path==='/conversations/direct'){
     connects++;
+    const payload=route.request().postDataJSON();
+    if(payload.userId===people[0].id)assert.equal(payload.restoreRemoved,true,'a right swipe requests restoration');
     if(pendingConnect)await pendingConnect.promise;
     if(failConnect)return route.fulfill({status:503,json:{code:'SERVICE_UNAVAILABLE',message:'暂时无法加入对话，请重试'}});
-    joinedPeers.add(route.request().postDataJSON().userId);
+    joinedPeers.add(payload.userId);
     data=conversation;
    }
    else if(path==='/conversations')data={items:[conversation]};
@@ -222,13 +225,37 @@ try{
   await page.locator('.person-photo-name h2').filter({hasText:/^Haruka$/}).waitFor();
   assert.equal(await page.locator('.people-deck img[alt="Claire"]').count(),0);
   if(viewport.width===360){
-   await page.evaluate(({viewer,peer})=>{
-    window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{
-     event:'conversation.created',data:{conversationId:'remote-conversation',participantIds:[viewer,peer]},
-    }}));
-   },{viewer:user.id,peer:people[2].id});
+   const peerId=people[2].id;
+   const remote=async(event,data)=>page.evaluate(detail=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail})),
+    {event,data:{conversationId:'remote-conversation',...data}});
+   const participants={participantIds:[user.id,peerId]};
+   await remote('conversation.created',participants);
    await page.locator('.people-deck .deck-back').waitFor({state:'detached'});
    assert.equal(await page.locator('.person-photo-name h2').innerText(),'Haruka','a new chat removes only its prefetched card');
+   const nextLocal=page.locator('.people-deck .deck-back');
+   await remote('conversation.list-state',{peerId,state:'removed'});
+   await nextLocal.waitFor();
+   await remote('message.created',{...participants,senderId:user.id});
+   assert.equal(await nextLocal.count(),1,'an outbound message leaves the peer eligible');
+   await remote('message.created',{...participants,senderId:peerId});
+   await nextLocal.waitFor({state:'detached'});
+   await remote('conversation.list-state',{peerId,state:'removed'});
+   await nextLocal.waitFor();
+   blockedLocals.add(peerId);
+   await remote('people-feed.changed',{});
+   await nextLocal.waitFor({state:'detached'});
+   await page.locator('.person-photo-name h2').filter({hasText:/^Haruka$/}).waitFor();
+   blockedLocals.delete(peerId);
+   await remote('people-feed.changed',{});
+   await nextLocal.waitFor();
+   await remote('friendship.changed',participants);
+   await nextLocal.waitFor({state:'detached'});
+   blockedLocals.add(people[1].id);
+   await remote('people-feed.changed',{});
+   await page.getByRole('heading',{name:'当前城市暂无当地人',exact:true}).waitFor();
+   blockedLocals.delete(people[1].id);
+   await remote('people-feed.changed',{});
+   await page.locator('.person-photo-name h2').filter({hasText:/^Haruka$/}).waitFor();
   }
   if(viewport.width===390){
    await page.locator('.person-details').click();

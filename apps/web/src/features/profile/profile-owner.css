@@ -214,7 +214,6 @@ body:has(.app-shell) :is(.owner-profile-page,.profile-render) .profile-chips-rai
 body:has(.app-shell) .profile-chips-rail .profile-chip{flex:none;max-width:100%;white-space:nowrap}
 body:has(.app-shell) .owner-profile-page .profile-chip,body:has(.app-shell) .owner-profile-page button.profile-chip.is-empty{position:relative;gap:7px;min-height:40px;max-width:100%;padding:8px 12px;border:0;border-radius:24px;font-size:12px;font-weight:400}
 body:has(.app-shell) .owner-profile-page button.profile-chip.is-empty{border:1px dashed var(--ow-controlOutline)}
-body:has(.app-shell) .owner-profile-page .profile-chip .red-dot{position:absolute;right:4px;top:0;width:7px;height:7px}
 .owner-section{margin:0 0 26px}
 .owner-section-heading{display:flex;align-items:center;gap:9px;padding:0 10px}
 body:has(.app-shell) :is(.owner-section-heading,.photo-wall-header) h2{font-size:26px;margin:0}
