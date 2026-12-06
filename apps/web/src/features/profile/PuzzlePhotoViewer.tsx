@@ -13,18 +13,21 @@ export function PuzzlePhotoViewer({photos, initialIndex, blocked, onClose}: {
  const {t} = useApp();
  const track = useRef<HTMLDivElement>(null);
  const [index, setIndex] = useState(initialIndex);
+ const [position,setPosition]=useState({index:initialIndex,revision:0});
  const focus = useDialogFocus(onClose, !blocked);
  const multiple = photos.length > 1;
 
  useLayoutEffect(() => {
   const element = track.current;
-  if (element) element.scrollTo({left: initialIndex * element.clientWidth, behavior: 'instant'});
- }, [initialIndex]);
+  if (element) element.scrollTo({left: position.index * element.clientWidth, behavior: 'instant'});
+ }, [position]);
 
  const move = (direction: number) => {
-  const element = track.current;
   const next = Math.max(0, Math.min(photos.length - 1, index + direction));
-  if (element && next !== index) element.scrollTo({left: next * element.clientWidth});
+  if(next===index)return;
+  // Replace the scrolling element so an in-progress swipe cannot override the requested photo.
+  setIndex(next);
+  setPosition(current=>({index:next,revision:current.revision+1}));
  };
 
  return <section ref={focus} className="public-profile-shell puzzle-photo-viewer" role="dialog" aria-modal="true"
@@ -38,7 +41,7 @@ export function PuzzlePhotoViewer({photos, initialIndex, blocked, onClose}: {
    {multiple&&<span role="status">{index + 1} / {photos.length}</span>}
    <IconButton type="button" label={t('关闭','Close')} onClick={onClose}><X size={22}/></IconButton>
   </header>
-  <div className="puzzle-photo-track" ref={track} onScroll={event=>{
+  <div className="puzzle-photo-track" key={position.revision} ref={track} onScroll={event=>{
    const {scrollLeft, clientWidth} = event.currentTarget;
    if (clientWidth) setIndex(Math.max(0, Math.min(photos.length - 1, Math.round(scrollLeft / clientWidth))));
   }}>

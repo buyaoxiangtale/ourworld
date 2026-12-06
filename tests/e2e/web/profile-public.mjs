@@ -210,6 +210,7 @@ try{
  await expect(viewer.getByRole('status')).toHaveText('2 / 3');
  await page.keyboard.press('ArrowLeft');
  await expect(viewer.getByRole('status')).toHaveText('1 / 3');
+ await expect.poll(()=>track.evaluate(element=>element.scrollLeft)).toBe(0);
  await page.keyboard.press('Escape');
  await expect(viewer).toHaveCount(0);
  await expect(puzzlePhoto(2)).toBeFocused();
