@@ -930,6 +930,338 @@
         }
       }
     },
+    "/activity": {
+      "get": {
+        "operationId": "GET_activity",
+        "tags": [
+          "activity"
+        ],
+        "summary": "GET /activity",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "reactions",
+                "followers",
+                "comments"
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,17}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityItem"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/activity/unread": {
+      "get": {
+        "operationId": "GET_activity_unread",
+        "tags": [
+          "activity"
+        ],
+        "summary": "GET /activity/unread",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reactions": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "followers": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "comments": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "reactions",
+                    "followers",
+                    "comments"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/activity/read": {
+      "put": {
+        "operationId": "PUT_activity_read",
+        "tags": [
+          "activity"
+        ],
+        "summary": "PUT /activity/read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,17}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mentions": {
+      "get": {
+        "operationId": "GET_mentions",
+        "tags": [
+          "mentions"
+        ],
+        "summary": "GET /mentions",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConversationMember"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
     "/places": {
       "get": {
         "operationId": "GET_places",
@@ -1557,6 +1889,10 @@
                     "hasDirectConversation": {
                       "type": "boolean",
                       "description": "Whether the signed-in viewer and this profile owner already share a private conversation"
+                    },
+                    "following": {
+                      "type": "boolean",
+                      "description": "Whether the signed-in viewer follows this account, when following is available"
                     }
                   },
                   "required": [
@@ -1567,6 +1903,148 @@
                     "reviews",
                     "places",
                     "storyStats"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/users/{id}/follow": {
+      "put": {
+        "operationId": "PUT_users_id_follow",
+        "tags": [
+          "users"
+        ],
+        "summary": "PUT /users/:id/follow",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "following": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "following"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DELETE_users_id_follow",
+        "tags": [
+          "users"
+        ],
+        "summary": "DELETE /users/:id/follow",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "following": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "following"
                   ]
                 }
               }
@@ -3471,6 +3949,148 @@
         }
       }
     },
+    "/posts/{id}/save": {
+      "put": {
+        "operationId": "PUT_posts_id_save",
+        "tags": [
+          "posts"
+        ],
+        "summary": "PUT /posts/:id/save",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "saved"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DELETE_posts_id_save",
+        "tags": [
+          "posts"
+        ],
+        "summary": "DELETE /posts/:id/save",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "saved"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
     "/posts/{id}/comments": {
       "get": {
         "operationId": "GET_posts_id_comments",
@@ -3641,6 +4261,14 @@
                     "type": "string",
                     "pattern": "^[a-fA-F0-9]{32}$",
                     "description": "Reuse the same request ID to retry a creation with the same content."
+                  },
+                  "mentionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "Opaque resource identifier"
+                    },
+                    "maxItems": 8
                   }
                 },
                 "required": [
@@ -7026,6 +7654,9 @@
           "liked": {
             "type": "boolean"
           },
+          "saved": {
+            "type": "boolean"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -7432,6 +8063,76 @@
           "id",
           "name",
           "avatar"
+        ]
+      },
+      "ActivityItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$"
+          },
+          "kind": {
+            "enum": [
+              "like",
+              "save",
+              "follow",
+              "comment",
+              "mention"
+            ]
+          },
+          "actor": {
+            "$ref": "#/components/schemas/ConversationMember"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "post": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Opaque resource identifier"
+              },
+              "title": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ]
+          },
+          "comment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Opaque resource identifier"
+              },
+              "body": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "body"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "actor",
+          "createdAt",
+          "unread"
         ]
       },
       "Conversation": {

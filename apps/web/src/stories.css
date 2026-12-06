@@ -215,7 +215,7 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
 .story-detail-comments { color: var(--ow-ink); }
 .story-detail-comments svg { flex: none; }
 .story-detail-like[aria-pressed=true] { color: var(--ow-accent); }
-.story-comment-field { flex: 1; min-width: 0; display: grid; }
+.story-comment-field { flex: 1; min-width: 0; display: grid; position: relative; }
 .story-comment-field > * { grid-area: 1 / 1; }
 body:has(.app-shell) .story-comment-composer :is(input, .story-comment-trigger) {
   min-width: 0;
@@ -247,6 +247,32 @@ body:has(.app-shell) .story-comment-composer input:focus-visible {
   top: calc(72px - var(--story-viewport-height,100dvh));
 }
 .story-comment-composer .icon-button:not(:disabled) { color: var(--ow-accent); }
+.story-mention-suggestions {
+ position: absolute;
+ z-index: 2;
+ inset: auto 0 calc(100% + 8px) 0;
+ max-height: min(220px,30dvh);
+ overflow-y: auto;
+ overscroll-behavior: contain;
+ border: 1px solid var(--ow-line);
+ border-radius: 14px;
+ background: var(--ow-raised);
+ box-shadow: 0 6px 18px #0006;
+}
+.story-mention-suggestions button {
+ display: flex;
+ align-items: center;
+ gap: 8px;
+ width: 100%;
+ min-height: 44px;
+ padding: 5px 8px;
+ color: var(--ow-ink);
+ text-align: start;
+ overflow-wrap: anywhere;
+}
+.story-mention-suggestions button:is(:hover,:focus-visible,[data-highlighted]) { background: var(--ow-surface); color: var(--ow-accent); }
+.story-discussion [data-activity-target] { outline: 1px solid var(--ow-focus); outline-offset: 4px; border-radius: 6px; }
+.story-comment-composer .story-detail-save { flex: none; width: 44px; height: 44px; }
 
 body:has(.app-shell) .story-composer-layer .story-composer-modal {
   position: relative;

@@ -23,12 +23,20 @@ export interface ProfileLayout { schemaVersion: 1; theme: 'ocean'|'forest'|'noct
 export interface ProfileDraft { revision: number; layout: ProfileLayout; publishedRevision: number|null }
 export interface ProfileStoryStats { storyCount: number; cityCount: number }
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
-export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; createdAt:string; editedAt?:string|null }
+export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; saved?:boolean; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; author?:User; createdAt:string; editedAt?:string|null; likes?:number; liked?:boolean }
 export interface PostCommentsPage extends Page<PostComment> { total?:number }
 export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; lastSequence?:number; listState?:'default'|'unread'|null; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
 export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
 export interface ConversationMember { id:string; name:string; avatar:string }
+export const ACTIVITY_CATEGORIES = ['reactions','followers','comments'] as const;
+export type ActivityCategory = typeof ACTIVITY_CATEGORIES[number];
+export type ActivityKind = 'like'|'save'|'follow'|'comment'|'mention';
+export type ActivityCounts = Record<ActivityCategory,number>;
+export interface ActivityItem {
+ id:string; kind:ActivityKind; actor:ConversationMember; createdAt:string; unread:boolean;
+ post?:{id:string;title:string;image?:string}; comment?:{id:string;body:string};
+}
 export interface Message { id:string; conversationId:string; senderId:string; senderName?:string; clientMessageId:string; sequence:number; type:'text'|'image'|'contact'|'place'|'package'|'trip'; body:string; data?:Record<string,unknown>; createdAt:string }
 // Older city-local replies and conversation previews contain this fixed introduction.
 export function cityLocalReplyText(accountId:string,body:string):string {

@@ -11,6 +11,7 @@ import * as shapes from './shapes.js';
 import { getDraft } from './profile-layout.js';
 import type { PoolClient } from 'pg';
 import { decodeJwt } from 'jose';
+import {noBlock,recordActivity,removeTargetActivity,retractActivity} from './activity.js';
 
 const text=(max=1000)=>z.string().trim().min(1).max(max);
 const ids=z.array(text(100)).max(50);
@@ -19,20 +20,17 @@ const iso=z.string().datetime({offset:true});
 const bioBackground=z.object({fileId:z.string().uuid(),opacity:z.number().int().min(0).max(100).default(DEFAULT_BIO_BACKGROUND_OPACITY)}).strict();
 const priceRange=z.object({min:z.number().min(0).max(1000000),max:z.number().min(0).max(1000000),currency:z.enum(['USD','CNY','EUR','GBP','JPY']),unit:z.enum(['hour','half-day','day','experience'])}).strict().refine(v=>v.max>=v.min,'The upper rate cannot be below the lower rate');
 const storyFields=z.object({cityId:text(100),title:text(160),body:text(15000),images:z.array(url).max(9)});
-const commentFields=z.object({body:text(4000)});
-const noBlock=(viewer:string,author:string)=>`NOT EXISTS (
- SELECT 1 FROM blocks b WHERE (b.user_id=${viewer} AND b.blocked_id=${author})
- OR (b.blocked_id=${viewer} AND b.user_id=${author})
-)`;
+const commentFields=z.object({body:text(4000),mentionIds:ids.max(8).optional()});
 const visiblePost=(viewer:string)=>`NOT p.hidden AND p.deleted_at IS NULL AND u.active AND ${noBlock(viewer,'p.user_id')}`;
 const visibleComment=(viewer:string)=>`c.deleted_at IS NULL AND a.active AND ${noBlock(viewer,'c.user_id')}`;
 const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
  (SELECT count(*)::int FROM post_likes l WHERE l.post_id=p.id) AS likes,
- EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=${viewer}) AS liked`;
+ EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=${viewer}) AS liked,
+ EXISTS(SELECT 1 FROM post_saves s WHERE s.post_id=p.id AND s.user_id=${viewer}) AS saved`;
 function storyPost(r:Row):Post {
  return {id:r.id,userId:r.user_id,author:shapes.user(r.author),cityId:r.city_id,title:r.title,body:r.body,
   images:/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images,
-  likes:r.likes,liked:r.liked,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
+  likes:r.likes,liked:r.liked,saved:r.saved,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
 }
 const commentReactions=(viewer:string)=>`
  (SELECT count(*)::int FROM comment_likes l WHERE l.comment_id=c.id) AS likes,
@@ -248,6 +246,8 @@ export class AppService {
  }
  async publicProfile(id:string,viewer?:Row):Promise<any> {
   const account=await one(`SELECT u.*,
+   EXISTS(SELECT 1 FROM user_follows f WHERE f.followed_id=u.id AND f.follower_id=$2) AS following,
+   ${noBlock('$2','u.id')} AS can_follow,
    $2::text IS NOT NULL AND EXISTS(
     SELECT 1 FROM conversations c WHERE c.kind='direct'
      AND c.user_a=LEAST(u.id,$2::text) AND c.user_b=GREATEST(u.id,$2::text)
@@ -279,7 +279,8 @@ export class AppService {
    });
   }
   return {user:{...shapes.user({...account,rating:ratingRow?.rating},false,ownProfile),bioTranslations:account.translations},layout,packages:packages.items,posts:posts.items,
-   ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true}:{}),
+   ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true,
+    ...(account.can_follow?{following:account.following===true}:{})}:{}),
    storyStats:{storyCount:storyTotals?.story_count??0,cityCount:storyTotals?.city_count??0},
    reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
  }
@@ -394,23 +395,37 @@ export class AppService {
  async deletePost(actor:Row,id:string):Promise<{ok:true}> {
   await transaction(async c=>{
    const result=await c.query('UPDATE posts SET deleted_at=now() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL',[id,actor.id]);
-   if(result.rowCount)await this.audit(c,actor,'post.delete',id,'Deleted by the author');
+   if(result.rowCount){
+    await this.audit(c,actor,'post.delete',id,'Deleted by the author');
+    await removeTargetActivity(c,'post_id',id);
+   }
    else assert((await c.query('SELECT 1 FROM posts WHERE id=$1 AND user_id=$2 AND deleted_at IS NOT NULL',[id,actor.id])).rowCount,404,'NOT_FOUND','Post not found');
   });
   return {ok:true};
  }
- private async lockVisiblePost(c:PoolClient,actor:Row,id:string):Promise<void> {
-  const result=await c.query(`SELECT p.id FROM posts p JOIN users u ON u.id=p.user_id
+ private async lockVisiblePost(c:PoolClient,actor:Row,id:string):Promise<string> {
+  const result=await c.query(`SELECT p.user_id FROM posts p JOIN users u ON u.id=p.user_id
    WHERE p.id=$1 AND ${visiblePost('$2')} FOR UPDATE OF p`,[id,actor.id]);
   assert(result.rowCount,404,'NOT_FOUND','Post not found');
+  return result.rows[0].user_id;
  }
  async like(actor:Row,id:string,add:boolean):Promise<{ok:true;liked:boolean;likes:number}> {
   return transaction(async c=>{
-   await this.lockVisiblePost(c,actor,id);
-   if(add)await c.query('INSERT INTO post_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,actor.id]);
-   else await c.query('DELETE FROM post_likes WHERE post_id=$1 AND user_id=$2',[id,actor.id]);
+   const recipient=await this.lockVisiblePost(c,actor,id);
+   const change=add?await c.query('INSERT INTO post_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,actor.id]):
+    await c.query('DELETE FROM post_likes WHERE post_id=$1 AND user_id=$2',[id,actor.id]);
+   if(change.rowCount)await (add?recordActivity:retractActivity)(c,recipient,actor.id,'like',{postId:id});
    const {rows:[count]}=await c.query('SELECT count(*)::int AS likes FROM post_likes WHERE post_id=$1',[id]);
    return {ok:true,liked:add,likes:count.likes};
+  });
+ }
+ async savePost(actor:Row,id:string,saved:boolean):Promise<{saved:boolean}> {
+  return transaction(async c=>{
+   const recipient=await this.lockVisiblePost(c,actor,id);
+   const change=saved?await c.query('INSERT INTO post_saves(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,actor.id]):
+    await c.query('DELETE FROM post_saves WHERE post_id=$1 AND user_id=$2',[id,actor.id]);
+   if(change.rowCount)await (saved?recordActivity:retractActivity)(c,recipient,actor.id,'save',{postId:id});
+   return {saved};
   });
  }
  async comments(actor:Row|undefined,id:string,before:unknown):Promise<PostCommentsPage> {
@@ -436,26 +451,39 @@ export class AppService {
  }
  async comment(actor:Row,id:string,input:unknown):Promise<PostComment> {
   const b=parse(commentFields.extend({requestId:creationRequestId}),input);
+  const mentions=[...new Set(b.mentionIds)].sort();
   return transaction(async c=>{
-   const claim=await reserveCreation(c,actor,'comment',b.requestId,[id,b.body]);
-   await this.lockVisiblePost(c,actor,id);
+   const claim=await reserveCreation(c,actor,'comment',b.requestId,mentions.length?[id,b.body,mentions]:[id,b.body]);
+   const recipient=await this.lockVisiblePost(c,actor,id);
    const result=claim.created?
     await c.query('INSERT INTO comments(id,post_id,user_id,body) VALUES($1,$2,$3,$4) RETURNING *,0 AS likes,false AS liked',[claim.id,id,actor.id,b.body]):
     await c.query(`SELECT c.*,${commentReactions('$3')} FROM comments c
       WHERE c.id=$1 AND c.post_id=$2 AND c.user_id=$3 AND c.deleted_at IS NULL`,[claim.id,id,actor.id]);
    const row=result.rows[0];
    assert(row,404,'NOT_FOUND','Comment not found');
+   if(claim.created){
+    const target={postId:id,commentId:row.id};
+    const mentioned=mentions.length?(await c.query(`SELECT u.id,u.name FROM users u WHERE u.id=ANY($1::text[]) AND u.active
+     AND ${noBlock('$2','u.id')} AND ${noBlock('$3','u.id')}`,[mentions,actor.id,recipient])).rows:[];
+    const recipients=new Set(mentioned.filter(person=>{
+     const escaped=person.name.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&');
+     return new RegExp(`(?:^|[\\s\\p{P}])@${escaped}(?=$|[\\s\\p{P}])`,'u').test(b.body);
+    }).map(person=>person.id));
+    if(!recipients.has(recipient))await recordActivity(c,recipient,actor.id,'comment',target);
+    for(const mentionedId of recipients)await recordActivity(c,mentionedId,actor.id,'mention',target);
+   }
    return storyComment(row,actor);
   });
  }
  async likeComment(actor:Row,id:string,commentId:string,add:boolean):Promise<{ok:true;liked:boolean;likes:number}> {
   return transaction(async c=>{
    await this.lockVisiblePost(c,actor,id);
-   const result=await c.query(`SELECT 1 FROM comments c JOIN users a ON a.id=c.user_id
+   const result=await c.query(`SELECT c.user_id FROM comments c JOIN users a ON a.id=c.user_id
     WHERE c.id=$1 AND c.post_id=$2 AND ${visibleComment('$3')}`,[commentId,id,actor.id]);
    assert(result.rowCount,404,'NOT_FOUND','Comment not found');
-   if(add)await c.query('INSERT INTO comment_likes(comment_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[commentId,actor.id]);
-   else await c.query('DELETE FROM comment_likes WHERE comment_id=$1 AND user_id=$2',[commentId,actor.id]);
+   const change=add?await c.query('INSERT INTO comment_likes(comment_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[commentId,actor.id]):
+    await c.query('DELETE FROM comment_likes WHERE comment_id=$1 AND user_id=$2',[commentId,actor.id]);
+   if(change.rowCount)await (add?recordActivity:retractActivity)(c,result.rows[0].user_id,actor.id,'like',{postId:id,commentId});
    const {rows:[count]}=await c.query('SELECT count(*)::int AS likes FROM comment_likes WHERE comment_id=$1',[commentId]);
    return {ok:true,liked:add,likes:count.likes};
   });
@@ -465,7 +493,10 @@ export class AppService {
    await this.lockVisiblePost(c,actor,id);
    const args=[commentId,id,actor.id];
    const result=await c.query('UPDATE comments SET deleted_at=now() WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NULL',args);
-   if(result.rowCount)await this.audit(c,actor,'comment.delete',commentId,'Deleted by the author');
+   if(result.rowCount){
+    await this.audit(c,actor,'comment.delete',commentId,'Deleted by the author');
+    await removeTargetActivity(c,'comment_id',commentId);
+   }
    else assert((await c.query('SELECT 1 FROM comments WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NOT NULL',args)).rowCount,404,'NOT_FOUND','Comment not found');
   });
   return {ok:true};
@@ -785,7 +816,16 @@ export class AppService {
  async blockStatus(actor:Row,id:string){
   return {blockedByMe:!!await one('SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2',[actor.id,id])};
  }
- async block(actor:Row,id:string,add:boolean):Promise<any>{assert(id!==actor.id,400,'INVALID_PEER','Cannot block yourself');assert(await one('SELECT id FROM users WHERE id=$1',[id]),404,'NOT_FOUND','User not found');if(add)await query('INSERT INTO blocks(user_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]);else await query('DELETE FROM blocks WHERE user_id=$1 AND blocked_id=$2',[actor.id,id]);return {ok:true};}
+ async block(actor:Row,id:string,add:boolean):Promise<any>{
+  assert(id!==actor.id,400,'INVALID_PEER','Cannot block yourself');
+  await transaction(async c=>{
+   assert((await c.query('SELECT id FROM users WHERE id=$1',[id])).rowCount,404,'NOT_FOUND','User not found');
+   const change=add?await c.query('INSERT INTO blocks(user_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]):
+    await c.query('DELETE FROM blocks WHERE user_id=$1 AND blocked_id=$2',[actor.id,id]);
+   if(change.rowCount)await emit(c,[actor.id,id],'activity.changed',{});
+  });
+  return {ok:true};
+ }
  async report(actor:Row,input:unknown):Promise<any>{
   const b=parse(z.object({targetType:z.enum(['user','post','message','review','trip']),targetId:text(100),reason:text(4000),requestId:creationRequestId}),input);
   return transaction(async c=>{
@@ -920,6 +960,8 @@ export class AppService {
   const result=await c.query('UPDATE posts SET hidden=$2 WHERE id=$1 AND deleted_at IS NULL RETURNING id',[id,action==='hide']);
   assert(result.rowCount,404,'NOT_FOUND','Post not found');
   await this.audit(c,actor,`post.${action}`,id,reason);
+  const {rows}=await c.query('SELECT DISTINCT recipient_id FROM user_activity WHERE post_id=$1',[id]);
+  if(rows.length)await emit(c,rows.map(row=>row.recipient_id),'activity.changed',{});
  }
  async adminPost(actor:Row,id:string,input:unknown):Promise<{ok:true}>{
   const b=parse(z.object({action:z.enum(['hide','restore']),reason:text(2000)}),input);

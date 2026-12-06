@@ -189,13 +189,33 @@ body:has(.app-shell) .public-profile-shell .profile-portrait{height:340px;border
 .public-profile-actions>.button{flex:1}
 .public-profile-chat-status{display:flex;flex:1;min-height:44px;align-items:center;justify-content:center;gap:8px;color:var(--ow-accent);font-weight:600}
 .mobile-app .chat-page{display:flex;flex-direction:column;height:100%;min-height:0}
-.chat-page>.page-header,.conversation-search{flex-shrink:0}
+.chat-page>.page-header,.message-search-header{flex-shrink:0}
+.message-header-actions{display:flex;align-items:center;gap:6px}
+body:has(.app-shell) .chat-page .message-header-icon{
+ width:44px;
+ height:44px;
+ padding:0;
+ border:1px solid var(--ow-line);
+ border-radius:50%;
+ background:var(--ow-surface);
+ color:var(--ow-ink)
+}
+body:has(.app-shell) .chat-page .message-group-action{color:var(--ow-accent)}
+body:has(.app-shell) .chat-page .message-header-icon:focus-visible{outline:2px solid var(--ow-focus);outline-offset:2px}
+.message-search-header{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) auto;
+ align-items:center;
+ column-gap:10px;
+ padding:12px 20px 8px
+}
+body:has(.app-shell) .message-search-header>.button{min-height:44px;padding-inline:4px;font-size:14px;white-space:nowrap}
 .conversation-search{
  display:flex;
  align-items:center;
  gap:9px;
  min-height:46px;
- margin:4px 20px 8px;
+ margin:0;
  padding-inline:13px 3px;
  border:1px solid var(--ow-controlOutline);
  border-radius:16px;

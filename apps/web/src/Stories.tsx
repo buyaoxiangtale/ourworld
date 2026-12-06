@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal,flushSync} from 'react-dom';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Forward, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Plus, Search, Send, Trash2, X } from 'lucide-react';
-import type { Page, Place, Post, PostComment, PostCommentsPage, User } from '@yotrip/contracts';
+import { ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, Forward, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Plus, Search, Send, Trash2, X } from 'lucide-react';
+import type { ConversationMember, Page, Place, Post, PostComment, PostCommentsPage, User } from '@yotrip/contracts';
 import { ApiError, api, send, upload } from './api';
 import { CityPicker } from './CityPicker';
 import { useApp } from './context';
@@ -40,6 +40,13 @@ export function ProfileStoryReader({initialStory,onClose,onOpenProfile,onProfile
  return <StoryDetail inProfile postId={post.id} initialPost={post} onLike={like} liking={liking.includes(post.id)}
   onClose={onClose} onPostLoaded={setPost} onOpenProfile={onOpenProfile}
   onReload={onProfileChanged} onPostRemoved={()=>{onProfileChanged();onClose();}}/>;
+}
+
+export function ActivityStoryReader({postId,commentId,onClose}:{postId:string;commentId?:string;onClose:()=>void}){
+ const [post,setPost]=useState<Post>();
+ const {like,liking}=useStoryLikes((_,update)=>setPost(current=>current&&update(current)));
+ return <StoryDetail postId={postId} initialPost={post} onLike={like} liking={liking.includes(postId)} commentId={commentId}
+  onClose={onClose} onPostLoaded={setPost} onReload={()=>{}} onPostRemoved={onClose}/>;
 }
 
 export function Stories({city,onClose,userId,initialStory,active=true}:StoriesProps){
@@ -559,14 +566,46 @@ function StoryGallery({images}:{images:string[]}){
  </div>;
 }
 
-function StoryCommentInput({value,onChange,onSend,keyboardOpen}:{
- value:string;onChange:(value:string)=>void;onSend:()=>void;keyboardOpen:boolean;
+function StoryCommentInput({value,onChange,onSend,onMention,keyboardOpen,mentionsEnabled}:{
+ value:string;onChange:(value:string)=>void;onSend:()=>void;onMention:(person:ConversationMember)=>void;keyboardOpen:boolean;mentionsEnabled:boolean;
 }){
  const {t}=useApp();
  const input=useRef<HTMLInputElement>(null);
  const webkitTouch=!!window.visualViewport&&navigator.maxTouchPoints>0&&CSS.supports('-webkit-touch-callout','none');
  const [phase,setPhase]=useState<'idle'|'opening'|'editing'>('idle');
  const keyboardWasOpen=useRef(false);
+ const [mention,setMention]=useState<{start:number;end:number;query:string}|null>(null);
+ const [suggestions,setSuggestions]=useState<ConversationMember[]>([]);
+ const [highlight,setHighlight]=useState(-1);
+ const mentionMenu=useId();
+ const updateMention=(field:HTMLInputElement)=>{
+  if(!mentionsEnabled||field.selectionStart!==field.selectionEnd)return setMention(null);
+  const end=field.selectionEnd??field.value.length;
+  const match=/(?:^|[\s\p{P}])@([^\s@]{1,80})$/u.exec(field.value.slice(0,end));
+  if(!match)return setMention(null);
+  const query=match[1],start=end-query.length-1;
+  setMention(current=>current?.start===start&&current.end===end&&current.query===query?current:{start,end,query});
+ };
+ useEffect(()=>{
+  setSuggestions([]);setHighlight(-1);
+  if(!mention||!mentionsEnabled)return;
+  const controller=new AbortController();
+  const timer=window.setTimeout(()=>{
+   void api<{items:ConversationMember[]}>(`/mentions?q=${encodeURIComponent(mention.query)}`,{signal:controller.signal})
+    .then(result=>{if(!controller.signal.aborted)setSuggestions(result.items);},()=>{});
+  },160);
+  return ()=>{window.clearTimeout(timer);controller.abort();};
+ },[mention,mentionsEnabled]);
+ const chooseMention=(person:ConversationMember)=>{
+  const field=input.current;
+  if(!mention||!field)return;
+  const replacement=`@${person.name} `;
+  const next=value.slice(0,mention.start)+replacement+value.slice(mention.end);
+  if(next.length>4000)return;
+  onMention(person);
+  flushSync(()=>{onChange(next);setMention(null);});
+  field.setSelectionRange(mention.start+replacement.length,mention.start+replacement.length);
+ };
  const placeholder=t('说说你的想法…','Add a comment…');
  const label=t('写评论','Write a comment');
  useLayoutEffect(()=>{
@@ -610,17 +649,30 @@ function StoryCommentInput({value,onChange,onSend,keyboardOpen}:{
   {showTrigger&&<button className="story-comment-trigger" type="button" aria-label={label} onClick={openEditor}
    tabIndex={phase==='idle'?0:-1} aria-hidden={phase==='opening'||undefined}
    data-placeholder={!value||undefined}>{value||placeholder}</button>}
-  <input ref={input} aria-label={label} hidden={webkitTouch&&phase==='idle'} value={value} onChange={e=>onChange(e.target.value)}
-   onBlur={()=>{if(webkitTouch)setPhase('idle');}} enterKeyHint="send" onKeyDown={e=>{
-    if(e.key!=='Enter'||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
-    e.preventDefault();onSend();
+  <input ref={input} aria-label={label} hidden={webkitTouch&&phase==='idle'} value={value}
+   aria-controls={suggestions.length?mentionMenu:undefined} aria-activedescendant={highlight>=0&&suggestions[highlight]?`${mentionMenu}-${highlight}`:undefined}
+   onChange={e=>{onChange(e.target.value);updateMention(e.currentTarget);}} onSelect={e=>updateMention(e.currentTarget)}
+   onBlur={()=>{setMention(null);if(webkitTouch)setPhase('idle');}} enterKeyHint="send" onKeyDown={e=>{
+    if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
+    if(suggestions.length){
+     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();setHighlight(current=>Math.max(0,Math.min(suggestions.length-1,current+(e.key==='ArrowDown'?1:-1))));return;
+     }
+     if(e.key==='Escape'){e.stopPropagation();setMention(null);return;}
+     if(e.key==='Enter'&&suggestions[highlight]){e.preventDefault();chooseMention(suggestions[highlight]);return;}
+    }
+    if(e.key==='Enter'){e.preventDefault();onSend();}
    }} placeholder={placeholder} maxLength={4000} required/>
+  {suggestions.length>0&&<div id={mentionMenu} className="story-mention-suggestions" aria-label={t('选择要提及的人','Choose someone to mention')}>
+   {suggestions.map((person,index)=><button key={person.id} id={`${mentionMenu}-${index}`} type="button" aria-label={person.name} data-highlighted={highlight===index||undefined}
+    onMouseDown={event=>event.preventDefault()} onClick={()=>chooseMention(person)}><Avatar src={person.avatar} name={person.name} size="small"/><span>{person.name}</span></button>)}
+  </div>}
  </div>;
 }
 
-function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onReload,onPostRemoved,inProfile=false,onOpenProfile}:{
+function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onReload,onPostRemoved,inProfile=false,onOpenProfile,commentId}:{
  postId:string;initialPost?:Post;onLike:(post:Post)=>void;liking:boolean;onClose:()=>void;
- onPostLoaded:(post:Post)=>void;onReload:()=>void;onPostRemoved:()=>void;inProfile?:boolean;onOpenProfile?:(id:string)=>void;
+ onPostLoaded:(post:Post)=>void;onReload:()=>void;onPostRemoved:()=>void;inProfile?:boolean;onOpenProfile?:(id:string)=>void;commentId?:string;
 }){
  const {t,locale,user,requireAuth,openProfile,appViewport,toast}=useApp();
  const path=postPath(postId);
@@ -636,6 +688,8 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const [likingComments,setLikingComments]=useState<string[]>([]);
  const post=details.data??initialPost;
  const [body,setBody]=useState('');
+ const [mentionTargets,setMentionTargets]=useState<ConversationMember[]>([]);
+ const [savingPost,setSavingPost]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[report,setReport]=useState(false);
  const [editing,setEditing]=useState(false),[deleting,setDeleting]=useState<'post'|PostComment|null>(null);
  const [sharing,setSharing]=useState(false);
@@ -644,6 +698,15 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const {keyboardOpen}=useStoryKeyboard(!editing&&!unavailable&&!details.error,{readerLayer:inProfile?readerLayer:undefined});
  const commentsHeading=useRef<HTMLHeadingElement>(null);
  const revealSavedComment=useRef(false);
+ const revealedNotification=useRef(false);
+ useLayoutEffect(()=>{
+  if(!commentId||!comments.data||!post||revealedNotification.current)return;
+  const section=commentsHeading.current?.parentElement;
+  const target=section?.querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(commentId)}"]`)??commentsHeading.current;
+  if(!target)return;
+  revealedNotification.current=true;
+  target.scrollIntoView({block:'nearest'});
+ },[commentId,comments.data,post]);
  const showComments=()=>{
   const heading=commentsHeading.current;
   const panel=heading?.closest('.modal-body');
@@ -720,7 +783,8 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
   if(!body.trim()||busy||savingComment.current||olderLoading.current||!requireAuth())return;
   savingComment.current=true;setBusy(true);setError('');
   try{
-   const data={body:body.trim()};
+   const mentionIds=mentionTargets.filter(person=>body.includes(`@${person.name}`)).slice(0,8).map(person=>person.id);
+   const data={body:body.trim(),...(mentionIds.length?{mentionIds}:{})};
    const saved=await send<PostComment>(commentsPath,{...data,requestId:requests.idFor(data)});
    requests.complete(data);
    revealSavedComment.current=true;
@@ -731,6 +795,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
      total:current.total===undefined||exists?current.total:current.total+1};
    });
    setBody('');
+   setMentionTargets([]);
   }catch(e){
    setError(errorMessage(e));
    if(isMissing(e)){details.reload();refreshComments();}
@@ -766,12 +831,23 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
   <ErrorBox message={deleting?'':error}/>
   <div className="story-interactions">
    {comments.data&&!comments.error&&<div className="comment-form">
-   <StoryCommentInput value={body} onChange={setBody} onSend={()=>void saveComment()} keyboardOpen={keyboardOpen}/>
+   <StoryCommentInput value={body} onChange={setBody} onSend={()=>void saveComment()} keyboardOpen={keyboardOpen}
+    mentionsEnabled={user?.verified===true} onMention={person=>setMentionTargets(current=>[...current.filter(item=>item.id!==person.id),person])}/>
    {body.trim()&&<IconButton type="button" onClick={()=>void saveComment()} disabled={busy||olderBusy} label={t('发送','Send')}><Send size={18}/></IconButton>}
   </div>}
    <button className="story-detail-like" aria-label={t('喜欢','Like')} aria-pressed={!!reaction.liked} disabled={liking||(inProfile&&!!user&&details.loading)} onClick={()=>onLike(reaction)}>
     <Heart size={20} fill={reaction.liked?'currentColor':'none'}/>{reaction.likes}
    </button>
+   {post.saved!==undefined&&<IconButton className="story-detail-save" label={post.saved?t('取消收藏','Remove from saved stories'):t('收藏手记','Save story')}
+    aria-pressed={post.saved} disabled={savingPost} onClick={async()=>{
+     if(savingPost||!requireAuth())return;
+     setSavingPost(true);
+     try{
+      const {saved}=await send<{saved:boolean}>(path+'/save',undefined,post.saved?'DELETE':'PUT');
+      details.setData(current=>({...current??post,saved}));
+     }catch(e){toast(errorMessage(e),'error');}
+     finally{setSavingPost(false);}
+    }}><Bookmark size={19} fill={post.saved?'currentColor':'none'}/></IconButton>}
    <button type="button" className="story-detail-comments" aria-label={t('评论','Comments')}
     aria-describedby={comments.data&&!comments.error?commentCountId:undefined} onClick={showComments}>
     <MessageCircle size={20} aria-hidden="true"/>
@@ -814,7 +890,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
     const authorId=item.author?.id;
     const name=authorName(item.author);
     const avatar=<Avatar src={item.author?.avatar} name={name} size="small"/>;
-    return <div className="comment" key={item.id}>
+    return <div className="comment" key={item.id} data-comment-id={item.id} data-activity-target={item.id===commentId||undefined}>
      {authorId?<button type="button" className="story-comment-avatar"
       aria-label={t(`查看 ${name} 的主页`,`View ${name}’s profile`)} onClick={()=>openAuthorProfile(authorId)}>{avatar}</button>:
       <span className="story-comment-avatar">{avatar}</span>}

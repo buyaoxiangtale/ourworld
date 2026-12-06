@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'r
 import { flushSync } from 'react-dom';
 import { ArrowLeft, CalendarDays, Check, ChevronRight, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, Trash2, UserRound, Users, X } from 'lucide-react';
 import {cityLocalReplyText} from '@yotrip/contracts';
-import type { Conversation, ConversationMember, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
+import type { ActivityCategory, ActivityCounts, ActivityItem, Conversation, ConversationMember, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
 import { ApiError, api, getSession, send, upload } from './api';
 import type {Translate} from './i18n';
 import { useApp } from './context';
@@ -11,7 +11,8 @@ import { Avatar, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader
 import { formatDate, formatDateTime, formatMessageTime } from './i18n';
 import { CityPicker } from './CityPicker';
 import { SlidePresence } from './SlidePresence';
-import { ReportDialog } from './Stories';
+import { ActivityStoryReader, ReportDialog } from './Stories';
+import { ActivityCategories, ActivityInbox } from './features/chat/ActivityInbox';
 import { ConversationSwipeRow } from './ConversationSwipeRow';
 import { conversationListKey, readConversationListState, saveConversationListState, type ConversationListState } from './conversation-list-state';
 import './group-picker.css';
@@ -29,18 +30,22 @@ const loadConversationPage=(cursor:string|null,signal?:AbortSignal,includeRemove
  return api<ConversationPage>('/conversations?'+params,{signal});
 };
 
-export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
+export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{active:boolean;covered:boolean;activityCounts?:ActivityCounts;onActivityRead:()=>void;onListSeen:()=>void}){
  const {t,locale,user,openAuth,requireAuth,toast}=useApp();
  const [selected,setSelected]=useState<ChatConversation|null>(null),[creating,setCreating]=useState(false);
+ const [activityCategory,setActivityCategory]=useState<ActivityCategory|null>(null);
+ const [activityStory,setActivityStory]=useState<ActivityItem|null>(null);
  const [requestedPages,setRequestedPages]=useState(1);
+ const [searchOpen,setSearchOpen]=useState(false);
  const [input,setInput]=useState(''),[query,setQuery]=useState('');
  const [actionsId,setActionsId]=useState<string|null>(null);
  const [removing,setRemoving]=useState<ChatConversation|null>(null);
  const [savingRemoval,setSavingRemoval]=useState(false);
  const [preferences,setPreferences]=useState<Map<string,ConversationListState|undefined>>(()=>new Map());
  const migratingPreferences=useRef(new Set<string>());
- const searchInput=useRef<HTMLInputElement>(null),results=useRef<HTMLDivElement>(null),composing=useRef(false);
- const searching=!!query;
+ const searchButton=useRef<HTMLButtonElement>(null),searchInput=useRef<HTMLInputElement>(null);
+ const results=useRef<HTMLDivElement>(null),composing=useRef(false),listScroll=useRef(0);
+ const searching=searchOpen&&!!query;
  const openedHere=useRef(new Set<string>());
  const openedKey=(id:string)=>`yotrip.chat.opened.${user?.id}.${id}`;
  const isNew=(item:ChatConversation)=>{
@@ -156,7 +161,7 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
  useLayoutEffect(()=>{
   if(results.current)results.current.scrollTop=0;
   setActionsId(null);
- },[query]);
+ },[query,searchOpen]);
  useEffect(()=>{
   if(!user||!list.data?.listStateSync)return;
   const items=new Map([...(remaining?.items??[]),...list.data.items].map(item=>[item.id,item]));
@@ -189,7 +194,7 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   }
   if(e.event==='group.left'||!selected&&['conversation.created','conversation.list-state','message.created','conversation.read','auth.ready','group.created','group.message.created','group.read'].includes(e.event))list.reload();
  });
- if(!user)return <section className="paper-page"><PageHeader title={t('聊天','Conversations')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
+ if(!user)return <section className="paper-page"><PageHeader title={t('消息','Messages')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
  if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} onBack={closeThread}/>;
  const searchResult=searching?remaining:undefined;
  const searchIsCurrent=!!searchResult&&searchResult.base===searchBase;
@@ -212,25 +217,53 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
   .sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
  const updateQuery=(value:string)=>setQuery(value.normalize('NFKC').trim().toLowerCase());
  const searchLabel=t('搜索联系人或群聊','Search contacts or groups');
+ const openSearch=()=>{
+  listScroll.current=results.current?.scrollTop??0;
+  // Focus inside the tap so iOS can open its keyboard with the new field.
+  flushSync(()=>setSearchOpen(true));
+  searchInput.current?.focus({preventScroll:true});
+ };
+ const closeSearch=()=>{
+  composing.current=false;
+  flushSync(()=>{setSearchOpen(false);setInput('');setQuery('');});
+  if(results.current)results.current.scrollTop=listScroll.current;
+  searchButton.current?.focus({preventScroll:true});
+ };
  const deleteTitle=t('删除会话？','Delete conversation?');
- return <section className="chat-page paper-page">
-  <PageHeader title={t('对话','Conversations')} actions={list.data?.groupsEnabled&&
-   <Button kind="secondary" onClick={()=>{if(requireAuth(()=>setCreating(true)))setCreating(true);}}><Users size={18}/>{t('新建群聊','New group chat')}</Button>}/>
-  <form className="conversation-search" role="search" onSubmit={e=>{
-   e.preventDefault();
-   if(!composing.current){updateQuery(input);searchInput.current?.blur();}
+ return <><section className="chat-page paper-page" inert={!!activityStory}>
+  {searchOpen?<header className="message-search-header" onKeyDown={event=>{
+   if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!composing.current){event.preventDefault();closeSearch();}
   }}>
-   <Search size={18} aria-hidden="true"/>
-   <input ref={searchInput} type="search" placeholder={searchLabel} aria-label={searchLabel}
-    autoComplete="off" enterKeyHint="search" maxLength={160} value={input}
-    onCompositionStart={()=>{composing.current=true;}}
-    onCompositionEnd={e=>{composing.current=false;updateQuery(e.currentTarget.value);}}
-    onKeyDown={e=>{if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229))e.preventDefault();}}
-    onChange={e=>{setInput(e.target.value);if(!composing.current)updateQuery(e.target.value);}}/>
-   {input&&<IconButton type="button" label={t('清除搜索','Clear search')}
-    onClick={()=>{setInput('');updateQuery('');}}><X size={16}/></IconButton>}
-  </form>
-  <div className="conversation-results" ref={results}>
+   <form className="conversation-search" role="search" onSubmit={event=>{
+    event.preventDefault();
+    if(!composing.current){updateQuery(input);searchInput.current?.blur();}
+   }}>
+    <Search size={18} aria-hidden="true"/>
+    <input ref={searchInput} type="search" placeholder={searchLabel} aria-label={searchLabel}
+     autoComplete="off" enterKeyHint="search" maxLength={160} value={input}
+     onCompositionStart={()=>{composing.current=true;}}
+     onCompositionEnd={e=>{composing.current=false;updateQuery(e.currentTarget.value);}}
+     onKeyDown={e=>{if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229))e.preventDefault();}}
+     onChange={e=>{setInput(e.target.value);if(!composing.current)updateQuery(e.target.value);}}/>
+    {input&&<IconButton type="button" label={t('清除搜索','Clear search')} onMouseDown={event=>event.preventDefault()}
+     onClick={()=>{setInput('');updateQuery('');searchInput.current?.focus({preventScroll:true});}}><X size={16}/></IconButton>}
+   </form>
+   <Button kind="ghost" type="button" onClick={closeSearch}>{t('取消','Cancel')}</Button>
+  </header>:<>
+   <PageHeader title={t('消息','Messages')} actions={<div className="message-header-actions">
+    <button type="button" ref={searchButton} className="icon-button message-header-icon" aria-label={t('搜索会话','Search chats')} onClick={openSearch}>
+     <Search size={21} aria-hidden="true"/>
+    </button>
+    {list.data?.groupsEnabled&&<IconButton type="button" className="message-header-icon message-group-action" label={t('新建群聊','New group chat')}
+     onClick={()=>{if(requireAuth(()=>setCreating(true)))setCreating(true);}}><Plus size={22} aria-hidden="true"/></IconButton>}
+   </div>}/>
+   <ActivityCategories current={activityCategory} counts={activityCounts} select={category=>{
+   setActionsId(null);
+   setActivityCategory(current=>current===category?null:category);
+   }}/>
+  </>}
+  {activityCategory&&!searchOpen?<ActivityInbox key={activityCategory} category={activityCategory} visible={active&&!covered&&!activityStory}
+   onBack={()=>setActivityCategory(null)} onRead={onActivityRead} onOpenStory={setActivityStory}/>:<div className="conversation-results" ref={results}>
   <ErrorBox message={list.error} retry={list.reload}/>
   <ErrorBox message={searchError??''} retry={()=>setSearchRetry(n=>n+1)}/>
   {list.loading&&!list.data?<Loading/>:items.length?<div className="conversation-list">{items.map(item=>{
@@ -250,7 +283,7 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
     <Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')}/>)}
   {searchLoading&&<Loading/>}
   {!searching&&list.data?.nextCursor&&<Button className="chat-history-more" kind="secondary" busy={list.loading} disabled={!!list.error||list.loading} onClick={()=>setRequestedPages(pages=>pages+1)}>{t('加载更多会话','Load more conversations')}</Button>}
-  </div>
+  </div>}
   {removing&&<Modal className="conversation-delete-modal" title={deleteTitle} headerAction={false}
    heading={<div className="conversation-delete-heading"><span aria-hidden="true"><Trash2 size={19}/></span><h2>{deleteTitle}</h2></div>}
    onClose={()=>{if(!savingRemoval)setRemoving(null);}} footer={
@@ -270,7 +303,10 @@ export function Chat({active,onListSeen}:{active:boolean;onListSeen:()=>void}){
      ' will be removed from the conversation list in this browser. You can still find it through search. New messages bring it back to the list.')}</p>
   </Modal>}
   {creating&&<CreateGroup onClose={()=>setCreating(false)} onCreated={group=>{setCreating(false);openThread(group);list.reload();}}/>}
- </section>;
+ </section>
+ {active&&activityStory?.post&&<ActivityStoryReader key={activityStory.id} postId={activityStory.post.id} commentId={activityStory.comment?.id}
+  onClose={()=>setActivityStory(null)}/>}
+ </>;
 }
 function GroupAvatar(){return <span className="avatar large group-avatar" aria-hidden="true"><Users size={23}/></span>;}
 

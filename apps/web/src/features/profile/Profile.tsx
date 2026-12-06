@@ -27,7 +27,7 @@ import {BasicProfileEditor,genderText,type BasicProfileField} from './ProfileFie
 import {useCityLocalProfileText} from './useCityLocalProfileText';
 import {ServiceLanguagesPage,serviceLanguagesText} from './ProfileLanguages';
 
-export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean}
+export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean;following?:boolean}
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
@@ -294,6 +294,19 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
   (joinedHere?.viewerId===user.id&&joinedHere.peerId===userId)
  );
  const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [more,setMore]=useState(false);
+ const [changingFollow,setChangingFollow]=useState(false);
+ const following=data.data?.viewerId===user?.id&&!blocked?resource?.following:undefined;
+ const toggleFollow=async()=>{
+  if(following===undefined||changingFollow||!requireAuth())return;
+  const viewerId=user?.id;
+  setChangingFollow(true);
+  try{
+   const result=await send<{following:boolean}>(`/users/${encodeURIComponent(userId)}/follow`,undefined,following?'DELETE':'PUT');
+   data.setData(current=>current?.viewerId===viewerId&&current?.resource.user.id===userId
+    ?{...current,resource:{...current.resource,following:result.following}}:current);
+  }catch(e){toast(errorMessage(e),'error');}
+  finally{setChangingFollow(false);}
+ };
  const actions=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),actionId=useId();
  const closeActions=()=>{setMore(false);trigger.current?.focus({preventScroll:true});};
  const focus=useDialogFocus(more?closeActions:onClose,!story&&!blocked);
@@ -341,7 +354,11 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
    {data.loading&&!resource?<Loading/>:<>
     <ErrorBox message={data.error} retry={data.reload}/>
     {resource&&<>
-     <ProfileRenderer key={resource.user.id} resource={resource} onOpenStory={openStory}/>
+     <ProfileRenderer key={resource.user.id} resource={resource} onOpenStory={openStory} followControl={following!==undefined&&
+      <Button className="public-profile-follow" kind={following?'secondary':'primary'} busy={changingFollow} aria-pressed={following} onClick={()=>void toggleFollow()}>
+       {following?<Check size={15} aria-hidden="true"/>:<Plus size={15} aria-hidden="true"/>}
+       {following?t('已关注','Following'):t('关注','Follow')}
+      </Button>}/>
      {userId!==user?.id&&<div className="public-profile-actions">
       {joined?<span className="public-profile-chat-status" role="status"><Check size={18} aria-hidden="true"/>{t('已加入会话','Added to chats')}</span>
        :<Button busy={busy} onClick={()=>void connect()}><MessageCircle size={18}/>{t('加入对话','Add to chats')}</Button>}
@@ -359,7 +376,7 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
  </>;
 }
 
-function ProfileRenderer({resource,onOpenStory}:{resource:ProfileResource;onOpenStory:(trigger:HTMLElement,post:Post)=>void}){
+function ProfileRenderer({resource,onOpenStory,followControl}:{resource:ProfileResource;onOpenStory:(trigger:HTMLElement,post:Post)=>void;followControl?:ReactNode}){
  const {t}=useApp();
  const {user,layout,posts,places,storyStats}=resource;
  const sectionId=useId();
@@ -392,6 +409,7 @@ function ProfileRenderer({resource,onOpenStory}:{resource:ProfileResource;onOpen
      {!isDemo&&!demoAccount&&!guide&&!agency&&<span className="profile-traveller-badge">{t('旅行者','Traveller')}</span>}
     </div>
     {signature&&<p className="profile-signature">{signature}</p>}
+    {followControl}
    </div>
   </div>
   <ProfileInfoChips resource={resource} compact/>

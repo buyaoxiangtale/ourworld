@@ -1,7 +1,7 @@
 import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { AlertCircle, Check } from 'lucide-react';
-import type { Locale, User } from '@yotrip/contracts';
+import type { ActivityCounts, Locale, User } from '@yotrip/contracts';
 import { api, connectRealtime, getSession, send, setSession } from './api';
 import { AppContext, useApp, type ToastKind } from './context';
 import { readLocale, translator } from './i18n';
@@ -10,7 +10,7 @@ import { Explore } from './Explore';
 import { NavEarth } from './NavEarth';
 import { NavPlanet } from './NavPlanet';
 import { Button, ErrorBox, Loading, Modal } from './ui';
-import { errorMessage } from './hooks';
+import { errorMessage, useLoad, useRealtime } from './hooks';
 import { readConversationListState, saveConversationListState } from './conversation-list-state';
 
 const Chat=lazy(()=>import('./Chat').then(module=>({default:module.Chat})));
@@ -44,6 +44,12 @@ export function App(){
  const toast=(message:string,kind:ToastKind='success',durationMs=3800)=>{setNotification({message,kind});clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setNotification(null),durationMs);};
  useEffect(()=>{const update=()=>{const next=getSession()?.user||null;setUser(next);if(!next){pendingAction.current=undefined;setAuth(false);setProfileId(null);setNewConversation(false);}if(next?.verified&&pendingAction.current){const action=pendingAction.current;pendingAction.current=undefined;setAuth(false);setTimeout(action,0);}};window.addEventListener('yotrip:session',update);return()=>window.removeEventListener('yotrip:session',update);},[]);
  useEffect(()=>{if(!user)return;return connectRealtime();},[user?.id,getSession()?.accessToken]);
+ const activity=useLoad(async()=>user?.verified?{userId:user.id,counts:await api<ActivityCounts>('/activity/unread')}:undefined,[user?.id,user?.verified]);
+ const activityCounts=activity.data?.userId===user?.id?activity.data?.counts:undefined;
+ const hasUnreadActivity=Object.values(activityCounts??{}).some(count=>typeof count==='number'&&count>0);
+ useRealtime(event=>{
+  if(event.event==='activity.changed'||event.event==='auth.ready')activity.reload();
+ });
  useEffect(()=>{const notify=(e:Event)=>{const kind=(e as CustomEvent).detail?.event;if(tab!=='chat'&&['conversation.created','message.created','group.created','group.message.created'].includes(kind))setNewConversation(true);};window.addEventListener('yotrip:realtime',notify);return()=>window.removeEventListener('yotrip:realtime',notify);},[tab]);
  const refreshUser=async()=>{const before=getSession();if(!before)return;const next=await api<User>('/me');const current=getSession();if(current?.clientId===before.clientId)setSession({...current,user:next});};
  useEffect(()=>{if(getSession())void refreshUser().catch(()=>{});},[]);
@@ -222,7 +228,8 @@ export function App(){
   <Suspense fallback={<div className="tab-panel"><Loading/></div>}>
    <div className="tab-panel earth-panel" aria-hidden={tab!=='earth'||undefined} inert={tab!=='earth'}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav}/></div>
    {(visited.community||tab==='community')&&<div className="tab-panel" style={{display:tab==='community'?'block':'none'}}><Stories key={account} active={tab==='community'}/></div>}
-   {(visited.chat||tab==='chat')&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Chat key={account} active={tab==='chat'} onListSeen={()=>setNewConversation(false)}/></div>}
+   {(visited.chat||tab==='chat')&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Chat key={account} active={tab==='chat'} covered={!!(profileId||auth||emailAction)}
+    activityCounts={activityCounts} onActivityRead={activity.reload} onListSeen={()=>setNewConversation(false)}/></div>}
    {(visited.profile||tab==='profile')&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Profile key={account} active={tab==='profile'}/></div>}
   </Suspense>
   <Loading active={navigating} className="navigation-loading"/>
@@ -234,7 +241,7 @@ export function App(){
       <span className="nav-planet"><NavPlanet kind="community" animated={navAnimated&&tab==='community'}/></span>
     </button>
     <button aria-label={t('聊天','Chats')} aria-current={tab==='chat'?'page':undefined} data-tab="chat" className={tab==='chat'?'active':''} onClick={()=>{setNotification(null);activateTab('chat');setNewConversation(false);}}>
-      <span className="nav-planet"><NavPlanet kind="chat" animated={navAnimated&&tab==='chat'}/>{newConversation&&<i/>}</span>
+      <span className="nav-planet"><NavPlanet kind="chat" animated={navAnimated&&tab==='chat'}/>{(newConversation||hasUnreadActivity)&&<i/>}</span>
     </button>
     <button aria-label={t('我的','Profile')} aria-current={tab==='profile'?'page':undefined} data-tab="profile" className={tab==='profile'?'active':''} onClick={()=>{setNotification(null);activateTab('profile');}}>
       <span className="nav-planet"><NavPlanet kind="profile" animated={navAnimated&&tab==='profile'}/></span>
