@@ -9,7 +9,6 @@ export const noBlock=(viewer:string,author:string)=>`NOT EXISTS (
  OR (b.blocked_id=${viewer} AND b.user_id=${author})
 )`;
 const kinds={reactions:['like','save'],comments:['comment']} satisfies Record<keyof ActivityCounts,ActivityKind[]>;
-const supportedKinds=Object.values(kinds).flat();
 const activityId=z.string().regex(/^[1-9][0-9]{0,17}$/);
 const visibleActivity=`FROM user_activity n
  JOIN users a ON a.id=n.actor_id AND a.active
@@ -35,7 +34,7 @@ export async function activityPage(recipient:string,category:unknown,before:unkn
 
 export async function activityCounts(recipient:string):Promise<ActivityCounts>{
  const rows=await query(`SELECT n.kind,count(*)::int AS total ${visibleActivity}
-  AND n.kind=ANY($2::text[]) AND n.read_at IS NULL GROUP BY n.kind`,[recipient,supportedKinds]);
+  AND n.read_at IS NULL GROUP BY n.kind`,[recipient]);
  const counts=new Map(rows.map(row=>[row.kind,row.total]));
  const unread=(category:keyof ActivityCounts)=>kinds[category].reduce((total,kind)=>total+(counts.get(kind)??0),0);
  return {reactions:unread('reactions'),comments:unread('comments')};
@@ -45,7 +44,7 @@ export async function readActivity(recipient:string,input:unknown){
  const {ids}=parse(z.object({ids:z.array(activityId).min(1).max(100)}),input);
  await transaction(async c=>{
   const changed=await c.query(`UPDATE user_activity SET read_at=now()
-   WHERE recipient_id=$1 AND id=ANY($2::bigint[]) AND kind=ANY($3::text[]) AND read_at IS NULL`,[recipient,ids,supportedKinds]);
+   WHERE recipient_id=$1 AND id=ANY($2::bigint[]) AND read_at IS NULL`,[recipient,ids]);
   if(changed.rowCount)await emit(c,[recipient],'activity.changed',{});
  });
  return {ok:true};

@@ -791,10 +791,8 @@ test('saved stories are private and paginate across a removed bookmark',async()=
  assert.equal((await request('DELETE','/blocks/'+b,tokenC)).statusCode,200);
 });
 
-test('legacy follows are excluded from profiles and the activity inbox',async()=>{
- await query('INSERT INTO user_follows(follower_id,followed_id) VALUES($1,$2)',[a,b]);
- const legacy=await one("INSERT INTO user_activity(recipient_id,actor_id,kind) VALUES($1,$2,'follow') RETURNING id",[b,a]);
- assert.ok(legacy);
+test('the retired follow table and profile actions are absent',async()=>{
+ assert.equal((await one("SELECT to_regclass('user_follows') AS relation"))?.relation,null);
  assert.equal((await request('PUT',`/users/${b}/follow`,tokenA)).statusCode,404);
  assert.equal((await request('DELETE',`/users/${b}/follow`,tokenA)).statusCode,404);
  const friends=await request('GET','/me/friends',tokenA);
@@ -806,8 +804,6 @@ test('legacy follows are excluded from profiles and the activity inbox',async()=
  assert.equal((await request('GET','/activity?category=followers',tokenB)).statusCode,400);
  const counts=await request('GET','/activity/unread',tokenB);
  assert.deepEqual(Object.keys(counts.json()).sort(),['comments','reactions']);
- assert.equal((await request('PUT','/activity/read',tokenB,{ids:[legacy.id]})).statusCode,200);
- assert.equal((await one('SELECT read_at FROM user_activity WHERE id=$1',[legacy.id]))?.read_at,null);
 });
 
 test('comments store @ as text and only notify the story author',async()=>{
@@ -828,15 +824,12 @@ test('comments store @ as text and only notify the story author',async()=>{
   {recipient_id:a,kind:'comment'},
  ]);
 
- const legacy=await one(`INSERT INTO user_activity(recipient_id,actor_id,kind,post_id,comment_id)
-  VALUES($1,$2,'mention',$3,$4) RETURNING id`,[c,b,post.id,comment.id]);
- assert.ok(legacy);
+ await assert.rejects(query(`INSERT INTO user_activity(recipient_id,actor_id,kind,post_id,comment_id)
+  VALUES($1,$2,'mention',$3,$4)`,[c,b,post.id,comment.id]),{code:'23514'});
  const inbox=await request('GET','/activity?category=comments',tokenC);
  assert.equal(inbox.statusCode,200,inbox.body);
  assert.deepEqual(inbox.json(),{items:[],nextCursor:null});
  assert.equal((await request('GET','/activity/unread',tokenC)).json().comments,0);
- assert.equal((await request('PUT','/activity/read',tokenC,{ids:[legacy.id]})).statusCode,200);
- assert.equal((await one('SELECT read_at FROM user_activity WHERE id=$1',[legacy.id]))?.read_at,null);
 });
 
 test('a private chat friend request only becomes mutual after the recipient accepts it',async()=>{
