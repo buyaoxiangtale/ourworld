@@ -2,7 +2,7 @@ import type {ProfileLayout} from '@yotrip/contracts';
 
 type HobbyTuple=[string,string,string,string,string[]?];
 export interface Hobby {id:string;emoji:string;zh:string;en:string;aliases:string[]}
-export interface HobbyGroup {id:string;zh:string;en:string;preview:number;items:Hobby[]}
+interface HobbyGroup {id:string;zh:string;en:string;preview:number;items:Hobby[]}
 const group=(id:string,zh:string,en:string,items:HobbyTuple[],preview=6):HobbyGroup=>({id,zh,en,preview,items:items.map(([id,emoji,zh,en,aliases=[]])=>({id,emoji,zh,en,aliases}))});
 export const HOBBY_LIMIT=10;
 export const HOBBY_GROUPS:HobbyGroup[]=[

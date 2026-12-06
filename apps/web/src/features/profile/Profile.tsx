@@ -3,7 +3,7 @@ import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Info, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trophy, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trophy, UserRound, Wallet } from 'lucide-react';
 import { type Conversation, type Page, type Place, type Post, type ProfileLayout, type ProfileStoryStats, type ServicePackage, type User } from '@yotrip/contracts';
 import { api, getSession, send, upload } from '../../api';
 import { countryName, unitLabels } from '../../i18n';
@@ -185,8 +185,8 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
    onClose={()=>setProfileField(null)} onSaved={()=>{setProfileField(null);resource.reload();}}/>}
   {guide&&<GuideVerificationDialog user={resource.data?.user??user}
    onClose={()=>setGuide(false)} onSubmitted={resource.reload}/>}
-  {cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ServiceLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>} {canOfferServices&&packages&&<PackagesDialog onClose={()=>setPackages(false)} onChanged={resource.reload}/>} {interests&&<InterestsDialog initialUser={resource.data?.user} layout={resource.data?.layout} onClose={()=>setInterests(false)} onDone={()=>{setInterests(false);resource.reload();}}/>}{saved&&<SavedDialog onClose={()=>setSaved(false)} onOpenCity={destination=>{
-   setSaved(false);
+  {cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ServiceLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>} {canOfferServices&&packages&&<PackagesDialog onClose={()=>setPackages(false)} onChanged={resource.reload}/>} {interests&&<InterestsDialog initialUser={resource.data?.user} layout={resource.data?.layout} onClose={()=>setInterests(false)} onDone={()=>{setInterests(false);resource.reload();}}/>}{saved&&<SavedDialog active={active} onClose={()=>setSaved(false)} onOpenCity={destination=>{
+   if(destination.view==='map')setSaved(false);
    onOpenCity(destination);
   }}/>}
   {settingsDialog}
@@ -532,28 +532,39 @@ function PackageEditor({value,onClose,onDone}:{value:Partial<ServicePackage>;onC
  const {t,locale}=useApp();const [form,setForm]=useState(value);const [busy,setBusy]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [error,setError]=useState('');const places=useLoad(()=>loadPlaceCatalogue('city'),[]);const field=(key:keyof ServicePackage,value:unknown)=>setForm(f=>({...f,[key]:value}));
  return <><Modal profileEditor title={t('服务详情','Experience details')} onClose={onClose}><form className="form-stack" onSubmit={async e=>{e.preventDefault();if(!form.cityIds?.length){setError(t('请至少选择一座服务城市','Choose at least one service city'));return;}setError('');setBusy(true);try{await send(value.id?`/packages/${value.id}`:'/packages',form,value.id?'PATCH':'POST');onDone();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}}><label>{t('名称','Title')}<input value={form.title||''} onChange={e=>field('title',e.target.value)} required/></label><label>{t('服务内容','What we will do')}<textarea aria-label={t('服务内容','What we will do')} rows={5} value={form.description||''} onChange={e=>field('description',e.target.value)} required/></label><div className="form-columns"><label>{t('报价','Price')}<input value={form.price||''} onChange={e=>field('price',e.target.value)} required/></label><label>{t('币种','Currency')}<select value={form.currency||'USD'} onChange={e=>field('currency',e.target.value)}><option>USD</option><option>CNY</option><option>EUR</option><option>GBP</option><option>JPY</option></select></label><label>{t('计价单位','Per')}<select value={form.unit||'day'} onChange={e=>field('unit',e.target.value)}><option value="day">{t('天','Day')}</option><option value="hour">{t('小时','Hour')}</option><option value="experience">{t('次','Experience')}</option></select></label></div><div className="profile-detail-items"><button type="button" disabled={busy} onClick={()=>setCityPicker(true)} aria-label={t('选择服务城市','Choose service cities')}><span><MapPin size={18}/><span>{t('服务城市','Service cities')}<small>{form.cityIds?.length?(places.data?form.cityIds.map(id=>places.data?.find(city=>city.id===id)?.name[locale]).filter(Boolean).join(' / ')||t(`已选择 ${form.cityIds.length} 座城市`,`${form.cityIds.length} cities selected`):t(`已选择 ${form.cityIds.length} 座城市`,`${form.cityIds.length} cities selected`)):t('选择此套餐的服务城市','Choose cities for this experience')}</small></span></span><ArrowRight size={17}/></button></div>{form.image&&<Cover src={form.image} alt={form.title||''}/>}<label className="file-button"><ImagePlus size={17}/>{t('上传封面','Upload a cover')}<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(file)try{field('image',(await upload(file)).url);}catch(e){setError(errorMessage(e));}}}/></label><label>{t('保存方式','Visibility')}<select value={form.status||'draft'} onChange={e=>field('status',e.target.value)}><option value="draft">{t('保存草稿','Save as draft')}</option><option value="published">{t('公开发布（需审核通过）','Publish (approved providers)')}</option></select></label><ErrorBox message={error||places.error} retry={places.error?places.reload:undefined}/><Button busy={busy} type="submit">{t('保存服务','Save experience')}</Button></form></Modal>{cityPicker&&<CityPicker centered initialCityIds={form.cityIds||[]} minSelection={1} description={t('选择此套餐提供服务的城市，至少一座','Choose at least one city for this experience')} confirmText={count=>t(`确定所选城市（${count}）`,`Use selected cities (${count})`)} onClose={()=>setCityPicker(false)} onConfirm={cityIds=>{field('cityIds',cityIds);setCityPicker(false);}}/>}</>;
 }
-function SavedDialog({onClose,onOpenCity}:{onClose:()=>void;onOpenCity:(destination:CityDestination)=>void}){
+function SavedDialog({active,onClose,onOpenCity}:{active:boolean;onClose:()=>void;onOpenCity:(destination:CityDestination)=>void}){
  const {t,locale}=useApp();
  const list=useLoad(()=>api<{items:Place[]}>('/favorites'),[]);
  const countries=useLoad(()=>loadPlaceCatalogue('country'),[]);
+ const lastCity=useRef<HTMLButtonElement>(null);
+ const {reload}=list;
+ useEffect(()=>{
+  window.addEventListener('yotrip:favorites',reload);
+  return ()=>window.removeEventListener('yotrip:favorites',reload);
+ },[reload]);
+ useEffect(()=>{
+  if(!active||!lastCity.current)return;
+  const frame=requestAnimationFrame(()=>{
+   if(lastCity.current?.isConnected)lastCity.current.focus({preventScroll:true});
+  });
+  return ()=>cancelAnimationFrame(frame);
+ },[active]);
  const items=list.data?.items;
- return <Modal title={t('收藏的城市','Saved cities')} onClose={onClose}>
+ return <Modal title={t('收藏的城市','Saved cities')} hidden={!active} onClose={onClose}>
   <ErrorBox message={list.error} retry={list.reload}/>
-  {list.loading?<Loading label={t('正在加载收藏','Loading saved cities')} showLabel/>:!!items?.length&&<ul className="saved-city-list">
-   {items.map(place=><li key={place.id}>
-    <div className="place-result">
-     <Cover src={place.image} alt=""/>
-     <span><strong>{place.name[locale]}</strong><small>{countryName(place,countries.data,locale)}</small></span>
-    </div>
-    <div className="saved-city-actions" role="group" aria-label={place.name[locale]}>
-     <Button type="button" kind="secondary" onClick={()=>onOpenCity({place,view:'details'})}>
-      <Info size={16} aria-hidden="true"/>{t('查看城市详情','City details')}
-     </Button>
-     <Button type="button" kind="secondary" onClick={()=>onOpenCity({place,view:'map'})}>
-      <MapPin size={16} aria-hidden="true"/>{t('在地图上查看','View on map')}
-     </Button>
-    </div>
-   </li>)}
+  {list.loading&&!items?<Loading label={t('正在加载收藏','Loading saved cities')} showLabel/>:!!items?.length&&<ul className="saved-city-list">
+   {items.map(place=>{
+    const name=place.name[locale];
+    return <li key={place.id}>
+     <button type="button" className="place-result" aria-label={t(`查看${name}详情`,`View details for ${name}`)}
+      onClick={event=>{lastCity.current=event.currentTarget;onOpenCity({place,view:'details'});}}>
+      <Cover src={place.image} alt=""/>
+      <span><strong>{name}</strong><small>{countryName(place,countries.data,locale)}</small></span>
+     </button>
+     <IconButton type="button" className="saved-city-map" label={t(`在地图上查看${name}`,`View ${name} on map`)}
+      onClick={()=>onOpenCity({place,view:'map'})}><MapPin size={20} aria-hidden="true"/></IconButton>
+    </li>;
+   })}
   </ul>}
   {!list.loading&&!list.error&&items?.length===0&&<Empty
    title={t('还没有收藏的城市','No saved cities yet')}

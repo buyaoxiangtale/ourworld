@@ -3,12 +3,11 @@
 .mobile-app .tab-panel:has(>.owner-profile-page)::-webkit-scrollbar{display:none;width:0;height:0}
 .profile-settings-dialog .settings-list{gap:16px}
 .saved-city-list{list-style:none;margin:0;padding:0}
-.saved-city-list>li{display:grid;gap:10px;padding:10px 0}
+.saved-city-list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px 0}
 .saved-city-list>li+li{border-top:1px solid var(--ow-line)}
-.saved-city-list .place-result{padding:0;border:0}
-.saved-city-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-body:has(.app-shell) .saved-city-actions>.button{min-height:44px;padding-inline:6px;gap:5px;font-size:13px}
-.saved-city-actions svg{flex:none}
+.saved-city-list .place-result{padding:0;border:0;border-radius:12px;overflow-wrap:anywhere}
+.saved-city-list .place-result:is(:hover,:active),.saved-city-list .saved-city-map:is(:hover,:active){background:var(--ow-surface)}
+.saved-city-list .saved-city-map{width:44px;height:44px;color:var(--ow-accent)}
 .profile-settings-row{
  display:grid;
  grid-template-columns:38px minmax(0,1fr) auto;

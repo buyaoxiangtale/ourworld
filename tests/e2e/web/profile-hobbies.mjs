@@ -20,7 +20,12 @@ try{
   const context=await browser.newContext({viewport:{width,height:844},locale:'zh-CN',hasTouch:true});
   await context.addInitScript(user=>{
    sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));localStorage.setItem('ourworld.locale','zh');
-   window.__editorAnimations=[];document.addEventListener('animationstart',event=>{if(event.target.matches('.profile-hobbies-editor,.profile-card-sheet'))window.__editorAnimations.push({name:event.animationName,label:event.target.getAttribute('aria-label'),top:event.target.getBoundingClientRect().top,duration:getComputedStyle(event.target).animationDuration});});
+   window.__editorAnimations=[];
+   document.addEventListener('animationstart',event=>{
+    if(!event.target.matches('.profile-editor-backdrop'))return;
+    const label=event.target.querySelector('[role="dialog"]')?.getAttribute('aria-label');
+    window.__editorAnimations.push({name:event.animationName,label});
+   });
   },user);
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html></html>'}));await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
   await context.route('**/api/v1/**',route=>{
@@ -55,9 +60,11 @@ try{
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   const edit=page.locator('.profile-hobby-heading').getByRole('button',{name:'编辑爱好',exact:true});
   const open=async()=>{await edit.click();const dialog=page.getByRole('dialog',{name:'我的爱好',exact:true});await dialog.waitFor();return dialog;};
-  const waitForEntrance=dialog=>dialog.evaluate(element=>Promise.allSettled(element.getAnimations().map(animation=>animation.finished)));
-  let dialog=await open();await waitForEntrance(dialog);
-  check(await page.evaluate(()=>window.__editorAnimations.at(-1)?.name==='profileDialogFadeIn'),`${width}: hobby editor opens as a profile dialog`);
+  const editorBackdrop=page.locator('.profile-editor-backdrop');
+  const waitForEntrance=()=>editorBackdrop.evaluate(element=>Promise.allSettled(element.getAnimations().map(animation=>animation.finished)));
+  const lastEditorAnimation=()=>page.evaluate(()=>window.__editorAnimations.at(-1));
+  let dialog=await open();await waitForEntrance();
+  assert.deepEqual(await lastEditorAnimation(),{name:'profileDialogFadeIn',label:'我的爱好'});
   check(await dialog.evaluate(element=>{
    const box=element.getBoundingClientRect(),style=getComputedStyle(element),body=element.querySelector('.modal-body');
    return box.top>0&&box.bottom<innerHeight&&box.left>0&&box.right<innerWidth&&
@@ -94,8 +101,8 @@ try{
   check(await edit.count()===1,`${width}: the heading pencil remains available after saving ten hobbies`);
   check((await page.locator('[data-hobby-category="values"] .profile-hobby-card-tags li').allTextContents()).join('、')==='社会性发展、平等、政治、行动主义、人权、心理健康意识',`${width}: saved hobbies in the same category have separate tags on one card`);
   check(user.tags.length===10&&Object.keys(patches.at(-1)).join(',')==='tags'&&user.name==='爱好测试'&&user.bio==='喜欢散步和摄影。',`${width}: hobby save updates only tags and refreshes the profile`);
-  await page.getByRole('button',{name:'编辑个人简介',exact:true}).click();const bio=page.getByRole('dialog',{name:'编辑个人简介',exact:true});await bio.waitFor();await waitForEntrance(bio);
-  check(await page.evaluate(()=>window.__editorAnimations.at(-1)?.name==='profileCardSheetEnter'),`${width}: biography retains the slide-up animation`);
+  await page.getByRole('button',{name:'编辑个人简介',exact:true}).click();const bio=page.getByRole('dialog',{name:'编辑个人简介',exact:true});await bio.waitFor();await waitForEntrance();
+  assert.deepEqual(await lastEditorAnimation(),{name:'profileDialogFadeIn',label:'编辑个人简介'});
   const bioField=bio.getByRole('textbox',{name:'个人简介',exact:true});await bioField.focus();
   check(await bioField.evaluate(field=>{
    const wrapper=getComputedStyle(field.parentElement);
@@ -103,7 +110,7 @@ try{
   }),`${width}: biography focuses the outer field without a second ring`);
   check(await bio.getByRole('textbox',{name:'个人简介',exact:true}).inputValue()===user.bio,`${width}: biography retains its text inside the animated sheet`);await bio.getByRole('button',{name:'取消',exact:true}).click();
   await page.emulateMedia({reducedMotion:'reduce'});dialog=await open();
-  check(await dialog.evaluate(element=>getComputedStyle(element).animationName)==='none',`${width}: reduced-motion preference disables the dialog animation`);await dialog.getByRole('button',{name:'取消',exact:true}).click();
+  check(await editorBackdrop.evaluate(element=>getComputedStyle(element).animationName)==='none',`${width}: reduced-motion preference disables the dialog animation`);await dialog.getByRole('button',{name:'取消',exact:true}).click();
   user.tags=['政治','平等','社会性发展','咖啡','摄影 Photography','旧爱好'];await page.reload();await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   const cards=page.locator('.profile-hobby-cards'),values=cards.locator('[data-hobby-category="values"]');await values.scrollIntoViewIfNeeded();

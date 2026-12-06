@@ -176,32 +176,47 @@ try{
   if(width===390)await page.setViewportSize({width:320,height:844});
   savedIds.add('city-nice');
   const savedCities=page.getByRole('dialog',{name:'收藏的城市',exact:true});
-  const openSavedCities=async()=>{
-   await page.getByRole('button',{name:'我的',exact:true}).click();
-   await page.getByRole('button',{name:'收藏的城市',exact:true}).click();
-   await savedCities.getByRole('group',{name:'巴黎',exact:true}).waitFor();
-  };
-  await openSavedCities();
+  const parisRow=savedCities.getByRole('button',{name:'查看巴黎详情',exact:true});
+  await page.getByRole('button',{name:'我的',exact:true}).click();
+  await page.getByRole('button',{name:'收藏的城市',exact:true}).click();
+  await parisRow.waitFor();
   check(await savedCities.getByRole('button',{name:'取消收藏',exact:true}).count()===0,`${width}: saved cities offer navigation actions`);
-  check(await savedCities.locator('.saved-city-actions button').evaluateAll(buttons=>buttons.every(button=>{
-   const bounds=button.getBoundingClientRect();
-   return bounds.height>=44&&bounds.left>=0&&bounds.right<=innerWidth&&button.scrollWidth<=button.clientWidth;
-  })),`${width}: saved-city buttons fit and have a full touch target`);
-  await savedCities.getByRole('group',{name:'巴黎',exact:true}).getByRole('button',{name:'查看城市详情',exact:true}).click();
+  check(await savedCities.getByRole('listitem').evaluateAll(rows=>rows.every(row=>{
+   const [details,map,...extra]=row.querySelectorAll('button');
+   if(!details||!map||extra.length)return false;
+   const a=details.getBoundingClientRect(),b=map.getBoundingClientRect();
+   return a.height>=44&&b.width>=44&&b.height>=44&&a.right<=b.left&&b.right<=innerWidth
+    &&Math.abs(b.right-row.getBoundingClientRect().right)<1;
+  })),`${width}: a saved city is tappable with a separate full-size map button at the far right`);
+  await parisRow.getByText('巴黎',{exact:true}).click();
   const savedCityDetails=page.getByRole('dialog',{name:'巴黎',exact:true});
   await savedCityDetails.getByRole('button',{name:'取消收藏',exact:true}).waitFor();
   await savedCities.waitFor({state:'hidden'});
-  await savedCityDetails.getByRole('button',{name:'返回地球',exact:true}).click();
+  await savedCityDetails.getByRole('button',{name:'返回收藏城市',exact:true}).click();
   await savedCityDetails.waitFor({state:'hidden'});
-  await openSavedCities();
-  await savedCities.getByRole('group',{name:'尼斯',exact:true}).getByRole('button',{name:'在地图上查看',exact:true}).click();
+  await parisRow.waitFor();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='查看巴黎详情');
+  check(await page.getByRole('button',{name:'我的',exact:true}).getAttribute('aria-current')==='page',`${width}: Back returns to saved cities and restores focus to the selected city`);
+  await parisRow.click();
+  await savedCityDetails.waitFor();
+  await page.keyboard.press('Escape');
+  await savedCities.waitFor();
+  check(await savedCityDetails.isHidden()&&savedIds.has('city-paris'),`${width}: dismissing city details with Escape returns to saved cities and keeps the favorite`);
+  await parisRow.click();
+  await savedCityDetails.getByRole('button',{name:'取消收藏',exact:true}).click();
+  await savedCityDetails.getByRole('button',{name:'收藏城市',exact:true}).waitFor();
+  await savedCityDetails.getByRole('button',{name:'返回收藏城市',exact:true}).click();
+  await savedCities.waitFor();
+  await parisRow.waitFor({state:'detached'});
+  check(!savedIds.has('city-paris'),`${width}: removing a favorite in details updates the saved list on return`);
+  await savedCities.getByRole('button',{name:'在地图上查看尼斯',exact:true}).click();
   await savedCities.waitFor({state:'hidden'});
   await page.waitForFunction(()=>{
    const commands=document.querySelector('.globe-frame')?.contentWindow?.__commands;
    const focus=commands?.filter(command=>command.event==='focusPlace').at(-1);
    return focus?.data.place.id==='city-nice'&&focus.data.locateOnly===true;
   });
-  check(await page.getByRole('dialog').count()===0&&savedIds.has('city-paris')&&savedIds.has('city-nice'),`${width}: both saved-city actions navigate without changing saves`);
+  check(await page.getByRole('dialog').count()===0&&savedIds.has('city-nice'),`${width}: opening on the map keeps the favorite`);
   await context.close();
  }
  check(errors.length===0,`no browser errors: ${errors.join('; ')}`);

@@ -486,8 +486,3 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
 }
 
 .mobile-app .thread-person .thread-name{font:600 16px/1.4 Manrope,"Noto Sans SC",sans-serif;color:var(--ow-ink);margin:0;letter-spacing:0}
-
-/* Profile themes: one night canvas, the accent carries the theme. */
-body:has(.app-shell) .public-profile-shell .profile-render.theme-ocean{--profile-accent:var(--ow-focus)}
-body:has(.app-shell) .public-profile-shell .profile-render.theme-forest{--profile-accent:var(--ow-like)}
-body:has(.app-shell) .public-profile-shell .profile-render.theme-nocturne{--profile-accent:var(--ow-accentEnd)}

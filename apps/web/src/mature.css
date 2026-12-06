@@ -110,10 +110,6 @@ body:has(.app-shell) .profile-identity{padding:0 0 24px}
 body:has(.app-shell) .modal .profile-render{margin:0;padding:0;background:transparent}
 body:has(.app-shell) .modal-header{border:0}
 body:has(.app-shell) .profile-portrait{width:100%}
-/* Profile themes: one night canvas, the accent carries the theme. */
-body:has(.app-shell) .profile-render.theme-ocean{--profile-accent:var(--ow-focus)}
-body:has(.app-shell) .profile-render.theme-forest{--profile-accent:var(--ow-like)}
-body:has(.app-shell) .profile-render.theme-nocturne{--profile-accent:var(--ow-accentEnd)}
 body:has(.app-shell) .theme-nocturne .profile-portrait{box-shadow:0 0 0 1px var(--ow-line)}
 body:has(.app-shell) .public-profile-actions{background:var(--ow-bg)}
 

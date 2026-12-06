@@ -32,7 +32,7 @@ const languages=[
 ];
 const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/gu,'').trim().toLocaleLowerCase();
 const canonical=(value:string)=>languages.find(language=>[language.value,language.zh,language.en,...language.aliases].some(alias=>normalize(alias)===normalize(value)))?.value||value.trim();
-export const selectedServiceLanguages=(values:string[])=>[...new Set(values.map(canonical).filter(Boolean))];
+const selectedServiceLanguages=(values:string[])=>[...new Set(values.map(canonical).filter(Boolean))];
 
 export const serviceLanguagesText=(values:string[],locale:'zh'|'en')=>selectedServiceLanguages(values).map(value=>languages.find(language=>language.value===value)?.[locale]||value).join(' / ');
 

@@ -39,9 +39,9 @@ const loadSignatures=[
 ];
 
 type SeedCity={id:string;country:string;name:Localized};
-export const demoSignatureCitiesSql="SELECT id, country, name FROM places WHERE kind='city'";
+const demoSignatureCitiesSql="SELECT id, country, name FROM places WHERE kind='city'";
 
-export function demoSignatureRows(cities:SeedCity[]) {
+function demoSignatureRows(cities:SeedCity[]) {
  const locals=cities.flatMap(city=>cityLocalIds(city.id).map((id,index)=>
   ({id,city_id:city.id,signature:cityLocalSignature(city,index)})));
  const named=Object.entries(namedDemoSignatures).map(([id,signature])=>({id,signature}));
@@ -51,7 +51,7 @@ export function demoSignatureRows(cities:SeedCity[]) {
  return [...locals,...named,...load];
 }
 
-export const updateDemoSignaturesSql=`
+const updateDemoSignaturesSql=`
  UPDATE users AS u SET signature = source.signature
  FROM jsonb_to_recordset($1::jsonb) AS source(id text, city_id text, signature text)
  WHERE u.id = source.id AND u.active AND u.signature ~ '^[[:space:]]*$'
