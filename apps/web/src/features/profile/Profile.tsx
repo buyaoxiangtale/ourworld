@@ -1,5 +1,4 @@
 import {SignOutButton} from '../../SignOutButton';
-import {SlidePresence} from '../../SlidePresence';
 import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
 import {useDialogFocus} from '../../useDialogFocus';
@@ -16,8 +15,7 @@ import {ProfileCardsEditor} from './ProfileCardsEditor';
 import {EducationDialog,ServiceCitiesPage,educationText} from './ProfileItems';
 import {CityPicker,loadPlaceCatalogue} from '../../CityPicker';
 import {BiographyEditor} from './ProfileAboutEditor';
-import {canShowServiceDetails,profileGalleryPhotos,readPhotoWall} from './profile-content';
-import {ProfilePhotoViewer} from './ProfilePhotoViewer';
+import {canShowServiceDetails,profileGalleryPhotos} from './profile-content';
 import {ProfileAvatarEditor} from './ProfileAvatarEditor';
 import {InterestsDialog} from './ProfileHobbies';
 import {ProfileHobbyCards} from './ProfileHobbyCards';
@@ -191,7 +189,7 @@ function PublishedStories({userId,initialStory,onClose}:{userId:string;initialSt
 
 /** The owner's profile has a fixed section order. */
 function OwnerProfile({resource,onSettings,openField,openGuide,openVerification,openCities,openEducation,openLanguages,openInterests,openEditor,onEditBio,onProfileSaved,onOpenStory,onWriteStory}:{resource:ProfileResource;onSettings:()=>void;openField:(field:BasicProfileField)=>void;openGuide:()=>void;openVerification:()=>void;openCities:()=>void;openEducation:()=>void;openLanguages:()=>void;openInterests:()=>void;openEditor:(target?:PhotoWallEditTarget)=>void;onEditBio:()=>void;onProfileSaved:()=>void;onOpenStory:(trigger:HTMLElement,post:Post)=>void;onWriteStory:(button:HTMLButtonElement)=>void}){
- const {t,user:sessionUser}=useApp();const {user,layout}=resource;const [photoViewer,setPhotoViewer]=useState<number|null>(null);
+ const {t,user:sessionUser}=useApp();const {user,layout}=resource;
  const [avatarEditor,setAvatarEditor]=useState(false);
  const [editing,setEditing]=useState(false);
  const [puzzleBusy,setPuzzleBusy]=useState(false);
@@ -257,15 +255,13 @@ function OwnerProfile({resource,onSettings,openField,openGuide,openVerification,
    privateRating={!ratingPublic}/>
   <ProfileAbout ref={aboutEditor} bio={user.bio} bioBackground={user.bioBackground} layout={layout}
    onEditBio={editing?onEditBio:undefined} onBusyChange={setPuzzleBusy} onPublished={onProfileSaved}/>
-  <ProfilePhotoWall layout={layout} photos={photos} onOpenPhoto={setPhotoViewer}
-   onEdit={editing?openEditor:undefined}/>
+  <ProfilePhotoWall layout={layout} photos={photos} onEdit={editing?openEditor:undefined}/>
   {(editing||user.tags.length>0)&&<section className="owner-section" aria-labelledby="owner-interests-title">
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} onEdit={editing?openInterests:undefined} headingId="owner-interests-title"/>
   </section>}
   {(editing||latestStory?.title)&&<LatestProfileStory post={latestStory?.title?latestStory:undefined} places={resource.places} onOpen={onOpenStory} onWrite={onWriteStory}/>}
   {(editing||serviceApproved)&&<ProfileReviews reviews={resource.reviews} privateReviews={!serviceApproved}/>}
   {avatarEditor&&<ProfileAvatarEditor avatar={avatar} onClose={()=>setAvatarEditor(false)} onSaved={onProfileSaved}/>}
-  <SlidePresence>{photoViewer!==null&&photos.length>0&&<ProfilePhotoViewer photos={photos} initialIndex={photoViewer} captions={readPhotoWall(layout).captions} onClose={()=>setPhotoViewer(null)}/>}</SlidePresence>
  </div>;
 }
 
@@ -391,24 +387,21 @@ function ProfileRenderer({resource,onOpenStory,followControl}:{resource:ProfileR
  // Seeded demos without a photo wall can use their existing public travel photos.
  const photos=galleryPhotos.length||!(isDemo||demoAccount)?galleryPhotos:
   [...new Set(posts.flatMap(post=>post.images))].filter(Boolean).slice(0,12);
- const [photoViewer,setPhotoViewer]=useState<number|null>(null);
-
  return <div className={`profile-render theme-${layout?.theme||'nocturne'}`}
   style={{'--profile-accent':layout?.accent||'var(--ow-accent)'} as React.CSSProperties}>
   <div className="profile-identity compact-profile-identity">
-   <button type="button" className={`profile-portrait profile-photo-open${user.avatar?' has-avatar':''}`}
-    disabled={!photos.length} onClick={()=>setPhotoViewer(0)} aria-label={t('查看我的照片','View my photos')}>
+   <div className="profile-portrait">
     <Cover src={user.avatar||galleryPhotos[0]} alt={user.name}/>
-   </button>
+   </div>
    <div className="profile-identity-copy">
     <h2>{user.name}</h2>
+    {signature&&<p className="profile-signature">{signature}</p>}
     <div className="identity-badges">
      {(isDemo||demoAccount)&&<span>{t('演示账号','Demo account')}</span>}
      {guide&&<span className="profile-guide-badge"><BadgeCheck size={13}/>{t('专业向导','Professional guide')}</span>}
      {agency&&<span><Trophy size={13}/>{t('认证旅行社','Certified agency')}</span>}
      {!isDemo&&!demoAccount&&!guide&&!agency&&<span className="profile-traveller-badge">{t('旅行者','Traveller')}</span>}
     </div>
-    {signature&&<p className="profile-signature">{signature}</p>}
     {followControl}
    </div>
   </div>
@@ -416,16 +409,12 @@ function ProfileRenderer({resource,onOpenStory,followControl}:{resource:ProfileR
   <ProfileJourneyStats stats={storyStats} rating={user.rating} showRating={serviceApproved||user.accountType!=='agency'&&user.rating!==undefined}/>
   <ProfileAbout bio={bio} bioBackground={user.bioBackground} layout={layout}
    headingId={sectionId+'-about'} language={textLanguage} translation={bio?translation:undefined}/>
-  <ProfilePhotoWall layout={layout} photos={photos} headingId={sectionId+'-photos'} onOpenPhoto={setPhotoViewer}/>
+  <ProfilePhotoWall layout={layout} photos={photos} headingId={sectionId+'-photos'}/>
   {user.tags.length>0&&<section className="owner-section" aria-labelledby={sectionId+'-hobbies'}>
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-hobbies'}/>
   </section>}
   <LatestProfileStory post={latestStory} places={places} headingId={sectionId+'-latest'} onOpen={onOpenStory} permalink/>
   {serviceApproved&&<ProfileReviews reviews={resource.reviews}/>}
-  <SlidePresence>
-   {photoViewer!==null&&photos.length>0&&<ProfilePhotoViewer photos={photos} initialIndex={photoViewer}
-    captions={readPhotoWall(layout).captions} onClose={()=>setPhotoViewer(null)}/>}
-  </SlidePresence>
  </div>;
 }
 
@@ -437,10 +426,10 @@ interface ProfileOwnerActions{
 function ProfileInfoChips({resource,owner,compact=false}:{resource:ProfileResource;owner?:ProfileOwnerActions;compact?:boolean}){
  const {t,locale}=useApp();const {user,places}=resource;const zh=locale==='zh';
  const chips:{key:string;icon:ReactNode;label:string;value:string;edit?:()=>void;requiresApproval?:boolean}[]=[
+  {key:'cities',icon:<MapPin size={13}/>,label:t('所在城市','Base cities'),value:places.filter(place=>user.cityIds.includes(place.id)).map(place=>place.name[locale]).join(' / '),edit:owner?.openCities},
   {key:'gender',icon:<UserRound size={13}/>,label:t('性别','Gender'),value:genderText(user.gender,locale),edit:owner&&(()=>owner.openField('gender'))},
   {key:'age',icon:<CalendarDays size={13}/>,label:t('年龄','Age'),value:user.age!=null?t(`${user.age} 岁`,`Age ${user.age}`):'',
    edit:owner&&user.age!==undefined?()=>owner.openField('age'):undefined},
-  {key:'cities',icon:<MapPin size={13}/>,label:t('服务城市','Cities'),value:places.filter(place=>user.cityIds.includes(place.id)).map(place=>place.name[locale]).join(' / '),edit:owner?.openCities},
   {key:'education',icon:<GraduationCap size={13}/>,label:t('学校与学历','School & education'),value:educationText(user,locale),edit:owner?.openEducation},
   {key:'years',icon:<Award size={13}/>,label:t('从业年限','Experience'),value:user.experienceYears!=null?(zh?`${user.experienceYears} 年`:`${user.experienceYears} yrs`):'',edit:owner&&(()=>owner.openField('years')),requiresApproval:true},
   {key:'languages',icon:<Languages size={13}/>,label:t('语言','Languages'),value:serviceLanguagesText(user.languages||[],locale),edit:owner?.openLanguages},

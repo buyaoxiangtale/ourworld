@@ -67,20 +67,23 @@ try{
    await target.waitFor({state:'hidden'});
    check(await page.locator('[data-slide-exiting]').count()===0,`${width}: hobby modal closes after ${action} without a sliding overlay`);
   }
-  for(const [trigger,title,save] of [['编辑 服务城市','服务城市','保存'],['编辑 语言','服务语言','保存']]){
+  for(const [trigger,title,save] of [['编辑 所在城市','所在城市','保存'],['编辑 语言','服务语言','保存']]){
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);
-   if(title==='服务城市'){
-    await target.evaluate(panel=>Promise.all(panel.getAnimations().map(animation=>animation.finished)));
-    const frame=await page.locator('.mobile-app').boundingBox(),panel=await target.boundingBox();
-    check(panel.x>=frame.x&&panel.y>=frame.y&&panel.x+panel.width<=frame.x+frame.width&&panel.y+panel.height<=frame.y+frame.height,
-     `${width}: the city picker stays within the app frame`);
-   }
+   check(await target.evaluate(async panel=>{
+    await Promise.all(panel.getAnimations().map(animation=>animation.finished));
+    const frame=panel.parentElement;
+    if(!frame?.classList.contains('mobile-app'))return false;
+    const bounds=panel.getBoundingClientRect(),outer=frame.getBoundingClientRect();
+    return [
+     bounds.left-outer.left-frame.clientLeft,bounds.top-outer.top-frame.clientTop,
+     bounds.width-frame.clientWidth,bounds.height-frame.clientHeight,
+    ].every(offset=>Math.abs(offset)<=1);
+   }),`${width}: ${title} fills the app frame`);
    await closeEditor(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),`${title} back`);
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);await target.getByRole('button',{name:save,exact:true}).waitFor();await closeEditor(target,()=>target.getByRole('button',{name:save,exact:true}).click(),`${title} save`);
   }
   await page.getByRole('button',{name:'我的服务套餐',exact:true}).click();await dialog('可以一起体验的事').getByRole('button',{name:'编辑',exact:true}).click();await dialog('服务详情').getByRole('button',{name:'选择服务城市',exact:true}).click();target=dialog('服务城市');await closeEditor(target,()=>target.getByRole('button',{name:'确定所选城市（1）',exact:true}).click(),'package cities confirm');
   await dialog('服务详情').getByRole('button',{name:'关闭',exact:true}).click();await dialog('可以一起体验的事').getByRole('button',{name:'关闭',exact:true}).click();
-  await page.getByRole('button',{name:'查看第 1 张照片',exact:true}).click();target=dialog('我的照片');await exit(target,()=>target.getByRole('button',{name:'关闭照片',exact:true}).click(),'photo viewer close');
   target=await openBio();await closeEditor(target,()=>target.getByRole('button',{name:'取消',exact:true}).evaluate(button=>button.click()),'close during entrance');
   target=await openBio();await target.getByRole('textbox',{name:'个人简介',exact:true}).fill('取消后不应保留的草稿');await target.evaluate(element=>element.dataset.previousEditor='true');await target.getByRole('button',{name:'取消',exact:true}).evaluate(button=>button.click());await target.waitFor({state:'hidden'});await page.getByRole('button',{name:'编辑个人简介',exact:true}).evaluate(button=>button.click());target=dialog('编辑个人简介');
   check(await target.getAttribute('data-previous-editor')===null&&await target.getByRole('textbox',{name:'个人简介',exact:true}).inputValue()===user.bio,`${width}: reopening after cancel starts a fresh editor without cancelled input`);await closeEditor(target,()=>target.getByRole('button',{name:'取消',exact:true}).click(),'reopened editor cancel');

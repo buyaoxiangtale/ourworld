@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {expect} from '@playwright/test';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {preview} from 'vite';
@@ -50,9 +51,16 @@ try{
     return route.fulfill({json});
    });
    const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
+   const waitForPuzzleSave=async change=>{
+    const published=page.waitForResponse(response=>response.ok()&&response.request().method()==='POST'&&
+     new URL(response.url()).pathname==='/api/v1/profile/publish');
+    await change();
+    await published;
+    await expect(page.locator('.life-puzzle-editor header [role="status"]')).toHaveText('');
+   };
    const editMode=page.getByRole('button',{name:en?'Edit profile':'编辑主页',exact:true});
    const finishMode=page.getByRole('button',{name:en?'Finish editing profile':'完成编辑主页',exact:true});
-   const firstWallPhoto=page.locator('.photo-wall').getByRole('button',{name:en?'View photo 1':'查看第 1 张照片',exact:true});
+   const firstWallPhoto=page.locator('.photo-wall').getByRole('img',{name:en?'Photo 1':'照片 1',exact:true});
    const openEditView=async()=>{
     await page.locator('.bottom-nav button[data-tab="profile"]').click();
     await editMode.click();
@@ -192,44 +200,15 @@ try{
    if(state!=='empty'){
     const expected=layout.blocks.find(b=>b.id==='gallery').refs[0];
     check(await page.locator('.owner-avatar img').getAttribute('src')===user.avatar&&await page.locator('.photo-wall-image img').first().getAttribute('src')===expected,`${width}/${state}: the independent avatar displays and the photo wall retains the first image`);
-    await firstWallPhoto.click();const viewer=page.locator('.profile-photo-viewer');await viewer.waitFor();
-    await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();
-    check(await viewer.locator('.profile-photo-viewer-slide').count()===8,`${width}/${state}: viewer contains every gallery photo without story or caption photos`);
-    check(await viewer.locator('.profile-photo-viewer-slide').first().evaluate(element=>{const card=element.getBoundingClientRect(),track=element.parentElement.getBoundingClientRect();return card.width<track.width*.9&&parseFloat(getComputedStyle(element).borderRadius)>20;}),`${width}/${state}: photo preview uses rounded cards narrower than the viewport`);
-
-    await page.keyboard.press('ArrowRight');await viewer.locator('.profile-photo-position').getByText('2 / 8',{exact:true}).waitFor();
-    await viewer.locator('.profile-photo-next').click();await viewer.locator('.profile-photo-position').getByText('3 / 8',{exact:true}).waitFor();
-    await viewer.locator('.profile-photo-previous').click();await viewer.locator('.profile-photo-position').getByText('2 / 8',{exact:true}).waitFor();
-    await page.keyboard.press('Escape');await viewer.waitFor({state:'hidden'});
-    check(await firstWallPhoto.evaluate(el=>el===document.activeElement),`${width}/${state}: closing the viewer restores focus to the photo`);
-    await page.getByRole('button',{name:en?'View photo 6':'查看第 6 张照片',exact:true}).click();await viewer.locator('.profile-photo-position').getByText('6 / 8',{exact:true}).waitFor();
-    await viewer.locator('.profile-photo-next').click();await viewer.locator('.profile-photo-position').getByText('7 / 8',{exact:true}).waitFor();
-    await viewer.locator('.profile-photo-next').click();await viewer.locator('.profile-photo-position').getByText('8 / 8',{exact:true}).waitFor();
-    check(await viewer.locator('.profile-photo-next').isDisabled(),`${width}/${state}: final photo has no next action`);
-    await page.waitForFunction(()=>{const track=document.querySelector('.profile-photo-viewer-track'),card=track.lastElementChild.getBoundingClientRect(),box=track.getBoundingClientRect();return Math.abs(card.left+card.width/2-box.left-box.width/2)<2;});
-    check(true,`${width}/${state}: the last card can be centered`);await page.keyboard.press('Escape');
-    await firstWallPhoto.click();await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();
-    check(true,`${width}/${state}: reopening the first wall photo starts at the first image`);
+    check(await page.locator('.photo-wall-image img').count()===8,`${width}/${state}: the wall includes every gallery photo without story or caption photos`);
+    await firstWallPhoto.click();
+    await expect(page.getByRole('dialog',{name:en?'My photos':'我的照片',exact:true})).toHaveCount(0);
     if(width===390&&state==='filled'){
-     const track=viewer.locator('.profile-photo-viewer-track');await viewer.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished.catch(()=>{}))));const box=await track.boundingBox();const cdp=await context.newCDPSession(page);const y=box.y+box.height*.4;
-     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width*.85,y}]});
-     for(let step=1;step<=8;step++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:box.x+box.width*(.85-.7*step/8),y}]});
-     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-     await viewer.locator('.profile-photo-position').getByText('2 / 8',{exact:true}).waitFor();check(true,'touch swipe moves to the next photo');
-     await page.keyboard.press('Escape');await firstWallPhoto.click();await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();await viewer.locator('.profile-photo-next').click();await page.waitForFunction(()=>{const el=document.querySelector('.profile-photo-viewer-track');const card=el.children[1].getBoundingClientRect(),track=el.getBoundingClientRect();return Math.abs(card.left+card.width/2-track.left-track.width/2)<2;});
-     await page.mouse.move(box.x+box.width*.2,y);await page.mouse.down();await page.mouse.move(box.x+box.width*.9,y,{steps:12});await page.mouse.up();
-     await viewer.locator('.profile-photo-position').getByText('1 / 8',{exact:true}).waitFor();check(true,'mouse drag moves back to the previous photo');
-     await page.waitForFunction(()=>document.querySelector('.profile-photo-viewer-track')?.scrollLeft<2);check(await viewer.locator('.profile-photo-viewer-slide img').first().evaluate(el=>getComputedStyle(el).backgroundColor)==='rgba(0, 0, 0, 0)','photo letterboxing uses the viewer background');await page.screenshot({path:resolve(out,'photo-viewer.png'),animations:'disabled'});
-     await viewer.getByRole('button',{name:'查看照片 4',exact:true}).click();await viewer.locator('.profile-photo-position').getByText('4 / 8',{exact:true}).waitFor();
-     await page.waitForFunction(()=>{const track=document.querySelector('.profile-photo-viewer-track'),card=track.children[3].getBoundingClientRect(),box=track.getBoundingClientRect();return Math.abs(card.left+card.width/2-box.left-box.width/2)<2;});
-     check(await viewer.locator('.profile-photo-viewer-track').evaluate(element=>{const track=element.getBoundingClientRect(),previous=element.children[2].getBoundingClientRect(),next=element.children[4].getBoundingClientRect();return previous.right>track.left&&next.left<track.right;}),'middle cards show neighboring photo previews on both sides');
-     await page.screenshot({path:resolve(out,'photo-cards.png'),animations:'disabled'});
-
-    }
-    await page.keyboard.press('Escape');
-    if(width===390&&state==='filled'){
-     await page.getByRole('button',{name:'编辑照片墙标语',exact:true}).click();
-     let manager=page.getByRole('dialog',{name:'我的照片',exact:true});
+     const editFootprints=page.getByRole('button',{name:'编辑我的足迹',exact:true});
+     await expect(editFootprints).toBeVisible();
+     await expect(editFootprints).toHaveText('');
+     await page.getByRole('button',{name:'编辑我的足迹介绍',exact:true}).click();
+     let manager=page.getByRole('dialog',{name:'编辑我的足迹',exact:true});
      const rail=manager.getByRole('region',{name:'左右浏览照片编辑卡片'});
      const firstCaption=rail.getByRole('textbox',{name:'照片 1 的介绍',exact:true});
      await firstCaption.waitFor();
@@ -263,28 +242,25 @@ try{
      await page.waitForFunction(()=>document.querySelector('.card-photo-editor-grid')?.scrollLeft>40);
      check(true,'a touch swipe scrolls the cards sideways');
      await manager.screenshot({path:resolve(out,'photo-editor-rail.png'),animations:'disabled'});
-     const slogan=manager.getByRole('textbox',{name:'照片墙标语',exact:true});
+     const slogan=manager.getByRole('textbox',{name:'我的足迹介绍',exact:true});
      await slogan.fill('用脚步收集光和风。');
-     await manager.getByRole('button',{name:'保存并更新主页',exact:true}).click();
+     await manager.getByRole('button',{name:'保存',exact:true}).click();
      await manager.waitFor({state:'hidden'});
      await page.locator('.photo-wall-slogan').getByText('用脚步收集光和风。',{exact:true}).waitFor();
-     await page.locator('.photo-wall-manage').click();
+     await expect(page.locator('.photo-wall-slogan svg')).toHaveCount(0);
+     await editFootprints.click();
      const caption=manager.getByRole('textbox',{name:'照片 2 的介绍',exact:true});
      await caption.waitFor();
      check(await caption.getAttribute('placeholder')==='照片 2 的介绍','the caption prompt is available in the photo editor');
      await caption.fill('下过雨的街角。');
      await manager.locator('article').nth(1).getByRole('button',{name:'前移照片',exact:true}).click();
-     await manager.getByRole('button',{name:'保存并更新主页',exact:true}).click();await manager.waitFor({state:'hidden'});
+     await manager.getByRole('button',{name:'保存',exact:true}).click();await manager.waitFor({state:'hidden'});
      await page.waitForFunction(()=>document.querySelector('.photo-wall-secondary img')?.getAttribute('src')==='/api/v1/fixture/photo-1.jpg');
      check(await page.locator('.photo-wall-primary img').getAttribute('src')==='/api/v1/fixture/photo-0.jpg','reordering changes the header image and preserves the main photo');
      await page.reload();await openEditView();
      await page.locator('.photo-wall-slogan').getByText('用脚步收集光和风。',{exact:true}).waitFor();
      await page.locator('.photo-wall-secondary .photo-wall-caption').getByText('下过雨的街角。',{exact:true}).waitFor();
      check(true,'slogan survives reload and a caption follows its photo after reordering');
-     await page.getByRole('button',{name:'查看第 1 张照片',exact:true}).click();
-     await viewer.locator('.profile-photo-viewer-caption').getByText('下过雨的街角。',{exact:true}).waitFor();
-     await page.keyboard.press('Escape');await viewer.waitFor({state:'hidden'});
-     check(true,'the enlarged photo shows its complete caption');
      await page.locator('.photo-wall').scrollIntoViewIfNeeded();
      await page.screenshot({path:resolve(out,'photo-wall.png'),animations:'disabled'});
 
@@ -294,7 +270,7 @@ try{
      await mainPhotoCard.getByRole('button',{name:'设为主照片',exact:true}).click();
      check(await manager.getByRole('button',{name:'主照片',pressed:true,exact:true}).count()===2,'multiple photos can be selected as main photos');
      check(await mainPhotoCard.getByRole('button',{name:'主照片',pressed:true,exact:true}).count()===1,'the selected card shows the main-photo state');
-     await manager.getByRole('button',{name:'保存并更新主页',exact:true}).click();await manager.waitFor({state:'hidden'});
+     await manager.getByRole('button',{name:'保存',exact:true}).click();await manager.waitFor({state:'hidden'});
      await page.reload();await openEditView();
      const featured=page.locator('.photo-wall-primary');
      const ordinary=page.locator('.photo-wall-secondary');
@@ -306,22 +282,17 @@ try{
      check(await featured.evaluate(el=>el.scrollHeight>el.clientHeight),'multiple main photos form a scrollable column');
      check(await board.locator('image').last().getAttribute('href')==='/api/v1/fixture/photo-0.jpg','the original About photo still follows the chosen main photo before puzzle editing');
      await board.getByRole('button',{name:'编辑第 1 块拼图',exact:true}).click();
-     await about.getByText('照片说明（选填）',{exact:true}).click();
-     check(await about.locator('.life-puzzle-editor').getByRole('textbox').count()===1,'photo notes offer only a caption field even for legacy photos with a title');
-     check(await about.getByRole('textbox',{name:'照片配文'}).inputValue()===layout.blocks.find(isStory).content,'the legacy story caption is still editable in its puzzle piece');
+     await about.locator('.life-puzzle-editor').getByRole('slider',{name:'缩放'}).waitFor();
+     check(await about.getByText('照片说明（选填）',{exact:true}).count()===0,'legacy puzzle pieces have no photo note editor');
      await about.getByRole('button',{name:'完成编辑',exact:true}).click();
      await about.locator('.life-puzzle-editor').waitFor({state:'hidden'});
      check(await page.locator('.owner-avatar img').getAttribute('src')===user.avatar,'choosing the main photo preserves the profile avatar');
-     await featured.getByRole('button',{name:'查看第 3 张照片',exact:true}).click();
-     await viewer.locator('.profile-photo-position').getByText('3 / 8',{exact:true}).waitFor();
-     await page.keyboard.press('Escape');await viewer.waitFor({state:'hidden'});
-     check(true,'opening a main photo uses its album position');
      await page.locator('.photo-wall-manage').click();
      await manager.locator('article').nth(1).getByRole('button',{name:'主照片',pressed:true,exact:true}).click();
      await manager.getByRole('button',{name:'删除照片 3',exact:true}).click();
-     await manager.getByRole('button',{name:'保存并更新主页',exact:true}).click();await manager.waitFor({state:'hidden'});
+     await manager.getByRole('button',{name:'保存',exact:true}).click();await manager.waitFor({state:'hidden'});
      await page.reload();await openEditView();
-     await ordinary.getByRole('button',{name:'查看第 2 张照片',exact:true}).waitFor();
+     await ordinary.getByRole('img',{name:'照片 2',exact:true}).waitFor();
      check(await featured.locator('img').getAttribute('src')==='/api/v1/fixture/photo-1.jpg'&&await ordinary.locator('.photo-wall-card').count()===6,
       'deleting the sole main photo promotes the first remaining photo');
 
@@ -418,25 +389,21 @@ try{
     await avatarFrame.locator('img[src="/api/v1/fixture/avatar-2.jpg"]').waitFor();
     await page.locator('.photo-wall-manage').click();await page.getByRole('dialog').waitFor();
     check(await page.locator('.editor-overlay,.agent-panel,.layout-editor-block').count()===0,'photo editing has no legacy studio or AI tools');
-    await page.getByRole('dialog',{name:'我的照片',exact:true}).getByText('添加照片',{exact:true}).waitFor();
+    await page.getByRole('dialog',{name:'编辑我的足迹',exact:true}).getByText('添加照片',{exact:true}).waitFor();
     check(true,'photo card opens its independent upload control');
     await page.locator('.profile-gallery-editor input[type=file]').setInputFiles({name:'travel.jpg',mimeType:'image/jpeg',buffer:photo});
     await page.locator('.card-photo-editor-grid article').waitFor();
     check(await page.getByRole('button',{name:'主照片',pressed:true,exact:true}).isDisabled(),'the first uploaded photo is immediately marked as main');
-    await page.getByRole('button',{name:'保存并更新主页',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+    await page.locator('.profile-gallery-editor').getByRole('button',{name:'保存',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     check(layout.blocks.some(b=>b.type==='gallery'&&b.refs.includes('/api/v1/fixture/upload-1.jpg')),'photo card uploads and publishes a real selected file');
     await page.waitForFunction(()=>document.querySelector('.photo-wall-primary img')?.getAttribute('src')==='/api/v1/fixture/upload-1.jpg');
     check(await page.locator('.photo-wall-caption').count()===0,'uploads can be published without an introduction');
 
-    await firstWallPhoto.click();let photosDialog=page.locator('.profile-photo-viewer');await photosDialog.locator('.profile-photo-position').getByText('1 / 1',{exact:true}).waitFor();
-    check(await photosDialog.locator('.profile-photo-next,.profile-photo-previous').count()===0,'a single photo has no redundant navigation controls');await page.keyboard.press('Escape');
-    await photosDialog.waitFor({state:'hidden'});
-
     await page.locator('.photo-wall-manage').click();await page.getByRole('button',{name:'删除照片 1',exact:true}).click();
-    await page.getByRole('button',{name:'保存并更新主页',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+    await page.locator('.profile-gallery-editor').getByRole('button',{name:'保存',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     check(layout.blocks.length>0&&!layout.blocks.some(b=>b.type==='gallery'),'removing the last photo preserves a valid non-empty layout');
     check(await page.locator('.owner-avatar img').getAttribute('src')===user.avatar,'removing the last gallery photo preserves the avatar');
-    await page.locator('.photo-wall-upload').click();await page.getByRole('dialog',{name:'我的照片',exact:true}).waitFor();await page.getByRole('button',{name:'关闭',exact:true}).click();
+    await page.locator('.photo-wall-upload').click();await page.getByRole('dialog',{name:'编辑我的足迹',exact:true}).waitFor();await page.getByRole('button',{name:'关闭',exact:true}).click();
     check(true,'the empty photo wall opens its management dialog');
 
     const beforeBio=patches.length;
@@ -462,16 +429,27 @@ try{
     const backgroundFile=page.waitForEvent('filechooser');
     await editor.getByRole('button',{name:'上传背景图',exact:true}).click();
     await (await backgroundFile).setFiles({name:'background.jpg',mimeType:'image/jpeg',buffer:photo});
-    const opacity=editor.getByRole('slider',{name:/背景透明度/});
-    check(await opacity.inputValue()==='40','a new bio background defaults to 40% opacity');
-    await opacity.fill('65');
+    const transparency=editor.getByRole('slider',{name:/背景透明度/});
+    const preview=editor.locator('.profile-bio-background-preview .profile-bio-background');
+    check(await transparency.inputValue()==='60','the slider shows 60% transparency for a new background');
+    await transparency.fill('0');
+    check(await preview.evaluate(el=>getComputedStyle(el).opacity)==='1','0% transparency shows the full background');
+    await transparency.fill('100');
+    check(await preview.evaluate(el=>getComputedStyle(el).opacity)==='0','100% transparency hides the background');
+    await transparency.fill('35');
     await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.waitFor({state:'hidden'});
     await page.reload();await openEditView();
     const background=bioPanel.locator('.profile-bio-background');
     check(await background.evaluate(el=>getComputedStyle(el).objectFit==='cover'&&getComputedStyle(el).opacity==='0.65'),
      'bio background persists after reload and covers the panel at the saved opacity');
     await page.getByRole('button',{name:'编辑个人简介',exact:true}).click();
-    await editor.getByRole('button',{name:'移除背景图',exact:true}).click();
+    check(await transparency.inputValue()==='35','the saved transparency is displayed after reload');
+    const removeBackground=editor.getByRole('button',{name:'移除背景图',exact:true});
+    check(await removeBackground.evaluate(button=>{
+     const row=button.parentElement;
+     return Math.abs(button.getBoundingClientRect().right-row.getBoundingClientRect().right)<=1;
+    }),'remove background aligns with the right edge of the action row');
+    await removeBackground.click();
     await editor.getByRole('button',{name:'保存',exact:true}).click();await editor.waitFor({state:'hidden'});
     await background.waitFor({state:'detached'});
     check(patches.at(-1).bioBackground===null&&await bioPanel.evaluate(el=>getComputedStyle(el).backgroundImage.startsWith('radial-gradient')),
@@ -483,29 +461,31 @@ try{
     const storedPuzzle=()=>layout.blocks.find(block=>block.id==='life-puzzle');
     const firstPick=page.waitForEvent('filechooser');
     await blank.click();
-    await (await firstPick).setFiles(file);
-    await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
+    const firstChooser=await firstPick;
+    await waitForPuzzleSave(()=>firstChooser.setFiles(file));
     check(storedPuzzle().refs.length===1&&await blank.count()===1&&await board.locator('image').count()===1,
      'uploading the first photo saves it and appends one empty interlocking piece');
     check(await puzzleScroll.evaluate(el=>el.scrollWidth===el.clientWidth),'two pieces fit without horizontal scrolling');
-    await puzzleEditor.getByText('照片说明（选填）',{exact:true}).click();
-    const notes=puzzleEditor.getByRole('textbox',{name:'照片配文',exact:true});
-    await notes.fill('清晨安静的河岸。');
-    failPublishOnce=true;await finishMode.click();
+    check(await puzzleEditor.getByRole('textbox').count()===0,'puzzle editing offers photo framing without a caption field');
+    const firstZoom=puzzleEditor.getByRole('slider',{name:'缩放'});
+    failPublishOnce=true;
+    await firstZoom.fill('150');
+    await finishMode.click();
     await puzzleEditor.getByRole('alert').filter({hasText:'操作未能完成，请稍后重试。'}).waitFor();
-    check(await notes.inputValue()==='清晨安静的河岸。'&&await finishMode.isVisible(),
-     'a failure while finishing profile editing retains the unsaved puzzle notes and edit mode');
+    check(await firstZoom.inputValue()==='150'&&await finishMode.isVisible(),
+     'a failure while finishing profile editing retains the unsaved crop and edit mode');
     const completedPublishes=published;
     await finishMode.click();await editMode.waitFor();
-    check(published===completedPublishes+1&&JSON.parse(storedPuzzle().content)[0].caption==='清晨安静的河岸。',
+    check(published===completedPublishes+1&&JSON.parse(storedPuzzle().content)[0].zoom===1.5,
      'finishing profile editing publishes the latest revision before showing preview');
     check(await puzzleEditor.count()===0&&await blank.count()===0,'preview hides the puzzle editor and add tile');
+    check(await about.getByText('照片说明',{exact:true}).count()===0,'preview omits the notes below the puzzle');
     await editMode.click();
     for(let count=2;count<=7;count++){
      const nextPick=page.waitForEvent('filechooser');
      await blank.click();
-     await (await nextPick).setFiles(file);
-     await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
+     const nextChooser=await nextPick;
+     await waitForPuzzleSave(()=>nextChooser.setFiles(file));
      check(storedPuzzle().refs.length===count&&await blank.count()===1,'adding a photo appends it and leaves a single empty tile');
      if(count===2){
       await page.waitForFunction(()=>{
@@ -573,19 +553,18 @@ try{
     await board.getByRole('button',{name:'编辑第 2 块拼图',exact:true}).click();
     const replacePick=page.waitForEvent('filechooser');
     await puzzleEditor.getByRole('button',{name:'替换照片',exact:true}).click();
-    await (await replacePick).setFiles(file);
-    await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
+    const replaceChooser=await replacePick;
+    await waitForPuzzleSave(()=>replaceChooser.setFiles(file));
     const replaced=storedPuzzle().refs.slice();
     check(replaced.length===7&&JSON.parse(storedPuzzle().content)[1].zoom===1,'replacement retains the slot and resets framing');
-    await puzzleEditor.getByRole('button',{name:'删除这张照片',exact:true}).click();
-    await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
+    await waitForPuzzleSave(()=>puzzleEditor.getByRole('button',{name:'删除这张照片',exact:true}).click());
     check(storedPuzzle().refs.join()===replaced.filter((_,index)=>index!==1).join(),'deleting a piece packs later photos forward in order');
     await done.click();await puzzleEditor.waitFor({state:'hidden'});
 
     await page.locator('.photo-wall-manage').click();await page.getByRole('dialog').waitFor();
     await page.locator('.profile-gallery-editor input[type=file]').setInputFiles({name:'gallery.jpg',mimeType:'image/jpeg',buffer:photo});await page.locator('.card-photo-editor-grid article').waitFor();
-    await page.getByRole('button',{name:'保存并更新主页',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
-    check(storedPuzzle().refs.length===6&&JSON.parse(storedPuzzle().content)[0].caption==='清晨安静的河岸。','editing My footprints preserves the puzzle and its notes');
+    await page.locator('.profile-gallery-editor').getByRole('button',{name:'保存',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+    check(storedPuzzle().refs.length===6&&JSON.parse(storedPuzzle().content)[0].zoom===1.5,'editing My footprints preserves the puzzle and its crop');
     await overview.getByRole('button',{name:'编辑昵称',exact:true}).click();
     const nickname=page.getByRole('dialog',{name:'昵称',exact:true});
     await nickname.getByLabel('昵称',{exact:true}).fill('林予 · 更新');
@@ -622,19 +601,15 @@ try{
    await panel.evaluate(el=>el.scrollTop=0);
    const galleryPhotos=layout.blocks.filter(b=>b.type==='gallery'&&!isStory(b)&&!b.id.startsWith('life-puzzle')).flatMap(b=>b.refs||[]);
    if(galleryPhotos.length){
-    await firstWallPhoto.click();const preview=page.locator('.profile-photo-viewer');await preview.waitFor();
-    check(await page.locator('.public-profile-shell').count()===0,`${width}/${state}: a wall photo opens the viewer directly`);
-    check(await preview.locator('.profile-photo-viewer-slide').count()===galleryPhotos.length&&await preview.locator('.profile-photo-viewer-slide img').first().getAttribute('src')===galleryPhotos[0],`${width}/${state}: the viewer uses the wall photo order and first image`);
-    await page.keyboard.press('Escape');await preview.waitFor({state:'hidden'});
-   }else check(await firstWallPhoto.count()===0,`${width}: an empty wall has no viewable photo`);
+    check(await page.locator('.photo-wall-image img').count()===galleryPhotos.length&&await firstWallPhoto.getAttribute('src')===galleryPhotos[0],`${width}/${state}: the wall shows the saved photos`);
+   }else check(await firstWallPhoto.count()===0,`${width}: an empty wall has no photo`);
    if(width===390&&state==='empty'){
     const editButton=()=>board.getByRole('button',{name:'编辑第 1 块拼图',exact:true});
     await editButton().click();
     const puzzleEditor=about.locator('.life-puzzle-editor');
     for(let remaining=5;remaining>=0;remaining--){
      if(remaining<5)await editButton().click();
-     await puzzleEditor.getByRole('button',{name:'删除这张照片',exact:true}).click();
-     await puzzleEditor.getByRole('status').getByText('拼图已保存',{exact:true}).waitFor();
+     await waitForPuzzleSave(()=>puzzleEditor.getByRole('button',{name:'删除这张照片',exact:true}).click());
     }
     await about.getByRole('button',{name:'完成编辑',exact:true}).click();
     await page.reload();await openEditView();await board.waitFor();

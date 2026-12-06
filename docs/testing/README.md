@@ -48,11 +48,13 @@ uv run yotrip test web locale
 
 `profile-*` 和 `slide-exit` 使用接口夹具；`globe-country-dialog` 使用两次触摸的桥接夹具，验证国家信息不会被后续兼容点击误关，并检查正常点击与键盘关闭。`country-cities` 验证国家弹窗到城市卡片的导航、触摸横滑、鼠标拖动、方向键切换、返回位置保留，以及空数据、单城市和失败重试。`globe-recovery` 使用真实 WebGL 与接口夹具，模拟上下文丢失、返回页面、静止画面缩放和恢复超时。`globe` 使用真实地点 API；`globe-boundaries` 使用本地网页构建预览和真实地点 API。`frontend-updates`、`globe-boundaries` 和 `all` 会先自动构建当前源码，保证清理过产物后仍可执行。`people-cards`、`experience-ui`、`swipe-physics`、`nav-layout`、`email-links`、`frontend-updates` 保留独立回归入口。
 
-`profile-items` 验证性别和年龄的标签顺序、年龄范围校验、单项保存与取消，以及学校、语言和城市编辑。`profile-public` 检查旧账号、演示账号、空签名、有无手记及年龄的公开显示。
+`profile-items` 验证所在城市、性别、年龄和学校等标签的顺序、年龄范围校验、单项保存与取消，以及城市和语言的全页选择器。`profile-public` 检查旧账号、演示账号、账号类型的位置、空签名、有无手记及年龄的公开显示。
 
 `profile-guide` 使用测试资料验证签名编辑、认证入口、同意后上传和访客徽章。`profile-sheet-position` 模拟键盘缩放和视口偏移，检查签名、报价、从业年限等输入面板的位置、主页滚动位置和独立保存。API 集成测试在隔离数据库验证证件访问权限、审核状态、公开服务字段、手记统计和会话偏好。跨设备验收可分别用两个浏览器会话登录同一测试账号，确认手动未读、打开后清除标记、移除后双方列表行为和新消息恢复。
 
-`uv run yotrip test web all` 顺序运行全部网页脚本，其中含真实服务脚本，应使用开发或测试环境。
+`activity-inbox` 在隔离的本地网页和 API 中创建三个测试账号，验证收藏星标与总数、重复请求、关注、评论提及和实时通知。在运行前将 `ACTIVITY_TEST_WEB_URL` 设为这套环境的本地网页地址，默认使用 `http://127.0.0.1:5192`。
+
+`uv run yotrip test web all` 顺序运行全部网页脚本。含真实服务的脚本需要开发或隔离测试环境，同时设置 `YOTRIP_WEB_URL` 和 `ACTIVITY_TEST_WEB_URL`。
 
 `navigation-transitions` 延迟页面模块、手记详情和封面图片，检查首屏交接、快速切换、返回后的滚动位置，以及城市详情是否复用已加载数据。直接运行脚本时可设置 `YOTRIP_BROWSER=webkit` 复测。
 

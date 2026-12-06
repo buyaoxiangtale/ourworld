@@ -13,7 +13,7 @@ const educationLabels:Record<EducationLevel,[string,string]>={
 export const educationText=(user:User,locale:'zh'|'en')=>[user.school,user.educationLevel&&educationLabels[user.educationLevel]?.[locale==='zh'?0:1]].filter(Boolean).join(' · ');
 
 export function EducationDialog({onClose,onDone,initialUser}:{onClose:()=>void;onDone:()=>void;initialUser?:User}){
- const {t,user,toast}=useApp();
+ const {t,user}=useApp();
  const fieldId=useId();
  const initial=initialUser||user;
  const [school,setSchool]=useState(initial?.school||'');
@@ -33,7 +33,6 @@ export function EducationDialog({onClose,onDone,initialUser}:{onClose:()=>void;o
    const current=getSession();
    if(current?.clientId!==session.clientId||current?.user.id!==session.user.id)return;
    setSession({...current,user:updated});
-   toast(t('学校与学历已更新','Education updated'));
    onDone();
   }catch(cause){setError(errorMessage(cause));}
   finally{setBusy(false);}
@@ -60,16 +59,16 @@ export function EducationDialog({onClose,onDone,initialUser}:{onClose:()=>void;o
 }
 
 export function ServiceCitiesPage({onClose,onDone,initialUser}:{onClose:()=>void;onDone:()=>void;initialUser?:User}){
- const {t,user,toast}=useApp();
+ const {t,user}=useApp();
  const initial=initialUser||user;
- return <CityPicker centered allowClear initialCityIds={initial?.cityIds||[]} onClose={onClose} onConfirm={async cityIds=>{
+ return <CityPicker allowClear title={t('所在城市','Base cities')} description={t('选择你所在的城市','Select the cities where you are based')}
+  initialCityIds={initial?.cityIds||[]} onClose={onClose} onConfirm={async cityIds=>{
   const session=getSession();
   if(!session||session.user.id!==initial?.id)return;
   const updated=await send<User>('/me',{cityIds},'PATCH');
   const current=getSession();
   if(current?.clientId!==session.clientId||current?.user.id!==session.user.id)return;
   setSession({...current,user:updated});
-  toast(cityIds.length?t('服务城市已更新','Service cities updated'):t('服务城市已清空','Service cities cleared'));
   onDone();
  }}/>;
 }

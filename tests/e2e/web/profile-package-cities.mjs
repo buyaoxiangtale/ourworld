@@ -31,7 +31,7 @@ try{
   const editor=page.getByRole('dialog',{name:'服务详情',exact:true});await editor.waitFor();check(await editor.locator('.city-checkboxes').count()===0,`${width}: inline package city checkboxes are removed`);
   await editor.getByLabel('名称',{exact:true}).fill(`未保存的套餐 ${width}`);await editor.getByLabel('服务内容',{exact:true}).fill('已修改但尚未保存的内容');await editor.getByLabel('报价',{exact:true}).fill('120');
   await editor.getByRole('button',{name:'选择服务城市',exact:true}).click();const picker=page.getByRole('dialog',{name:'服务城市',exact:true});await picker.getByText('全部 270 座城市',{exact:true}).waitFor();
-  check(await picker.getByRole('button',{name:'清空资料',exact:true}).count()===0,`${width}: package city selection requires at least one city`);
+  check(await picker.getByRole('button',{name:'清空',exact:true}).count()===0,`${width}: package city selection requires at least one city`);
   check(offsets.includes(250)&&await picker.getByRole('checkbox').count()===270,`${width}: package picker loads every catalogue page`);
   check(await picker.getByRole('checkbox',{name:'上海 · 中国',exact:true}).getAttribute('aria-checked')==='true'&&await picker.getByRole('checkbox',{name:'巴黎 · 法国',exact:true}).getAttribute('aria-checked')==='false',`${width}: package cities are preselected independently of profile cities`);
   const search=picker.getByRole('searchbox');await search.fill('HK');await picker.getByRole('checkbox',{name:'香港 · 中国',exact:true}).click();

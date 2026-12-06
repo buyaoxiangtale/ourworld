@@ -116,7 +116,7 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
  const invalid=field==='name'&&!cleaned||invalidNumber;
  const patch:DetailsPatch=gender?{gender:GENDERS.find(option=>option===value)??null}:
   age?{age:number}:years?{experienceYears:number}:{[field]:cleaned};
- const clearPatch=years?{experienceYears:null}:field==='quote'?{quote:''}:undefined;
+ const clearPatch=age?{age:null}:years?{experienceYears:null}:field==='quote'?{quote:''}:undefined;
  return <ProfileFieldSheet title={label} onClose={close}>
   <form className="form-stack" onSubmit={event=>{event.preventDefault();if(!invalid)void save(patch);}}>
    {gender?<select aria-label={label} value={value} disabled={busy} onChange={event=>setValue(event.target.value)}>
@@ -126,10 +126,10 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
     placeholder={field==='quote'?t('例如：含交通与讲解','e.g. transport and guiding included'):undefined}
     type={numeric?'number':'text'} min={numeric?minimum:undefined} max={numeric?maximum:undefined}
     inputMode={numeric?'numeric':undefined} enterKeyHint="done" onChange={event=>setValue(event.target.value)}/>}
-   {age&&<p className="muted">{t('选填，填写后会在个人主页展示。','Optional. Your age will be shown on your profile when provided.')}</p>}
    {invalidNumber&&<ErrorBox message={t(`请输入 ${minimum} 到 ${maximum} 的整数。`,`Enter a whole number from ${minimum} to ${maximum}.`)}/>}
    <ErrorBox message={error}/>
-   {clearPatch?<SaveClearButtons pending={pending} saveDisabled={invalid} onClear={()=>void save(clearPatch,'clear')}/>:
+   {clearPatch?<SaveClearButtons pending={pending} saveDisabled={invalid} onClear={()=>void save(clearPatch,'clear')}
+    clearLabel={age?t('清空','Clear'):undefined}/>:
     <SaveCancelButtons busy={busy} saveDisabled={invalid} onCancel={close}/>}
   </form>
  </ProfileFieldSheet>;

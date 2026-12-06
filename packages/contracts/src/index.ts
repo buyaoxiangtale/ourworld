@@ -23,7 +23,7 @@ export interface ProfileLayout { schemaVersion: 1; theme: 'ocean'|'forest'|'noct
 export interface ProfileDraft { revision: number; layout: ProfileLayout; publishedRevision: number|null }
 export interface ProfileStoryStats { storyCount: number; cityCount: number }
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
-export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; saved?:boolean; createdAt:string; editedAt?:string|null }
+export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; likes:number; liked?:boolean; saved?:boolean; saves?:number; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; author?:User; createdAt:string; editedAt?:string|null; likes?:number; liked?:boolean }
 export interface PostCommentsPage extends Page<PostComment> { total?:number }
 export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; lastSequence?:number; listState?:'default'|'unread'|null; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }

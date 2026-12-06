@@ -8,7 +8,7 @@ import {findHobby,groupSelectedHobbies,hobbyKey,hobbyLabel,HOBBY_GROUPS,HOBBY_IN
 import {Button,EarthSpinner,Empty,ErrorBox,IconButton,Modal} from '../../ui';
 
 export function InterestsDialog({onClose,onDone,initialUser,layout}:{onClose:()=>void;onDone:()=>void;initialUser?:User;layout?:ProfileLayout|null}){
- const {t,locale,user,refreshUser,toast}=useApp();const id=useId();
+ const {t,locale,user,refreshUser}=useApp();const id=useId();
  const [initial]=useState(()=>[...new Map(((initialUser||user)?.tags||[]).map(value=>[findHobby(value)?.id||normalizeHobby(value),value])).values()]);
  const [selected,setSelected]=useState(initial);const [query,setQuery]=useState('');const [expanded,setExpanded]=useState<string[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
  const [originalDetails]=useState(()=>readHobbyDetails(layout));
@@ -90,7 +90,7 @@ export function InterestsDialog({onClose,onDone,initialUser,layout}:{onClose:()=
     },'PUT');
     await send('/profile/publish',{revision:saved.revision});
    }
-   await refreshUser();toast(t('爱好已更新','Hobbies updated'));onDone();
+   await refreshUser();onDone();
   }catch(error){setError(errorMessage(error));}finally{setBusy(false);}
  };
  return <Modal profileEditor title={t('我的爱好','My hobbies')} className="profile-hobbies-editor" onClose={close}

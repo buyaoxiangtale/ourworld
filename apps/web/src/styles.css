@@ -80,7 +80,8 @@
 .earth-mode:has(.earth-panel :is(.people-overlay,.stories-page)) .bottom-nav .active{color:var(--ow-ink)}
 .earth-mode:has(.earth-panel :is(.people-overlay,.stories-page)) .bottom-nav .active>span:before{background:var(--ow-surface)}
 
-.signout-confirm-actions{justify-content:space-between;width:100%}
+.signout-confirm-modal>.modal-body{padding-block-start:10px}
+.signout-confirm-actions{justify-content:space-between;width:100%;margin-top:0}
 
 .story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .story-actions .button.ghost{min-height:36px;padding:6px 10px}

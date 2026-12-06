@@ -19,7 +19,7 @@ const clampOffset=(offset:number,length:number)=>{
 };
 
 export function ProfileAvatarEditor({avatar,onClose,onSaved}:{avatar:string;onClose:()=>void;onSaved:()=>void}){
- const {t,toast}=useApp();
+ const {t}=useApp();
  const [file,setFile]=useState<File>();
  const [source,setSource]=useState('');
  const [size,setSize]=useState<{width:number;height:number}>();
@@ -75,7 +75,6 @@ export function ProfileAvatarEditor({avatar,onClose,onSaved}:{avatar:string;onCl
    if(!current||current.clientId!==session.clientId)return;
    setSession({...current,user});
    onSaved();onClose();
-   toast(t('头像已更新','Profile photo updated'));
   }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
  };
  const scaled=size&&imageScale(size,crop.zoom);

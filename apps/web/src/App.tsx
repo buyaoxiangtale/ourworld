@@ -60,16 +60,15 @@ export function App(){
   let layoutWidth=window.innerWidth;
   let focusFrame=0;
   let settleTimer:number|undefined;
-  let formMode:'inline'|'overlay'|undefined;
+  let formMode:'overlay'|undefined;
   let keyboardOpenedInForm=false;
   let focusScrollBody:HTMLElement|null=null;
   let measuredHeight=-1,measuredTop=-1,measuredPageTop=-1,measuredRest=-1;
-  const keyboardEditors='.keyboard-form > .modal,.profile-card-sheet,.service-cities-page,.life-puzzle-editor .life-puzzle-story';
+  const keyboardEditors='.keyboard-form > .modal,.profile-card-sheet,.service-cities-page';
   const isEditorField=(element:Element)=>element.matches(
    ':is(textarea,input:is(:not([type]),[type="text"],[type="number"],[type="search"],[type="email"],[type="password"],[type="tel"],[type="url"])):not([readonly],:disabled)')&&
    !!element.closest(keyboardEditors)&&!element.closest('[inert]');
-  const editorScroller=(field:Element)=>field.closest<HTMLElement>('.modal-body,.profile-about-editor-body')??
-    field.closest('.life-puzzle-editor')?.closest<HTMLElement>('.tab-panel');
+  const editorScroller=(field:Element)=>field.closest<HTMLElement>('.modal-body,.profile-about-editor-body');
   const clearFocusSpace=()=>{
    focusScrollBody?.removeAttribute('data-keyboard-focus-space');
    focusScrollBody?.style.removeProperty('--keyboard-focus-space');
@@ -135,7 +134,7 @@ export function App(){
    const reduced=Math.max(restingHeight,window.innerHeight)-height>90;
    const keyboard=touch&&reduced&&!!(editing||root.hasAttribute('data-soft-keyboard'));
    root.toggleAttribute('data-soft-keyboard',keyboard);
-   if(touch&&field)formMode=field.closest('.life-puzzle-editor')?'inline':'overlay';
+   if(touch&&field)formMode='overlay';
    else if(editing||widthChanged||(!keyboard&&(height>=restingHeight-2||settled)))formMode=undefined;
    if(settled&&!formMode&&!keyboard)restingHeight=height;
    const pageTop=editorPageTop(height);

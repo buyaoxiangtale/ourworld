@@ -6,11 +6,10 @@ import {photoWallPhotoKey, readPhotoWall, resolveMainPhotos} from './profile-con
 
 export type PhotoWallEditTarget = 'slogan';
 
-export function ProfilePhotoWall({layout, photos, headingId = 'owner-photos-title', onOpenPhoto, onEdit}: {
+export function ProfilePhotoWall({layout, photos, headingId = 'owner-photos-title', onEdit}: {
  layout: ProfileLayout | null;
  photos: string[];
  headingId?: string;
- onOpenPhoto: (index: number) => void;
  onEdit?: (target?: PhotoWallEditTarget) => void;
 }) {
  const {t} = useApp();
@@ -26,29 +25,25 @@ export function ProfilePhotoWall({layout, photos, headingId = 'owner-photos-titl
 
  const photoCard = ({url, index}: {url: string; index: number}) => {
   const caption = captions.get(photoWallPhotoKey(url))?.trim();
-  return <figure className="photo-wall-card" key={`${url}-${index}`}>
-   <button type="button" className="photo-wall-image" onClick={() => onOpenPhoto(index)}
-    aria-label={t(`查看第 ${index + 1} 张照片`, `View photo ${index + 1}`)} title={caption}>
-    <Cover src={url} alt="" />
-    {caption && <span className="photo-wall-caption">
-     <span className="photo-wall-quote" aria-hidden="true">“</span>
-     <span className="photo-wall-caption-text">{caption}</span>
-    </span>}
-   </button>
+  return <figure className="photo-wall-card" key={`${url}-${index}`} title={caption}>
+   <div className="photo-wall-image"><Cover src={url} alt={t(`照片 ${index + 1}`, `Photo ${index + 1}`)} /></div>
+   {caption && <figcaption className="photo-wall-caption">
+    <span className="photo-wall-quote" aria-hidden="true">“</span>
+    <span className="photo-wall-caption-text">{caption}</span>
+   </figcaption>}
   </figure>;
  };
 
  return <section className="owner-section photo-wall" aria-labelledby={headingId}>
   <div className="photo-wall-header">
    <h2 id={headingId}>{t('我的足迹', 'My footprints')}</h2>
-   {onEdit&&<button type="button" className="photo-wall-manage" onClick={() => onEdit()}>
-    <Pencil size={14} aria-hidden="true" />{t('编辑照片墙', 'Edit photo wall')}
+   {onEdit&&<button type="button" className="photo-wall-manage" aria-label={t('编辑我的足迹', 'Edit my footprints')} onClick={() => onEdit()}>
+    <Pencil size={17} aria-hidden="true" />
    </button>}
   </div>
   {onEdit?<button type="button" className={slogan ? 'photo-wall-slogan' : 'photo-wall-slogan is-empty'}
-   onClick={() => onEdit('slogan')} aria-label={t('编辑照片墙标语', 'Edit photo wall slogan')}>
-   <span>{slogan || t('用一句话介绍你的照片墙', 'Introduce your photo wall in one line')}</span>
-   <Pencil size={14} aria-hidden="true" />
+   onClick={() => onEdit('slogan')} aria-label={t('编辑我的足迹介绍', 'Edit footprint introduction')}>
+   <span>{slogan || t('用一句话介绍你的足迹', 'Introduce your footprints in one line')}</span>
   </button>:slogan&&<p className="photo-wall-slogan"><span>{slogan}</span></p>}
   {photos.length ? <div className={`photo-wall-grid${primary.length === 1 && secondary.length > 0 ? ' is-aligned' : ''}`}>
    {primary.length > 0 && <div className={`photo-wall-column photo-wall-primary${primary.length === 1 ? ' is-single' : ''}`}

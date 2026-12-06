@@ -107,35 +107,34 @@ try{
   await checkCentered(avatarDialog);
   await avatarDialog.getByRole('button',{name:'关闭',exact:true}).click();
   await avatarDialog.waitFor({state:'hidden'});
-  const checkKeyboard=async(dialog,fields=dialog.locator(editable),inline=false)=>{
+  const checkKeyboard=async(dialog)=>{
    await dialog.evaluate(element=>Promise.allSettled(element.getAnimations().map(animation=>animation.finished)));
-   if(!inline)await checkCentered(dialog);
+   await checkCentered(dialog);
    await expect(page.locator('html')).toHaveCSS('overflow-y','clip');
    await expect(page.locator('.mobile-app')).toHaveCSS('overflow-y','clip');
-   const original=await screenTop(dialog);
    const restingPanelHeight=await ownerPanel.evaluate(element=>element.clientHeight);
-   const controls=await fields.all();
+   const controls=await dialog.locator(editable).all();
    assert(controls.length>0,'the editor has a keyboard input');
    const checkFrame=async(height,top,event)=>{
     // Resize and pan may arrive as separate events within one keyboard animation.
     // Test the first layout after each event instead of only its settled position.
-    if(event)assert.deepEqual(await frameOnEvent(dialog,height,top,event,top,!inline),[inline?original:0,true]);
+    if(event)assert.deepEqual(await frameOnEvent(dialog,height,top,event,top,true),[0,true]);
     else await setKeyboardViewport(height,top);
-    await expect.poll(()=>dialog.evaluate((element,inline)=>{
+    await expect.poll(()=>dialog.evaluate(element=>{
      const rect=element.getBoundingClientRect();
-     const y=inline?rect.top:(rect.top+rect.bottom-visualViewport.height)/2;
+     const y=(rect.top+rect.bottom-visualViewport.height)/2;
      const distance=y-visualViewport.offsetTop;
-     return [Math.round(inline?distance:Math.abs(distance)),rect.bottom<=visualViewport.offsetTop+visualViewport.height+1,
+     return [Math.round(Math.abs(distance)),rect.bottom<=visualViewport.offsetTop+visualViewport.height+1,
       window.scrollY,document.querySelector('.mobile-app').scrollTop,
       document.querySelector('.tab-panel:has(>.owner-profile-page)').clientHeight];
-    },inline)).toEqual([inline?original:0,true,0,0,inline?Math.min(restingPanelHeight,height):restingPanelHeight]);
+    })).toEqual([0,true,0,0,restingPanelHeight]);
    };
    const checkField=async field=>{
     await expect(field).toBeFocused();
     assert(await field.evaluate(element=>parseFloat(getComputedStyle(element).fontSize)>=16),'text inputs do not trigger native focus zoom');
     await expect.poll(()=>field.evaluate(element=>{
      const rect=element.getBoundingClientRect();
-     const scroller=element.closest('.modal-body,.profile-about-editor-body')??element.closest('.life-puzzle-story')?.closest('.tab-panel');
+     const scroller=element.closest('.modal-body,.profile-about-editor-body');
      const area=scroller?.getBoundingClientRect();
      const top=Math.max(visualViewport.offsetTop,area?.top??0);
      const bottom=Math.min(visualViewport.offsetTop+visualViewport.height,area?.bottom??Infinity);
@@ -170,6 +169,10 @@ try{
   for(const [button,title] of [['编辑个人简介','编辑个人简介'],['编辑爱好','我的爱好']]){
    const trigger=page.getByRole('button',{name:button,exact:true});await trigger.scrollIntoViewIfNeeded();const before=await page.locator('.tab-panel:has(.owner-profile-page)').evaluate(element=>element.scrollTop);await trigger.click();
    const dialog=page.getByRole('dialog',{name:title,exact:true});await dialog.waitFor();
+   if(title==='编辑个人简介'){
+    await expect(dialog.getByText(/用一种语言写即可|个人简介提示/)).toHaveCount(0);
+    await expect(dialog.getByRole('heading',{name:'简介背景',exact:true})).toBeVisible();
+   }
    const samples=await dialog.evaluate(async element=>{
     const samples=[],start=performance.now();await new Promise(resolve=>{const frame=()=>{const rect=element.getBoundingClientRect(),backdrop=element.parentElement;samples.push({top:rect.top,bottom:rect.bottom,scrollTop:backdrop.scrollTop});if(performance.now()-start<550)requestAnimationFrame(frame);else resolve();};requestAnimationFrame(frame);});return samples;
    });
@@ -251,15 +254,15 @@ try{
    await expect(rates).toBeHidden();
    assert.deepEqual(patches.at(-1),{priceRange:{min:200,max:250.25,currency:'CNY',unit:'day'}});
    check(true,'signature, years and rate bounds stay centered through keyboard transitions, with independent and atomic saves');
-   for(const [button,title] of [['编辑 语言','服务语言'],['编辑 服务城市','服务城市']]){
+   for(const [button,title] of [['编辑 语言','服务语言'],['编辑 所在城市','所在城市']]){
     await page.getByRole('button',{name:button,exact:true}).click();
     const picker=page.getByRole('dialog',{name:title,exact:true});
     await checkKeyboard(picker);
     await picker.getByRole('button',{name:'返回',exact:true}).click();
     await picker.waitFor({state:'hidden'});
    }
-   await page.getByRole('button',{name:'编辑照片墙标语',exact:true}).click();
-   const gallery=page.getByRole('dialog',{name:'我的照片',exact:true});
+   await page.getByRole('button',{name:'编辑我的足迹介绍',exact:true}).click();
+   const gallery=page.getByRole('dialog',{name:'编辑我的足迹',exact:true});
    await checkKeyboard(gallery);
    await gallery.getByRole('button',{name:'关闭',exact:true}).click();
    await gallery.waitFor({state:'hidden'});
@@ -282,28 +285,28 @@ try{
    await service.getByRole('button',{name:'关闭',exact:true}).click();
    await page.getByRole('dialog',{name:'可以一起体验的事',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
    await page.getByRole('button',{name:'编辑第 1 块拼图',exact:true}).click();
-   const puzzle=page.locator('.life-puzzle-story');
-   await puzzle.locator('summary').click();
-   await expect(puzzle.locator(editable).first()).toBeEnabled();
-   await checkKeyboard(page.locator('.mobile-app'),puzzle.locator(editable),true);
+   const puzzle=page.locator('.life-puzzle-editor');
+   await expect(puzzle.getByRole('slider',{name:'缩放'})).toBeEnabled();
+   await expect(puzzle.locator(editable)).toHaveCount(0);
    await page.getByRole('button',{name:'完成编辑',exact:true}).click();
 
    await page.getByRole('button',{name:'去发布',exact:true}).click();
    const composer=page.getByRole('dialog',{name:'写手记',exact:true});
    await composer.waitFor();
-   const composerTop=await screenTop(composer);
+   const composerTop=()=>composer.evaluate(element=>Math.round(element.getBoundingClientRect().top));
+   const restingComposerTop=await composerTop();
    for(const name of ['标题','正文','标题']){
     const field=composer.getByRole('textbox',{name,exact:true});
     await field.tap();
     await setKeyboardViewport(420,0,'resize');
     await setKeyboardViewport(360,54,'scroll');
     await expect(field).toBeFocused();
-    await expect.poll(()=>screenTop(composer)).toBe(composerTop);
+    await expect.poll(composerTop).toBe(restingComposerTop);
    }
    await composer.getByRole('button',{name:'收起键盘',exact:true}).click();
    await resetKeyboardViewport();
    await waitForRestingViewport();
-   await expect.poll(()=>screenTop(composer)).toBe(composerTop);
+   await expect.poll(composerTop).toBe(restingComposerTop);
    await composer.getByRole('button',{name:'关闭',exact:true}).click();
    await composer.waitFor({state:'hidden'});
    check(true,'the story composer opened from the profile remains still when switching text fields and dismissing the keyboard');

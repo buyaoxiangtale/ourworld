@@ -13,7 +13,7 @@ const newBlockId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=
 const galleryRefLimit=50;
 /** Edit one section without exposing layout, themes or AI generation. */
 export function ProfileCardsEditor({photoWallEditTarget,onClose,onPublished}:{photoWallEditTarget?:PhotoWallEditTarget;onClose:()=>void;onPublished:()=>void}){
- const {t,toast}=useApp();const editorId=useId();const load=useLoad(()=>api<ProfileDraft>('/profile/draft'),[]);
+ const {t}=useApp();const editorId=useId();const load=useLoad(()=>api<ProfileDraft>('/profile/draft'),[]);
  const [draft,setDraft]=useState<ProfileDraft>();const [photos,setPhotos]=useState<string[]>([]);
  const [slogan,setSlogan]=useState('');
  const [captions,setCaptions]=useState<ReadonlyMap<string,string>>(new Map());
@@ -84,17 +84,17 @@ export function ProfileCardsEditor({photoWallEditTarget,onClose,onPublished}:{ph
    const saved=await send<ProfileDraft>('/profile/draft',{revision:draft.revision,layout},'PUT');
    // Retain the new revision if publishing fails so retrying can succeed.
    setDraft(saved);await send('/profile/publish',{revision:saved.revision});
-   onPublished();toast(t('主页已更新','Profile updated'));onClose();
+   onPublished();onClose();
   }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
  };
- return <Modal profileEditor title={t('我的照片','My photos')} className="profile-gallery-editor" onClose={onClose}>
+ return <Modal profileEditor title={t('编辑我的足迹','Edit my footprints')} className="profile-gallery-editor" onClose={onClose}>
   <form className="form-stack profile-card-editor" onSubmit={e=>{e.preventDefault();void save();}}>
    <ErrorBox message={load.error||error} retry={load.error?load.reload:undefined}/>
    {load.loading?<Loading/>:draft&&<>
      <label className="photo-wall-field" htmlFor={`${editorId}-slogan`}>
-      <span>{t('照片墙标语','Photo wall slogan')}</span>
+      <span>{t('我的足迹介绍','Footprint introduction')}</span>
       <textarea id={`${editorId}-slogan`} rows={2} maxLength={160} value={slogan} disabled={busy}
-       placeholder={t('用一句话介绍你的照片墙','Introduce your photo wall in one line')}
+       placeholder={t('用一句话介绍你的足迹','Introduce your footprints in one line')}
        onChange={event=>setSlogan(event.target.value)}/>
      </label>
      {photos.length>0&&<div className="card-photo-editor-grid" role="region"
@@ -151,7 +151,7 @@ export function ProfileCardsEditor({photoWallEditTarget,onClose,onPublished}:{ph
        void uploadPhotos(files);
       }}/>
      </label>
-    <Button type="submit" busy={busy} disabled={uploading}>{t('保存并更新主页','Save and update profile')}</Button>
+    <Button type="submit" busy={busy} disabled={uploading}>{t('保存','Save')}</Button>
    </>}
   </form>
  </Modal>;

@@ -115,7 +115,9 @@ async function exercise(width,height,mobile){
    await input.fill('');await input.blur();await ime.detach();
   }
   const composer=page.locator('.story-composer-modal'),detail=page.locator('.story-detail-modal');
-  const openEditor=()=>page.getByRole('button',{name:'写手记',exact:true}).click();
+  const editorButton=page.getByRole('button',{name:'写手记',exact:true});
+  await expect(editorButton).toHaveText('');
+  const openEditor=()=>editorButton.click();
   const pickCity=async()=>{
    await composer.getByRole('button',{name:/关于哪个城市/}).click();
    const picker=page.getByRole('dialog',{name:'选择城市',exact:true});
@@ -136,13 +138,16 @@ async function exercise(width,height,mobile){
   const bodyField=composer.getByLabel('正文',{exact:true});
   const publishLayout=await composer.evaluate(el=>{
    const bounds=el.getBoundingClientRect();
-   const dock=el.querySelector('.story-publish-dock').getBoundingClientRect();
+   const writing=el.querySelector('.story-writing').getBoundingClientRect();
    const photos=el.querySelector('.story-add-photo').getBoundingClientRect();
    const publish=el.querySelector('.story-publish-actions > .button').getBoundingClientRect();
-   return {dock:dock.height,photos:photos.height,publish:publish.height,fits:dock.top>=bounds.top&&dock.bottom<=bounds.bottom};
+   return {
+    photos:photos.height,publish:publish.height,
+    fits:photos.top>=bounds.top&&photos.bottom<=writing.top&&writing.bottom<=publish.top&&publish.bottom<=bounds.bottom,
+   };
   });
-  assert.ok(publishLayout.fits&&publishLayout.dock>=160&&publishLayout.photos>=60&&publishLayout.publish>=50,
-   'the taller publish dock fits the composer and provides room for both action rows');
+  assert.ok(publishLayout.fits&&publishLayout.photos>=44&&publishLayout.publish>=50,
+   'photos sit above the writing fields and the publish action fits below them');
   await expect(composer.getByText(/MyMemory/)).toHaveCount(0);
   const checkFixedEditor=async()=>{
    const layout=await composer.evaluate(el=>{
@@ -184,8 +189,11 @@ async function exercise(width,height,mobile){
    await bodyField.fill(longStory);
    await bodyField.blur();
    await bodyField.evaluate(el=>el.scrollTop=0);
-   const editorPositions=()=>composer.evaluate(el=>['.modal-header','input.story-title-input','.story-writing-body'].map(selector=>
-    Math.round(el.querySelector(selector).getBoundingClientRect().top-visualViewport.offsetTop)));
+   const editorSelectors=['.modal-header','.story-editor-photos','.story-title-input','.story-writing-body'];
+   const editorPositions=()=>composer.evaluate((el,selectors)=>selectors.map(selector=>{
+    const bounds=el.querySelector(selector).getBoundingClientRect();
+    return bounds.height===0?null:Math.round(bounds.top);
+   }),editorSelectors);
    const restingPositions=await editorPositions();
    const dockPixels=()=>composer.evaluate(el=>{
     const footer=el.querySelector('.modal-footer').getBoundingClientRect(),frame=el.getBoundingClientRect();
@@ -198,23 +206,66 @@ async function exercise(width,height,mobile){
       el.clientHeight===visualViewport.height);
     }));
    }));
-   // A browser can reject script focus while the native keyboard is closing.
-   // Taps on the real controls must still use the browser's own focus path.
+   const tapNativeField=async(field,position)=>{
+    const previousBounds=await field.evaluate((el,point)=>{
+     delete el.dataset.nativeTap;
+     delete el.dataset.nativeFocusPreview;
+     const eventName=document.activeElement===el?'touchend':'focusin';
+     window.addEventListener(eventName,()=>{
+      const bounds=el.getBoundingClientRect();
+      const preview=el.nextElementSibling;
+      el.dataset.nativeFocusPreview=JSON.stringify({bounds:bounds.toJSON(),
+       transparent:getComputedStyle(el).opacity==='0',
+       textVisible:getComputedStyle(preview).display!=='none'&&preview.textContent===(el.value||el.placeholder),
+       hit:document.elementFromPoint(bounds.left+point.x,bounds.top+point.y)===el});
+     },{once:true});
+     el.addEventListener('click',event=>{
+      el.dataset.nativeTap=String(event.isTrusted&&!event.defaultPrevented);
+     },{once:true});
+     return el.getBoundingClientRect().toJSON();
+    },position);
+    await field.tap({position});
+    await expect(field).toHaveAttribute('data-native-tap','true');
+    await expect(field).toBeFocused();
+    assert.deepEqual(JSON.parse(await field.getAttribute('data-native-focus-preview')),
+     {bounds:previousBounds,transparent:true,textVisible:true,hit:true},'focus preview preserves field geometry and native hit testing');
+    await expect(field).toHaveCSS('opacity','1');
+   };
+   // Script focus can succeed even when WebKit leaves the soft keyboard closed.
+   // Both taps must reach the real control without replacing browser activation.
    const nativeFocus=await page.evaluateHandle(()=>{
     const focus=HTMLElement.prototype.focus;
+    window.scriptedWritingFocus=0;
     HTMLElement.prototype.focus=function(...args){
-     if(!this.matches('.story-writing input,.story-writing textarea'))focus.apply(this,args);
+     if(this.matches('.story-writing input,.story-writing textarea'))window.scriptedWritingFocus++;
+     focus.apply(this,args);
     };
     return focus;
    });
    try{
     const done=composer.getByRole('button',{name:'收起键盘'});
     for(const field of [titleField,bodyField,titleField,bodyField]){
-     await field.tap({position:{x:20,y:12}});
-     await expect(field).toBeFocused({timeout:1000});
-     await resize(330,0,'resize');
+     await tapNativeField(field,{x:20,y:12});
+     await tapNativeField(field,{x:20,y:12});
+     await expect(composer.locator('.story-editor-photos')).toBeVisible();
+     assert.deepEqual(await editorPositions(),restingPositions,'tapping a field keeps the photos and fields in place');
+     assert.equal(await page.evaluate(()=>window.scriptedWritingFocus),0,'opening the keyboard leaves focus up to the browser');
+     await resize(height-12,90,'resize');
+     assert.deepEqual(await editorPositions(),restingPositions,'an early browser offset keeps the editor at the top');
+     // The recording shows minor panning when opening the title and a larger,
+     // sustained offset when reopening the body after dismissing the keyboard.
+     const opening=field===titleField?[[365,20],[335,12],[330,10]]:
+      [[height-100,156],[445,101],[410,92],[390,89]];
+     for(const [visibleHeight,offset] of opening){
+      await resize(visibleHeight,offset,'resize');
+      assert.deepEqual(await editorPositions(),restingPositions,'the keyboard cannot move the header, photos, or writing fields');
+     }
      await expect(done).toBeVisible();
+     await expect(field).toBeFocused();
+     await expect.poll(dockPixels).toBe(0);
      await done.tap();
+     await resize(height-55,field===titleField?12:89,'resize');
+     assert.deepEqual(await editorPositions(),restingPositions,'closing the keyboard keeps the editor at the top');
      await resize(height,0,'resize');
      assert.ok(await editorRestored());
     }
@@ -227,6 +278,8 @@ async function exercise(width,height,mobile){
    await titleField.tap({position:{x:16,y:9}});
    await resize(330,0,'resize');
    await expect(composer.getByRole('button',{name:'收起键盘'})).toBeVisible();
+   await expect(composer.getByRole('button',{name:/添加照片/})).toBeEnabled();
+   assert.deepEqual(await editorPositions(),restingPositions,'opening the keyboard keeps the photo row and text fields in place');
    await bodyField.tap({position:{x:20,y:18}});
    await expect(bodyField).toBeFocused();
    await resize(height,0,'resize');
@@ -260,8 +313,8 @@ async function exercise(width,height,mobile){
    await composer.getByRole('button',{name:'收起键盘'}).tap();
    await resize(height,0,'resize');
    assert.ok(await editorRestored());
-   // WebKit can keep native text focus after dismissing the keyboard. A tap
-   // on the same field must reach that real control without a scripted refocus.
+   // WebKit can keep text focus after dismissal. Reopening must still deliver
+   // a native tap to the same visible control.
    for(const field of [titleField,bodyField]){
     await field.tap({position:{x:16,y:9}});
     await resize(330,0,'resize');
@@ -269,12 +322,9 @@ async function exercise(width,height,mobile){
     await resize(height,0,'resize');
     await expect(composer.getByRole('button',{name:'关闭',exact:true})).toBeVisible();
     await expect(field).toBeFocused();
-    await field.evaluate(el=>el.addEventListener('click',event=>{
-     el.dataset.nativeRetap=String(event.isTrusted&&!event.defaultPrevented);
-    },{once:true}));
     if(field===bodyField)await page.waitForTimeout(950);
-    await field.tap({position:{x:20,y:18}});
-    await expect(field).toHaveAttribute('data-native-retap','true');
+    await tapNativeField(field,{x:20,y:18});
+    assert.deepEqual(await editorPositions(),restingPositions,'reopening the keyboard keeps the draft in place');
     // Wait for the previous animation to expire, then replay a native pan
     // that starts before resize/scroll and does not dispatch another focusin.
     if(field===bodyField){
@@ -311,7 +361,7 @@ async function exercise(width,height,mobile){
    await expect(bodyField).toBeFocused();
    await composer.getByRole('button',{name:'收起键盘'}).tap();
    await resize(height,0,'resize');
-   // The visual viewport can pan before its document-relative offset updates.
+   // A focus offset can arrive before, after, or without the document offset.
    await bodyField.tap({position:{x:20,y:12}});
    assert.ok(await bodyField.evaluate(field=>{
     for(let element=field;element;element=element.parentElement){
@@ -319,14 +369,12 @@ async function exercise(width,height,mobile){
     }
     return true;
    }),'native input has no fixed-position ancestor');
-   for(const [visibleHeight,offset,pageTop,alignedTop] of [
-    [height,0,142,0],[330,0,142,0],[330,142,0,142],[330,-48,-48,0],
-    [330,38,38,38],[330,38,76,38],[330,56,38,56],[330,56,56,56],[330,0,56,0],
+   for(const [visibleHeight,offset,pageTop] of [
+    [height,0,142],[330,0,142],[330,142,0],[330,-48,-48],
+    [330,38,38],[330,38,76],[330,56,38],[330,56,56],[330,0,56],
    ]){
     await resize(visibleHeight,offset,'resize',1,height,pageTop);
-    await expect.poll(()=>composer.locator('.modal-header').evaluate(el=>Math.round(el.getBoundingClientRect().top)),{
-     timeout:1000,message:'the editor follows the visible viewport without waiting for the document offset',
-    }).toBe(alignedTop);
+    await expect.poll(editorPositions,{message:'keyboard focus offsets do not move the editor'}).toEqual(restingPositions);
     await expect(bodyField).toBeFocused();
    }
    await composer.getByRole('button',{name:'收起键盘'}).tap();
@@ -337,10 +385,9 @@ async function exercise(width,height,mobile){
     assert.ok(heightBeforeTouch>120);
     await bodyField.tap({position:{x:20,y:attempt===0?heightBeforeTouch-20:18}});
     await expect(bodyField).toBeFocused();
-    assert.equal(await bodyField.evaluate(el=>el.offsetHeight),heightBeforeTouch,'focusing does not replace or move the textarea');
     await expect.poll(editorPositions).toEqual(restingPositions);
     await resize(height,40,'pending');
-    await expect.poll(editorPositions).toEqual(restingPositions);
+    await expect.poll(()=>composer.locator('.modal-header').evaluate(el=>Math.round(el.getBoundingClientRect().top))).toBe(0);
     let previousBodyHeight=await composer.locator('.story-writing-body').evaluate(el=>el.clientHeight);
     let previousDock=await dockPixels();
     for(const overlap of [35,75,105,150]){
@@ -353,8 +400,9 @@ async function exercise(width,height,mobile){
      previousDock=dock;
      assert.ok(await page.evaluate(()=>{
       const layer=document.querySelector('.story-composer-layer');
+      const frame=layer.querySelector('.story-composer-viewport').getBoundingClientRect();
       const color=getComputedStyle(layer).backgroundColor;
-      return document.elementFromPoint(5,5)===layer&&color!=='rgba(0, 0, 0, 0)'&&color!=='transparent';
+      return document.elementFromPoint(frame.left+5,frame.bottom+1)===layer&&color!=='rgba(0, 0, 0, 0)'&&color!=='transparent';
      }),'the opaque editor backdrop covers the area outside the resized frame');
     }
     await resize(330,55,'resize');
@@ -365,7 +413,7 @@ async function exercise(width,height,mobile){
       layer.style.left=left===null?'':`${left}px`;
       return new Promise(resolve=>requestAnimationFrame(()=>{
        const header=el.querySelector('.modal-header').getBoundingClientRect();
-       resolve([Math.round(header.top-visualViewport.offsetTop),Math.round(header.left-visualViewport.offsetLeft)]);
+       resolve([Math.round(header.top),Math.round(header.left-visualViewport.offsetLeft)]);
       }));
      },[top,left]);
      // The native layout origin can move even with unchanged visual viewport metrics.
@@ -374,7 +422,7 @@ async function exercise(width,height,mobile){
      }
     }
     await expect(composer.getByRole('button',{name:'收起键盘'})).toBeVisible();
-    await expect.poll(()=>bodyField.evaluate(el=>el.offsetHeight)).toBeGreaterThan(72);
+    await expect.poll(()=>bodyField.evaluate(el=>el.offsetHeight)).toBeGreaterThanOrEqual(44);
     await expect.poll(editorPositions).toEqual(restingPositions);
     await checkFixedEditor();
     if(attempt===1)await bodyField.blur();
@@ -398,8 +446,13 @@ async function exercise(width,height,mobile){
    await titleField.tap({position:{x:16,y:9}});
    for(const [h,y,event,scale] of [[350,0,'resize',1],[350,65,'scroll',1],[240,65,'resize',1.15]]){
     await resize(h,y,event,scale);
-    await expect.poll(()=>composer.locator('.modal-header').evaluate(el=>Math.round(el.getBoundingClientRect().top))).toBe(y);
-    await expect.poll(editorPositions,{message:'opening the keyboard keeps the heading and text fields in place'}).toEqual(restingPositions);
+    await expect.poll(()=>composer.locator('.modal-header').evaluate(el=>Math.round(el.getBoundingClientRect().top))).toBe(scale===1?0:y);
+    const photos=composer.locator('.story-editor-photos');
+    if(h===240)await expect(photos).toBeHidden();
+    else{
+     await expect(photos).toBeVisible();
+     await expect.poll(editorPositions).toEqual(restingPositions);
+    }
     await expect.poll(dockPixels).toBe(0);
     await expect(composer.getByRole('button',{name:'收起键盘'})).toBeVisible();
     await expect(composer.locator('.story-publish-dock')).toHaveAttribute('inert','');
@@ -418,15 +471,14 @@ async function exercise(width,height,mobile){
    const initialPositions=await editorPositions();
    // A real tap transfers focus directly between fields with the keyboard
    // already open. Observe the editor position throughout the handoff.
-   await composer.evaluate(el=>{
-    const selectors=['.modal-header','input.story-title-input','.story-writing-body'];
+   await composer.evaluate((el,selectors)=>{
     window.editorFrames=[];
     const sample=()=>{
-     window.editorFrames.push(selectors.map(q=>Math.round(el.querySelector(q).getBoundingClientRect().top-visualViewport.offsetTop)));
+     window.editorFrames.push(selectors.map(q=>Math.round(el.querySelector(q).getBoundingClientRect().top)));
      window.editorFrame=requestAnimationFrame(sample);
     };
     sample();
-   });
+   },editorSelectors);
    for(const [field,h] of [[bodyField,350],[titleField,300]]){
     await field.tap({position:{x:16,y:9}});
     await expect(field).toBeFocused();
@@ -457,12 +509,10 @@ async function exercise(width,height,mobile){
     await field.tap({position:{x:4,y:9}});
     await expect(field).toBeFocused();
     if(field===titleField)assert.equal(await field.evaluate(el=>el.selectionStart),0,'a tap still places the title caret');
-    for(const [top,pageTop,event] of [[48,0,'scroll'],[27,48,'pending'],[8,27,'scroll'],[0,8,'pending'],[0,0,'scroll']]){
+    for(const [top,pageTop,event] of [[48,0,'scroll'],[35,48,'pending'],[8,35,'scroll'],[0,8,'pending'],[0,0,'scroll']]){
      await resize(300,top,event,1,300,pageTop);
-     const frame=await composer.evaluate(el=>new Promise(resolve=>requestAnimationFrame(()=>{
-      resolve(['.modal-header','input.story-title-input','.story-writing-body'].map(selector=>
-       Math.round(el.querySelector(selector).getBoundingClientRect().top-visualViewport.offsetTop)));
-     })));
+     await page.evaluate(()=>new Promise(requestAnimationFrame));
+     const frame=await editorPositions();
      assert.deepEqual(frame,initialPositions,'a delayed page offset moved the heading or a writing field');
      assert.equal(await dockPixels(),0,'switching fields keeps the publish dock behind the keyboard');
     }

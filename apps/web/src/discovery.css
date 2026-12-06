@@ -419,14 +419,14 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
  :root[data-soft-keyboard] .mobile-app>.tab-panel:has(.conversation-search:focus-within){height:100%}
 }
 @media (max-width:800px), (pointer:coarse) and (max-height:540px){
- :is(html,body):has(.keyboard-form:not([hidden]),.service-cities-page,.life-puzzle-story[open]){
+ :is(html,body):has(.keyboard-form:not([hidden]),.service-cities-page){
   overflow:clip;
   overscroll-behavior:none;
  }
  /* A document-positioned frame avoids WebKit moving a fixed or composited
     ancestor separately from the keyboard. Layout containment keeps in-app
     dialogs attached to this frame without applying a transform. */
- :root:has(.keyboard-form:not([hidden]),.service-cities-page,.life-puzzle-story[open]):not(:has(.story-composer-layer)) .app-shell{
+ :root:has(.keyboard-form:not([hidden]),.service-cities-page):not(:has(.story-composer-layer)) .app-shell{
   position:absolute;
   top:var(--app-viewport-page-top,0px);
   height:var(--app-editor-frame-height,var(--app-height,100dvh));
@@ -434,7 +434,7 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
  :root:has(.profile-editor-backdrop:not([hidden])) .app-shell{
   --app-editor-frame-height:var(--app-resting-height,100dvh);
  }
- :root:has(.keyboard-form:not([hidden]),.service-cities-page,.life-puzzle-story[open]):not(:has(.story-composer-layer)) .mobile-app{
+ :root:has(.keyboard-form:not([hidden]),.service-cities-page):not(:has(.story-composer-layer)) .mobile-app{
   transform:none;
   contain:layout;
   overflow:clip;

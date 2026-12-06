@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal,flushSync} from 'react-dom';
-import { ArrowRight, Bookmark, Check, ChevronLeft, ChevronRight, Forward, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Plus, Search, Send, Trash2, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Forward, Flag, Heart, ImagePlus, Layers2, MapPin, MessageCircle, PenLine, Plus, Search, Send, Star, Trash2, X } from 'lucide-react';
 import type { ConversationMember, Page, Place, Post, PostComment, PostCommentsPage, User } from '@yotrip/contracts';
 import { ApiError, api, send, upload } from './api';
 import { CityPicker } from './CityPicker';
@@ -62,11 +62,14 @@ export function Stories({city,onClose,userId,initialStory,active=true}:StoriesPr
   searchInput.current?.blur();
  };
  const openComposer=()=>{if(requireAuth(()=>setCompose(true)))setCompose(true);};
+ const composeLabel=t('写手记','Write a story');
  const title=community?t('社区','Community'):city?t('城市手记','City stories'):ownJournal?t('我发布的手记','My published stories'):t('旅行手记','Travel journal');
  return <section className={`stories-page paper-page${community?' community-feed':''}`}>
   <PageHeader title={title} back={onClose}
    subtitle={city&&<span className="story-location"><MapPin size={14} aria-hidden="true"/>{city.name[locale]}</span>}
-   actions={<Button onClick={openComposer}><PenLine size={17}/>{t('写手记','Write a story')}</Button>}/>
+   actions={<Button className={community?'story-compose-button':undefined} aria-label={community?composeLabel:undefined} onClick={openComposer}>
+    <PenLine size={community?19:17} aria-hidden="true"/>{!community&&composeLabel}
+   </Button>}/>
   {community&&<form role="search" className="community-search" onSubmit={e=>{e.preventDefault();if(!composing.current)submitSearch();}}>
    <input ref={searchInput} type="search" enterKeyHint="search" aria-label={t('搜索社区手记','Search community stories')}
     placeholder={t('搜索手记标题、作者或地区','Search by title, author or place')} maxLength={160} value={input}
@@ -226,6 +229,7 @@ function useStoryKeyboard(active=true,{composerLayer,readerLayer}:{
   const surface=layer??readerLayer?.current??shell;
   const viewport=window.visualViewport;
   if(!active||!surface||!viewport)return;
+  const webkitTouch=navigator.maxTouchPoints>0&&CSS.supports('-webkit-touch-callout','none');
   const keyboard=(navigator as Navigator & {virtualKeyboard?:EventTarget & {boundingRect:DOMRectReadOnly}}).virtualKeyboard;
   let layoutWidth=window.innerWidth;
   let restingHeight=viewport.height*viewport.scale;
@@ -239,10 +243,13 @@ function useStoryKeyboard(active=true,{composerLayer,readerLayer}:{
   const viewportOrigin=()=>{
    const offsetTop=Math.max(0,viewport.offsetTop),offsetLeft=Math.max(0,viewport.offsetLeft);
    if(!layer)return [offsetTop,offsetLeft] as const;
-   // Both positions use layout-viewport coordinates. WebKit can pan that
-   // viewport before updating pageTop or delivering the scroll event.
    const {top,left}=layer.getBoundingClientRect();
-   return [offsetTop-top,offsetLeft-left] as const;
+   // At normal zoom, keep the iOS editor at the top of the page. Applying
+   // WebKit's keyboard focus offset also moves the focused field down again.
+   if(webkitTouch&&viewport.scale===1)return [-top,offsetLeft-left] as const;
+   // During the keyboard animation the offset can arrive before the new height.
+   const maxPan=Math.max(0,Math.max(restingHeight,window.innerHeight)/viewport.scale-viewport.height);
+   return [Math.min(offsetTop,maxPan)-top,offsetLeft-left] as const;
   };
   const sync=(viewportSettled=false,[top,left]=viewportOrigin())=>{
    // Normalize pinch zoom. Some keyboards resize both viewports, others only the visual one.
@@ -305,6 +312,38 @@ function useStoryKeyboard(active=true,{composerLayer,readerLayer}:{
   // During native keyboard animations WebKit can change the visible area
   // several frames before delivering its scroll/resize notification.
   let focusFrame=0;
+  let photoFrame=0;
+  let fieldPaintFrame=0;
+  let fieldWithPreview:HTMLInputElement|HTMLTextAreaElement|undefined;
+  let heldPhotoPointer:number|undefined;
+  const restoreFieldPaint=()=>{
+   cancelAnimationFrame(fieldPaintFrame);
+   if(fieldWithPreview)delete fieldWithPreview.dataset.focusPreview;
+   fieldWithPreview=undefined;
+  };
+  const prepareFieldPaint=(event:FocusEvent|TouchEvent)=>{
+   if(!webkitTouch||viewport.scale!==1||composerHeight!==undefined)return;
+   const field=event.target;
+   if(!(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement)||
+    !field.matches(storyWritingFields)||field.disabled||field.readOnly)return;
+   // Dismissing the iOS keyboard can leave focus on the field, in which
+   // case tapping it again won't dispatch another focus event.
+   if('touches' in event&&(field!==document.activeElement||event.touches.length))return;
+   const preview=field.nextElementSibling;
+   if(!(preview instanceof HTMLElement)||!preview.classList.contains('story-writing-preview'))return;
+   restoreFieldPaint();
+   // WebKit can pan the page while it reveals a newly focused control.
+   // Briefly suppress the control's paint while keeping its native hit area.
+   const {scrollLeft,scrollTop}=field;
+   preview.textContent=field.value||field.placeholder;
+   field.dataset.focusPreview='';
+   preview.scrollLeft=scrollLeft;
+   preview.scrollTop=scrollTop;
+   fieldWithPreview=field;
+   fieldPaintFrame=requestAnimationFrame(()=>{
+    fieldPaintFrame=requestAnimationFrame(restoreFieldPaint);
+   });
+  };
   const followViewport=(measureFirst=false)=>{
    cancelAnimationFrame(focusFrame);
    const until=performance.now()+900;
@@ -342,7 +381,19 @@ function useStoryKeyboard(active=true,{composerLayer,readerLayer}:{
   };
   const beforeWritingTap=(event:PointerEvent)=>{
    // Native dismissal can leave the field focused, so a tap may not fire focusin.
-   if(event.target instanceof Element&&event.target.matches(storyWritingFields))followViewport(true);
+   if(!(event.target instanceof Element)||!event.target.matches(storyWritingFields))return;
+   // Keep the fields under the finger if the keyboard closes mid-tap.
+   if(layer&&event.pointerType==='touch'&&layer.querySelector('.story-editor-photos')?.getClientRects().length===0){
+    cancelAnimationFrame(photoFrame);
+    heldPhotoPointer=event.pointerId;
+    layer.dataset.holdPhotos='';
+   }
+   followViewport(true);
+  };
+  const afterWritingTap=(event:PointerEvent)=>{
+   if(!layer||event.pointerId!==heldPhotoPointer)return;
+   heldPhotoPointer=undefined;
+   photoFrame=requestAnimationFrame(()=>delete layer.dataset.holdPhotos);
   };
   onFinishTyping.current=()=>{
    fieldHandoffUntil=0;
@@ -355,6 +406,12 @@ function useStoryKeyboard(active=true,{composerLayer,readerLayer}:{
   window.addEventListener('resize',onViewportChange);
   if(layer)window.addEventListener('scroll',onViewportChange);
   layer?.addEventListener('pointerdown',beforeWritingTap);
+  if(layer){
+   layer.addEventListener('focus',prepareFieldPaint,true);
+   layer.addEventListener('touchend',prepareFieldPaint,{passive:true});
+   window.addEventListener('pointerup',afterWritingTap,true);
+   window.addEventListener('pointercancel',afterWritingTap,true);
+  }
   surface.addEventListener('focusin',afterFocus);
   surface.addEventListener('focusout',afterFocus);
   return ()=>{
@@ -366,7 +423,16 @@ function useStoryKeyboard(active=true,{composerLayer,readerLayer}:{
    window.removeEventListener('resize',onViewportChange);
    if(layer)window.removeEventListener('scroll',onViewportChange);
    layer?.removeEventListener('pointerdown',beforeWritingTap);
+   if(layer){
+    layer.removeEventListener('focus',prepareFieldPaint,true);
+    layer.removeEventListener('touchend',prepareFieldPaint);
+    window.removeEventListener('pointerup',afterWritingTap,true);
+    window.removeEventListener('pointercancel',afterWritingTap,true);
+    delete layer.dataset.holdPhotos;
+   }
    cancelAnimationFrame(focusFrame);
+   cancelAnimationFrame(photoFrame);
+   restoreFieldPaint();
    surface.removeEventListener('focusin',afterFocus);
    surface.removeEventListener('focusout',afterFocus);
    surface.style.removeProperty(layer?'--story-composer-overlap':'--story-reader-height');
@@ -391,6 +457,7 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
  },[]);
  const [writingField,setWritingField]=useState<'title'|'body'>('title');
  const writing=useRef<HTMLDivElement>(null);
+ const webkitTouch=navigator.maxTouchPoints>0&&CSS.supports('-webkit-touch-callout','none');
  const cityFieldId=useId();
  const [choosingCity,setChoosingCity]=useState(false);
  const [pickedCity,setPickedCity]=useState<Place>();
@@ -468,8 +535,12 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
    </button>}
   </div>
  </div>;
- const footer=<div className="story-publish-dock" ref={publishDock} inert={keyboardOpen}>
-  <section className="story-editor-photos" aria-label={t('手记照片','Story photos')}>
+ const finishTyping=()=>{
+  const field=document.activeElement;
+  if(field instanceof HTMLElement&&writing.current?.contains(field))field.blur();
+  onFinishTyping.current?.();
+ };
+ const photos=<section className="story-editor-photos" aria-label={t('手记照片','Story photos')}>
    {images.length>0&&<div className="story-editor-photo-heading"><span>{t('手记照片','Story photos')}</span><span>{images.length} / {photoLimit}</span></div>}
    <div className="story-photo-strip" ref={photoStrip} aria-busy={uploading}>
     {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-thumb">
@@ -477,30 +548,26 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
      <button className="story-remove-photo" type="button" disabled={busy||uploading} aria-label={t(`移除照片 ${index+1}`,`Remove photo ${index+1}`)} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}><X size={15}/></button>
      {index===0?<span className="story-cover-label">{t('封面','Cover')}</span>:<button type="button" className="story-set-cover" disabled={busy||uploading} aria-label={t(`将照片 ${index+1} 设为封面`,`Use photo ${index+1} as cover`)} onClick={()=>setImages(current=>[current[index],...current.filter((_,i)=>i!==index)])}>{t('设为封面','Set cover')}</button>}
     </div>)}
-    {images.length<photoLimit&&<button type="button" className="story-add-photo" disabled={busy||uploading} onClick={()=>fileInput.current?.click()}>
+    {images.length<photoLimit&&<button type="button" className="story-add-photo" disabled={busy||uploading} onClick={()=>{finishTyping();fileInput.current?.click();}}>
      <span className="story-add-icon" aria-hidden="true"><ImagePlus size={19}/></span>
      <span className="story-add-photo-label">{uploading?t('上传中…','Uploading…'):t('添加照片','Add photos')}{images.length===0&&<small>{t('最多 9 张，首张为封面','Up to 9. First photo is the cover.')}</small>}</span>
      {images.length===0&&!uploading&&<Plus className="story-add-photo-plus" size={17} aria-hidden="true"/>}
     </button>}
    </div>
    <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy||uploading||images.length>=photoLimit} onChange={addPhotos}/>
-  </section>
+ </section>;
+ const footer=<div className="story-publish-dock" ref={publishDock} inert={keyboardOpen}>
   <div className="story-publish-actions">{cityControl}<Button type="button" busy={busy} disabled={uploading||!cityId||!title.trim()||!body.trim()} onClick={()=>void submit()}>
    {post?t('保存修改','Save changes'):t('发布手记','Publish')}<ArrowRight size={16} aria-hidden="true"/>
   </Button></div>
  </div>;
  const editorTitle=post?t('编辑手记','Edit story'):t('写手记','Write a story');
- const finishTyping=()=>{
-  const field=document.activeElement;
-  if(field instanceof HTMLElement&&writing.current?.contains(field))field.blur();
-  onFinishTyping.current?.();
- };
- const switchWritingField=(event:React.MouseEvent<HTMLDivElement>)=>{
-  const next=event.target,previous=document.activeElement;
-  if(!keyboardOpen||event.button!==0||next===previous||!previous?.matches(storyWritingFields))return;
+ const focusWritingField=(event:React.MouseEvent<HTMLDivElement>)=>{
+  const next=event.target;
+  // Native taps must open the keyboard, including when a dismissed keyboard
+  // leaves the field focused. Only assist handoffs within an open keyboard.
+  if(!webkitTouch||!keyboardOpen||event.button!==0||next===document.activeElement)return;
   if(!(next instanceof HTMLInputElement||next instanceof HTMLTextAreaElement)||!next.matches(storyWritingFields))return;
-  if(!navigator.maxTouchPoints||!CSS.supports('-webkit-touch-callout','none'))return;
-  // Skip WebKit's focus scroll during a handoff. The tap still places the caret.
   next.focus({preventScroll:true});
  };
  const editor=<div ref={composerLayer} className={`story-window story-composer-layer${inProfile?' profile-story-window':''}`} data-writing={keyboardOpen||undefined}>
@@ -509,13 +576,18 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
   headerAction={keyboardOpen?<button type="button" className="story-finish-typing" aria-label={t('收起键盘','Dismiss keyboard')}
    onMouseDown={e=>e.preventDefault()} onClick={finishTyping}><Check size={15} aria-hidden="true"/>{t('完成','Done')}</button>:undefined} onClose={requestClose} inert={confirmDiscard||choosingCity} className="story-composer-modal" footer={footer}>
   <div className="story-editor">
-   <div className="story-writing" ref={writing} onMouseDown={switchWritingField}>
-    <input className="story-title-input" aria-label={t('标题','Title')} onFocus={()=>setWritingField('title')} placeholder={t('给手记起个标题','Give your story a title')}
-     value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} disabled={busy} required/>
+   {photos}
+   <div className="story-writing" ref={writing} onMouseDown={focusWritingField}>
+    <div className="story-writing-title">
+     <input className="story-title-input" aria-label={t('标题','Title')} onFocus={()=>setWritingField('title')} placeholder={t('给手记起个标题','Give your story a title')}
+      value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} disabled={busy} required/>
+     <div className="story-writing-preview" aria-hidden="true"/>
+    </div>
     <div className="story-writing-body">
      <textarea aria-label={t('正文','Story')} onFocus={()=>setWritingField('body')}
       placeholder={t('写下旅途中想记住的事…','What do you want to remember about this trip?')}
       value={body} onChange={e=>setBody(e.target.value)} rows={6} maxLength={15000} disabled={busy} required/>
+     <div className="story-writing-preview" aria-hidden="true"/>
     </div>
     <div className="story-writing-count" aria-hidden={!keyboardOpen}><span>{writingField==='title'?t('标题','Title'):t('正文','Story')}</span>
      {writingField==='title'?title.length:body.length} / {writingField==='title'?'160':'15,000'}</div>
@@ -680,7 +752,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  useLayoutEffect(()=>{if(details.data)onPostLoaded(details.data);},[details.data,onPostLoaded]);
  const commentsPath=path+'/comments';
  const comments=useLoad(()=>api<PostCommentsPage>(commentsPath),[postId,user?.id]);
- const commentCountId=useId(),commentsHeadingId=useId();
+ const saveCountId=useId(),commentCountId=useId(),commentsHeadingId=useId();
  const [olderComments,setOlderComments]=useState<Page<PostComment>|null>(null);
  const [olderError,setOlderError]=useState(''),[olderBusy,setOlderBusy]=useState(false);
  const olderLoading=useRef(false),savingComment=useRef(false),requests=useCreationRequests();
@@ -838,16 +910,20 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    <button className="story-detail-like" aria-label={t('喜欢','Like')} aria-pressed={!!reaction.liked} disabled={liking||(inProfile&&!!user&&details.loading)} onClick={()=>onLike(reaction)}>
     <Heart size={20} fill={reaction.liked?'currentColor':'none'}/>{reaction.likes}
    </button>
-   {post.saved!==undefined&&<IconButton className="story-detail-save" label={post.saved?t('取消收藏','Remove from saved stories'):t('收藏手记','Save story')}
-    aria-pressed={post.saved} disabled={savingPost} onClick={async()=>{
+   {post.saved!==undefined&&<button type="button" className="story-detail-save"
+    aria-label={post.saved?t('取消收藏','Remove from saved stories'):t('收藏手记','Save story')}
+    aria-pressed={post.saved} aria-describedby={post.saves!==undefined?saveCountId:undefined} disabled={savingPost} onClick={async()=>{
      if(savingPost||!requireAuth())return;
      setSavingPost(true);
      try{
-      const {saved}=await send<{saved:boolean}>(path+'/save',undefined,post.saved?'DELETE':'PUT');
-      details.setData(current=>({...current??post,saved}));
+      const {saved,saves}=await send<{saved:boolean;saves?:number}>(path+'/save',undefined,post.saved?'DELETE':'PUT');
+      details.setData(current=>({...current??post,saved,saves:saves??(current??post).saves}));
      }catch(e){toast(errorMessage(e),'error');}
      finally{setSavingPost(false);}
-    }}><Bookmark size={19} fill={post.saved?'currentColor':'none'}/></IconButton>}
+    }}>
+    <Star size={19} aria-hidden="true" fill={post.saved?'currentColor':'none'}/>
+    {post.saves!==undefined&&<span id={saveCountId}>{post.saves}</span>}
+   </button>}
    <button type="button" className="story-detail-comments" aria-label={t('评论','Comments')}
     aria-describedby={comments.data&&!comments.error?commentCountId:undefined} onClick={showComments}>
     <MessageCircle size={20} aria-hidden="true"/>

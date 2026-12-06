@@ -17,8 +17,8 @@ function useDialogPointer(onClose:()=>void):HTMLAttributes<HTMLDivElement>{
 }
 export function Button({children,kind='primary',busy=false,...props}:ButtonHTMLAttributes<HTMLButtonElement>&{kind?:'primary'|'secondary'|'ghost'|'danger';busy?:boolean}){return <button {...props} className={`button ${kind} ${props.className||''}`} disabled={props.disabled||busy}>{busy&&<EarthSpinner small/>}{children}</button>;}
 export type SaveClearAction='save'|'clear';
-export function SaveClearButtons({pending,saveDisabled,onSave,onClear}:{
- pending:SaveClearAction|null;saveDisabled?:boolean;onSave?:()=>void;onClear:()=>void;
+export function SaveClearButtons({pending,saveDisabled,onSave,onClear,clearLabel}:{
+ pending:SaveClearAction|null;saveDisabled?:boolean;onSave?:()=>void;onClear:()=>void;clearLabel?:string;
 }){
  const {t}=useApp();
  return <div className="form-columns">
@@ -26,7 +26,7 @@ export function SaveClearButtons({pending,saveDisabled,onSave,onClear}:{
    {t('保存','Save')}
   </Button>
   <Button type="button" kind="secondary" busy={pending==='clear'} disabled={!!pending} onClick={onClear}>
-   {t('清空资料','Clear details')}
+   {clearLabel??t('清空资料','Clear details')}
   </Button>
  </div>;
 }

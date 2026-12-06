@@ -6,7 +6,7 @@ const browser=await (useWebKit?webkit.launch():chromium.launch({args:['--no-prox
 const city={id:'city-paris',name:{en:'Paris',zh:'巴黎'}};
 const image='/api/v1/fixture/landmark.svg';
 const user={id:'older-profile',name:'旧账号',avatar:'',role:'user',bio:'我喜欢在河边散步。',cityIds:[city.id],tags:['城市漫步 City walks']};
-const demo={...user,id:'city-local-0123456789abcdef0123456789abcdef-1',name:'演示当地人',
+const demo={...user,id:'city-local-0123456789abcdef0123456789abcdef-1',name:'演示当地人',avatar:image,
  bio:'我的城市是巴黎。我喜欢在河边散步。',signature:'从街角认识巴黎',providerStatus:'none',
  accountType:'individual',priceRange:{min:80,max:120,currency:'CNY',unit:'day'},
  gender:'female',age:28,experienceYears:5,languages:['English'],quote:'含交通',rating:4.5};
@@ -60,6 +60,7 @@ try{
  await openProfile(legacyStory);
  await expect(profile.locator('[data-profile-chip="age"]')).toHaveCount(0);
  await expect(profile.locator('.profile-signature')).toHaveCount(0);
+ await expect(profile.locator('.profile-identity-copy h2 + .identity-badges')).toHaveText('旅行者');
  await expect(profile.locator('.life-puzzle-bio p')).toHaveText(user.bio);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1']);
  await expect(profile.getByRole('heading',{name:'我的爱好'})).toBeVisible();
@@ -101,12 +102,17 @@ try{
  await expect(latest).toBeFocused();
 
  await openProfile(demoStory);
+ await expect(profile.locator('[data-profile-chip]').first()).toHaveAttribute('data-profile-chip','cities');
  await expect(profile.locator('[data-profile-chip="gender"] + [data-profile-chip="age"]')).toHaveText('28 岁');
- await expect(profile.getByText('演示账号',{exact:true})).toBeVisible();
+ await expect(profile.locator('.profile-signature + .identity-badges')).toHaveText('演示账号');
  await expect(profile.locator('.profile-signature')).toHaveText(demo.signature);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['1','1','4.5']);
  await expect(profile.getByRole('heading',{name:'我的足迹'})).toBeVisible();
  await expect(profile.locator('.photo-wall-image')).toHaveCount(1);
+ await profile.locator('.profile-portrait').tap();
+ await profile.locator('.photo-wall').getByRole('img',{name:'照片 1',exact:true}).tap();
+ await expect(page.getByRole('dialog',{name:'我的照片',exact:true})).toHaveCount(0);
+ await expect(profile.getByRole('heading',{name:'我的足迹'})).toBeVisible();
  await expect(profile.locator('.life-puzzle-viewport svg image')).toHaveCount(1);
  await expect(profile.getByText('照片说明',{exact:true})).toHaveCount(0);
  await expect(profile.locator('.profile-block-grid')).toHaveCount(0);
@@ -115,8 +121,9 @@ try{
  demoLayout={...demoLayout,blocks:[...demoLayout.blocks,{id:'life-puzzle',type:'gallery',span:2,size:'expanded',refs:[image],
   content:JSON.stringify([{id:'current-piece',caption:'新拼图的照片配文。'}])}]};
  await openProfile(demoStory);
- await profile.getByText('照片说明',{exact:true}).click();
- await expect(profile.getByText('新拼图的照片配文。')).toBeVisible();
+ await expect(profile.locator('.life-puzzle-viewport svg image')).toHaveCount(1);
+ await expect(profile.getByText('照片说明',{exact:true})).toHaveCount(0);
+ await expect(profile.getByText('新拼图的照片配文。')).toHaveCount(0);
  await expect(profile.getByText('桥下还有积水。')).toHaveCount(0);
 
  for(const status of ['pending','rejected','approved','none']){

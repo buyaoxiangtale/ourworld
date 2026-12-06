@@ -9,7 +9,7 @@ export function SlidePresence({children}:{children:ReactNode}){
  const current=useRef(children);current.current=children;
  if(children&&children!==retained)setRetained(children);
  if(!children&&retained&&!closing)setClosing(true);
- // Reopening before exit finishes starts a fresh editor or photo viewer.
+ // Reopening before exit finishes starts a fresh overlay.
  if(children&&closing){setClosing(false);setGeneration(value=>value+1);}
  const onExited=useCallback(()=>{if(!current.current)setRetained(null);},[]);
  return <SlideExitContext.Provider value={{exiting:!children&&!!retained,onExited}}><Fragment key={generation}>{children||retained}</Fragment></SlideExitContext.Provider>;
@@ -23,7 +23,7 @@ export function useSlideExit(root:RefObject<HTMLElement|null>){
  const presence=useContext(SlideExitContext),exiting=presence?.exiting,onExited=presence?.onExited;
  useLayoutEffect(()=>{
   const element=root.current;
-  if(!exiting||!onExited||!element||!element.matches('.bottom-sheet,.service-cities-page,.profile-photo-viewer,.public-profile-shell,.country-cities-page'))return;
+  if(!exiting||!onExited||!element||!element.matches('.bottom-sheet,.service-cities-page,.public-profile-shell,.country-cities-page'))return;
   if(!element.getClientRects().length||matchMedia('(prefers-reduced-motion: reduce)').matches){onExited();return;}
   const style=getComputedStyle(element),sheet=element.matches('.bottom-sheet');
   const property=sheet?'transform':'translate',from=style.getPropertyValue(property);

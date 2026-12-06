@@ -1,10 +1,11 @@
 import {useState} from 'react';
+import {createPortal} from 'react-dom';
 import {ArrowLeft,Check,Languages,Search,X} from 'lucide-react';
 import type {User} from '@yotrip/contracts';
 import {getSession,send,setSession} from '../../api';
 import {errorMessage} from '../../hooks';
 import {useDialogFocus} from '../../useDialogFocus';
-import {Empty,ErrorBox,IconButton,ProfileEditorBackdrop,SaveClearButtons,type SaveClearAction} from '../../ui';
+import {Empty,ErrorBox,IconButton,SaveClearButtons,type SaveClearAction} from '../../ui';
 import {useApp} from '../../context';
 
 const languages=[
@@ -36,7 +37,7 @@ export const selectedServiceLanguages=(values:string[])=>[...new Set(values.map(
 export const serviceLanguagesText=(values:string[],locale:'zh'|'en')=>selectedServiceLanguages(values).map(value=>languages.find(language=>language.value===value)?.[locale]||value).join(' / ');
 
 export function ServiceLanguagesPage({initialUser,onClose,onDone}:{initialUser?:User;onClose:()=>void;onDone:()=>void}){
- const {t,locale,user,toast}=useApp();const initial=initialUser||user;
+ const {t,locale,user,appViewport}=useApp();const initial=initialUser||user;
  const [selected,setSelected]=useState(()=>selectedServiceLanguages(initial?.languages||[]));
  const [options]=useState(()=>[...languages,...selected.filter(value=>!languages.some(language=>language.value===value)).map(value=>({value,zh:value,en:value,aliases:[]}))]);
  const [search,setSearch]=useState('');const [pending,setPending]=useState<SaveClearAction|null>(null);const [error,setError]=useState('');
@@ -55,12 +56,11 @@ export function ServiceLanguagesPage({initialUser,onClose,onDone}:{initialUser?:
    const current=getSession();
    if(current?.clientId!==session.clientId||current?.user.id!==session.user.id)return;
    setSession({...current,user:updated});
-   toast(clear?t('服务语言已清空','Service languages cleared'):t('服务语言已更新','Service languages updated'));
    onDone();
   }catch(cause){setError(errorMessage(cause));}
   finally{setPending(null);}
  };
- return <ProfileEditorBackdrop onClose={close}><section ref={focus} className="service-cities-page service-languages-page profile-editor-picker" role="dialog" aria-modal="true" aria-label={t('服务语言','Service languages')}>
+ return createPortal(<section ref={focus} className="service-cities-page service-languages-page" role="dialog" aria-modal="true" aria-label={t('服务语言','Service languages')}>
   <header className="service-cities-header"><IconButton label={t('返回','Back')} disabled={busy} onClick={close}><ArrowLeft size={22}/></IconButton><div><h2>{t('服务语言','Service languages')}</h2><span>{t('选择你可以提供服务的语言，最多 12 种','Choose up to 12 languages for your services')}</span></div></header>
   <div className="service-cities-search"><Search size={19}/><input type="search" aria-label={t('搜索服务语言','Search service languages')} placeholder={t('搜索语言、英文名或别名','Search languages or aliases')} value={search} disabled={busy} onChange={event=>setSearch(event.target.value)}/>{search&&<IconButton label={t('清空搜索','Clear search')} disabled={busy} onClick={()=>setSearch('')}><X size={17}/></IconButton>}</div>
   {selected.length>0&&<div className="service-cities-selected" aria-label={t('已选语言','Selected languages')}>{selected.map(value=>{const label=options.find(language=>language.value===value)?.[locale]||value;return <button type="button" key={value} disabled={busy} onClick={()=>toggle(value)} aria-label={t('移除语言','Remove language')+' '+label}>{label}<X size={13}/></button>;})}</div>}
@@ -68,7 +68,7 @@ export function ServiceLanguagesPage({initialUser,onClose,onDone}:{initialUser?:
   <ErrorBox message={error}/>
   <div className="service-cities-list" tabIndex={0}>{filtered.length?filtered.map(language=>{const checked=selected.includes(language.value);return <button type="button" className="service-city-row" role="checkbox" key={language.value} aria-label={language[locale]} aria-checked={checked} disabled={busy||!checked&&selected.length>=12} onClick={()=>toggle(language.value)}><span className="service-city-mark"><Languages size={19}/></span><span className="service-city-copy"><strong>{language[locale]}</strong><small>{locale==='zh'?language.en:language.value}</small></span><span className={`service-city-check ${checked?'is-selected':''}`}>{checked&&<Check size={16}/>}</span></button>;}):<Empty title={t('未找到语言','No languages found')} description={t('试试语言的中文名、英文名或别名。','Try a language name or alias.')}/>}</div>
   <footer className="service-cities-footer">
-   <SaveClearButtons pending={pending} onSave={()=>void save('save')} onClear={()=>void save('clear')}/>
+   <SaveClearButtons pending={pending} onSave={()=>void save('save')} onClear={()=>void save('clear')} clearLabel={t('清空','Clear')}/>
   </footer>
- </section></ProfileEditorBackdrop>;
+ </section>,appViewport.current??document.body);
 }

@@ -1,6 +1,6 @@
 # YoTrip API v1 — integration contract
 
-## 学校学历与服务城市
+## 学校学历与所在城市
 
 `User` 包含可选 `school`（最长 120 字符）与 `educationLevel`（`high-school`、`vocational`、`associate`、`bachelor`、`master`、`doctorate`、`other`）。`PATCH /me` 支持独立更新这两个字段，传 `null` 清除；公开个人资料和本人资料均返回已填写值。数据库迁移为 `003_profile_education.sql`，可重复执行。
 
@@ -8,7 +8,7 @@
 
 `User.age` 是可选的公开资料字段，取 1 到 120 的整数。通过 `PATCH /me {age}` 单独更新，传 `null` 清除。未填写时，本人资料返回 `null`，访客资料省略该字段。
 
-服务城市从独立搜索列表选择，通过 `PATCH /me {cityIds: [...]}` 保存，最多 50 个有效城市 ID，可传空数组清除。常规个人资料表单不再提交 `cityIds`，避免覆盖独立城市页的更新。学校学历保存同样只提交自身字段。
+所在城市从独立搜索列表选择，通过 `PATCH /me {cityIds: [...]}` 保存，最多 50 个有效城市 ID，可传空数组清除。常规个人资料表单不再提交 `cityIds`，避免覆盖独立城市页的更新。学校学历保存同样只提交自身字段。
 
 `GET /places` 支持 `limit`（1–250，默认 250）和 `offset`（默认 0）参数，响应为 `{items: Place[], nextOffset: number|null}`；`nextOffset=null` 表示已读完。空查询按地点类型、英文名和 ID 排序。关键词查询会归一化全半角和大小写，按空白或逗号拆词，每个词均须命中地点名称、别名或所属地。精确名称、精确别名、前缀和子串依次优先，同级结果按地点类型、英文名和 ID 稳定排序。城市选择器读取 `kind=city` 全部分页，并读取国家名称用于中英文和国家/地区搜索；搜索还支持城市别名和忽略拉丁字母重音。
 
@@ -36,7 +36,7 @@ Prefix `/api/v1`. Success returns the resource directly (not an extra data envel
 - New post, comment, group and trip requests accept an optional 32-character hexadecimal `requestId`. A retry by the same authenticated user with the same operation and normalized content returns the original resource without writing again. Reusing that ID with different content returns `409 CREATION_REQUEST_CONFLICT`. Replay still requires access to the original resource.
 - The public profile detail includes `user.bioTranslations`, keyed by `zh` and `en`. Post detail includes `translations` with a title and body for each language. Authors write only the original. The worker prepares the reading copies after publication and reuses the original for the detected source language. Missing keys mean that the corresponding copy is pending. Editing the source invalidates its cache immediately. The web hides the translation control when the story matches the interface language, including when a cached copy differs from the original. Comment translations are requested directly from MyMemory on demand and are not persisted.
 - Signed-in viewers cannot access posts by an account when either account has blocked the other. The same rule applies to likes and comments on that post, and to comment visibility on third-party posts. Public reads continue to support guests.
-- Verified users can set or clear a follow with `PUT` or `DELETE /users/:id/follow`, which returns `{following}`. The signed-in viewer also receives this state in the other account's profile response when following is available. `PUT` and `DELETE /posts/:id/save` return `{saved}`. Post reads include the viewer's `saved` state.
+- Verified users can set or clear a follow with `PUT` or `DELETE /users/:id/follow`, which returns `{following}`. The signed-in viewer also receives this state in the other account's profile response when following is available. `PUT` and `DELETE /posts/:id/save` return `{saved,saves}`. Post reads include the viewer's `saved` state and the total number of saves in `saves`.
 - `GET /mentions?q=` searches visible accounts by display name. A new comment can include up to eight selected `mentionIds`. The comment must contain each selected account's `@name` for that account to receive a mention. Mention delivery also checks access to the post.
 - `GET /activity?category=reactions|followers|comments&before=` returns 30 activity items at a time with a `nextCursor`. `GET /activity/unread` returns counts for the three categories. `PUT /activity/read {ids}` acknowledges up to 100 items belonging to the signed-in recipient. Mutations that affect the inbox emit `activity.changed` for the recipient to resync across sessions. Duplicate writes and self-interactions produce no additional notifications. Deleted or unavailable content is filtered from the inbox.
 - `POST /conversations/direct {userId,cityId}` -> Conversation (same unordered pair returns same conversation); `GET /conversations` -> `{items}`; `GET /conversations/:id/messages?after=&before=` -> Page<Message> with `peerReadSequence` for direct conversations; continue with `nextCursor` when catching up. `POST /conversations/:id/messages {clientMessageId,type,body,data?}` -> Message. An exact retry returns the saved message. Reusing its ID with different content returns `409 MESSAGE_ID_CONFLICT`. Use the trip endpoints to create trip messages; `PUT /conversations/:id/read {sequence}`. The default list and its direct-conversation shape are retained for native clients.

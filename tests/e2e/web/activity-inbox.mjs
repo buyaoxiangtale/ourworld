@@ -48,11 +48,18 @@ try{
  const story=actor.locator('.story-detail-modal');
  await expect(story.getByRole('heading',{name:title,exact:true})).toBeVisible();
  await story.getByRole('button',{name:'喜欢',exact:true}).tap();
- await story.getByRole('button',{name:'收藏手记',exact:true}).tap();
+ const saveButton=story.getByRole('button',{name:'收藏手记',exact:true});
+ const unsaveButton=story.getByRole('button',{name:'取消收藏',exact:true});
+ await expect(saveButton).toHaveText('0');
+ await expect(saveButton.locator('svg.lucide-star')).toHaveAttribute('fill','none');
+ await saveButton.tap();
+ await expect(unsaveButton).toHaveText('1');
+ await expect(unsaveButton.locator('svg.lucide-star')).toHaveAttribute('fill','currentColor');
  await expect(category(receiver,'赞和收藏')).toHaveAccessibleName('赞和收藏，2 条未读');
  await expect(receiver.locator('[data-tab=chat] .nav-planet i')).toBeVisible();
  // Retrying a completed action preserves a single notification for that relation.
- expect((await authed(visitor,`/posts/${post.id}/save`,'PUT')).status()).toBe(200);
+ const savePath=`/posts/${post.id}/save`;
+ expect(await (await authed(visitor,savePath,'PUT')).json()).toEqual({saved:true,saves:1});
  await expect(category(receiver,'赞和收藏')).toHaveAccessibleName('赞和收藏，2 条未读');
  await category(receiver,'赞和收藏').tap();
  await expect(receiver.locator('.message-activity')).toContainText('赞了你的手记');
@@ -60,8 +67,18 @@ try{
  await expect(receiver.getByRole('searchbox',{name:'搜索联系人或群聊'})).toHaveCount(0);
  await expect(category(receiver,'赞和收藏')).toHaveAccessibleName('赞和收藏');
  await receiver.locator('.message-activity-action').filter({hasText:'收藏了你的手记'}).tap();
- await expect(receiver.locator('.story-detail-modal').getByRole('heading',{name:title,exact:true})).toBeVisible();
- await receiver.locator('.story-detail-modal').getByRole('button',{name:'返回',exact:true}).tap();
+ const receivedStory=receiver.locator('.story-detail-modal');
+ await expect(receivedStory.getByRole('heading',{name:title,exact:true})).toBeVisible();
+ await expect(receivedStory.getByRole('button',{name:'收藏手记',exact:true})).toHaveText('1');
+ await receivedStory.getByRole('button',{name:'返回',exact:true}).tap();
+
+ expect(await (await authed(mentioned,savePath,'PUT')).json()).toEqual({saved:true,saves:2});
+ await unsaveButton.tap();
+ await expect(saveButton).toHaveText('1');
+ await saveButton.tap();
+ await expect(unsaveButton).toHaveText('2');
+ expect(await (await authed(mentioned,savePath,'DELETE')).json()).toEqual({saved:false,saves:1});
+ expect(await (await authed(mentioned,savePath,'DELETE')).json()).toEqual({saved:false,saves:1});
 
  const reply=story.getByRole('textbox',{name:'写评论',exact:true});
  await reply.fill('下次还来。');

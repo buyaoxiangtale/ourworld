@@ -39,8 +39,10 @@ try{
   if(width!==360)user.signature='漫步看城市';
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));await page.goto(base);await page.locator('.bottom-nav button[data-tab="profile"]').click();await page.locator('.owner-name').waitFor();
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
-  const firstChip=page.locator('[data-profile-chip]').first();
-  check(await firstChip.getAttribute('data-profile-chip')==='gender',`${width}: gender is the first profile attribute`);
+  const profileChips=page.locator('[data-profile-chip]');
+  const genderChip=page.locator('[data-profile-chip="gender"]');
+  check(await profileChips.evaluateAll(chips=>chips.slice(0,4).map(chip=>chip.dataset.profileChip).join())==='cities,gender,age,education',
+   `${width}: base cities are first, followed by gender, age, and education`);
   await page.getByRole('button',{name:'编辑 性别',exact:true}).click();
   const gender=page.getByRole('dialog',{name:'性别',exact:true});
   check(await gender.getByLabel('性别',{exact:true}).inputValue()==='',`${width}: legacy profiles have no preselected gender`);
@@ -48,13 +50,14 @@ try{
   await gender.getByRole('button',{name:'保存',exact:true}).click();
   await gender.waitFor({state:'hidden'});
   assert.deepEqual(patches.at(-1),{gender:'female'});
-  await firstChip.getByText('女',{exact:true}).waitFor();
+  await genderChip.getByText('女',{exact:true}).waitFor();
   const ageTrigger=page.getByRole('button',{name:'编辑 年龄',exact:true});
-  check(await page.locator('[data-profile-chip]').nth(1).getAttribute('data-profile-chip')==='age',`${width}: age follows gender`);
+  check(await profileChips.nth(2).getAttribute('data-profile-chip')==='age',`${width}: age follows gender`);
   await ageTrigger.click();
   const age=page.getByRole('dialog',{name:'年龄',exact:true});
   const ageInput=age.getByRole('spinbutton',{name:'年龄',exact:true});
   const ageSave=age.getByRole('button',{name:'保存',exact:true});
+  check(await age.locator('p.muted').count()===0,`${width}: the age editor has no explanatory text`);
   check(await ageInput.inputValue()==='',`${width}: existing accounts have no age by default`);
   await ageInput.fill('121');
   check(await ageSave.isDisabled(),`${width}: out-of-range age cannot be saved`);
@@ -66,13 +69,13 @@ try{
   await ageTrigger.click();
   const agePatchCount=patches.length;
   await ageInput.fill('29');
-  await age.getByRole('button',{name:'取消',exact:true}).click();
+  await age.getByRole('button',{name:'关闭',exact:true}).click();
   await age.waitFor({state:'hidden'});
   assert.equal(patches.length,agePatchCount,'canceling age does not send a patch');
   await ageTrigger.getByText('28 岁',{exact:true}).waitFor();
   await page.getByRole('button',{name:'完成编辑主页',exact:true}).click();
-  await firstChip.getByText('女',{exact:true}).waitFor();
-  check(await firstChip.getAttribute('data-profile-chip')==='gender',`${width}: the preview also displays gender first`);
+  await genderChip.getByText('女',{exact:true}).waitFor();
+  check(await profileChips.first().getAttribute('data-profile-chip')==='cities',`${width}: the preview also displays base cities first`);
   await page.locator('[data-profile-chip="age"]').getByText('28 岁',{exact:true}).waitFor();
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   const genderTrigger=page.getByRole('button',{name:'编辑 性别',exact:true});
@@ -93,12 +96,17 @@ try{
   await genderSave.click();
   await gender.waitFor({state:'hidden'});
   assert.deepEqual(patches.at(-1),{gender:null});
+  await genderChip.getByText('性别',{exact:true}).waitFor();
   await ageTrigger.click();
   check(await ageInput.inputValue()==='28',`${width}: reopening age shows the saved number`);
-  await ageInput.fill('');
-  await ageSave.click();
+  const ageClear=age.getByRole('button',{name:'清空',exact:true});
+  const [ageSaveBox,ageClearBox]=await Promise.all([ageSave.boundingBox(),ageClear.boundingBox()]);
+  check(ageSaveBox.x+ageSaveBox.width<ageClearBox.x&&Math.abs(ageSaveBox.y-ageClearBox.y)<1,`${width}: age save and clear share a row`);
+  await ageInput.fill('29');
+  await ageClear.click();
   await age.waitFor({state:'hidden'});
   assert.deepEqual(patches.at(-1),{age:null});
+  await ageTrigger.getByText('年龄',{exact:true}).waitFor();
   for(const [title,key] of [['昵称','name'],['个性签名','signature']]){
    const trigger=page.getByRole('button',{name:'编辑'+title,exact:true});
    check(await trigger.evaluate(el=>getComputedStyle(el).borderTopStyle==='dashed'&&!el.querySelector('svg')),`${width}: ${title} uses a dashed border without an icon`);
@@ -125,7 +133,15 @@ try{
   check(await education.getByLabel('学校',{exact:true}).inputValue()==='原有学校',`${width}: school is prefilled from the current profile rather than an older cached session`);check(await education.getByLabel('学历',{exact:true}).inputValue()==='master',`${width}: current education level is prefilled`);
   await education.getByLabel('学校',{exact:true}).fill('复旦大学');await education.getByLabel('学历',{exact:true}).selectOption('bachelor');await education.getByRole('button',{name:'保存',exact:true}).click();await education.waitFor({state:'hidden'});
   check(user.school==='复旦大学'&&user.educationLevel==='bachelor',`${width}: education item saves both school and degree`);await page.getByRole('button',{name:'编辑 学校与学历',exact:true}).getByText('复旦大学 · 本科',{exact:true}).waitFor();check(await page.getByRole('button',{name:'编辑 学校与学历',exact:true}).innerText()==='复旦大学 · 本科',`${width}: education summary updates`);check(Object.keys(patches.at(-1)).sort().join(',')==='educationLevel,school',`${width}: education saves independently`);
-  await page.getByRole('button',{name:'编辑 服务城市',exact:true}).click();const picker=page.getByRole('dialog',{name:'服务城市',exact:true});await picker.getByText('全部 270 座城市',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'编辑 所在城市',exact:true}).click();const picker=page.getByRole('dialog',{name:'所在城市',exact:true});await picker.getByText('全部 270 座城市',{exact:true}).waitFor();
+  check(await picker.evaluate(async element=>{
+   await Promise.all(element.getAnimations().map(animation=>animation.finished));
+   const frame=element.parentElement;
+   if(!frame?.classList.contains('mobile-app'))return false;
+   const bounds=element.getBoundingClientRect();
+   const viewport=frame.getBoundingClientRect();
+   return ['top','left','bottom','right'].every(edge=>Math.abs(bounds[edge]-viewport[edge])<=1);
+  }),`${width}: the service cities page fills the app viewport`);
   check(offsets.includes(0)&&offsets.includes(250),`${width}: every city page is loaded beyond the first 250 records`);check(await picker.getByRole('checkbox').count()===270,`${width}: all collected cities are selectable`);check(await picker.getByRole('checkbox',{name:'巴黎 · 法国',exact:true}).getAttribute('aria-checked')==='true',`${width}: existing cities are preselected`);
   const search=picker.getByRole('searchbox');await search.focus();
   check(await search.evaluate(el=>getComputedStyle(el).outlineStyle==='none')&&await picker.locator('.service-cities-search').evaluate(singleFocus),`${width}: city search shows one outline on the wrapper`);
@@ -134,8 +150,9 @@ try{
   await search.fill('Shanghai');await picker.getByRole('checkbox',{name:'上海 · 中国',exact:true}).click();await search.fill('Paris');check(await picker.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}: changing search keeps selections`);
   if(width===390)await page.screenshot({path:resolve(out,'cities-search.png'),animations:'disabled'});
   const previousPatches=patches.length;await picker.getByRole('button',{name:'返回',exact:true}).click();check(patches.length===previousPatches&&!user.cityIds.includes('city-shanghai'),`${width}: back cancels unsaved city changes`);
-  await page.getByRole('button',{name:'编辑 服务城市',exact:true}).click();await picker.getByText('全部 270 座城市',{exact:true}).waitFor();await picker.getByRole('searchbox').fill('上海');await picker.getByRole('checkbox',{name:'上海 · 中国',exact:true}).click();failSave=true;await picker.getByRole('button',{name:'保存',exact:true}).click();await picker.getByRole('alert').waitFor();check(await picker.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}: save failure retains selected cities`);
+  await page.getByRole('button',{name:'编辑 所在城市',exact:true}).click();await picker.getByText('全部 270 座城市',{exact:true}).waitFor();await picker.getByRole('searchbox').fill('上海');await picker.getByRole('checkbox',{name:'上海 · 中国',exact:true}).click();failSave=true;await picker.getByRole('button',{name:'保存',exact:true}).click();await picker.getByRole('alert').waitFor();check(await picker.getByRole('checkbox').getAttribute('aria-checked')==='true',`${width}: save failure retains selected cities`);
   await picker.getByRole('button',{name:'保存',exact:true}).click();await picker.waitFor({state:'hidden'});check(user.cityIds.includes('city-shanghai')&&user.cityIds.includes('city-paris'),`${width}: independent city page saves multiple cities`);check(Object.keys(patches.at(-1)).join(',')==='cityIds',`${width}: city save only changes cityIds`);
+  check(await page.locator('.toast[role="status"]').count()===0,`${width}: saving profile details does not show a success notification`);
   await page.getByRole('button',{name:'编辑昵称',exact:true}).click();
   const nickname=page.getByRole('dialog',{name:'昵称',exact:true});
   await nickname.getByLabel('昵称',{exact:true}).fill('新昵称');
@@ -170,20 +187,22 @@ try{
   await educationChip.getByText('学校与学历',{exact:true}).waitFor();
   check(await educationChip.evaluate(el=>getComputedStyle(el).borderTopStyle)==='dashed',`${width}: cleared education shows a dashed placeholder`);
   for(const [chipKey,title,patch] of [
-   ['cities','服务城市',{cityIds:[]}],['years','从业年限',{experienceYears:null}],
+   ['cities','所在城市',{cityIds:[]}],['years','从业年限',{experienceYears:null}],
    ['languages','服务语言',{languages:[]}],['price','报价区间',{priceRange:null}],['quote','服务报价说明',{quote:''}],
   ]){
    const chip=page.locator(`button[data-profile-chip="${chipKey}"]`);
    check(await chip.evaluate(el=>!el.classList.contains('is-empty')),`${width}: ${chipKey} starts filled`);
    await chip.click();
    const dialog=page.getByRole('dialog',{name:title,exact:true});
-   const clearAction=dialog.getByRole('button',{name:'清空资料',exact:true});
+   const clearAction=dialog.getByRole('button',{name:['cities','languages'].includes(chipKey)?'清空':'清空资料',exact:true});
+   await dialog.evaluate(element=>Promise.allSettled(element.getAnimations().map(animation=>animation.finished)));
    const [left,right]=await Promise.all([dialog.getByRole('button',{name:'保存',exact:true}).boundingBox(),clearAction.boundingBox()]);
    check(left.x+left.width<right.x&&Math.abs(left.y-right.y)<1,`${width}: ${chipKey} uses the same two-button layout`);
    await clearAction.click();await dialog.waitFor({state:'hidden'});
    assert.deepEqual(patches.at(-1),patch);
    await page.locator(`button[data-profile-chip="${chipKey}"].is-empty`).waitFor();
    check(await chip.evaluate(el=>getComputedStyle(el).borderTopStyle)==='dashed',`${width}: ${chipKey} returns to a dashed placeholder`);
+   check(await page.locator('.toast[role="status"]').count()===0,`${width}: clearing ${chipKey} does not show a success notification`);
   }
   await page.getByRole('button',{name:'完成编辑主页',exact:true}).click();
   await page.getByRole('button',{name:'编辑主页',exact:true}).waitFor();

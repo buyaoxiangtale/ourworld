@@ -25,12 +25,13 @@ const visiblePost=(viewer:string)=>`NOT p.hidden AND p.deleted_at IS NULL AND u.
 const visibleComment=(viewer:string)=>`c.deleted_at IS NULL AND a.active AND ${noBlock(viewer,'c.user_id')}`;
 const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
  (SELECT count(*)::int FROM post_likes l WHERE l.post_id=p.id) AS likes,
+ (SELECT count(*)::int FROM post_saves s WHERE s.post_id=p.id) AS saves,
  EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=${viewer}) AS liked,
  EXISTS(SELECT 1 FROM post_saves s WHERE s.post_id=p.id AND s.user_id=${viewer}) AS saved`;
 function storyPost(r:Row):Post {
  return {id:r.id,userId:r.user_id,author:shapes.user(r.author),cityId:r.city_id,title:r.title,body:r.body,
   images:/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images,
-  likes:r.likes,liked:r.liked,saved:r.saved,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
+  likes:r.likes,liked:r.liked,saved:r.saved,saves:r.saves,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
 }
 const commentReactions=(viewer:string)=>`
  (SELECT count(*)::int FROM comment_likes l WHERE l.comment_id=c.id) AS likes,
@@ -419,13 +420,14 @@ export class AppService {
    return {ok:true,liked:add,likes:count.likes};
   });
  }
- async savePost(actor:Row,id:string,saved:boolean):Promise<{saved:boolean}> {
+ async savePost(actor:Row,id:string,saved:boolean):Promise<{saved:boolean;saves:number}> {
   return transaction(async c=>{
    const recipient=await this.lockVisiblePost(c,actor,id);
    const change=saved?await c.query('INSERT INTO post_saves(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,actor.id]):
     await c.query('DELETE FROM post_saves WHERE post_id=$1 AND user_id=$2',[id,actor.id]);
    if(change.rowCount)await (saved?recordActivity:retractActivity)(c,recipient,actor.id,'save',{postId:id});
-   return {saved};
+   const {rows:[count]}=await c.query('SELECT count(*)::int AS saves FROM post_saves WHERE post_id=$1',[id]);
+   return {saved,saves:count.saves};
   });
  }
  async comments(actor:Row|undefined,id:string,before:unknown):Promise<PostCommentsPage> {

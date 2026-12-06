@@ -23,8 +23,8 @@ export async function loadPlaceCatalogue(kind:'city'|'country'){
 const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().trim();
 const maxCities=50;
 
-type CityPickerProps={onClose:()=>void;description?:string} & (
- {mode:'single';initialCityId:string;title?:string;confirmText?:(city?:Place)=>string;onConfirm:(city:Place)=>void} |
+type CityPickerProps={onClose:()=>void;title?:string;description?:string} & (
+ {mode:'single';initialCityId:string;confirmText?:(city?:Place)=>string;onConfirm:(city:Place)=>void} |
  {mode?:'multiple';initialCityIds:string[];onConfirm:(cityIds:string[])=>void|Promise<void>;
   minSelection?:number;confirmText?:(count:number)=>string;allowClear?:boolean;centered?:boolean}
 );
@@ -33,7 +33,7 @@ export function CityPicker(props:CityPickerProps){
  const {t,locale,appViewport}=useApp();
  const single=props.mode==='single';
  const centered=!single&&props.centered;
- const title=single?(props.title??t('选择城市','Choose a city')):t('服务城市','Service cities');
+ const title=props.title??(single?t('选择城市','Choose a city'):t('服务城市','Service cities'));
  const description=props.description??(single?undefined:t('选择你熟悉、可以提供服务的城市','Choose the cities where you offer your services'));
  const [query,setQuery]=useState('');
  const [selected,setSelected]=useState(()=>new Set(single?[props.initialCityId].filter(Boolean):props.initialCityIds));
@@ -118,7 +118,7 @@ export function CityPicker(props:CityPickerProps){
   </div>
   <footer className="service-cities-footer">
    {canClear?<SaveClearButtons pending={pending} saveDisabled={catalogue.loading||!!catalogue.error||!canSave}
-    onSave={()=>void save()} onClear={()=>void save('clear')}/>:
+    onSave={()=>void save()} onClear={()=>void save('clear')} clearLabel={t('清空','Clear')}/>:
     <Button busy={busy} disabled={catalogue.loading||!!catalogue.error||!canSave} onClick={()=>void save()}>{confirmLabel}</Button>}
   </footer>
  </section>;
