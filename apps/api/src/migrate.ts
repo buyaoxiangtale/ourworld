@@ -123,6 +123,10 @@ export async function migrate():Promise<void> {
    const sql=await readFile(new URL('../migrations/025_activity.sql',import.meta.url),'utf8');
    await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('025')"); await c.query('COMMIT');
   }
+  if(!(await c.query("SELECT 1 FROM schema_migrations WHERE version='026'")).rowCount) {
+   const sql=await readFile(new URL('../migrations/026_friend_requests.sql',import.meta.url),'utf8');
+   await c.query('BEGIN'); await c.query(sql); await c.query("INSERT INTO schema_migrations(version) VALUES('026')"); await c.query('COMMIT');
+  }
  } catch(error) { await c.query('ROLLBACK').catch(()=>{}); throw error; }
  finally { await c.query('SELECT pg_advisory_unlock(74821091)').catch(()=>{}); c.release(); }
 }

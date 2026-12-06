@@ -12,9 +12,9 @@ const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5179';
 const output=resolve(root,'artifacts/photo-focus');await mkdir(output,{recursive:true});
 const user={id:'demo-traveler',name:'林予',avatar:'/api/v1/seed/avatar/demo-traveler.jpg',bio:'用步行认识一座城市。',verified:true,providerStatus:'none',role:'user',tags:['城市漫步','摄影'],cityIds:['city-paris']};
 const people=[
- {...user,id:'fixture-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',accountType:'guide',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',tags:['建筑摄影','艺术','咖啡'],priceRange:{min:95,max:120,currency:'USD',unit:'day'}},
+ {...user,id:'fixture-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',accountType:'guide',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',signature:'  一起去河岸看落日。  ',tags:['建筑摄影','艺术','咖啡'],priceRange:{min:95,max:120,currency:'USD',unit:'day'}},
  {...user,id:'fixture-guide-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg',accountType:'individual',bio:'一起寻找这座城市安静的一面。',priceRange:{min:110,max:150,currency:'USD',unit:'day'},experienceYears:7,quote:'私人讲解',rating:4.5},
- {...user,id:'fixture-guide-longname',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/load-0002.jpg'},
+ {...user,id:'fixture-guide-longname',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/load-0002.jpg',signature:'在陌生的城市里，我喜欢沿着河岸慢慢走，经过市场和旧书店，看街边亮起第一盏灯。'.repeat(2)},
 ];
 const city={id:'city-paris',kind:'city',parentId:'country-france',name:{zh:'巴黎',en:'Paris'},country:'France',lat:48.86,lng:2.35,image:'/api/v1/seed/city/paris.jpg',description:{zh:'走进巴黎的街角、书店与河岸，认识一位分享城市日常的当地人。',en:'Meet the everyday city through someone who calls it home.'}};
 const country={...city,id:'country-france',kind:'country',name:{zh:'法国',en:'France'}};
@@ -81,6 +81,8 @@ try{
   await page.locator('.person-photo>.cover').evaluate(img=>img.decode());
   assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   assert.match(await page.locator('.person-meta').innerText(),/USD 95–120/,'approved service prices are visible');
+  assert.equal(await page.locator('.person-signature').innerText(),people[0].signature.trim());
+  assert.doesNotMatch(await page.locator('.person-photo-name').innerText(),/建筑摄影|艺术|咖啡/,'card captions omit hobbies');
   await page.locator('.bottom-nav').waitFor({state:'visible'});
   const photoBox=await page.locator('.person-photo').boundingBox(),overlayBox=await page.locator('.people-overlay').boundingBox(),cardBox=await page.locator('.person-card.deck-front').boundingBox();
   assert(photoBox.height/overlayBox.height>=.70,'photo dominates the discovery viewport, including on the smallest screen');
@@ -184,11 +186,19 @@ try{
   assert.equal(await localCard.locator('.person-meta').innerText(),'★ 4.5','an unapproved individual shows the traveller rating alone');
   assert.equal(await localCard.locator(':scope > span').count(),0,'an unapproved individual has no service badge');
   assert.doesNotMatch(await localCard.innerText(),/110|7 年|私人讲解/,'the card hides the unapproved service details');
+  assert.equal(await localCard.locator('.person-signature').count(),0,'a missing signature leaves no caption line');
   if(viewport.width===430)await page.evaluate(()=>window.resumeSwipeFrames());
   assert.equal(connects,2,'retry joins the same contact only once');
   await page.locator('.deck-back.depth-1 img').evaluate(img=>img.dataset.testPromotion='same-photo');
   await drag(-.26);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent?.startsWith('Alexandria'));
   assert.equal(await page.locator('.deck-front img').getAttribute('data-test-promotion'),'same-photo','the revealed photo is promoted without remounting');
+  const longSignature=page.locator('.deck-front .person-signature');
+  assert.equal(await longSignature.textContent(),people[2].signature);
+  assert(await longSignature.evaluate(el=>{
+   const details=el.closest('.deck-front').querySelector('.person-details');
+   return el.scrollHeight>el.clientHeight&&el.clientHeight<=2*parseFloat(getComputedStyle(el).lineHeight)+1&&
+    el.getBoundingClientRect().right<details.getBoundingClientRect().left;
+  }),'the signature uses at most two lines and stays clear of the profile button');
   await page.screenshot({path:resolve(output,`long-name-${viewport.width}.png`),animations:'disabled'});
   if(viewport.width===430){
    await page.emulateMedia({reducedMotion:'reduce'});

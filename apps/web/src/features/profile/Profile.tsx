@@ -3,7 +3,7 @@ import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Trophy, UserRound, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trophy, UserRound, Wallet } from 'lucide-react';
 import { type Conversation, type Page, type Place, type Post, type ProfileLayout, type ProfileStoryStats, type ServicePackage, type User } from '@yotrip/contracts';
 import { api, getSession, send, upload } from '../../api';
 import { countryName, unitLabels } from '../../i18n';
@@ -25,7 +25,7 @@ import {BasicProfileEditor,genderText,type BasicProfileField} from './ProfileFie
 import {useCityLocalProfileText} from './useCityLocalProfileText';
 import {ServiceLanguagesPage,serviceLanguagesText} from './ProfileLanguages';
 
-export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean;following?:boolean}
+export interface ProfileResource {user:User&{rating?:number};layout:ProfileLayout|null;posts:Post[];storyStats?:ProfileStoryStats;places:Place[];reviews?:ProfileReview[];hasDirectConversation?:boolean;savedStoriesAvailable?:boolean}
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
@@ -134,10 +134,10 @@ async function loadProfileWithStoryStats(userId:string){
 }
 
 export function Profile({active}:{active:boolean}){
- const [myStories,setMyStories]=useState<'journal'|'compose'|Post|null>(null);
+ const [myStories,setMyStories]=useState<'journal'|'saved'|'compose'|Post|null>(null);
  const myStoriesTrigger=useRef<HTMLElement>(null);
  const journalButton=useRef<HTMLButtonElement>(null);
- const openMyStories=(trigger:HTMLElement,view:'journal'|'compose'|Post='journal')=>{
+ const openMyStories=(trigger:HTMLElement,view:'journal'|'saved'|'compose'|Post='journal')=>{
   myStoriesTrigger.current=trigger;
   setMyStories(view);
  };
@@ -164,12 +164,16 @@ export function Profile({active}:{active:boolean}){
   <div inert={!!myStories}>
    <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onWriteStory={openComposer}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
    <button ref={journalButton} type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget)}><span><BookOpen size={19}/>{t('我发布的手记','My published stories')}</span><ArrowRight size={17}/></button>
+   {resource.data.savedStoriesAvailable&&<button type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget,'saved')}>
+    <span><Star size={19} aria-hidden="true"/>{t('我收藏的手记','My saved stories')}</span><ArrowRight size={17} aria-hidden="true"/>
+   </button>}
    {canOfferServices&&<button onClick={()=>setPackages(true)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button>}<button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved cities')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
   </div>
   {myStories==='compose'?<StoryComposer onClose={closeMyStories} onDone={()=>{
    myStoriesTrigger.current=journalButton.current;
    closeMyStories();
-  }}/>:myStories&&<PublishedStories userId={user.id} initialStory={myStories==='journal'?undefined:myStories} onClose={closeMyStories}/>}
+  }}/>:myStories&&<ProfileStories userId={user.id} savedJournal={myStories==='saved'}
+   initialStory={typeof myStories==='object'?myStories:undefined} onClose={closeMyStories}/>}
   {bioEditor&&resource.data&&<BiographyEditor initialUser={resource.data.user} onClose={()=>setBioEditor(false)} onDone={resource.reload}/>} {profileField&&(canOfferServices||profileField==='name'||profileField==='signature'||profileField==='gender'||profileField==='age')&&<BasicProfileEditor key={profileField} field={profileField} user={resource.data?.user??user}
    onClose={()=>setProfileField(null)} onSaved={()=>{setProfileField(null);resource.reload();}}/>}
   {guide&&<GuideVerificationDialog user={resource.data?.user??user}
@@ -179,11 +183,12 @@ export function Profile({active}:{active:boolean}){
  </section>;
 }
 
-function PublishedStories({userId,initialStory,onClose}:{userId:string;initialStory?:Post;onClose:()=>void}){
+function ProfileStories({userId,initialStory,savedJournal,onClose}:{userId:string;initialStory?:Post;savedJournal:boolean;onClose:()=>void}){
  const {t}=useApp();
  const focus=useDialogFocus(onClose);
- return <section ref={focus} className="full-overlay profile-stories" role="dialog" aria-modal="true" aria-label={t('我发布的手记','My published stories')}>
-  <Stories userId={userId} initialStory={initialStory} onClose={onClose}/>
+ return <section ref={focus} className="full-overlay profile-stories" role="dialog" aria-modal="true"
+  aria-label={savedJournal?t('我收藏的手记','My saved stories'):t('我发布的手记','My published stories')}>
+  <Stories userId={savedJournal?undefined:userId} savedJournal={savedJournal} initialStory={initialStory} onClose={onClose}/>
  </section>;
 }
 
@@ -275,6 +280,18 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
  const resource=data.data?.resource.user.id===userId?data.data.resource:undefined;
  const [selectedStory,setSelectedStory]=useState<Post|null>(null);
  const story=selectedStory?.userId===userId?selectedStory:null;
+ const [journalUserId,setJournalUserId]=useState<string|null>(null);
+ const journalOpen=journalUserId===userId;
+ const journalTrigger=useRef<HTMLButtonElement>(null);
+ const openJournal=(trigger:HTMLButtonElement)=>{
+  journalTrigger.current=trigger;
+  setJournalUserId(userId);
+ };
+ const closeJournal=()=>{
+  setJournalUserId(null);
+  requestAnimationFrame(()=>journalTrigger.current?.focus({preventScroll:true}));
+ };
+ const journalFocus=useDialogFocus(closeJournal,journalOpen&&!blocked);
  const storyTrigger=useRef<HTMLElement>(null);
  const openStory=(trigger:HTMLElement,post:Post)=>{
   storyTrigger.current=trigger;
@@ -290,22 +307,10 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
   (joinedHere?.viewerId===user.id&&joinedHere.peerId===userId)
  );
  const [busy,setBusy]=useState(false);const [report,setReport]=useState(false);const [more,setMore]=useState(false);
- const [changingFollow,setChangingFollow]=useState(false);
- const following=data.data?.viewerId===user?.id&&!blocked?resource?.following:undefined;
- const toggleFollow=async()=>{
-  if(following===undefined||changingFollow||!requireAuth())return;
-  const viewerId=user?.id;
-  setChangingFollow(true);
-  try{
-   const result=await send<{following:boolean}>(`/users/${encodeURIComponent(userId)}/follow`,undefined,following?'DELETE':'PUT');
-   data.setData(current=>current?.viewerId===viewerId&&current?.resource.user.id===userId
-    ?{...current,resource:{...current.resource,following:result.following}}:current);
-  }catch(e){toast(errorMessage(e),'error');}
-  finally{setChangingFollow(false);}
- };
  const actions=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),actionId=useId();
  const closeActions=()=>{setMore(false);trigger.current?.focus({preventScroll:true});};
- const focus=useDialogFocus(more?closeActions:onClose,!story&&!blocked);
+ const profileCovered=!!story||journalOpen||blocked;
+ const focus=useDialogFocus(more?closeActions:onClose,!profileCovered);
  useEffect(()=>{
   if(!more)return;
   const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!actions.current?.contains(event.target))setMore(false);};
@@ -332,7 +337,7 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
   }catch(e){toast(errorMessage(e),'error');}
   finally{setBusy(false);}
  };
- return <><section ref={focus} className="public-profile-shell" role="dialog" aria-modal="true" aria-label={t('个人主页','Profile')} inert={!!story||blocked} aria-hidden={(!!story||blocked)||undefined}>
+ return <><section ref={focus} className="public-profile-shell" role="dialog" aria-modal="true" aria-label={t('个人主页','Profile')} inert={profileCovered} aria-hidden={profileCovered||undefined}>
   <header className="public-profile-header">
    <IconButton label={t('返回','Back')} onClick={onClose}><ArrowLeft size={21}/></IconButton>
    <h1>{t('个人主页','Profile')}</h1>
@@ -350,11 +355,7 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
    {data.loading&&!resource?<Loading/>:<>
     <ErrorBox message={data.error} retry={data.reload}/>
     {resource&&<>
-     <ProfileRenderer key={resource.user.id} resource={resource} onOpenStory={openStory} followControl={following!==undefined&&
-      <Button className="public-profile-follow" kind={following?'secondary':'primary'} busy={changingFollow} aria-pressed={following} onClick={()=>void toggleFollow()}>
-       {following?<Check size={15} aria-hidden="true"/>:<Plus size={15} aria-hidden="true"/>}
-       {following?t('已关注','Following'):t('关注','Follow')}
-      </Button>}/>
+     <ProfileRenderer key={resource.user.id} resource={resource} onOpenStory={openStory} onBrowseStories={openJournal}/>
      {userId!==user?.id&&<div className="public-profile-actions">
       {joined?<span className="public-profile-chat-status" role="status"><Check size={18} aria-hidden="true"/>{t('已加入会话','Added to chats')}</span>
        :<Button busy={busy} onClick={()=>void connect()}><MessageCircle size={18}/>{t('加入对话','Add to chats')}</Button>}
@@ -364,6 +365,14 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
    {report&&<ReportDialog targetType="user" targetId={userId} onClose={()=>setReport(false)}/>}
   </div>
  </section>
+ {journalOpen&&resource&&<section ref={journalFocus} className="public-profile-shell profile-stories" role="dialog"
+  aria-modal="true" aria-label={t(`${resource.user.name}的手记`,`${resource.user.name}’s stories`)}
+  inert={blocked} aria-hidden={blocked||undefined}>
+  <Stories userId={userId} onClose={closeJournal} profileJournal={{name:resource.user.name,onOpenProfile:id=>{
+   setJournalUserId(null);
+   openProfile(id);
+  }}}/>
+ </section>}
  {story&&<div inert={blocked} aria-hidden={blocked||undefined}><ProfileStoryReader key={story.id} initialStory={story}
   onClose={closeStory} onProfileChanged={data.reload} onOpenProfile={id=>{
    if(id===userId)closeStory();
@@ -372,7 +381,8 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
  </>;
 }
 
-function ProfileRenderer({resource,onOpenStory,followControl}:{resource:ProfileResource;onOpenStory:(trigger:HTMLElement,post:Post)=>void;followControl?:ReactNode}){
+function ProfileRenderer({resource,onOpenStory,onBrowseStories}:{resource:ProfileResource;onOpenStory:(trigger:HTMLElement,post:Post)=>void;
+ onBrowseStories:(trigger:HTMLButtonElement)=>void}){
  const {t}=useApp();
  const {user,layout,posts,places,storyStats}=resource;
  const sectionId=useId();
@@ -402,7 +412,6 @@ function ProfileRenderer({resource,onOpenStory,followControl}:{resource:ProfileR
      {agency&&<span><Trophy size={13}/>{t('认证旅行社','Certified agency')}</span>}
      {!isDemo&&!demoAccount&&!guide&&!agency&&<span className="profile-traveller-badge">{t('旅行者','Traveller')}</span>}
     </div>
-    {followControl}
    </div>
   </div>
   <ProfileInfoChips resource={resource} compact/>
@@ -413,7 +422,7 @@ function ProfileRenderer({resource,onOpenStory,followControl}:{resource:ProfileR
   {user.tags.length>0&&<section className="owner-section" aria-labelledby={sectionId+'-hobbies'}>
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-hobbies'}/>
   </section>}
-  <LatestProfileStory post={latestStory} places={places} headingId={sectionId+'-latest'} onOpen={onOpenStory} permalink/>
+  <LatestProfileStory post={latestStory} places={places} headingId={sectionId+'-latest'} onOpen={onOpenStory} onBrowse={onBrowseStories} permalink/>
   {serviceApproved&&<ProfileReviews reviews={resource.reviews}/>}
  </div>;
 }

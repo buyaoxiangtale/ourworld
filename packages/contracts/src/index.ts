@@ -29,15 +29,17 @@ export interface PostCommentsPage extends Page<PostComment> { total?:number }
 export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; lastSequence?:number; listState?:'default'|'unread'|null; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
 export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
 export interface ConversationMember { id:string; name:string; avatar:string }
-export const ACTIVITY_CATEGORIES = ['reactions','followers','comments'] as const;
+export const ACTIVITY_CATEGORIES = ['reactions','comments'] as const;
 export type ActivityCategory = typeof ACTIVITY_CATEGORIES[number];
-export type ActivityKind = 'like'|'save'|'follow'|'comment'|'mention';
+export type ActivityKind = 'like'|'save'|'comment';
 export type ActivityCounts = Record<ActivityCategory,number>;
 export interface ActivityItem {
  id:string; kind:ActivityKind; actor:ConversationMember; createdAt:string; unread:boolean;
  post?:{id:string;title:string;image?:string}; comment?:{id:string;body:string};
 }
-export interface Message { id:string; conversationId:string; senderId:string; senderName?:string; clientMessageId:string; sequence:number; type:'text'|'image'|'contact'|'place'|'package'|'trip'; body:string; data?:Record<string,unknown>; createdAt:string }
+export interface Message { id:string; conversationId:string; senderId:string; senderName?:string; clientMessageId:string; sequence:number; type:'text'|'image'|'contact'|'place'|'package'|'trip'|'friend-request'; body:string; data?:Record<string,unknown>; createdAt:string }
+export interface FriendRequest { messageId:string; senderId:string; acceptedAt:string|null }
+export interface FriendRequestState { request:FriendRequest|null; canInteract:boolean }
 // Older city-local replies and conversation previews contain this fixed introduction.
 export function cityLocalReplyText(accountId:string,body:string):string {
  if(!/^city-local-[a-f0-9]{32}-[1-5]$/.test(accountId))return body;

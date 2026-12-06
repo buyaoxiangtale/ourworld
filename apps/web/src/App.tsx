@@ -46,7 +46,7 @@ export function App(){
  useEffect(()=>{if(!user)return;return connectRealtime();},[user?.id,getSession()?.accessToken]);
  const activity=useLoad(async()=>user?.verified?{userId:user.id,counts:await api<ActivityCounts>('/activity/unread')}:undefined,[user?.id,user?.verified]);
  const activityCounts=activity.data?.userId===user?.id?activity.data?.counts:undefined;
- const hasUnreadActivity=Object.values(activityCounts??{}).some(count=>typeof count==='number'&&count>0);
+ const hasUnreadActivity=(activityCounts?.reactions??0)>0||(activityCounts?.comments??0)>0;
  useRealtime(event=>{
   if(event.event==='activity.changed'||event.event==='auth.ready')activity.reload();
  });

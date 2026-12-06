@@ -16,7 +16,7 @@ const people=[
   providerStatus:'approved',accountType:'guide',bio:'住在巴黎。喜欢美术馆、旧书店，和街角的咖啡。',quote:'USD 95 / day'},
  {...traveler,id:'fixture-local-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg'},
  {...traveler,id:'fixture-local-anna',name:'Anna',avatar:'/api/v1/seed/avatar/demo-traveler-anna.jpg'},
- {...traveler,id:'fixture-local-long-name',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/demo-long-name.jpg'},
+ {...traveler,id:'fixture-local-long-name',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/demo-long-name.jpg',signature:'用步行认识一座城市。'},
 ];
 const city={id:'city-paris',kind:'city',parentId:'country-france',name:{zh:'巴黎',en:'Paris'},country:'France',lat:48.86,lng:2.35,image:'/api/v1/seed/city/paris.jpg',description:{zh:'走进巴黎的街角、书店与河岸。',en:'Discover Paris through someone who calls it home.'}};
 const country={...city,id:'country-france',kind:'country',name:{zh:'法国',en:'France'}};
@@ -145,7 +145,7 @@ try{
   await page.locator('.public-profile-header').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.public-profile-shell').waitFor({state:'hidden'});assert.equal(await page.locator('.person-photo-name h2').innerText(),'Anna');
   await drag(-.35);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent?.startsWith('Alexandria'));await page.locator('.deck-front .no-image').waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({animations:'disabled',path:resolve(output,`long-name-photo-failure-${viewport.width}.png`)});
-  if(viewport.width===390){await page.evaluate(()=>{for(const el of document.querySelectorAll('.people-overlay h1,.person-photo-name h2,.person-interests'))el.style.fontSize=`${parseFloat(getComputedStyle(el).fontSize)*1.25}px`;});const largeCard=await page.locator('.deck-front').boundingBox();assert(largeCard.y+largeCard.height<=nav.y+1);await page.screenshot({animations:'disabled',path:resolve(output,'large-text-390.png')});await page.emulateMedia({reducedMotion:'reduce'});}
+  if(viewport.width===390){await page.evaluate(()=>{for(const el of document.querySelectorAll('.people-overlay h1,.person-photo-name h2,.person-signature'))el.style.fontSize=`${parseFloat(getComputedStyle(el).fontSize)*1.25}px`;});const largeCard=await page.locator('.deck-front').boundingBox();assert(largeCard.y+largeCard.height<=nav.y+1);await page.screenshot({animations:'disabled',path:resolve(output,'large-text-390.png')});await page.emulateMedia({reducedMotion:'reduce'});}
   await page.locator('.bottom-nav').getByRole('button',{name:'聊天',exact:true}).click();await page.locator('.conversation-row').waitFor();await page.screenshot({animations:'disabled',path:resolve(output,`conversations-${viewport.width}.png`)});await inspect(page,'conversations',viewport.width);await page.locator('.conversation-row').click();await page.locator('.chat-introduction h2').waitFor();assert.equal(await page.locator('.bottom-nav').isVisible(),false);
   const composer=page.getByRole('textbox',{name:'消息',exact:true});
   assert.equal(await page.locator('.chat-prompts').count(),0);assert.equal(await composer.inputValue(),'');assert.equal(sendIds.length,0);

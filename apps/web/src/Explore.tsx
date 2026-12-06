@@ -9,7 +9,6 @@ import { useApp } from './context';
 import { errorMessage, useLoad } from './hooks';
 import { Avatar, Button, Cover, EarthSpinner, ErrorBox, IconButton, Loading, Modal, PageHeader, Sheet } from './ui';
 import { useSwipeDeck } from './useSwipeDeck';
-import {hobbyLabel} from './features/profile/profile-hobbies';
 import {CountryDialog} from './features/explore/CountryDialog';
 import {ExploreSearch} from './features/explore/ExploreSearch';
 import {CountryCities,type CountryTarget} from './features/explore/CountryCities';
@@ -415,6 +414,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
  const serviceApproved=person?.providerStatus==='approved'&&(guide||agency||demo);
  const rating=serviceApproved||person?.accountType!=='agency'?person?.rating:undefined;
  const priceRange=serviceApproved?person?.priceRange:undefined;
+ const signature=person?.signature?.trim();
  const serviceBadge=demo?t('演示账号','Demo account'):
   !serviceApproved?null:agency?<><Trophy size={13}/>{t('认证旅行社','Certified agency')}</>:
   <><Check size={13}/>{t('专业向导','Professional guide')}</>;
@@ -441,7 +441,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
         rating!==undefined?`★ ${rating}`:'',
         priceRange?`${priceRange.currency} ${priceRange.min}–${priceRange.max} / ${t(...unitLabels[priceRange.unit])}`:'',
        ].filter(Boolean).join(' · ')}</p>}
-       {person.tags.length>0&&<p className="person-interests">{person.tags.slice(0,2).map(tag=>hobbyLabel(tag,locale,person.id)).join(' · ')}</p>}
+       {signature&&<p className="person-signature">{signature}</p>}
       </div>
       <button className="person-details" aria-label={t('查看主页','View profile')} disabled={swipe.busy} onClick={()=>openProfile(person.id)}><Info size={24}/></button>
       <span className="swipe-indicator talk" aria-hidden="true"><MessageCircle size={104}/></span>

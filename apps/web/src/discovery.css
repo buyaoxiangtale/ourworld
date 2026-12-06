@@ -55,7 +55,17 @@
 }
 .mobile-app .person-photo-name{left:20px;right:68px;bottom:24px}
 .mobile-app .person-photo-name h2{font-size:32px;letter-spacing:-.025em;line-height:1.15;overflow-wrap:break-word}
-.mobile-app .person-photo-name .person-interests{font-size:14px;line-height:1.4;margin:10px 0 0;color:white}
+.mobile-app .person-photo-name .person-signature{
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  font-size:14px;
+  line-height:1.4;
+  margin:10px 0 0;
+  color:white;
+}
 .mobile-app .person-details{right:12px;bottom:16px;width:48px;height:48px;color:white}
 .mobile-app .people-deck :is(.person-photo-name,.person-details){z-index:2}
 .mobile-app .people-deck .swipe-indicator{

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply, HTTPMethods } from 'fastify';
 import { z } from 'zod';
 import { AppService } from './service.js';
-import {activityCounts,activityPage,mentionSuggestions,readActivity,setFollow} from './activity.js';
+import {activityCounts,activityPage,readActivity} from './activity.js';
 import { query, one } from './db.js';
 import { ApiError, assert, parse } from './security.js';
 import { limit, uploadFile, readMedia, readReportedMedia, redis, s3 } from './infrastructure.js';
@@ -46,6 +46,10 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('POST','/auth/refresh','none',r=>s.refresh(body(r)),[120,60]);
  add('POST','/auth/logout','none',r=>s.logout(body(r)));
  add('GET','/me','user',r=>import('./shapes.js').then(x=>x.user(actor(r),true)));
+ add('GET','/me/saved-posts','user',(r,reply)=>{
+  reply.header('Cache-Control','private, no-store');
+  return s.savedPosts(actor(r),qs(r).cursor);
+ },[180,60]);
  add('GET','/activity','user',(r,reply)=>{
   reply.header('Cache-Control','private, no-store');
   return activityPage(actor(r).id,qs(r).category,qs(r).before);
@@ -55,7 +59,10 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
   return activityCounts(actor(r).id);
  },[180,60]);
  add('PUT','/activity/read','user',r=>readActivity(actor(r).id,body(r)),[180,60]);
- add('GET','/mentions','verified',r=>mentionSuggestions(actor(r).id,qs(r).q),[180,60]);
+ add('GET','/me/friends','user',(r,reply)=>{
+  reply.header('Cache-Control','private, no-store');
+  return s.friends(actor(r));
+ });
  add('PATCH','/me','user',r=>s.editMe(actor(r),body(r)),[30,60]);
  add('GET','/places','optional',r=>s.places(qs(r)),[300,60]);
  add('GET','/places/:id','optional',r=>s.getPlace(params(r).id));
@@ -67,8 +74,6 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
   reply.header('Cache-Control','private, no-store');
   return s.publicProfile(params(r).id,r.actor);
  });
- add('PUT','/users/:id/follow','verified',r=>setFollow(actor(r).id,params(r).id,true),[120,60]);
- add('DELETE','/users/:id/follow','verified',r=>setFollow(actor(r).id,params(r).id,false),[120,60]);
  add('GET','/profile/draft','user',r=>getDraft(actor(r).id));
  add('PUT','/profile/draft','verified',r=>{const b=parse(revisionSchema.extend({layout:z.unknown()}),body(r));return saveDraft(actor(r).id,b.revision,b.layout);},[60,60]);
  add('POST','/profile/publish','verified',r=>{const b=parse(revisionSchema,body(r));return publishProfile(actor(r).id,b.revision);},[20,60]);
@@ -114,6 +119,12 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('DELETE','/conversations/:id/members/me','user',r=>s.leaveGroup(actor(r),params(r).id));
  add('GET','/conversations/:id/messages','user',r=>s.messages(actor(r),params(r).id,qs(r)));
  add('POST','/conversations/:id/messages','verified',r=>s.sendMessage(actor(r),params(r).id,body(r)),[180,60]);
+ add('GET','/conversations/:id/friend-request','user',(r,reply)=>{
+  reply.header('Cache-Control','private, no-store');
+  return s.friendRequest(actor(r),params(r).id);
+ });
+ add('POST','/conversations/:id/friend-request','verified',r=>s.sendFriendRequest(actor(r),params(r).id),[30,3600]);
+ add('POST','/conversations/:id/friend-request/:messageId/accept','verified',r=>s.acceptFriendRequest(actor(r),params(r).id,params(r).messageId),[30,3600]);
  add('PUT','/conversations/:id/read','user',r=>s.read(actor(r),params(r).id,body(r)),[300,60]);
  add('PUT','/conversations/:id/list-state','user',r=>s.setConversationListState(actor(r),params(r).id,body(r)),[180,60]);
  add('GET','/conversations/:id/trips','user',r=>s.trips(actor(r),params(r).id));

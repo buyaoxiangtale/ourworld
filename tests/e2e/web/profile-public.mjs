@@ -13,6 +13,7 @@ const demo={...user,id:'city-local-0123456789abcdef0123456789abcdef-1',name:'演
 const empty={...user,id:'empty-profile',name:'无手记账号',tags:[],signature:'  '};
 const story=(id,author,title)=>({id,userId:author.id,author,title,cityId:city.id,images:[image],body:'沿河散步。',likes:0,createdAt:'2026-11-30T12:00:00Z'});
 const legacyStory={...story('legacy-story',user,'沿河散步'),editedAt:null};
+const olderStory={...story('older-story',user,'雨后的旧桥'),createdAt:'2026-11-19T12:00:00Z',editedAt:null};
 const demoStory=story('demo-story',demo,'城市街角');
 const entryStories=[legacyStory,demoStory,story('entry-story',empty,'测试入口')];
 let demoLayout={schemaVersion:1,theme:'nocturne',blocks:[
@@ -30,7 +31,8 @@ try{
  const detailsReady=new Promise(resolve=>{finishDetails=resolve;});
  const commentsReady=new Promise(resolve=>{finishComments=resolve;});
  await context.route('**/api/v1/**',async route=>{
-  const path=new URL(route.request().url()).pathname.replace('/api/v1','');
+  const url=new URL(route.request().url());
+  const path=url.pathname.replace('/api/v1','');
   if(path===image.replace('/api/v1',''))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="teal"/></svg>'});
   const author=[user,demo,empty].find(person=>path==='/users/'+person.id);
   if(author)return route.fulfill({json:{user:author,layout:author===demo?demoLayout:null,
@@ -44,12 +46,16 @@ try{
    await commentsReady;
    return route.fulfill({json:{items:[{id:'comment-1',body:'我也喜欢这段河岸。',createdAt:legacyStory.createdAt,author:demo}],total:1}});
   }
-  const post=entryStories.find(item=>path==='/posts/'+item.id);
+  if(path==='/posts'&&url.searchParams.get('userId')===user.id){
+   const next=url.searchParams.has('cursor');
+   return route.fulfill({json:next?{items:[olderStory],nextCursor:null}:{items:[legacyStory],nextCursor:legacyStory.id}});
+  }
+  const post=[...entryStories,olderStory].find(item=>path==='/posts/'+item.id);
   return route.fulfill({json:post||{items:path==='/posts'?entryStories:[]}});
  });
  const page=await context.newPage();
  const reader=page.locator('.story-detail-modal');
- const profile=page.locator('.public-profile-shell');
+ const profile=page.locator('.public-profile-shell:not(.profile-stories)');
  async function openProfile(post){
   await page.goto(base+'/?story='+post.id);
   await expect(reader.getByRole('heading',{name:post.title,exact:true})).toBeVisible();
@@ -101,6 +107,28 @@ try{
  await latestReader.locator('.modal-header .story-author').tap();
  await expect(latest).toBeFocused();
 
+ const browse=profile.getByRole('button',{name:'查看全部手记',exact:true});
+ await browse.scrollIntoViewIfNeeded();
+ const beforeJournal=await scroller.evaluate(element=>element.scrollTop);
+ await browse.tap();
+ const journal=page.getByRole('dialog',{name:'旧账号的手记',exact:true});
+ await expect(journal.getByRole('heading',{name:'旧账号的手记',exact:true})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:'个人主页',exact:true})).toHaveCount(0);
+ await expect(journal.getByRole('button',{name:legacyStory.title,exact:true})).toBeVisible();
+ await expect(journal.getByRole('button',{name:demoStory.title,exact:true})).toHaveCount(0);
+ await expect(journal.getByRole('button',{name:'写手记',exact:true})).toHaveCount(0);
+ await journal.getByRole('button',{name:'加载更多'}).tap();
+ const olderCard=journal.getByRole('button',{name:olderStory.title,exact:true});
+ await olderCard.tap();
+ const olderReader=journal.locator('.profile-story-window .story-detail-modal');
+ await expect(olderReader.getByRole('heading',{name:olderStory.title,exact:true})).toBeVisible();
+ await olderReader.getByRole('button',{name:'返回',exact:true}).tap();
+ await expect(olderCard).toBeFocused();
+ await journal.getByRole('button',{name:'返回',exact:true}).tap();
+ await expect(browse).toBeFocused();
+ if(await scroller.evaluate(element=>element.scrollTop)!==beforeJournal)throw Error('Returning from all stories moved the profile');
+ if(documentNavigations!==0)throw Error('Browsing all stories navigated away from the app');
+
  await openProfile(demoStory);
  await expect(profile.locator('[data-profile-chip]').first()).toHaveAttribute('data-profile-chip','cities');
  await expect(profile.locator('[data-profile-chip="gender"] + [data-profile-chip="age"]')).toHaveText('28 岁');
@@ -145,6 +173,7 @@ try{
  await openProfile(entryStories[2]);
  await expect(profile.locator('.profile-signature')).toHaveCount(0);
  await expect(profile.getByRole('heading',{name:'最新手记'})).toHaveCount(0);
+ await expect(profile.getByRole('button',{name:'查看全部手记',exact:true})).toHaveCount(0);
  await expect(profile.getByRole('heading',{name:'我的爱好'})).toHaveCount(0);
  await expect(profile.locator('.profile-journey-stats dd')).toHaveText(['0','0']);
  console.log('Public profile compatibility passed in '+(useWebKit?'WebKit':'Chromium'));

@@ -1,10 +1,11 @@
 .message-categories {
  display: grid;
- grid-template-columns: repeat(3,minmax(0,1fr));
+ grid-template-columns: repeat(2,minmax(0,1fr));
  flex: none;
  gap: 8px;
  margin: 0 20px 12px;
 }
+.message-categories[data-friends] { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .message-category {
  --category-tone: #edacb8;
  display: flex;
@@ -23,8 +24,8 @@
  line-height: 1.25;
  text-align: center;
 }
-.message-category.followers { --category-tone: #b9dfbc; }
-.message-category.comments { --category-tone: #e8d284; }
+.message-category.comments { --category-tone: var(--ow-starSoft); }
+.message-category.friends { --category-tone: var(--ow-mapParkLabel); }
 .message-category[aria-pressed=true] {
  border-color: var(--category-tone);
  background: color-mix(in srgb,var(--category-tone) 11%,var(--ow-surface));
@@ -74,7 +75,36 @@ body:has(.app-shell) .message-activity-heading .button { min-height: 44px; paddi
 .message-activity-copy time,.message-activity-context { display: block; margin-top: 4px; font-size: 11px; }
 .message-activity-preview { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 4px; color: var(--ow-ink); }
 .message-activity-context { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-activity-meta,.message-activity-comment { display: block; }
+.message-activity-comments .message-activity-comment {
+ margin-top: 6px;
+ padding: 6px 8px;
+ border-radius: 8px;
+ background: var(--ow-surface);
+}
+.message-activity-comments .message-activity-preview { margin: 0; }
+.message-activity-comments .message-activity-meta { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+.message-activity-comments .message-activity-context { flex: 1; min-width: 0; }
+.message-activity-comments .message-activity-meta > time { flex: none; white-space: nowrap; }
+.message-activity-comments .message-activity-meta > * { margin-top: 0; }
 body:has(.app-shell) .message-activity-action .cover { flex: none; width: 44px; height: 44px; min-height: 0; border-radius: 8px; }
+.friend-list-row { border-bottom: 1px solid var(--ow-line); }
+.friend-list-row button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; text-align: start; }
+.friend-list-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.friend-list-row svg { flex: none; color: var(--ow-inkMuted); }
+body:has(.app-shell) .mobile-app .message-row .message-bubble.friend-request-bubble {
+ background: var(--ow-raised);
+ color: var(--ow-ink);
+ border: 1px solid var(--ow-line);
+ padding: 12px;
+}
+.friend-request-card { display: grid; gap: 10px; width: min(180px,100%); }
+.friend-request-heading { display: flex; align-items: center; gap: 8px; }
+.friend-request-heading > span {
+ display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px;
+ background: color-mix(in srgb,var(--ow-mapParkLabel) 14%,var(--ow-surface)); color: var(--ow-mapParkLabel);
+}
+.friend-request-card p { margin: 0; font-size: 13px; color: var(--ow-inkMuted); }
 @media (max-width:350px) {
  .message-categories { gap: 6px; margin-inline: 12px; }
  .message-category { min-height: 76px; }

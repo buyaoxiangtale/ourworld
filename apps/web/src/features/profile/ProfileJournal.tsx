@@ -32,11 +32,12 @@ export function ProfileReviews({reviews,privateReviews=false}:{reviews?:ProfileR
  </details>;
 }
 
-export function LatestProfileStory({post,places,headingId='owner-latest-story-title',onOpen,onWrite,permalink=false}:{
+export function LatestProfileStory({post,places,headingId='owner-latest-story-title',onOpen,onBrowse,onWrite,permalink=false}:{
  post?:Post;
  places:Place[];
  headingId?:string;
  onOpen:(trigger:HTMLElement,post:Post)=>void;
+ onBrowse?:(trigger:HTMLButtonElement)=>void;
  onWrite?:(button:HTMLButtonElement)=>void;
  permalink?:boolean;
 }){
@@ -55,7 +56,11 @@ export function LatestProfileStory({post,places,headingId='owner-latest-story-ti
    <ArrowRight size={17} aria-hidden="true"/>
  </>;
  return <section className="owner-section profile-latest-story" aria-labelledby={headingId}>
-  <div className="owner-section-heading"><h2 id={headingId}>{t('最新手记','Latest story')}</h2></div>
+  <div className="owner-section-heading">
+   <h2 id={headingId}>{t('最新手记','Latest story')}</h2>
+   {post&&onBrowse&&<Button type="button" kind="ghost" className="profile-latest-story-browse" aria-haspopup="dialog"
+    onClick={event=>onBrowse(event.currentTarget)}>{t('查看全部手记','View all stories')}<ArrowRight size={15} aria-hidden="true"/></Button>}
+  </div>
   {post?(permalink
    ?<a className="profile-latest-story-card" aria-haspopup="dialog" href={`/?story=${encodeURIComponent(post.id)}`} onClick={event=>{
     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;

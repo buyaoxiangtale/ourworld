@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeft, CalendarDays, Check, ChevronRight, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, Trash2, UserRound, Users, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, ChevronRight, Flag, ImagePlus, Link, MapPin, MessageCircle, MoreHorizontal, Plus, Search, Send, Shield, ShieldBan, ShieldCheck, Star, Trash2, UserRound, UserRoundPlus, Users, X } from 'lucide-react';
 import {cityLocalReplyText} from '@yotrip/contracts';
-import type { ActivityCategory, ActivityCounts, ActivityItem, Conversation, ConversationMember, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
+import type { ActivityCounts, ActivityItem, Conversation, ConversationMember, FriendRequest, FriendRequestState, GroupConversation, Message, Page, Place, Trip, ServicePackage } from '@yotrip/contracts';
 import { ApiError, api, getSession, send, upload } from './api';
 import type {Translate} from './i18n';
 import { useApp } from './context';
@@ -12,7 +12,8 @@ import { formatDate, formatDateTime, formatMessageTime } from './i18n';
 import { CityPicker } from './CityPicker';
 import { SlidePresence } from './SlidePresence';
 import { ActivityStoryReader, ReportDialog } from './Stories';
-import { ActivityCategories, ActivityInbox } from './features/chat/ActivityInbox';
+import { ActivityCategories, ActivityInbox, type InboxSection } from './features/chat/ActivityInbox';
+import { FriendRequestCard, FriendsList } from './features/chat/Friends';
 import { ConversationSwipeRow } from './ConversationSwipeRow';
 import { conversationListKey, readConversationListState, saveConversationListState, type ConversationListState } from './conversation-list-state';
 import './group-picker.css';
@@ -22,7 +23,7 @@ import {useCityLocalProfileText} from './features/profile/useCityLocalProfileTex
 type ChatConversation=Conversation|GroupConversation;
 const isGroup=(conversation:ChatConversation):conversation is GroupConversation=>'kind' in conversation&&conversation.kind==='group';
 const conversationName=(conversation:ChatConversation)=>isGroup(conversation)?conversation.title:conversation.peer.name;
-type ConversationPage=Page<ChatConversation>&{groupsEnabled?:boolean;listStateSync?:boolean};
+type ConversationPage=Page<ChatConversation>&{groupsEnabled?:boolean;listStateSync?:boolean;friendsEnabled?:boolean};
 const loadConversationPage=(cursor:string|null,signal?:AbortSignal,includeRemoved=false)=>{
  const params=new URLSearchParams({includeGroups:'true'});
  if(cursor)params.set('cursor',cursor);
@@ -33,7 +34,7 @@ const loadConversationPage=(cursor:string|null,signal?:AbortSignal,includeRemove
 export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{active:boolean;covered:boolean;activityCounts?:ActivityCounts;onActivityRead:()=>void;onListSeen:()=>void}){
  const {t,locale,user,openAuth,requireAuth,toast}=useApp();
  const [selected,setSelected]=useState<ChatConversation|null>(null),[creating,setCreating]=useState(false);
- const [activityCategory,setActivityCategory]=useState<ActivityCategory|null>(null);
+ const [activityCategory,setActivityCategory]=useState<InboxSection|null>(null);
  const [activityStory,setActivityStory]=useState<ActivityItem|null>(null);
  const [requestedPages,setRequestedPages]=useState(1);
  const [searchOpen,setSearchOpen]=useState(false);
@@ -99,18 +100,19 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
   setSelected(item);
  };
  const list=useLoad(async()=>{
-  if(!user)return {items:[],groupsEnabled:false,nextCursor:null};
+  if(!user)return {items:[],groupsEnabled:false,friendsEnabled:false,nextCursor:null};
   const items=new Map<string,ChatConversation>();
-  let cursor:string|null=null,groupsEnabled=false,listStateSync=false;
+  let cursor:string|null=null,groupsEnabled=false,listStateSync=false,friendsEnabled=false;
   for(let page=0;page<requestedPages;page++){
    const result:ConversationPage=await loadConversationPage(cursor);
    for(const item of result.items)if(!items.has(item.id))items.set(item.id,item);
    groupsEnabled=result.groupsEnabled===true;
    listStateSync=result.listStateSync===true;
+   friendsEnabled=result.friendsEnabled===true;
    cursor=result.nextCursor??null;
    if(!cursor)break;
   }
-  return {items:[...items.values()],groupsEnabled,listStateSync,nextCursor:cursor};
+  return {items:[...items.values()],groupsEnabled,listStateSync,friendsEnabled,nextCursor:cursor};
  },[user?.id,requestedPages]);
  async function saveListState(item:ChatConversation,state:'default'|'unread'|'removed'){
   if(!list.data?.listStateSync){
@@ -195,7 +197,8 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
   if(e.event==='group.left'||!selected&&['conversation.created','conversation.list-state','message.created','conversation.read','auth.ready','group.created','group.message.created','group.read'].includes(e.event))list.reload();
  });
  if(!user)return <section className="paper-page"><PageHeader title={t('消息','Messages')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
- if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} onBack={closeThread}/>;
+ const friendsEnabled=!!list.data?.friendsEnabled;
+ if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} friendsEnabled={friendsEnabled} onBack={closeThread}/>;
  const searchResult=searching?remaining:undefined;
  const searchIsCurrent=!!searchResult&&searchResult.base===searchBase;
  const searchLoading=searching&&(list.loading||!searchIsCurrent);
@@ -230,6 +233,7 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
   searchButton.current?.focus({preventScroll:true});
  };
  const deleteTitle=t('删除会话？','Delete conversation?');
+ const visibleSection=searchOpen||activityCategory==='friends'&&!friendsEnabled?null:activityCategory;
  return <><section className="chat-page paper-page" inert={!!activityStory}>
   {searchOpen?<header className="message-search-header" onKeyDown={event=>{
    if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!composing.current){event.preventDefault();closeSearch();}
@@ -257,12 +261,13 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
     {list.data?.groupsEnabled&&<IconButton type="button" className="message-header-icon message-group-action" label={t('新建群聊','New group chat')}
      onClick={()=>{if(requireAuth(()=>setCreating(true)))setCreating(true);}}><Plus size={22} aria-hidden="true"/></IconButton>}
    </div>}/>
-   <ActivityCategories current={activityCategory} counts={activityCounts} select={category=>{
+   <ActivityCategories current={visibleSection} counts={activityCounts} friendsEnabled={friendsEnabled} select={category=>{
    setActionsId(null);
    setActivityCategory(current=>current===category?null:category);
    }}/>
   </>}
-  {activityCategory&&!searchOpen?<ActivityInbox key={activityCategory} category={activityCategory} visible={active&&!covered&&!activityStory}
+  {visibleSection==='friends'?<FriendsList active={active} onBack={()=>setActivityCategory(null)}/>:
+   visibleSection?<ActivityInbox key={visibleSection} category={visibleSection} visible={active&&!covered&&!activityStory}
    onBack={()=>setActivityCategory(null)} onRead={onActivityRead} onOpenStory={setActivityStory}/>:<div className="conversation-results" ref={results}>
   <ErrorBox message={list.error} retry={list.reload}/>
   <ErrorBox message={searchError??''} retry={()=>setSearchRetry(n=>n+1)}/>
@@ -421,7 +426,7 @@ function GroupMembers({id,members,onClose,onLeft}:{id:string;members:ReturnType<
 
 type LocalMessage=Message&{delivery?:'sending'|'failed'};
 const outbox=new Map<string,LocalMessage>();
-function messageSummary(value:string,t:(zh:string,en:string)=>string){return value.replace(/^\[image\].*/,t('图片','Photo')).replace(/^\[contact\]\s*/,t('联系方式 · ','Contact · ')).replace(/^\[place\].*/,t('分享了地点','Shared a place')).replace(/^\[package\]\s*/,t('服务 · ','Experience · ')).replace(/^\[trip\]\s*/,t('行程 · ','Trip · '));}
+function messageSummary(value:string,t:(zh:string,en:string)=>string){return value.replace(/^\[friend-request\]$/,t('好友申请','Friend request')).replace(/^\[image\].*/,t('图片','Photo')).replace(/^\[contact\]\s*/,t('联系方式 · ','Contact · ')).replace(/^\[place\].*/,t('分享了地点','Shared a place')).replace(/^\[package\]\s*/,t('服务 · ','Experience · ')).replace(/^\[trip\]\s*/,t('行程 · ','Trip · '));}
 function ChatPeerBio({peer}:{peer:Conversation['peer']}){
  const {bio,textLanguage,translation}=useCityLocalProfileText(peer);
  return <><p lang={textLanguage}>{bio}</p>{translation}</>;
@@ -466,7 +471,7 @@ function BlockPersonAction({peerId}:{peerId:string}){
  </button>;
 }
 
-function ChatThreadActions({peerId,onReport}:{peerId:string;onReport:()=>void}){
+function ChatThreadActions({peerId,onReport,onInvite}:{peerId:string;onReport:()=>void;onInvite?:()=>void}){
  const {t}=useApp();
  const [open,setOpen]=useState(false);
  const container=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
@@ -491,6 +496,11 @@ function ChatThreadActions({peerId,onReport}:{peerId:string;onReport:()=>void}){
    <MoreHorizontal size={22} aria-hidden="true"/>
   </button>
   {open&&<div id={id} className="thread-menu" role="group" aria-label={t('私聊操作','Chat actions')}>
+   {onInvite&&<button type="button" className="thread-menu-action" onClick={()=>{close();onInvite();}}>
+    <span className="thread-menu-icon"><UserRoundPlus size={17} aria-hidden="true"/></span>
+    <span>{t('发送好友申请','Send friend request')}</span>
+    <ChevronRight size={15} aria-hidden="true"/>
+   </button>}
    <button type="button" className="thread-menu-action" onClick={()=>{close();onReport();}}>
     <span className="thread-menu-icon" data-danger><Flag size={17} aria-hidden="true"/></span>
     <span>{t('举报用户','Report person')}</span>
@@ -519,16 +529,20 @@ function ChatProfileAvatar({userId,src,name,size}:{userId:string;src?:string;nam
  </button>;
 }
 
-function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;active:boolean;onBack:()=>void}){
- const {t,locale,user,openProfile}=useApp();
+function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:ChatConversation;active:boolean;friendsEnabled:boolean;onBack:()=>void}){
+ const {t,locale,user,openProfile,toast}=useApp();
  const canOfferServices=canShowServiceDetails(user);
  const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
  const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[contact,setContact]=useState(false),[trips,setTrips]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
  const group=isGroup(conversation), direct=isGroup(conversation)?null:conversation;
  const path=`/conversations/${conversation.id}`;
+ const friendPath=path+'/friend-request';
+ const friendship=useLoad(()=>direct&&active&&friendsEnabled?api<FriendRequestState>(friendPath):Promise.resolve(undefined),[direct?.id,active,friendsEnabled]);
+ const [friendBusy,setFriendBusy]=useState(false);
  const members=useGroupMembers(group?conversation.id:undefined);
  const [showMembers,setShowMembers]=useState(false);
  const scroll=useRef<HTMLDivElement>(null),nearBottom=useRef(true),messagesRef=useRef<LocalMessage[]>([]),imageInput=useRef<HTMLInputElement>(null),longPress=useRef<{timer:number;x:number;y:number}|null>(null);
+ const historyAnchor=useRef<{row:Element;offset:number}|null>(null);
  const lastObservedMessage=useRef<{id:string;historyLoaded:boolean}>(undefined);
  const activeRef=useRef(active),mounted=useRef(true),latestCursor=useRef<number|null>(null),readCursor=useRef(0),visibleCursor=useRef(0),readInFlight=useRef(false),readFrame=useRef(0),syncing=useRef(false),syncRequested=useRef(false),historyBusy=useRef(false);
  const composerInput=useRef<HTMLTextAreaElement>(null);
@@ -648,13 +662,14 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
   if(!first||historyBusy.current)return;
   historyBusy.current=true;
   setError('');
-  const beforeHeight=scroll.current?.scrollHeight||0;
   try{
    const page=await loadPage(`?before=${first.sequence}`);
    if(!mounted.current)return;
+   const list=scroll.current;
+   const row=list?.querySelector(`[data-message-sequence="${first.sequence}"]`);
+   if(list?.clientHeight&&row)historyAnchor.current={row,offset:row.getBoundingClientRect().top-list.getBoundingClientRect().top};
    merge(page.items);
    setHasOlder(!!page.nextCursor);
-   requestAnimationFrame(()=>{if(scroll.current)scroll.current.scrollTop+=scroll.current.scrollHeight-beforeHeight;});
   }catch(e){if(mounted.current)setError(errorMessage(e));}
   finally{historyBusy.current=false;}
  };
@@ -696,6 +711,14 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
    setNewMessages(false);
   }else setNewMessages(true);
  },[active,historyLoaded,lastMessage?.id]);
+ useLayoutEffect(()=>{
+  const anchor=historyAnchor.current;
+  historyAnchor.current=null;
+  const list=scroll.current;
+  if(!anchor||!list?.clientHeight||!list.contains(anchor.row))return;
+  const offset=anchor.row.getBoundingClientRect().top-list.getBoundingClientRect().top;
+  list.scrollTop+=offset-anchor.offset;
+ },[messages]);
  useEffect(()=>{
   if(active)scheduleRead();
  },[messages,active]);
@@ -704,16 +727,31 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
   return()=>document.removeEventListener('visibilitychange',scheduleRead);
  },[conversation.id]);
  useRealtime(e=>{
-  if(e.event==='auth.ready'){void syncMessages();return;}
+  if(e.event==='auth.ready'){void syncMessages();if(direct)friendship.reload();return;}
   if(group){
    if(e.event==='group.message.created'&&e.data.conversationId===conversation.id&&Number(e.data.sequence)>(latestCursor.current??0))void syncMessages();
    return;
   }
   if(e.event==='message.created'){
    const message=(e.data.message||e.data) as unknown as Message;
-   if(message.conversationId===conversation.id&&message.sequence>(latestCursor.current??0))void syncMessages();
+   if(message.conversationId===conversation.id){
+    if(message.sequence>(latestCursor.current??0))void syncMessages();
+    if(message.type==='friend-request')friendship.reload();
+   }
   }
+  if(e.event==='activity.changed'||e.event==='friendship.changed'&&e.data.conversationId===conversation.id)friendship.reload();
  });
+ const updateFriendship=async(messageId?:string)=>{
+  if(friendBusy)return;
+  setFriendBusy(true);
+  try{
+   const request=await send<FriendRequest>(messageId?`${friendPath}/${encodeURIComponent(messageId)}/accept`:friendPath);
+   friendship.setData(current=>current&&({...current,request}));
+   friendship.reload();
+   if(!messageId)void syncMessages();
+  }catch(e){toast(errorMessage(e),'error');friendship.reload();}
+  finally{setFriendBusy(false);}
+ };
  const deliver=async(type:Message['type'],body:string,data?:Record<string,unknown>,existingId?:string)=>{
   if(!user)return;
   // getRandomValues is available on the current HTTP site as well as HTTPS.
@@ -736,7 +774,8 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
    {isGroup(conversation)?<><div className="thread-person"><GroupAvatar/><h1 className="thread-name">{conversation.title}</h1></div>
     <IconButton label={t('群聊成员','Group members')} onClick={()=>{members.reload();setShowMembers(true);}}><Users size={22}/></IconButton></>:
     <><button className="thread-person" onClick={()=>openProfile(conversation.peer.id)}><Avatar src={conversation.peer.avatar} name={conversation.peer.name}/><span><h1 className="thread-name">{conversation.peer.name}</h1>{conversation.peer.id.startsWith('city-local-')?<small>{t('演示账号','Demo account')}</small>:place.data&&<small>{t(`在${place.data.name[locale]}认识`,`Connected in ${place.data.name[locale]}`)}</small>}</span></button>
-    <ChatThreadActions peerId={conversation.peer.id} onReport={()=>setReport({type:'user',id:conversation.peer.id})}/></>}
+    <ChatThreadActions peerId={conversation.peer.id} onReport={()=>setReport({type:'user',id:conversation.peer.id})}
+     onInvite={friendship.data?.canInteract&&!friendship.data.request&&!friendBusy?()=>void updateFriendship():undefined}/></>}
   </header>
   <div className="message-scroll" ref={scroll} onScroll={e=>{const el=e.currentTarget;nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(nearBottom.current)setNewMessages(false);scheduleRead();}}>
    {hasOlder&&messages.length>0&&<button className="history-button" onClick={()=>void loadOlder()}>{t('更早的消息','Earlier messages')}</button>}
@@ -750,11 +789,13 @@ function ChatThread({conversation,active,onBack}:{conversation:ChatConversation;
       <ChatProfileAvatar userId={message.senderId} src={sender?.avatar} name={name}/>
       <div className="message-content">
        {group&&!mine&&<span className="group-message-sender">{name}</span>}
-       <div className="message-bubble"
+       <div className={message.type==='friend-request'?'message-bubble friend-request-bubble':'message-bubble'}
         onContextMenu={e=>{e.preventDefault();if(!message.delivery)setReport({type:'message',id:message.id});}}
         onPointerDown={e=>{if(message.delivery||(e.target as HTMLElement).closest('button,a'))return;cancelLongPress();longPress.current={x:e.clientX,y:e.clientY,timer:window.setTimeout(()=>setReport({type:'message',id:message.id}),550)};}}
         onPointerMove={e=>{if(longPress.current&&Math.hypot(e.clientX-longPress.current.x,e.clientY-longPress.current.y)>8)cancelLongPress();}} onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress}>
-        {message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{contactLabel(String(message.data?.label||'Contact'),t)}</strong><p>{String(message.data?.value||message.body)}</p></div>:message.type==='trip'?<button className="message-linked-card" onClick={()=>setTrips(true)}><CalendarDays size={20}/><span>{message.body}</span></button>:message.type==='place'||message.type==='package'?<div><div className="message-share-title">{message.type==='place'?t('分享地点','Shared place'):t('服务体验','Experience')}</div><p>{message.type==='place'&&typeof message.data?.placeId==='string'?<SharedPlaceName id={message.data.placeId}/>:message.body}</p></div>:<p>{message.type==='text'&&message.clientMessageId?.startsWith('local-reply-')?cityLocalReplyText(message.senderId,message.body):message.body}</p>}
+        {message.type==='friend-request'?<FriendRequestCard messageId={message.id} mine={mine} state={friendship.data} busy={friendBusy}
+         onAccept={()=>void updateFriendship(message.id)}/>:
+         message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{contactLabel(String(message.data?.label||'Contact'),t)}</strong><p>{String(message.data?.value||message.body)}</p></div>:message.type==='trip'?<button className="message-linked-card" onClick={()=>setTrips(true)}><CalendarDays size={20}/><span>{message.body}</span></button>:message.type==='place'||message.type==='package'?<div><div className="message-share-title">{message.type==='place'?t('分享地点','Shared place'):t('服务体验','Experience')}</div><p>{message.type==='place'&&typeof message.data?.placeId==='string'?<SharedPlaceName id={message.data.placeId}/>:message.body}</p></div>:<p>{message.type==='text'&&message.clientMessageId?.startsWith('local-reply-')?cityLocalReplyText(message.senderId,message.body):message.body}</p>}
        </div>
        {message.delivery==='failed'?<div className="message-info"><span>{t('发送失败','Send failed')}</span><button onClick={()=>void deliver(message.type,message.body,message.data,message.clientMessageId)}>{t('重试','Retry')}</button></div>
         :message.delivery==='sending'?<span className="message-info">{t('发送中','Sending')}</span>

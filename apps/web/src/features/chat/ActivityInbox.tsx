@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,AtSign,ChevronRight,Heart,UserRoundPlus} from 'lucide-react';
+import {ArrowLeft,ChevronRight,Heart,MessagesSquare,UsersRound} from 'lucide-react';
 import {ACTIVITY_CATEGORIES,type ActivityCategory,type ActivityCounts,type ActivityItem,type Page} from '@yotrip/contracts';
 import {ApiError,api,send} from '../../api';
 import {useApp} from '../../context';
@@ -10,16 +10,17 @@ import './activity-inbox.css';
 
 const categories={
  reactions:{icon:Heart,label:['赞和收藏','Likes & saves'],empty:['还没有收到赞或收藏','No likes or saves yet']},
- followers:{icon:UserRoundPlus,label:['新增关注','New followers'],empty:['还没有收到关注','No new followers yet']},
- comments:{icon:AtSign,label:['评论和 @','Comments & mentions'],empty:['还没有收到评论或提及','No comments or mentions yet']},
+ comments:{icon:MessagesSquare,label:['互动评论','Comment activity'],empty:['还没有收到评论','No comments yet']},
+ friends:{icon:UsersRound,label:['我的挚友','My friends']},
 } as const;
-
-export function ActivityCategories({current,counts,select}:{current:ActivityCategory|null;counts?:ActivityCounts;select:(category:ActivityCategory)=>void}){
+export type InboxSection=ActivityCategory|'friends';
+const sections=[...ACTIVITY_CATEGORIES,'friends'] as const;
+export function ActivityCategories({current,counts,friendsEnabled,select}:{current:InboxSection|null;counts?:ActivityCounts;friendsEnabled:boolean;select:(category:InboxSection)=>void}){
  const {t}=useApp();
- return <div className="message-categories" role="group" aria-label={t('互动通知','Activity notifications')}>
-  {ACTIVITY_CATEGORIES.map(category=>{
+ return <div className="message-categories" data-friends={friendsEnabled||undefined} role="group" aria-label={t('消息分类','Message categories')}>
+  {(friendsEnabled?sections:ACTIVITY_CATEGORIES).map(category=>{
    const {icon:Icon,label}=categories[category];
-   const count=counts?.[category]??0;
+   const count=category==='friends'?0:counts?.[category]??0;
    return <button key={category} type="button" className={`message-category ${category}`} aria-pressed={current===category}
     aria-label={count?t(`${label[0]}，${count} 条未读`,`${label[1]}, ${count} unread`):t(label[0],label[1])} onClick={()=>select(category)}>
     <span className="message-category-icon"><Icon size={20} strokeWidth={1.8} aria-hidden="true"/>
@@ -47,7 +48,7 @@ export function ActivityInbox({category,visible,onBack,onRead,onOpenStory}:{cate
     if(error instanceof ApiError&&error.status===404)throw new Error(t('互动通知暂不可用','Activity notifications are temporarily unavailable'));
     throw error;
    });
-   items.push(...result.items);
+   items.push(...result.items.filter(item=>category==='comments'?item.kind==='comment':item.kind==='like'||item.kind==='save'));
    nextCursor=result.nextCursor;
    if(!nextCursor)break;
   }
@@ -69,7 +70,7 @@ export function ActivityInbox({category,visible,onBack,onRead,onOpenStory}:{cate
   },error=>setReadError(errorMessage(error))).finally(()=>ids.forEach(id=>pending.current.delete(id)));
  },[visible,feed.loading,feed.error,feed.data,readRetry]);
  const {label:[zh,en],empty:[emptyZh,emptyEn]}=categories[category];
- return <section className="message-activity" aria-label={t(zh,en)}>
+ return <section className={`message-activity message-activity-${category}`} aria-label={t(zh,en)}>
   <div className="message-activity-heading">
    <h2>{t(zh,en)}</h2>
    <Button kind="ghost" onClick={onBack}><ArrowLeft size={15} aria-hidden="true"/>{t('返回会话','Back to chats')}</Button>
@@ -81,16 +82,19 @@ export function ActivityInbox({category,visible,onBack,onRead,onOpenStory}:{cate
     {feed.data.items.map(item=>{
      const action=item.kind==='like'?item.comment?t('赞了你的评论','Liked your comment'):t('赞了你的手记','Liked your story'):
       item.kind==='save'?t('收藏了你的手记','Saved your story'):
-      item.kind==='follow'?t('关注了你','Followed you'):
-      item.kind==='mention'?t('在评论中提到了你','Mentioned you in a comment'):t('评论了你的手记','Commented on your story');
+      t('评论了你的手记','Commented on your story');
      return <li key={item.id} className="message-activity-row">
       <button type="button" className="message-activity-avatar" aria-label={t(`查看 ${item.actor.name} 的主页`,`View ${item.actor.name}’s profile`)}
        onClick={()=>openProfile(item.actor.id)}><Avatar src={item.actor.avatar} name={item.actor.name}/></button>
       <button type="button" className="message-activity-action" onClick={()=>item.post?onOpenStory(item):openProfile(item.actor.id)}>
        <span className="message-activity-copy"><strong>{item.actor.name}</strong><span>{action}</span>
-        {item.comment&&<span className="message-activity-preview">{item.comment.body}</span>}
-        {item.post&&<span className="message-activity-context">{item.post.title}</span>}
-        <time dateTime={item.createdAt}>{formatDate(item.createdAt,locale)}</time>
+        {item.comment&&<span className="message-activity-comment">
+         <span className="message-activity-preview">{item.comment.body}</span>
+        </span>}
+        <span className="message-activity-meta">
+         {item.post&&<span className="message-activity-context">{item.post.title}</span>}
+         <time dateTime={item.createdAt}>{formatDate(item.createdAt,locale)}</time>
+        </span>
        </span>
        {item.post?.image?<Cover src={item.post.image} alt=""/>:<ChevronRight size={17} aria-hidden="true"/>}
       </button>

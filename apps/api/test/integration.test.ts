@@ -760,3 +760,126 @@ test('profile cities and languages are public throughout service review',async()
  assert.equal((await request('GET','/users/demo-local')).json().user.guideVerified,false);
  assert.equal((await request('POST','/verification',demoToken,{...candidate,kind:'agency',fileIds:[documentId]})).statusCode,403);
 });
+
+test('saved stories are private and paginate across a removed bookmark',async()=>{
+ const path='/me/saved-posts';
+ const storyId=(n:number)=>`${prefix}-saved-${n}`;
+ await query(`INSERT INTO posts(id,user_id,city_id,title,body,images,created_at,hidden,deleted_at)
+  SELECT $1||n,$2,'city-paris','Saved story','Story body','[]',now()+n*interval '1 microsecond',
+   n=23,CASE WHEN n=24 THEN now() END
+  FROM generate_series(1,24) n`,[`${prefix}-saved-`,b]);
+ await query('INSERT INTO post_saves(post_id,user_id) SELECT id,$2 FROM posts WHERE id LIKE $1',[`${prefix}-saved-%`,c]);
+ assert.equal((await request('GET',path)).statusCode,401);
+ assert.equal((await request('GET',path+'?cursor=invalid',tokenC)).statusCode,400);
+ assert.deepEqual((await request('GET',path,tokenA)).json(),{items:[],nextCursor:null});
+ assert.equal((await request('GET','/users/'+c,tokenC)).json().savedStoriesAvailable,true);
+ assert.equal(Object.hasOwn((await request('GET','/users/'+c,tokenA)).json(),'savedStoriesAvailable'),false);
+
+ const first=await request('GET',path,tokenC);
+ assert.equal(first.statusCode,200,first.body);
+ assert.equal(first.headers['cache-control'],'private, no-store');
+ const {items,nextCursor}=first.json();
+ assert.deepEqual(items.map((post:any)=>post.id),Array.from({length:20},(_,index)=>storyId(22-index)));
+ assert.ok(items.every((post:any)=>post.saved&&post.saves===1));
+ assert.equal((await request('DELETE',`/posts/${storyId(3)}/save`,tokenC)).statusCode,200);
+ const second=await request('GET',path+'?cursor='+encodeURIComponent(nextCursor),tokenC);
+ assert.equal(second.statusCode,200,second.body);
+ assert.deepEqual(second.json().items.map((post:any)=>post.id),[storyId(2),storyId(1)]);
+ assert.equal(second.json().nextCursor,null);
+ assert.equal((await request('PUT','/blocks/'+b,tokenC)).statusCode,200);
+ assert.deepEqual((await request('GET',path,tokenC)).json(),{items:[],nextCursor:null});
+ assert.equal((await request('DELETE','/blocks/'+b,tokenC)).statusCode,200);
+});
+
+test('legacy follows are excluded from profiles and the activity inbox',async()=>{
+ await query('INSERT INTO user_follows(follower_id,followed_id) VALUES($1,$2)',[a,b]);
+ const legacy=await one("INSERT INTO user_activity(recipient_id,actor_id,kind) VALUES($1,$2,'follow') RETURNING id",[b,a]);
+ assert.ok(legacy);
+ assert.equal((await request('PUT',`/users/${b}/follow`,tokenA)).statusCode,404);
+ assert.equal((await request('DELETE',`/users/${b}/follow`,tokenA)).statusCode,404);
+ const friends=await request('GET','/me/friends',tokenA);
+ assert.equal(friends.statusCode,200,friends.body);
+ assert.deepEqual(friends.json().items,[]);
+ const profile=await request('GET',`/users/${b}`,tokenA);
+ assert.equal(profile.statusCode,200);
+ assert.equal(Object.hasOwn(profile.json(),'following'),false);
+ assert.equal((await request('GET','/activity?category=followers',tokenB)).statusCode,400);
+ const counts=await request('GET','/activity/unread',tokenB);
+ assert.deepEqual(Object.keys(counts.json()).sort(),['comments','reactions']);
+ assert.equal((await request('PUT','/activity/read',tokenB,{ids:[legacy.id]})).statusCode,200);
+ assert.equal((await one('SELECT read_at FROM user_activity WHERE id=$1',[legacy.id]))?.read_at,null);
+});
+
+test('comments store @ as text and only notify the story author',async()=>{
+ const post=(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Comment activity',body:'Walking the river'})).json();
+ const path=`/posts/${post.id}/comments`;
+ const body=`See you there @${c}`;
+ const requestId=randomUUID().replaceAll('-','');
+ assert.equal((await request('GET',`/mentions?q=${c}`,tokenB)).statusCode,404);
+
+ const created=await request('POST',path,tokenB,{body,requestId,mentionIds:[c]});
+ assert.equal(created.statusCode,200,created.body);
+ const comment=created.json();
+ assert.equal(comment.body,body);
+ const retried=await request('POST',path,tokenB,{body,requestId});
+ assert.equal(retried.statusCode,200,retried.body);
+ assert.equal(retried.json().id,comment.id);
+ assert.deepEqual(await query('SELECT recipient_id,kind FROM user_activity WHERE comment_id=$1',[comment.id]),[
+  {recipient_id:a,kind:'comment'},
+ ]);
+
+ const legacy=await one(`INSERT INTO user_activity(recipient_id,actor_id,kind,post_id,comment_id)
+  VALUES($1,$2,'mention',$3,$4) RETURNING id`,[c,b,post.id,comment.id]);
+ assert.ok(legacy);
+ const inbox=await request('GET','/activity?category=comments',tokenC);
+ assert.equal(inbox.statusCode,200,inbox.body);
+ assert.deepEqual(inbox.json(),{items:[],nextCursor:null});
+ assert.equal((await request('GET','/activity/unread',tokenC)).json().comments,0);
+ assert.equal((await request('PUT','/activity/read',tokenC,{ids:[legacy.id]})).statusCode,200);
+ assert.equal((await one('SELECT read_at FROM user_activity WHERE id=$1',[legacy.id]))?.read_at,null);
+});
+
+test('a private chat friend request only becomes mutual after the recipient accepts it',async()=>{
+ const direct=await request('POST','/conversations/direct',tokenA,{userId:b,cityId:'city-paris'});
+ assert.equal(direct.statusCode,200,direct.body);
+ const thread=`/conversations/${direct.json().id}`;
+ const path=thread+'/friend-request';
+ const friends=async(token:string)=>(await request('GET','/me/friends',token)).json().items.map((person:any)=>person.id);
+ assert.deepEqual((await request('GET',path,tokenA)).json(),{request:null,canInteract:true});
+ assert.equal((await request('GET',path,tokenC)).statusCode,404);
+ assert.equal((await request('POST',path,tokenC)).statusCode,404);
+ assert.equal((await request('POST',thread+'/messages',tokenA,{clientMessageId:randomUUID(),type:'friend-request',body:'Hello'})).statusCode,400);
+
+ const [sent,retry]=await Promise.all([request('POST',path,tokenA),request('POST',path,tokenA)]);
+ assert.equal(sent.statusCode,200,sent.body);
+ assert.equal(retry.statusCode,200,retry.body);
+ const pending=sent.json();
+ assert.deepEqual(retry.json(),pending);
+ assert.equal(pending.acceptedAt,null);
+ assert.deepEqual((await request('POST',path,tokenB)).json(),pending);
+ const messages=(await request('GET',thread+'/messages',tokenB)).json().items.filter((message:any)=>message.type==='friend-request');
+ assert.deepEqual(messages.map((message:any)=>message.id),[pending.messageId]);
+ assert.deepEqual(await friends(tokenA),[]);
+ assert.deepEqual(await friends(tokenB),[]);
+
+ const accept=`${path}/${pending.messageId}/accept`;
+ assert.equal((await request('POST',accept,tokenA)).statusCode,403);
+ assert.equal((await request('POST',accept,tokenC)).statusCode,404);
+ assert.equal((await request('POST',`${path}/${randomUUID()}/accept`,tokenB)).statusCode,404);
+ assert.equal((await request('PUT',`/blocks/${a}`,tokenB)).statusCode,200);
+ assert.equal((await request('POST',accept,tokenB)).statusCode,403);
+ assert.equal((await request('DELETE',`/blocks/${a}`,tokenB)).statusCode,200);
+
+ const [accepted,again]=await Promise.all([request('POST',accept,tokenB),request('POST',accept,tokenB)]);
+ assert.equal(accepted.statusCode,200,accepted.body);
+ assert.equal(again.statusCode,200,again.body);
+ assert.ok(accepted.json().acceptedAt);
+ assert.deepEqual(again.json(),accepted.json());
+ assert.deepEqual(await friends(tokenA),[b]);
+ assert.deepEqual(await friends(tokenB),[a]);
+ assert.deepEqual(await friends(tokenC),[]);
+ assert.equal((await request('PUT',`/blocks/${a}`,tokenB)).statusCode,200);
+ assert.deepEqual(await friends(tokenA),[]);
+ assert.deepEqual(await friends(tokenB),[]);
+ assert.equal((await request('DELETE',`/blocks/${a}`,tokenB)).statusCode,200);
+});

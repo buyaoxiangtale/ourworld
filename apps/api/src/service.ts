@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout } from '@yotrip/contracts';
+import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import { randomUUID, randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -20,7 +20,7 @@ const iso=z.string().datetime({offset:true});
 const bioBackground=z.object({fileId:z.string().uuid(),opacity:z.number().int().min(0).max(100).default(DEFAULT_BIO_BACKGROUND_OPACITY)}).strict();
 const priceRange=z.object({min:z.number().min(0).max(1000000),max:z.number().min(0).max(1000000),currency:z.enum(['USD','CNY','EUR','GBP','JPY']),unit:z.enum(['hour','half-day','day','experience'])}).strict().refine(v=>v.max>=v.min,'The upper rate cannot be below the lower rate');
 const storyFields=z.object({cityId:text(100),title:text(160),body:text(15000),images:z.array(url).max(9)});
-const commentFields=z.object({body:text(4000),mentionIds:ids.max(8).optional()});
+const commentFields=z.object({body:text(4000)});
 const visiblePost=(viewer:string)=>`NOT p.hidden AND p.deleted_at IS NULL AND u.active AND ${noBlock(viewer,'p.user_id')}`;
 const visibleComment=(viewer:string)=>`c.deleted_at IS NULL AND a.active AND ${noBlock(viewer,'c.user_id')}`;
 const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
@@ -43,6 +43,10 @@ function storyComment(r:Row,author:Row):PostComment {
 const isConversationParticipant=`(v.user_a=$2 OR v.user_b=$2 OR EXISTS(
  SELECT 1 FROM conversation_members m WHERE m.conversation_id=v.id AND m.user_id=$2 AND m.left_at IS NULL
 ))`;
+const friendRequestRow=`SELECT f.message_id,m.sender_id,f.accepted_at FROM friend_requests f JOIN messages m ON m.id=f.message_id WHERE f.conversation_id=$1`;
+function friendRequestShape(row:Row):FriendRequest {
+ return {messageId:row.message_id,senderId:row.sender_id,acceptedAt:row.accepted_at?.toISOString()??null};
+}
 const directContacts=`SELECT CASE WHEN user_a=$1 THEN user_b ELSE user_a END AS id
  FROM conversations WHERE user_a=$1 OR user_b=$1`;
 const creationRequestId=z.string().regex(/^[a-f0-9]{32}$/i).transform(id=>id.toLowerCase()).optional();
@@ -247,8 +251,6 @@ export class AppService {
  }
  async publicProfile(id:string,viewer?:Row):Promise<any> {
   const account=await one(`SELECT u.*,
-   EXISTS(SELECT 1 FROM user_follows f WHERE f.followed_id=u.id AND f.follower_id=$2) AS following,
-   ${noBlock('$2','u.id')} AS can_follow,
    $2::text IS NOT NULL AND EXISTS(
     SELECT 1 FROM conversations c WHERE c.kind='direct'
      AND c.user_a=LEAST(u.id,$2::text) AND c.user_b=GREATEST(u.id,$2::text)
@@ -280,8 +282,8 @@ export class AppService {
    });
   }
   return {user:{...shapes.user({...account,rating:ratingRow?.rating},false,ownProfile),bioTranslations:account.translations},layout,packages:packages.items,posts:posts.items,
-   ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true,
-    ...(account.can_follow?{following:account.following===true}:{})}:{}),
+   ...(ownProfile?{savedStoriesAvailable:true}:{}),
+   ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true}:{}),
    storyStats:{storyCount:storyTotals?.story_count??0,cityCount:storyTotals?.city_count??0},
    reviews:reviews.map(r=>({id:r.id,rating:r.rating,body:r.body,author:shapes.user(r.author),createdAt:r.created_at.toISOString()})),places:places.map(shapes.place)};
  }
@@ -360,6 +362,19 @@ export class AppService {
    ${filter} ORDER BY p.created_at DESC,p.id DESC LIMIT 21`,args);
   const page=rows.slice(0,20);
   return {items:page.map(storyPost),nextCursor:rows.length>20?page.at(-1)!.id:null};
+ }
+ async savedPosts(actor:Row,cursor:unknown):Promise<{items:Post[];nextCursor:string|null}> {
+  const [createdAt,id]=readTimeCursor(cursor,'saved story');
+  const rows=await query(`SELECT ${postColumns('$1')},
+   to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
+   FROM post_saves s JOIN posts p ON p.id=s.post_id JOIN users u ON u.id=p.user_id
+   WHERE s.user_id=$1 AND ${visiblePost('$1')}
+   AND ($2::timestamptz IS NULL OR (p.created_at,p.id)<($2::timestamptz,$3::text))
+   ORDER BY p.created_at DESC,p.id DESC LIMIT 21`,[actor.id,createdAt,id]);
+  const page=rows.slice(0,20);
+  const last=page.at(-1);
+  const nextCursor=last&&rows.length>20?Buffer.from(JSON.stringify([last.cursor_time,last.id])).toString('base64url'):null;
+  return {items:page.map(storyPost),nextCursor};
  }
  async post(actor:Row|undefined,id:string,c?:PoolClient):Promise<Post> {
   const sql=`SELECT ${postColumns('$2')} FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=$1 AND ${visiblePost('$2')}`;
@@ -453,9 +468,8 @@ export class AppService {
  }
  async comment(actor:Row,id:string,input:unknown):Promise<PostComment> {
   const b=parse(commentFields.extend({requestId:creationRequestId}),input);
-  const mentions=[...new Set(b.mentionIds)].sort();
   return transaction(async c=>{
-   const claim=await reserveCreation(c,actor,'comment',b.requestId,mentions.length?[id,b.body,mentions]:[id,b.body]);
+   const claim=await reserveCreation(c,actor,'comment',b.requestId,[id,b.body]);
    const recipient=await this.lockVisiblePost(c,actor,id);
    const result=claim.created?
     await c.query('INSERT INTO comments(id,post_id,user_id,body) VALUES($1,$2,$3,$4) RETURNING *,0 AS likes,false AS liked',[claim.id,id,actor.id,b.body]):
@@ -463,17 +477,7 @@ export class AppService {
       WHERE c.id=$1 AND c.post_id=$2 AND c.user_id=$3 AND c.deleted_at IS NULL`,[claim.id,id,actor.id]);
    const row=result.rows[0];
    assert(row,404,'NOT_FOUND','Comment not found');
-   if(claim.created){
-    const target={postId:id,commentId:row.id};
-    const mentioned=mentions.length?(await c.query(`SELECT u.id,u.name FROM users u WHERE u.id=ANY($1::text[]) AND u.active
-     AND ${noBlock('$2','u.id')} AND ${noBlock('$3','u.id')}`,[mentions,actor.id,recipient])).rows:[];
-    const recipients=new Set(mentioned.filter(person=>{
-     const escaped=person.name.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&');
-     return new RegExp(`(?:^|[\\s\\p{P}])@${escaped}(?=$|[\\s\\p{P}])`,'u').test(b.body);
-    }).map(person=>person.id));
-    if(!recipients.has(recipient))await recordActivity(c,recipient,actor.id,'comment',target);
-    for(const mentionedId of recipients)await recordActivity(c,mentionedId,actor.id,'mention',target);
-   }
+   if(claim.created)await recordActivity(c,recipient,actor.id,'comment',{postId:id,commentId:row.id});
    return storyComment(row,actor);
   });
  }
@@ -628,7 +632,7 @@ export class AppService {
   if(!includeGroups)return {items,listStateSync:true};
   const last=page.at(-1);
   const nextCursor=last&&rows.length>limit?Buffer.from(JSON.stringify([last.cursor_time,last.id])).toString('base64url'):null;
-  return {items,groupsEnabled:true,listStateSync:true,nextCursor};
+  return {items,groupsEnabled:true,listStateSync:true,friendsEnabled:true,nextCursor};
  }
  async setConversationListState(actor:Row,id:string,input:unknown):Promise<{ok:true}> {
   const b=parse(z.discriminatedUnion('state',[
@@ -653,6 +657,58 @@ export class AppService {
  messageShape(r:Row):Message {let body=r.body,data={...r.data};if(r.type==='image'){const id=data.fileId||(body.match(/\/media\/([^?\/]+)/)?.[1]);if(id){body=mediaUrl(id,'chat');data={...data,fileId:id,url:body};}}
   if(r.type==='text'&&r.client_message_id?.startsWith('local-reply-'))body=cityLocalReplyText(r.sender_id,body);
   return {id:r.id,conversationId:r.conversation_id,senderId:r.sender_id,...(r.sender_name?{senderName:r.sender_name}:{}),clientMessageId:r.client_message_id,sequence:r.sequence,type:r.type,body,data,createdAt:r.created_at.toISOString()};
+ }
+ async friends(actor:Row):Promise<{items:ConversationMember[]}>{
+  const rows=await query(`SELECT u.* FROM friend_requests f
+   JOIN conversations v ON v.id=f.conversation_id AND v.kind='direct'
+   JOIN users u ON u.id=CASE WHEN v.user_a=$1 THEN v.user_b ELSE v.user_a END
+   WHERE (v.user_a=$1 OR v.user_b=$1) AND f.accepted_at IS NOT NULL AND u.active AND ${noBlock('$1','u.id')}
+   ORDER BY lower(u.name),u.id`,[actor.id]);
+  return {items:rows.map(row=>this.groupMember(row))};
+ }
+ async friendRequest(actor:Row,id:string):Promise<FriendRequestState>{
+  const conv=await this.conversation(actor,id);
+  assert(conv.kind==='direct',404,'NOT_FOUND','Conversation not found');
+  const peer=conv.user_a===actor.id?conv.user_b:conv.user_a;
+  const [request,contactable]=await Promise.all([
+   one(friendRequestRow,[id]),
+   one(`SELECT 1 FROM users u WHERE u.id=$2 AND u.active AND ${noBlock('$1','u.id')}`,[actor.id,peer]),
+  ]);
+  return {request:request?friendRequestShape(request):null,canInteract:!!actor.verified&&!!contactable};
+ }
+ async sendFriendRequest(actor:Row,id:string):Promise<FriendRequest>{
+  return transaction(async c=>{
+   const conv=await this.conversation(actor,id,c,true);
+   assert(conv.kind==='direct',404,'NOT_FOUND','Conversation not found');
+   const peer=conv.user_a===actor.id?conv.user_b:conv.user_a;
+   await this.assertContactable(c,actor.id,peer);
+   const {rows:[existing]}=await c.query(friendRequestRow,[id]);
+   if(existing)return friendRequestShape(existing);
+
+   const sequence=conv.last_sequence+1;
+   const {rows:[message]}=await c.query(`INSERT INTO messages(conversation_id,sender_id,client_message_id,sequence,type,body)
+    VALUES($1,$2,$3,$4,'friend-request','好友申请 / Friend request') RETURNING *`,[id,actor.id,`friend-request:${randomUUID()}`,sequence]);
+   await c.query('INSERT INTO friend_requests(conversation_id,message_id) VALUES($1,$2)',[id,message.id]);
+   await c.query("UPDATE conversations SET last_sequence=$2,last_message='[friend-request]',updated_at=now() WHERE id=$1",[id,sequence]);
+   await emit(c,[actor.id,peer],'message.created',this.messageShape(message));
+   return {messageId:message.id,senderId:actor.id,acceptedAt:null};
+  });
+ }
+ async acceptFriendRequest(actor:Row,id:string,messageId:string):Promise<FriendRequest>{
+  return transaction(async c=>{
+   const conv=await this.conversation(actor,id,c,true);
+   assert(conv.kind==='direct',404,'NOT_FOUND','Conversation not found');
+   const {rows:[request]}=await c.query(friendRequestRow,[id]);
+   assert(request?.message_id===messageId,404,'NOT_FOUND','Friend request not found');
+   const peer=conv.user_a===actor.id?conv.user_b:conv.user_a;
+   assert(request.sender_id===peer,403,'FRIEND_REQUEST_RECIPIENT_ONLY','Only the recipient can accept this friend request');
+   await this.assertContactable(c,actor.id,peer);
+   if(request.accepted_at)return friendRequestShape(request);
+
+   const {rows:[accepted]}=await c.query('UPDATE friend_requests SET accepted_at=now() WHERE conversation_id=$1 RETURNING accepted_at',[id]);
+   await emit(c,[actor.id,peer],'friendship.changed',{conversationId:id});
+   return friendRequestShape({...request,accepted_at:accepted.accepted_at});
+  });
  }
  async messages(actor:Row,id:string,q:Record<string,any>):Promise<any>{
   const conv=await this.conversation(actor,id);

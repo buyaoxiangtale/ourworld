@@ -930,6 +930,88 @@
         }
       }
     },
+    "/me/saved-posts": {
+      "get": {
+        "operationId": "GET_me_saved_posts",
+        "tags": [
+          "me"
+        ],
+        "summary": "GET /me/saved-posts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Post"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
     "/activity": {
       "get": {
         "operationId": "GET_activity",
@@ -950,7 +1032,6 @@
             "schema": {
               "enum": [
                 "reactions",
-                "followers",
                 "comments"
               ]
             }
@@ -1049,10 +1130,6 @@
                       "type": "integer",
                       "minimum": 0
                     },
-                    "followers": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
                     "comments": {
                       "type": "integer",
                       "minimum": 0
@@ -1060,7 +1137,6 @@
                   },
                   "required": [
                     "reactions",
-                    "followers",
                     "comments"
                   ]
                 }
@@ -1185,30 +1261,19 @@
         }
       }
     },
-    "/mentions": {
+    "/me/friends": {
       "get": {
-        "operationId": "GET_mentions",
+        "operationId": "GET_me_friends",
         "tags": [
-          "mentions"
+          "me"
         ],
-        "summary": "GET /mentions",
+        "summary": "GET /me/friends",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Resource or page; see docs/api/contract.md",
@@ -1890,9 +1955,9 @@
                       "type": "boolean",
                       "description": "Whether the signed-in viewer and this profile owner already share a private conversation"
                     },
-                    "following": {
-                      "type": "boolean",
-                      "description": "Whether the signed-in viewer follows this account, when following is available"
+                    "savedStoriesAvailable": {
+                      "const": true,
+                      "description": "The private saved story feed is available to the profile owner"
                     }
                   },
                   "required": [
@@ -1903,148 +1968,6 @@
                     "reviews",
                     "places",
                     "storyStats"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required"
-          },
-          "403": {
-            "description": "Not authorized"
-          },
-          "404": {
-            "description": "Unavailable resource"
-          },
-          "409": {
-            "description": "Version/state conflict"
-          },
-          "429": {
-            "description": "Rate limit exceeded"
-          },
-          "503": {
-            "description": "Dependency or model unavailable"
-          }
-        }
-      }
-    },
-    "/users/{id}/follow": {
-      "put": {
-        "operationId": "PUT_users_id_follow",
-        "tags": [
-          "users"
-        ],
-        "summary": "PUT /users/:id/follow",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resource or page; see docs/api/contract.md",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "following": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "following"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required"
-          },
-          "403": {
-            "description": "Not authorized"
-          },
-          "404": {
-            "description": "Unavailable resource"
-          },
-          "409": {
-            "description": "Version/state conflict"
-          },
-          "429": {
-            "description": "Rate limit exceeded"
-          },
-          "503": {
-            "description": "Dependency or model unavailable"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "DELETE_users_id_follow",
-        "tags": [
-          "users"
-        ],
-        "summary": "DELETE /users/:id/follow",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resource or page; see docs/api/contract.md",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "following": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "following"
                   ]
                 }
               }
@@ -4271,14 +4194,6 @@
                     "type": "string",
                     "pattern": "^[a-fA-F0-9]{32}$",
                     "description": "Reuse the same request ID to retry a creation with the same content."
-                  },
-                  "mentionIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "description": "Opaque resource identifier"
-                    },
-                    "maxItems": 8
                   }
                 },
                 "required": [
@@ -4683,6 +4598,9 @@
                       "const": true
                     },
                     "listStateSync": {
+                      "const": true
+                    },
+                    "friendsEnabled": {
                       "const": true
                     },
                     "nextCursor": {
@@ -5222,6 +5140,223 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    "/conversations/{id}/friend-request": {
+      "get": {
+        "operationId": "GET_conversations_id_friend_request",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "GET /conversations/:id/friend-request",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/FriendRequest"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "canInteract": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "request",
+                    "canInteract"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "POST_conversations_id_friend_request",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "POST /conversations/:id/friend-request",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/conversations/{id}/friend-request/{messageId}/accept": {
+      "post": {
+        "operationId": "POST_conversations_id_friend_request_messageId_accept",
+        "tags": [
+          "conversations"
+        ],
+        "summary": "POST /conversations/:id/friend-request/:messageId/accept",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
           }
         }
       }
@@ -8091,9 +8226,7 @@
             "enum": [
               "like",
               "save",
-              "follow",
-              "comment",
-              "mention"
+              "comment"
             ]
           },
           "actor": {
@@ -8233,7 +8366,8 @@
               "contact",
               "place",
               "package",
-              "trip"
+              "trip",
+              "friend-request"
             ]
           },
           "body": {
@@ -8257,6 +8391,31 @@
           "type",
           "body",
           "createdAt"
+        ]
+      },
+      "FriendRequest": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "senderId": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "acceptedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "messageId",
+          "senderId",
+          "acceptedAt"
         ]
       },
       "Trip": {

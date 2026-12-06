@@ -12,6 +12,7 @@ const group={id:'keyboard-group',kind:'group',title:'YoTrip 测试群聊',update
 const groupMessage={id:'group-message',conversationId:group.id,sequence:1,senderId:member.id,senderName:member.name,
  clientMessageId:'group-message',type:'text',body:group.lastMessage,createdAt:group.updatedAt};
 const groupHistory=Array.from({length:40},(_,i)=>({...groupMessage,id:'group-'+i,clientMessageId:'group-'+i,sequence:i+1}));
+const newGroupMessage={...groupMessage,id:'group-new',clientMessageId:'group-new',sequence:41};
 
 try{
  for(const width of [320,390,1280]){
@@ -38,6 +39,8 @@ try{
   let blockedByMe=false;
   let listedGroup=group;
   let waitForOlderPage;
+  let waitForEarlierMessages;
+  let hasNewGroupMessage=false;
   let removedDirectOnServer=false;
   let peerReadSequence=0,readThrough=0;
   await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
@@ -68,8 +71,17 @@ try{
     json={user,layout:null,places:[],reviews:[],packages:[],posts:[]};
    }
    if(path.endsWith('/'+group.id+'/messages')){
-    const before=new URL(r.request().url()).searchParams.get('before');
-    json=before?{items:groupHistory.slice(0,10),nextCursor:null}:{items:groupHistory.slice(10),nextCursor:'11'};
+    const params=new URL(r.request().url()).searchParams;
+    if(params.has('before')){
+     await waitForEarlierMessages;
+     json={items:groupHistory.slice(0,10),nextCursor:null};
+    }else if(params.has('after')){
+     json={items:hasNewGroupMessage&&Number(params.get('after'))<newGroupMessage.sequence?[newGroupMessage]:[],nextCursor:null};
+    }else{
+     const recent=groupHistory.slice(10);
+     if(hasNewGroupMessage)recent.push(newGroupMessage);
+     json={items:recent,nextCursor:'11'};
+    }
    }
    if(path.endsWith('/'+item.id+'/read')&&r.request().method()==='PUT')readThrough=r.request().postDataJSON().sequence;
    if(path.endsWith('/'+item.id+'/messages')){
@@ -350,15 +362,30 @@ try{
   await expect(directRow.getByRole('img',{name:'未读消息'})).toHaveCount(0);
   await openSearch.click();
   await search.fill('群聊');
-  const lastMessage=await openAtLatest(groupRow,40);
+  await openAtLatest(groupRow,40);
   const earlierButton=page.getByRole('button',{name:'更早的消息'});
   const firstRecent=page.locator('[data-message-sequence="11"]');
   await earlierButton.scrollIntoViewIfNeeded();
   const recentOffset=()=>firstRecent.evaluate(el=>Math.round(el.getBoundingClientRect().top-el.closest('.message-scroll').getBoundingClientRect().top));
-  const offsetBefore=await recentOffset();
-  await earlierButton.click();
-  await expect(page.locator('[data-message-sequence="1"]')).toBeAttached();
-  await expect.poll(recentOffset).toBe(offsetBefore);
+  const earlierMessages=Promise.withResolvers();
+  waitForEarlierMessages=earlierMessages.promise;
+  const requestedHistory=page.waitForRequest(request=>new URL(request.url()).searchParams.get('before')==='11');
+  try{
+   await earlierButton.click();
+   await requestedHistory;
+   hasNewGroupMessage=true;
+   await page.evaluate(message=>window.dispatchEvent(new CustomEvent('yotrip:realtime',{
+    detail:{event:'group.message.created',data:{conversationId:message.conversationId,sequence:message.sequence}},
+   })),newGroupMessage);
+   await expect(page.locator('[data-message-sequence="41"]')).toBeAttached();
+   const offsetBefore=await recentOffset();
+   earlierMessages.resolve();
+   await expect(page.locator('[data-message-sequence="1"]')).toBeAttached();
+   await expect.poll(recentOffset).toBe(offsetBefore);
+  }finally{
+   earlierMessages.resolve();
+  }
+  const lastMessage=page.locator('[data-message-sequence="41"]');
   await lastMessage.scrollIntoViewIfNeeded();
   if(mobile){
    await page.evaluate(()=>document.fonts.ready);

@@ -41,6 +41,8 @@
 .profile-credits-dialog>.modal-body{display:flex;flex:1;min-height:0;padding:0;overflow:hidden}
 .profile-credits-dialog iframe{display:block;flex:1;min-width:0;border:0}
 .profile-stories{overscroll-behavior:contain}
+.public-profile-shell.profile-stories>.stories-page{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.public-profile-shell.profile-stories .page-header h1{overflow-wrap:anywhere}
 .profile-journey-stats{
  display:grid;
  grid-auto-flow:column;
@@ -110,6 +112,7 @@
  font-size:14px
 }
 body:has(.app-shell) .profile-latest-story-publish.button{flex:none;min-height:44px;padding:6px 12px;gap:6px;font-size:13px;white-space:nowrap}
+body:has(.app-shell) .profile-latest-story-browse.button{flex:none;min-height:44px;padding:4px 0 4px 6px;gap:5px;font-size:13px;white-space:nowrap}
 .settings-language{display:grid;gap:8px;font-size:14px}
 .settings-language-options{
  display:grid;
@@ -153,7 +156,6 @@ body:has(.app-shell) .compact-profile-identity{display:flex;align-items:center;g
 body:has(.app-shell) .compact-profile-identity .profile-portrait{display:block;flex:none;width:78px;height:78px;margin:0;border-radius:19px}
 body:has(.app-shell) .compact-profile-identity .profile-portrait .cover{object-fit:cover;object-position:center}
 body:has(.app-shell) .compact-profile-identity h2{margin:0;font-size:24px;overflow-wrap:anywhere}
-body:has(.app-shell) .public-profile-follow{gap:5px;margin-top:8px;min-height:44px;padding:6px 14px;font-size:13px}
 .profile-identity-copy{display:grid;gap:4px;min-width:0;flex:1}
 body:has(.app-shell) :is(.owner-identity-copy,.profile-identity-copy) .profile-signature{
  display:-webkit-box;
