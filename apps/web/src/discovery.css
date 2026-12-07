@@ -446,7 +446,7 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
   top:var(--app-viewport-page-top,0px);
   height:var(--app-editor-frame-height,var(--app-height,100dvh));
  }
- :root:has(.profile-editor-backdrop:not([hidden]),.profile-hobbies-page) .app-shell{
+ :root:has(.profile-editor-backdrop:not([hidden]),.profile-edit-page) .app-shell{
   --app-editor-frame-height:var(--app-resting-height,100dvh);
  }
  :root:has(.keyboard-form:not([hidden]),.service-cities-page):not(:has(.story-composer-layer)) .mobile-app{

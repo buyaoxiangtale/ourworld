@@ -1,5 +1,5 @@
 import {useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref} from 'react';
-import {ImagePlus, Pencil, Trash2} from 'lucide-react';
+import {Check, Image, ImagePlus, Pencil, Trash2} from 'lucide-react';
 import type {BioBackground, ProfileDraft, ProfileLayout} from '@yotrip/contracts';
 import {api, send, upload} from '../../api';
 import {useApp} from '../../context';
@@ -126,7 +126,7 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPho
    const at = target.current ?? base.length;
    const {url} = await upload(file);
    const next = [...base];
-   next[at] = next[at] ? {...next[at], ...centeredCrop, photo: url} : makePuzzlePiece(url);
+   next[at] = next[at] ? {...next[at], ...centeredCrop, photo: url, showOnCard:undefined} : makePuzzlePiece(url);
    if (base.length === 1 && at === base.length) revealNextColumn.current = true;
    change(next);
    setSelected(at);
@@ -145,6 +145,10 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPho
   const next = pieces.filter((_,index)=>index!==selected);
   change(next);
   setSelected(Math.min(selected,next.length));
+ };
+ const toggleCardPhoto = () => {
+  if(!piece||busy||!draft.current)return;
+  change(pieces.map((item,index)=>({...item,showOnCard:index===selected&&!piece.showOnCard?true:undefined})));
  };
  const save = async (done = false) => {
   const previous = draft.current;
@@ -234,6 +238,11 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPho
    </fieldset>
    <div className="life-puzzle-actions">
     <Button type="button" kind="secondary" disabled={busy||!draft.current} onClick={pick}><ImagePlus size={16}/>{piece?t('替换照片','Replace photo'):t('上传照片','Upload photo')}</Button>
+    {piece&&<Button type="button" kind="secondary" className="life-puzzle-card-photo" disabled={busy||!draft.current}
+     aria-pressed={!!piece.showOnCard} onClick={toggleCardPhoto}>
+     {piece.showOnCard?<Check size={16} aria-hidden="true"/>:<Image size={16} aria-hidden="true"/>}
+     {piece.showOnCard?t('已设为卡片展示图','Card photo selected'):t('设为卡片展示图','Use as card photo')}
+    </Button>}
     {piece && <Button type="button" kind="ghost" disabled={busy||!draft.current} onClick={remove}><Trash2 size={16}/>{t('删除这张照片','Remove photo')}</Button>}
    </div>
    <ErrorBox message={error} retry={!draft.current?loadDraft:dirty?()=>void save():undefined}/>

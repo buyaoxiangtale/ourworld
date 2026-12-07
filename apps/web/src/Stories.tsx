@@ -11,6 +11,7 @@ import { formatDate } from './i18n';
 import { SlidePresence } from './SlidePresence';
 import { StoryText, CommentText } from './features/stories/StoryText';
 import { groupStoryComments } from './features/stories/comment-threads';
+import { PuzzlePhotoViewer, usePuzzlePhotoPreview } from './features/profile/PuzzlePhotoViewer';
 import './stories.css';
 type StoriesProps={city?:Place;profileCity?:Place;onClose?:()=>void;userId?:string;initialStory?:Post;active?:boolean;savedJournal?:boolean;
  profileJournal?:{name:string;onOpenProfile:(id:string)=>void}};
@@ -637,7 +638,9 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
  return inProfile?editor:createPortal(editor,appViewport.current??document.body);
 }
 
-function StoryGallery({images,previews}:{images:string[];previews?: (string|null)[]}){
+function StoryGallery({images,previews,onOpenPhoto}:{images:string[];previews?: (string|null)[];
+ onOpenPhoto:(index:number,trigger:HTMLButtonElement)=>void;
+}){
  const {t}=useApp();
  const track=useRef<HTMLDivElement>(null);
  const [active,setActive]=useState(0);
@@ -659,10 +662,14 @@ function StoryGallery({images,previews}:{images:string[];previews?: (string|null
      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();goTo(active+(e.key==='ArrowRight'?1:-1));}
     }}>
     {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-slide">
-     {(index===active||loaded.has(src)||loaded.has(images[active])&&Math.abs(index-active)===1)&&<Cover src={src}
-      thumbnail={previews?.[index]??undefined} alt={t(`手记照片 ${index+1}`,`Story photo ${index+1}`)}
-      loading="eager" fetchPriority={index===active?'high':'low'}
-      onLoad={()=>setLoaded(current=>current.has(src)?current:new Set([...current,src]))}/>}
+     {(index===active||loaded.has(src)||loaded.has(images[active])&&Math.abs(index-active)===1)&&<button
+      type="button" className="story-photo-original" aria-haspopup="dialog" tabIndex={index===active?0:-1}
+      aria-label={t(`查看第 ${index+1} 张手记原图`,`View original story photo ${index+1}`)}
+      onClick={event=>onOpenPhoto(index,event.currentTarget)}>
+      <Cover src={src} thumbnail={previews?.[index]??undefined} alt={t(`手记照片 ${index+1}`,`Story photo ${index+1}`)}
+       loading="eager" fetchPriority={index===active?'high':'low'}
+       onLoad={()=>setLoaded(current=>current.has(src)?current:new Set([...current,src]))}/>
+     </button>}
     </div>)}
    </div>
    {multiple&&<>
@@ -761,6 +768,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const [editing,setEditing]=useState(false),[deleting,setDeleting]=useState<'post'|PostComment|null>(null);
  const [sharing,setSharing]=useState(false);
  const [unavailable,setUnavailable]=useState(false);
+ const {puzzle:photoPreview,openPuzzle:openPhoto,closePuzzle:closePhoto}=usePuzzlePhotoPreview(postId);
  const readerLayer=useRef<HTMLDivElement>(null);
  const {keyboardOpen}=useStoryKeyboard(!editing&&!unavailable&&!details.error,{readerLayer:inProfile?readerLayer:undefined});
  const commentsHeading=useRef<HTMLHeadingElement>(null);
@@ -954,10 +962,12 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  const openAuthorProfile=onOpenProfile??openProfile;
  const authorHeading=<><button className="story-author" onClick={()=>openAuthorProfile(post.userId)}><Avatar src={post.author?.avatar} name={authorName(post.author)}/><span>{authorName(post.author)}</span></button>
   <IconButton label={t('转发手记','Share story')} onClick={()=>void share()}><Forward size={21}/></IconButton></>;
- return <>{renderReader(<div ref={readerLayer} className={layerClass} hidden={editing} data-keyboard-open={keyboardOpen||undefined}><Modal title={post.title} back inert={editing||sharing||!!deleting} heading={authorHeading} onClose={onClose}
+ return <>{renderReader(<div ref={readerLayer} className={layerClass} hidden={editing} data-keyboard-open={keyboardOpen||undefined}><Modal title={post.title} back inert={editing||sharing||!!deleting||!!photoPreview} heading={authorHeading} onClose={onClose}
   className="story-detail-modal" footer={commentComposer}>
    <div className="story-reading">
-   {post.images.length>0&&<StoryGallery images={post.images} previews={post.imagePreviews?.details}/>}
+   {post.images.length>0&&<StoryGallery images={post.images} previews={post.imagePreviews?.details} onOpenPhoto={(index,trigger)=>
+    openPhoto(index,trigger,post.images,t('手记原图','Original story photos'),
+     post.images.map((_,i)=>t(`手记原图 ${i+1}`,`Original story photo ${i+1}`)))}/>}
    <div className="story-detail-copy">
     <StoryText key={JSON.stringify([post.id, post.title, post.body, locale])} post={post}/>
    <div className="story-detail-byline">
@@ -1004,7 +1014,10 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    </section>
    </div>
    {report&&<ReportDialog targetType="post" targetId={post.id} onClose={()=>setReport(false)}/>}
- </Modal>{deleteDialog}{sharing&&<StoryLinkDialog url={url.href} onClose={()=>setSharing(false)}/>}</div>)}
+ </Modal>{deleteDialog}{sharing&&<StoryLinkDialog url={url.href} onClose={()=>setSharing(false)}/>}
+ {photoPreview&&<PuzzlePhotoViewer photos={photoPreview.photos} initialIndex={photoPreview.index} label={photoPreview.label}
+  photoLabels={photoPreview.photoLabels} onClose={closePhoto}/>}
+ </div>)}
  {editing&&<StoryComposer inProfile={inProfile} post={post} onClose={()=>setEditing(false)} onDone={saved=>{
   details.setData(saved);setEditing(false);
   if(inProfile)onReload();

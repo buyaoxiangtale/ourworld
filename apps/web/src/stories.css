@@ -141,7 +141,9 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
 }
 .story-photo-track::-webkit-scrollbar { display: none; }
 .story-photo-slide { flex: 0 0 100%; min-width: 0; min-height: 0; position: relative; scroll-snap-align: start; }
-.story-photo-slide > .cover { position: absolute; inset: 0; }
+.story-photo-original { position: absolute; inset: 0; width: 100%; padding: 0; cursor: zoom-in; }
+body:has(.app-shell) .story-photo-original:focus-visible { outline-offset: -3px; }
+.story-reader-layer > .puzzle-photo-viewer { position: absolute; height: auto; max-width: none; margin: 0; }
 .story-photo-slide .cover { display: block; width: 100%; height: 100%; object-fit: contain; min-height: 0; background: var(--ow-space); }
 .story-photo-slide .no-image { display: grid; place-items: center; }
 .story-photo-count { top: 12px; right: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }

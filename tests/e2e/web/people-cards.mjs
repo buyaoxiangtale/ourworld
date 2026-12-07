@@ -12,7 +12,7 @@ const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:5179';
 const output=resolve(root,'artifacts/photo-focus');await mkdir(output,{recursive:true});
 const user={id:'demo-traveler',name:'林予',avatar:'/api/v1/seed/avatar/demo-traveler.jpg',bio:'用步行认识一座城市。',verified:true,providerStatus:'none',role:'user',tags:['城市漫步','摄影'],cityIds:['city-paris']};
 const people=[
- {...user,id:'fixture-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',providerStatus:'approved',accountType:'guide',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',signature:'  一起去河岸看落日。  ',tags:['建筑摄影','艺术','咖啡'],priceRange:{min:95,max:120,currency:'USD',unit:'day'}},
+ {...user,id:'fixture-guide-paris',name:'Claire',avatar:'/api/v1/seed/avatar/demo-guide-paris.jpg',cardPhoto:'/api/v1/seed/city/paris.jpg?preview=detail',providerStatus:'approved',accountType:'guide',bio:'住在巴黎。喜欢美术馆、旧书店，和街角一杯慢慢喝的咖啡。',signature:'  一起去河岸看落日。  ',tags:['建筑摄影','艺术','咖啡'],priceRange:{min:95,max:120,currency:'USD',unit:'day'}},
  {...user,id:'fixture-guide-tokyo',name:'Haruka',avatar:'/api/v1/seed/avatar/demo-guide-tokyo.jpg',accountType:'individual',bio:'一起寻找这座城市安静的一面。',priceRange:{min:110,max:150,currency:'USD',unit:'day'},experienceYears:7,quote:'私人讲解',rating:4.5},
  {...user,id:'fixture-guide-longname',name:'Alexandria · 一个很长的中英文姓名',avatar:'/api/v1/seed/avatar/load-0002.jpg',signature:'在陌生的城市里，我喜欢沿着河岸慢慢走，经过市场和旧书店，看街边亮起第一盏灯。'.repeat(2)},
 ];
@@ -35,7 +35,7 @@ try{
   await context.route('**/api/v1/**',async route=>{
    const u=new URL(route.request().url()),path=u.pathname.replace('/api/v1','');
    const photo=path.match(/^\/seed\/(avatar|city)\/(.+)\.jpg$/);
-   if(photo){if(missingPhoto&&photo[1]==='avatar')return route.fulfill({status:404});const index=photo[2].includes('tokyo')?'02':photo[2].includes('traveler')||photo[2].startsWith('load-')?'03':'01';return route.fulfill({contentType:'image/jpeg',body:await readFile(resolve(root,photo[1]==='avatar'?`apps/api/assets/photos/portraits/${index}.jpg`:'apps/api/assets/photos/places/paris.jpg'))});}
+   if(photo){if(missingPhoto&&(photo[1]==='avatar'||u.searchParams.get('preview')==='detail'))return route.fulfill({status:404});const index=photo[2].includes('tokyo')?'02':photo[2].includes('traveler')||photo[2].startsWith('load-')?'03':'01';return route.fulfill({contentType:'image/jpeg',body:await readFile(resolve(root,photo[1]==='avatar'?`apps/api/assets/photos/portraits/${index}.jpg`:'apps/api/assets/photos/places/paris.jpg'))});}
    let data={};
    if(path==='/places')data={items:u.searchParams.get('kind')==='country'?[country]:u.searchParams.get('q')?[city]:[city]};
    else if(path===`/places/${city.id}`)data=city;
@@ -82,6 +82,8 @@ try{
   assert.equal(favorite,false,'the saved city can be removed again');
   await page.getByRole('button',{name:'寻觅当地人',exact:true}).click();await page.locator('.person-photo-name h2').waitFor();
   await page.locator('.person-photo>.cover').evaluate(img=>img.decode());
+  assert.equal(await page.locator('.person-photo>.cover').getAttribute('src'),people[0].cardPhoto);
+  assert.equal(await page.locator('.deck-back.depth-1 .cover').getAttribute('src'),people[1].avatar);
   assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
   assert.match(await page.locator('.person-meta').innerText(),/USD 95–120/,'approved service prices are visible');
   assert.equal(await page.locator('.person-signature').innerText(),people[0].signature.trim());
@@ -100,6 +102,19 @@ try{
   await page.screenshot({path:resolve(output,`people-${viewport.width}.png`),animations:'disabled'});
   await page.locator('.person-details').click();await page.getByRole('dialog').locator('.profile-portrait .cover').waitFor();await page.getByRole('dialog').locator('.profile-portrait .cover').evaluate(img=>img.decode());await page.screenshot({path:resolve(output,`profile-${viewport.width}.png`),animations:'disabled'});
   await page.getByRole('dialog').getByRole('button',{name:'返回',exact:true}).click();await page.locator('.public-profile-shell').waitFor({state:'hidden'});assert.equal(await page.locator('.person-photo-name h2').innerText(),'Claire');
+  const cardProfile=page.getByRole('dialog',{name:'个人主页',exact:true});
+  const tapPoint={x:cardBox.x+cardBox.width/2,y:cardBox.y+cardBox.height*.4};
+  const previousConnects=connects;
+  if(viewport.width<430){
+   await page.touchscreen.tap(tapPoint.x,tapPoint.y);
+   assert.equal(await cardProfile.count(),0,'one tap keeps the current card open');
+   await page.touchscreen.tap(tapPoint.x,tapPoint.y);
+  }else await page.mouse.dblclick(tapPoint.x,tapPoint.y);
+  await cardProfile.getByRole('heading',{name:'Claire',exact:true}).waitFor();
+  await cardProfile.getByRole('button',{name:'返回',exact:true}).click();
+  await cardProfile.waitFor({state:'hidden'});
+  assert.equal(connects,previousConnects,'opening a profile does not join a chat');
+  assert.equal(await page.locator('.deck-front h2').innerText(),'Claire');
   const drag=async ratio=>{const box=await page.locator('.person-card.deck-front').boundingBox();const x=box.x+box.width*.45,y=box.y+Math.min(120,box.height*.3);await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+box.width*ratio,y,{steps:10});await page.mouse.up();};
   if(viewport.width<=390){
    const front=page.locator('.deck-front'),back=page.locator('.deck-back.depth-1');
@@ -302,7 +317,7 @@ try{
    await page.evaluate(()=>{sessionStorage.clear();localStorage.removeItem('ourworld.session');sessionStorage.setItem('yotrip.noTestSession','1');localStorage.setItem('ourworld.locale','zh');});await page.reload({waitUntil:'domcontentloaded'});await page.locator('.bottom-nav [data-tab="profile"]').click();await page.getByRole('button',{name:'开始我的主页',exact:true}).click();await page.getByLabel('邮箱',{exact:true}).waitFor();await page.screenshot({path:resolve(output,'auth-390.png'),animations:'disabled'});
    checks.push({scenario:'English, photo failure/recovery, 125% text, settings, editor and authentication',passed:true});
   }
-  checks.push({viewport,passed:true,checks:['photo card and swipe-only navigation','card above safe area','profile return preserves current card','below threshold rebounds','failed connect keeps current card','right connect advances','left pass promotes the same image','current-city feed, end-of-round panel and restart','long name','chat typography',
+  checks.push({viewport,passed:true,checks:['photo card and swipe-only chat navigation','card above safe area','double-tapping or double-clicking opens the current profile','profile return preserves current card','below threshold rebounds','failed connect keeps current card','right connect advances','left pass promotes the same image','current-city feed, end-of-round panel and restart','long name','chat typography',
    ...(viewport.width<=390?['corner icons on the moving card, tilt and stack growth with mouse and touch']:[]),
    ...(viewport.width===360?['a conversation created elsewhere removes its prefetched card']:[]),
    ...(viewport.width===390?['a public profile shows the joined state immediately and on reopening','connecting from a profile removes its cached card','tapping outside the completed panel returns directly to the map']:[]),

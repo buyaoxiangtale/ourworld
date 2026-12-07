@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, profilePhotoKey, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
+import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, profileCardPhoto, profilePhotoKey, type PeopleFeed, type Person, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import {imagePreviewUrl,storyImagePreviews} from './image-previews.js';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -218,7 +218,7 @@ export class AppService {
  async getPlace(id:string):Promise<Place> {const p=await one('SELECT * FROM places WHERE id=$1',[id]);assert(p,404,'NOT_FOUND','Place not found');return shapes.placeDetails(p);}
  async favorites(actor:Row):Promise<any> {return {items:(await query('SELECT p.* FROM places p JOIN favorites f ON f.city_id=p.id WHERE f.user_id=$1 ORDER BY f.created_at DESC',[actor.id])).map(shapes.place)};}
  async favorite(actor:Row,id:string,add:boolean):Promise<any> { await this.validCities([id]);if(add)await query('INSERT INTO favorites(user_id,city_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]);else await query('DELETE FROM favorites WHERE user_id=$1 AND city_id=$2',[actor.id,id]);return {ok:true};}
- async feed(actor:Row|undefined,cityId:string,q:Record<string,any>):Promise<any> {
+ async feed(actor:Row|undefined,cityId:string,q:Record<string,any>):Promise<PeopleFeed> {
   await this.validCities([cityId]);const owner=actor?.id||'anonymous';let feedId=typeof q.feedId==='string'?q.feedId:undefined;let list:string[];
   const eligible=(viewer:string)=>`
    u.id NOT LIKE 'demo-%' AND u.id NOT LIKE 'load-%' AND u.id<>${viewer}
@@ -249,16 +249,22 @@ export class AppService {
    list=found.map(x=>x.id);for(let i=list.length-1;i>0;i--){const j=randomInt(i+1);[list[i],list[j]]=[list[j],list[i]];}feedId=randomUUID();await redis.set(`feed:${owner}:${cityId}:${feedId}`,JSON.stringify({ids:list,cityIds,coverage}),'EX',7200);
   }
   let offset=q.cursor?Number(q.cursor):0;assert(Number.isSafeInteger(offset)&&offset>=0&&offset<=list.length,400,'INVALID_CURSOR','Invalid card cursor');
-  const items:any[]=[];
+  const items:Person[]=[];
   while(items.length<10&&offset<list.length) {
    const batch=list.slice(offset,offset+10);
    const citiesCondition=coverage==='all'?'u.city_ids @> $2::text[]':'u.city_ids && $2::text[]';
-   const rows=await query(`SELECT u.* FROM users u WHERE u.id=ANY($1::text[]) AND u.active AND ${citiesCondition} AND ${eligible('$3')}`,[batch,cityIds,owner]);
+   const rows=await query(`SELECT u.*,p.layout AS published_layout FROM users u
+    LEFT JOIN profile_publications p ON p.user_id=u.id
+    WHERE u.id=ANY($1::text[]) AND u.active AND ${citiesCondition} AND ${eligible('$3')}`,[batch,cityIds,owner]);
    const byId=new Map(rows.map(x=>[x.id,x]));
    for(const id of batch){
     offset++;
     const u=byId.get(id);
-    if(u)items.push(shapes.user(u));
+    if(u){
+     const photo=profileCardPhoto(u.published_layout);
+     const cardPhoto=photo?(imagePreviewUrl(photo,config.publicBase,'detail')??photo):undefined;
+     items.push({...shapes.user(u),...(cardPhoto?{cardPhoto}:{})});
+    }
     if(items.length===10)break;
    }
   }

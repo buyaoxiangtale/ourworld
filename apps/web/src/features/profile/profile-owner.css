@@ -244,7 +244,7 @@ body:has(.app-shell) .owner-section-heading h2{font-weight:600;line-height:1.4;l
 .photo-wall-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 body:has(.app-shell) .photo-wall-header h2{font-weight:650;line-height:1.3;letter-spacing:-.04em}
 .photo-wall-manage,.photo-wall-slogan{display:flex;align-items:center;min-height:44px;color:var(--ow-inkMuted)}
-.photo-wall-manage{flex:none;justify-content:center;width:44px;padding:0;color:var(--ow-accent)}
+.photo-wall-manage{flex:none;justify-content:center;gap:5px;min-width:44px;padding:0 8px;color:var(--ow-accent);font-size:14px}
 .photo-wall-slogan{color:var(--ow-inkMuted);margin:1px 0 12px;padding:4px 0;max-width:100%;font-size:14px;line-height:1.55;text-align:left}
 .photo-wall-slogan span{white-space:pre-wrap;overflow-wrap:anywhere}
 body:has(.app-shell) p.photo-wall-slogan{min-height:0;margin:8px 0 12px;padding:0}
@@ -355,11 +355,24 @@ body:has(.app-shell) .owner-profile-page .profile-management{margin:0;padding:0;
 }
 @media(prefers-reduced-motion:no-preference){.owner-toolbar button{transition:background-color .16s ease}}
 
-body:has(.app-shell) .modal.profile-gallery-editor{background:var(--ow-bg)}
 body:has(.app-shell) .profile-gallery-editor .photo-wall-field{display:grid;gap:8px;color:var(--ow-accentEnd);font-size:13px}
-.profile-gallery-editor .profile-card-editor{min-width:0}
-.photo-wall-photo-city{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 9px;border:1px solid var(--ow-line);border-radius:10px;color:var(--ow-accent);font-size:13px;text-align:start}
-.photo-wall-photo-city>svg{flex:none}
+.footprint-editor-city{display:grid;gap:8px;min-width:0}
+.footprint-editor-city-controls{display:flex;align-items:stretch;gap:8px}
+.footprint-editor-city-controls select{flex:1;width:0;min-width:0;text-overflow:ellipsis}
+body:has(.app-shell) .footprint-editor-city-controls>.button{padding-inline:12px;color:var(--ow-accent);flex:none}
+body:has(.app-shell) .footprint-editor-city-controls>.button:only-child{width:100%;justify-content:flex-start;border-radius:12px}
+.footprint-unassigned{justify-self:start;min-height:44px;padding:6px 10px;border:1px solid var(--ow-line);border-radius:11px;color:var(--ow-accent);font-size:13px}
+.footprint-unassigned[aria-pressed="true"]{background:var(--ow-upload);border-color:var(--ow-accent)}
+.footprint-editor-album-header{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ow-inkMuted);font-size:13px}
+body:has(.app-shell) .footprint-editor-album-header h3{margin:0;color:var(--ow-ink);font-size:16px;letter-spacing:0}
+.footprint-editor-album{display:grid;gap:10px}
+.footprint-editor-album>article{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;min-width:0;padding:10px;border:1px solid var(--ow-line);border-radius:14px;background:var(--ow-surface)}
+.footprint-editor-album .cover{width:100%;aspect-ratio:1;border-radius:10px}
+.footprint-editor-album .cover.no-image{min-height:0}
+.footprint-editor-album .photo-wall-caption-editor textarea{padding:8px 10px;resize:vertical;line-height:1.45}
+.footprint-editor-album .photo-wall-photo-actions{grid-column:1/-1;margin-top:0}
+.profile-gallery-editor .footprint-editor-album .photo-wall-photo-actions>.icon-button{max-width:56px;min-height:44px}
+.profile-gallery-editor .footprint-editor-album .photo-wall-photo-actions>.footprint-bind-city{max-width:none;gap:6px;color:var(--ow-accent);font-size:13px}
 .profile-gallery-editor .photo-wall-field textarea{width:100%;min-width:0;border:1px solid var(--ow-controlOutline);background:var(--ow-raised);color:var(--ow-ink)}
 .profile-gallery-editor .photo-wall-field textarea::placeholder{color:var(--ow-inkMuted);opacity:1}
 .card-photo-editor-grid{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:clamp(144px,46%,208px);gap:12px;min-width:0;max-width:100%;padding-bottom:7px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--ow-controlOutline) transparent}
@@ -375,9 +388,10 @@ body:has(.app-shell) .profile-gallery-editor .photo-wall-field{display:grid;gap:
 .profile-gallery-editor .photo-wall-photo-actions .icon-button{flex:1;min-width:0;min-height:40px;padding:5px;border-radius:10px;background:var(--ow-raised);color:var(--ow-accentEnd)}
 .profile-gallery-editor .photo-wall-photo-actions .icon-button:last-child{color:var(--ow-danger)}
 .profile-gallery-editor .photo-wall-photo-actions .icon-button:disabled{color:var(--ow-inkFaint)}
-.profile-gallery-editor .file-button{border-color:var(--ow-line);background:var(--ow-upload);color:var(--ow-photoMat)!important}
+.profile-gallery-editor .file-button{min-height:48px;border-color:var(--ow-line);background:var(--ow-upload);color:var(--ow-photoMat)!important}
 .profile-gallery-editor .file-button svg{color:var(--ow-accent)}
 .profile-gallery-editor :is(.card-photo-editor-grid,button):focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:-2px}
+.profile-gallery-editor .profile-edit-footer small{margin-bottom:8px;color:var(--ow-inkMuted);font-size:13px}
 
 .profile-detail-items{display:flex;flex-direction:column;gap:2px}
 .profile-detail-items>button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:68px;padding:12px;background:var(--ow-raised);border-radius:14px;text-align:left}
@@ -434,6 +448,9 @@ body:has(.app-shell) .life-puzzle-bio p{min-height:0;margin:0;overflow:auto;scro
 .life-puzzle-plus{fill:var(--ow-accent);font-size:66px;font-weight:400}
 .life-puzzle-outline{fill:none;stroke:var(--ow-raised);stroke-width:9;stroke-linejoin:round}
 .life-puzzle-outline.is-selected{stroke:var(--ow-accent)}
+.life-puzzle-card-badge{color:var(--ow-accent)}
+.life-puzzle-card-badge circle{fill:var(--ow-bg);stroke:currentColor;stroke-width:2}
+.life-puzzle-card-badge svg{fill:currentColor}
 .life-puzzle-hit{fill:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
 body:has(.app-shell) .life-puzzle-hit:focus{outline:none}
 .life-puzzle-hit:focus-visible{stroke:var(--ow-inkMuted);stroke-width:8}
@@ -456,6 +473,7 @@ body:has(.app-shell) .life-puzzle-controls input[type=range]{min-height:32px;hei
 body:has(.app-shell) .life-puzzle-editor .button{min-height:38px;padding:5px 10px;font-size:12px}
 .life-puzzle-edit.button{flex:none;white-space:nowrap}
 .life-puzzle-actions .ghost{color:var(--ow-danger)}
+body:has(.app-shell) .life-puzzle-card-photo[aria-pressed="true"]{border-color:var(--ow-accent);color:var(--ow-accent)}
 @media(max-width:360px){.life-puzzle-bio{padding:10px}.life-puzzle-layout{grid-template-columns:minmax(0,1fr) 38%}}
 .life-puzzle-layout[data-columns="1"]{grid-template-columns:minmax(0,1fr)}
 .life-puzzle-layout[data-columns="1"] .life-puzzle-bio{contain:none;min-height:100px}
@@ -524,30 +542,31 @@ body:has(.app-shell) .profile-about-editor-body .error-box{background:color-mix(
   overflow-anchor:none
  }
  /* iOS can show the page beneath the translucent keyboard accessory bar. */
- :root[data-profile-input="overlay"] .app-frame:has(>.profile-editor-backdrop:not([hidden]))::after{
+ :root[data-profile-input="overlay"] .app-frame:has(>.profile-editor-backdrop:not([hidden]),>.profile-edit-page)::after{
   content:"";position:absolute;z-index:174;pointer-events:none;background:var(--ow-bg);
   inset:calc(var(--app-viewport-page-top,0px) + var(--app-height,100dvh)) 0 auto;
   height:max(0px,calc(var(--app-resting-height,100dvh) - var(--app-height,100dvh)))
  }
  :root[data-soft-keyboard] .modal-backdrop[inert]:has(>.service-packages-dialog){visibility:hidden}
 }
-.app-frame:has(>.profile-hobbies-page)>.app-shell{visibility:hidden}
-.profile-hobbies-page{
+.app-frame:has(>.profile-edit-page)>.app-shell{visibility:hidden}
+.profile-edit-page{
  position:absolute;inset:0;z-index:175;display:flex;flex-direction:column;min-height:0;
  overflow:clip;overscroll-behavior:none;background:var(--ow-bg);color:var(--ow-ink);color-scheme:dark
 }
-.profile-hobbies-header,.profile-hobbies-footer{flex:none;background:var(--ow-bg)}
-.profile-hobbies-header{padding:env(safe-area-inset-top,0px) 16px 10px;border-bottom:1px solid var(--ow-line)}
-.profile-hobbies-heading{display:flex;align-items:center;gap:10px;min-height:56px}
-body:has(.app-shell) .profile-hobbies-heading h2{margin:0;font-size:22px;font-weight:600;line-height:1.3}
-.profile-hobbies-scroll{
+.profile-gallery-editor.profile-edit-page{z-index:174}
+.profile-edit-header,.profile-edit-footer{flex:none;background:var(--ow-bg)}
+.profile-edit-header{padding:env(safe-area-inset-top,0px) 16px 10px;border-bottom:1px solid var(--ow-line)}
+.profile-edit-heading{display:flex;align-items:center;gap:10px;min-height:56px}
+body:has(.app-shell) .profile-edit-heading h2{margin:0;font-size:22px;font-weight:600;line-height:1.3}
+.profile-edit-scroll{
  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;
  padding:12px 16px 16px;scrollbar-width:none
 }
-.profile-hobbies-scroll::-webkit-scrollbar{display:none}
-.profile-hobbies-footer{display:grid;padding:10px 16px max(12px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--ow-line)}
+.profile-edit-scroll::-webkit-scrollbar{display:none}
+.profile-edit-footer{display:grid;padding:10px 16px max(12px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--ow-line)}
 @media(max-width:800px),(pointer:coarse) and (max-height:540px){
- .profile-hobbies-page.keyboard-form{
+ .profile-edit-page.keyboard-form{
   inset:var(--app-viewport-page-top,0px) 0 auto;height:var(--app-height,100dvh);padding:0;align-items:stretch
  }
 }
@@ -623,7 +642,7 @@ body:has(.app-shell) .profile-hobbies-page .empty p{color:var(--ow-inkMuted)}
 
 body:has(.app-shell) .profile-about-save:hover:not(:disabled){background:var(--ow-accentHover)}
 /* A profile field has one focus indicator, on the control or on its visible wrapper. */
-body:has(.app-shell) :where(.profile-page [role="dialog"],.profile-editor-backdrop,.profile-hobbies-page) :is(
+body:has(.app-shell) :where(.profile-page [role="dialog"],.profile-editor-backdrop,.profile-edit-page) :is(
  input:not([type="file"],[type="range"],[type="checkbox"],[type="radio"]),textarea,select
 ):focus{
  border-color:transparent;

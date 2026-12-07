@@ -1,8 +1,8 @@
-import type {ProfileBlock, ProfileLayout} from '@yotrip/contracts';
-import {createPhotoCaptionId, isLifePuzzleBlock, isPhotoCaption, photoWallPhotoKey, profileGalleryPhotos, readPhotoWall} from './profile-content';
+import {isLifePuzzleBlock,readLifePuzzleTiles,type ProfileBlock,type ProfileLayout} from '@yotrip/contracts';
+import {createPhotoCaptionId, isPhotoCaption, photoWallPhotoKey, profileGalleryPhotos, readPhotoWall} from './profile-content';
 
 export type PuzzleCrop = {zoom: number; panX: number; panY: number};
-export type PuzzlePiece = PuzzleCrop & {id: string; photo: string; title?: string; caption?: string};
+export type PuzzlePiece = PuzzleCrop & {id:string;photo:string;title?:string;caption?:string;showOnCard?:true};
 
 export const centeredCrop: PuzzleCrop = {zoom: 1, panX: 0, panY: 0};
 const clamp = (value: unknown, min: number, max: number, fallback: number) =>
@@ -12,13 +12,7 @@ export function readLifePuzzle(layout: ProfileLayout | null): PuzzlePiece[] {
  const blocks = layout?.blocks ?? [];
  const stored = blocks.filter(isLifePuzzleBlock);
  if (stored.length) return stored.flatMap(block => {
-  let metadata: Partial<PuzzlePiece>[] = [];
-  try {
-   const value: unknown = JSON.parse(block.content || '[]');
-   if (Array.isArray(value)) metadata = value;
-  } catch {
-   // Keep the photos even if the optional framing data is unreadable.
-  }
+  const metadata=readLifePuzzleTiles(block.content);
   return (block.refs ?? []).map((photo, index) => {
    const tile = metadata[index];
    return {
@@ -26,6 +20,7 @@ export function readLifePuzzle(layout: ProfileLayout | null): PuzzlePiece[] {
     photo,
     title: typeof tile?.title === 'string' ? tile.title : undefined,
     caption: typeof tile?.caption === 'string' ? tile.caption : undefined,
+    showOnCard: tile?.showOnCard===true?true:undefined,
     zoom: clamp(tile?.zoom, 1, 3, 1),
     panX: clamp(tile?.panX, -100, 100, 0),
     panY: clamp(tile?.panY, -100, 100, 0),

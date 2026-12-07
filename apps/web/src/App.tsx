@@ -68,11 +68,11 @@ export function App(){
   let keyboardOpenedInForm=false;
   let focusScrollBody:HTMLElement|null=null;
   let measuredHeight=-1,measuredTop=-1,measuredPageTop=-1,measuredRest=-1;
-  const keyboardEditors='.keyboard-form > .modal,.profile-card-sheet,.service-cities-page,.profile-hobbies-page';
+  const keyboardEditors='.keyboard-form > .modal,.profile-card-sheet,.service-cities-page,.profile-edit-page';
   const isEditorField=(element:Element)=>element.matches(
    ':is(textarea,input:is(:not([type]),[type="text"],[type="number"],[type="search"],[type="email"],[type="password"],[type="tel"],[type="url"])):not([readonly],:disabled)')&&
    !!element.closest(keyboardEditors)&&!element.closest('[inert]');
-  const editorScroller=(field:Element)=>field.closest<HTMLElement>('.modal-body,.profile-about-editor-body,.profile-hobbies-scroll');
+  const editorScroller=(field:Element)=>field.closest<HTMLElement>('.modal-body,.profile-about-editor-body,.profile-edit-scroll');
   const clearFocusSpace=()=>{
    focusScrollBody?.removeAttribute('data-keyboard-focus-space');
    focusScrollBody?.style.removeProperty('--keyboard-focus-space');

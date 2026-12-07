@@ -101,9 +101,9 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
    await refreshUser();onDone();
   }catch(error){setError(errorMessage(error));}finally{setBusy(false);}
  };
- return createPortal(<section ref={focus} className="profile-hobbies-page keyboard-form" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
-  <header className="profile-hobbies-header">
-   <div className="profile-hobbies-heading">
+ return createPortal(<section ref={focus} className="profile-edit-page profile-hobbies-page keyboard-form" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
+  <header className="profile-edit-header">
+   <div className="profile-edit-heading">
     <IconButton type="button" label={t('返回','Back')} disabled={waiting} onClick={close}><ArrowLeft size={22}/></IconButton>
     <h2 id={`${id}-title`}>{t('我的爱好','My hobbies')}</h2>
    </div>
@@ -120,7 +120,7 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
     disabled={waiting} onClick={()=>setTab(value)}>{value==='interests'?t('选择爱好','Choose interests'):t('照片与介绍','Photos & notes')}</button>)}
   </div>
   </header>
-  <div className="profile-hobbies-scroll" ref={scrollBody}>
+  <div className="profile-edit-scroll" ref={scrollBody}>
   <ErrorBox message={error||(selected.length>HOBBY_LIMIT?t('已选爱好超过 10 项，请取消部分选择后保存。','More than 10 hobbies are selected. Remove a few before saving.'):'')}/>
   <div role="tabpanel" id={`${id}-interests-panel`} aria-labelledby={`${id}-interests`} hidden={tab!=='interests'}>
    <div className="profile-hobby-filter">
@@ -213,7 +213,7 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
     action={<Button kind="secondary" type="button" onClick={()=>setTab('interests')}>{t('选择爱好','Choose interests')}</Button>}/>}
   </div>
   </div>
-  <footer className="profile-hobbies-footer">
+  <footer className="profile-edit-footer">
    <Button type="button" busy={busy} disabled={waiting||selected.length>HOBBY_LIMIT} onClick={()=>void save()}>{t('保存爱好','Save hobbies')}</Button>
   </footer>
  </section>,appFrame.current??document.body);

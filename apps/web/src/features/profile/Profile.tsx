@@ -135,6 +135,12 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
  const journalButton=useRef<HTMLButtonElement>(null);
  const hobbiesTrigger=useRef<HTMLButtonElement>(null);
  const packagesTrigger=useRef<HTMLButtonElement>(null);
+ const [cardEditor,setCardEditor]=useState<{trigger:HTMLButtonElement;target?:PhotoWallEditTarget}|null>(null);
+ const openEditor=(trigger:HTMLButtonElement,target?:PhotoWallEditTarget)=>setCardEditor({trigger,target});
+ const closeEditor=()=>{
+  setCardEditor(null);
+  requestAnimationFrame(()=>cardEditor?.trigger.focus({preventScroll:true}));
+ };
  const openMyStories=(trigger:HTMLElement,view:'journal'|'saved'|'compose'|Post='journal',city?:Place)=>{
   myStoriesTrigger.current=trigger;
   setJournalCity(city);
@@ -145,7 +151,7 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
   resource.reload();
   requestAnimationFrame(()=>myStoriesTrigger.current?.focus({preventScroll:true}));
  };
- const {t,user,openAuth,requireAuth}=useApp();const [bioEditor,setBioEditor]=useState(false);const [cardEditor,setCardEditor]=useState(false);const [photoWallEditTarget,setPhotoWallEditTarget]=useState<PhotoWallEditTarget>();const openEditor=(target?:PhotoWallEditTarget)=>{setPhotoWallEditTarget(target);setCardEditor(true);};const [settings,setSettings]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [education,setEducation]=useState(false);const [languagePicker,setLanguagePicker]=useState(false);const [profileField,setProfileField]=useState<BasicProfileField|null>(null);const [guide,setGuide]=useState(false);const [verification,setVerification]=useState(false);const [packages,setPackages]=useState(false);const [interests,setInterests]=useState(false);const [saved,setSaved]=useState(false);
+ const {t,user,openAuth,requireAuth}=useApp();const [bioEditor,setBioEditor]=useState(false);const [settings,setSettings]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [education,setEducation]=useState(false);const [languagePicker,setLanguagePicker]=useState(false);const [profileField,setProfileField]=useState<BasicProfileField|null>(null);const [guide,setGuide]=useState(false);const [verification,setVerification]=useState(false);const [packages,setPackages]=useState(false);const [interests,setInterests]=useState(false);const [saved,setSaved]=useState(false);
  const closeFootprintCities=()=>{
   setFootprintTrigger(null);
   requestAnimationFrame(()=>footprintTrigger?.focus({preventScroll:true}));
@@ -201,7 +207,8 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
    onClose={()=>setProfileField(null)} onSaved={()=>{setProfileField(null);resource.reload();}}/>}
   {guide&&<GuideVerificationDialog user={resource.data?.user??user}
    onClose={()=>setGuide(false)} onSubmitted={resource.reload}/>}
-  {cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} footprints={resource.data?.footprints} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>}
+  {cardEditor&&<ProfileCardsEditor photoWallEditTarget={cardEditor.target} footprints={resource.data?.footprints} onClose={closeEditor} onPublished={resource.reload}/>}
+  {cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>}
   {canOfferServices&&packages&&<PackagesDialog onClose={closePackages} onChanged={resource.reload}/>}
   {footprintTrigger&&<CityPicker initialCityIds={resource.data?.footprints?.manualCityIds??[]}
    title={t('管理足迹城市','Manage footprint cities')}
@@ -236,7 +243,7 @@ type ProfileEditingActions=ProfileOwnerActions&{
  openInterests:(trigger:HTMLButtonElement)=>void;
  openPackages:(trigger:HTMLButtonElement)=>void;
  openFootprintCities:(trigger:HTMLButtonElement)=>void;
- openEditor:(target?:PhotoWallEditTarget)=>void;
+ openEditor:(trigger:HTMLButtonElement,target?:PhotoWallEditTarget)=>void;
  onEditBio:()=>void;
  onWriteStory:(button:HTMLButtonElement)=>void;
 };

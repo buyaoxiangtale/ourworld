@@ -1,4 +1,5 @@
 import {useEffect, useId, useRef, useState, type RefObject} from 'react';
+import {Star} from 'lucide-react';
 import {useApp} from '../../context';
 import {pieceOutline, tileSize, type PuzzleCrop, type PuzzlePiece} from './life-puzzle';
 
@@ -108,6 +109,7 @@ export function LifePuzzleBoard({pieces, photoPreviews, lazyPhotos, selected, se
  if (!slots) return null;
  const tiles = Array.from({length: slots}, (_, index) => ({piece: pieces[index], index,
   x: Math.floor(index / 2) * tileSize, y: (index % 2) * tileSize, outline: pieceOutline(index, slots)}));
+ const cardTile=tiles.find(({piece})=>piece?.showOnCard);
  const activate = (index: number, trigger: SVGPathElement) => {
   if (select) select(index);
   else preview?.(index, trigger);
@@ -134,9 +136,15 @@ export function LifePuzzleBoard({pieces, photoPreviews, lazyPhotos, selected, se
      {tiles.map(({outline,index})=><path key={index} d={outline} className="life-puzzle-outline"/>)}
      {selected!==undefined&&tiles[selected]&&<path d={tiles[selected].outline} className="life-puzzle-outline is-selected"/>}
     </g>
+    {cardTile&&<g className="life-puzzle-card-badge" pointerEvents="none" aria-hidden="true"
+     transform={`translate(${cardTile.x+20} ${cardTile.y+20}) scale(${1/tileAspect} 1)`}>
+     <circle cx={27} cy={27} r={27}/>
+     <Star x={11} y={11} size={32}/>
+    </g>}
     {(select||preview) && <g>{tiles.map(({piece,outline,index})=><path key={index} d={outline} className="life-puzzle-hit"
      role="button" tabIndex={0} aria-pressed={adjust && piece ? selected===index : undefined}
      aria-haspopup={preview?'dialog':undefined}
+     aria-description={cardTile?.index===index?t('卡片展示图','Card photo'):undefined}
      aria-label={preview ? t(`查看第 ${index+1} 张拼图原图`,`View original puzzle photo ${index+1}`)
       : piece ? t(`编辑第 ${index+1} 块拼图`,`Edit piece ${index+1}`) : t('添加拼图照片','Add a puzzle photo')}
      onClick={event=>{const moved=drag.current?.moved;drag.current=null;if(!moved)activate(index,event.currentTarget);}}

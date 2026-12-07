@@ -157,7 +157,8 @@ try{
    check(await board.getByRole('button',{name:en?'Add a puzzle photo':'添加拼图照片',exact:true}).count()===1,'the puzzle shows exactly one empty piece');
    check(await page.getByText('再添加 2 条旅行问答',{exact:true}).count()===0,`${width}/${state}: old prompt reminder is removed`);
    check(await page.locator('.photo-wall-image').count()===(state==='empty'?0:8),`${width}/${state}: photo wall shows all uploaded photos`);
-   check(await page.locator('.owner-about').evaluate(element=>element.nextElementSibling?.classList.contains('photo-wall')),
+   check(await page.locator('.owner-about').evaluate(element=>
+    !!(element.compareDocumentPosition(element.parentElement.querySelector('.photo-wall'))&Node.DOCUMENT_POSITION_FOLLOWING)),
     `${width}/${state}: About me appears before My footprints`);
    check(await page.locator('.owner-name svg.lucide-check').count()===0,`${width}/${state}: no checkmark beside the name`);
    check(await page.locator('.owner-profile-page .profile-portrait,.owner-profile-page .profile-banner-donut').count()===0,`${width}/${state}: compact header without progress indicator`);
@@ -243,7 +244,7 @@ try{
     if(width===390&&state==='filled'){
      const editFootprints=page.getByRole('button',{name:'编辑我的足迹',exact:true});
      await expect(editFootprints).toBeVisible();
-     await expect(editFootprints).toHaveText('');
+     await expect(editFootprints).toHaveText('编辑');
      await page.getByRole('button',{name:'编辑我的足迹介绍',exact:true}).click();
      let manager=page.getByRole('dialog',{name:'编辑我的足迹',exact:true});
      const rail=manager.getByRole('region',{name:'左右浏览照片编辑卡片'});
@@ -256,13 +257,13 @@ try{
        &&cards.every(card=>Math.abs(card.y-cards[0].y)<1);
      }),'eight photo cards remain on one horizontally scrollable row');
      const editorColors=await rail.evaluate(el=>[
-      getComputedStyle(el.closest('.modal')).backgroundColor,
+      getComputedStyle(el.closest('.profile-gallery-editor')).backgroundColor,
       getComputedStyle(el.querySelector('article')).backgroundColor,
       getComputedStyle(el.querySelector('textarea')).backgroundColor,
       getComputedStyle(el.querySelector('.photo-wall-photo-actions button:last-child')).color
      ]);
      assert.deepEqual(editorColors,['rgb(18, 17, 18)','rgb(27, 25, 27)','rgb(37, 34, 37)','rgb(232, 165, 170)']);
-     checks.push('the modal, cards, fields and delete action use distinct palette colors');
+     checks.push('the page, cards, fields and delete action use distinct palette colors');
      await rail.press('ArrowRight');
      await page.waitForFunction(()=>document.querySelector('.card-photo-editor-grid')?.scrollLeft>0);
      check(true,'the editing rail supports keyboard scrolling without leaving the dialog');
@@ -442,7 +443,7 @@ try{
     await page.locator('.profile-gallery-editor').getByRole('button',{name:'保存',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     check(layout.blocks.length>0&&!layout.blocks.some(b=>b.type==='gallery'),'removing the last photo preserves a valid non-empty layout');
     check(await page.locator('.owner-avatar img').getAttribute('src')===user.avatar,'removing the last gallery photo preserves the avatar');
-    await page.locator('.photo-wall-upload').click();await page.getByRole('dialog',{name:'编辑我的足迹',exact:true}).waitFor();await page.getByRole('button',{name:'关闭',exact:true}).click();
+    await page.locator('.photo-wall-upload').click();await page.getByRole('dialog',{name:'编辑我的足迹',exact:true}).getByRole('button',{name:'返回',exact:true}).click();
     check(true,'the empty photo wall opens its management dialog');
 
     const beforeBio=patches.length;
@@ -535,10 +536,33 @@ try{
       check(await puzzleScroll.evaluate(el=>el.scrollWidth>el.clientWidth),'the second photo scrolls the shared viewport by one puzzle column');
      }
     }
+    const pickCardPhoto=puzzleEditor.getByRole('button',{name:'设为卡片展示图',exact:true});
+    const pickedCardPhoto=puzzleEditor.getByRole('button',{name:'已设为卡片展示图',exact:true,pressed:true});
+    const cardBadge=board.locator('.life-puzzle-card-badge');
+    await expect(cardBadge).toHaveCount(0);
+    await waitForPuzzleSave(()=>pickCardPhoto.click());
+    await expect(pickedCardPhoto).toBeVisible();
+    await board.getByRole('button',{name:'编辑第 2 块拼图',exact:true}).click();
+    await waitForPuzzleSave(()=>pickCardPhoto.click());
+    assert.deepEqual(JSON.parse(storedPuzzle().content).map(tile=>!!tile.showOnCard),[false,true,false,false,false,false,false]);
     await done.click();await puzzleEditor.waitFor({state:'hidden'});
+    await finishMode.click();
+    const featuredPiece=board.getByRole('button',{name:'查看第 2 张拼图原图',exact:true});
+    await expect(featuredPiece).toHaveAttribute('aria-description','卡片展示图');
+    await expect(cardBadge).toHaveCount(1);
+    await featuredPiece.scrollIntoViewIfNeeded();
+    const badgeBox=await cardBadge.boundingBox();
+    const pieceBox=await featuredPiece.boundingBox();
+    assert(badgeBox.x-pieceBox.x<pieceBox.width/2&&badgeBox.y-pieceBox.y<pieceBox.height/2,'the badge sits in the upper left of the chosen piece');
+    await page.mouse.click(badgeBox.x+badgeBox.width/2,badgeBox.y+badgeBox.height/2);
+    const photoViewer=page.getByRole('dialog',{name:'拼图原图',exact:true});
+    await expect(photoViewer.getByRole('status')).toHaveText('2 / 7');
+    await page.keyboard.press('Escape');
+    await expect(photoViewer).toBeHidden();
     await page.reload();await openEditView();
     await board.locator('image').last().waitFor({state:'attached'});
     check(await board.locator('image').count()===7,'all puzzle photos survive reload');
+    await expect(cardBadge).toHaveCount(1);
     const dimensions=await puzzleScroll.evaluate(el=>({overflow:el.scrollWidth-el.clientWidth,column:el.querySelector('.life-puzzle-viewport').clientWidth}));
     check(Math.abs(dimensions.overflow/dimensions.column-3)<.08,'the shared viewport scrolls to the three remaining puzzle columns');
     check(await galleryPanel.locator('.life-puzzle-navigation').count()===0,'the scrollable puzzle uses the native bar without arrow buttons');
@@ -583,6 +607,7 @@ try{
     await page.screenshot({path:resolve(out,'life-puzzle.png'),animations:'disabled'});
 
     await board.getByRole('button',{name:'编辑第 2 块拼图',exact:true}).click();
+    await expect(pickedCardPhoto).toBeVisible();
     const zoom=puzzleEditor.getByRole('slider',{name:'缩放'});
     await zoom.fill('165');
     await puzzleEditor.getByRole('slider',{name:'水平位置'}).fill('55');
@@ -596,6 +621,9 @@ try{
     await waitForPuzzleSave(()=>replaceChooser.setFiles(file));
     const replaced=storedPuzzle().refs.slice();
     check(replaced.length===7&&JSON.parse(storedPuzzle().content)[1].zoom===1,'replacement retains the slot and resets framing');
+    await expect(pickCardPhoto).toBeVisible();
+    await expect(cardBadge).toHaveCount(0);
+    assert.equal(JSON.parse(storedPuzzle().content).some(tile=>tile.showOnCard),false);
     await waitForPuzzleSave(()=>puzzleEditor.getByRole('button',{name:'删除这张照片',exact:true}).click());
     check(storedPuzzle().refs.join()===replaced.filter((_,index)=>index!==1).join(),'deleting a piece packs later photos forward in order');
     await done.click();await puzzleEditor.waitFor({state:'hidden'});

@@ -208,7 +208,8 @@ try{
  await expect(sentCards.last().getByRole('button',{name:'取消申请',exact:true})).toHaveCount(0);
  await recipientInbox.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).tap();
  await category(recipientInbox,'我的挚友').tap();
- await recipientFriends.getByRole('button',{name:visitor.user.name,exact:true}).tap();
+ const friendAvatar=recipientFriends.getByRole('button',{name:`查看${visitor.user.name}的主页`,exact:true});
+ await friendAvatar.tap();
  const friendProfile=recipientInbox.getByRole('dialog',{name:'个人主页'});
  await expect(friendProfile).toContainText(visitor.user.name);
  await expect(friendProfile.getByText('已加入会话',{exact:true})).toBeVisible();
@@ -221,12 +222,20 @@ try{
  expect(removedChat.status()).toBe(200);
  await expect(friendProfile.getByRole('button',{name:'加入对话',exact:true})).toBeVisible();
  await friendProfile.getByRole('button',{name:'返回',exact:true}).tap();
- await recipientFriends.getByRole('button',{name:visitor.user.name,exact:true}).tap();
+ await friendAvatar.tap();
  await friendProfile.getByRole('button',{name:'加入对话',exact:true}).tap();
  await expect(friendProfile.getByText('已加入会话',{exact:true})).toBeVisible();
  await friendProfile.getByRole('button',{name:'返回',exact:true}).tap();
- await recipientFriends.getByRole('button',{name:'返回会话',exact:true}).tap();
- await recipientInbox.locator('.conversation-row').filter({hasText:visitor.user.name}).tap();
+ const friendChat=recipientFriends.getByRole('button',{name:visitor.user.name,exact:true});
+ await friendChat.tap();
+ await expect(recipientInbox.locator('.thread-header')).toContainText(visitor.user.name);
+ await expect(friendProfile).toHaveCount(0);
+ await recipientInbox.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).tap();
+ await expect(friendChat).toBeVisible();
+ expect((await authed(author,`/conversations/${originalChat.id}/list-state`,'PUT',{
+  state:'removed',sequence:originalChat.lastSequence,
+ })).status()).toBe(200);
+ await friendChat.tap();
  await expect(receivedCards.first()).toContainText('好友申请已取消');
  await expect(receivedCards.last()).toContainText('已成为挚友');
  const reopened=(await (await authed(author,'/conversations?includeGroups=true')).json()).items.find(item=>item.peer?.id===visitor.user.id);
@@ -239,6 +248,8 @@ try{
  const friendRemoval=senderInbox.getByRole('dialog',{name:'删除挚友',exact:true});
  await removeFriend.tap();
  await expect(friendRemoval).toContainText(author.user.name);
+ const beforeConfirm=await (await authed(visitor,'/me/friends')).json();
+ expect(beforeConfirm.items.some(person=>person.id===author.user.id)).toBe(true);
  await friendRemoval.getByRole('button',{name:'取消',exact:true}).tap();
  await expect(removeFriend).toBeFocused();
  await expect(receivedCards.last()).toContainText('已成为挚友');
@@ -247,7 +258,6 @@ try{
  await expect(senderFriends).toContainText('还没有挚友');
  await expect(receivedCards.last()).toContainText('挚友关系已解除');
  await recipientInbox.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).tap();
- await category(recipientInbox,'我的挚友').tap();
  await expect(recipientFriends).toContainText('还没有挚友');
  await senderFriends.getByRole('button',{name:'返回会话',exact:true}).tap();
  await senderInbox.locator('.conversation-row').filter({hasText:author.user.name}).tap();

@@ -402,7 +402,13 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
  useEffect(()=>{if(feed&&feed.items.length-index<=3&&feed.nextCursor&&loadedCursor.current!==feed.nextCursor&&!loading){loadedCursor.current=feed.nextCursor;void load();}},[index,feed,loading]);
  // Warm the next portraits while the current card is on screen so a swipe never
  // waits on a fresh image request (demo photos used to take seconds to appear).
- useEffect(()=>{for(const next of (feed?.items??[]).slice(index+1,index+3))if(next?.avatar){const image=new Image();image.decoding='async';image.src=next.avatar;}},[feed,index]);
+ useEffect(()=>{
+  for(const next of (feed?.items??[]).slice(index+1,index+3)){
+   const photo=next.cardPhoto||next.avatar;
+   if(!photo)continue;
+   const image=new Image();image.decoding='async';image.src=photo;
+  }
+ },[feed,index]);
  useEffect(()=>()=>{generation.current++;},[]);
  const person=feed?.items[index];
  const people=feed?.items??[];
@@ -442,7 +448,8 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
   }finally{window.clearTimeout(timer);}
  };
  const resumeSwipe=useRef<()=>void>(()=>{});
- const swipe=useSwipeDeck(person?.id,()=>requireAuth(()=>resumeSwipe.current()),join,advance);resumeSwipe.current=()=>void swipe.choose(1);
+ const swipe=useSwipeDeck(person?.id,()=>requireAuth(()=>resumeSwipe.current()),join,advance,()=>{if(person)openProfile(person.id);});
+ resumeSwipe.current=()=>void swipe.choose(1);
  const guide=person?.accountType==='guide'||person?.guideVerified===true;
  const agency=person?.accountType==='agency';
  const demo=person?.accountType==='demo'||/^(city-local-|demo-|load-)/.test(person?.id??'');
@@ -466,7 +473,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
       onPointerUp={front?swipe.onPointerUp:undefined} onPointerCancel={front?swipe.onPointerCancel:undefined}
       onLostPointerCapture={front?swipe.onLostPointerCapture:undefined} onDragStart={event=>event.preventDefault()}>
      <div className={front?'person-photo':'person-photo-preview'}>
-      <Cover src={candidate.avatar} alt={front?candidate.name:''}/><div className="person-photo-shade"/>
+      <Cover src={candidate.avatar||candidate.cardPhoto} thumbnail={candidate.avatar?candidate.cardPhoto:undefined} alt={front?candidate.name:''}/><div className="person-photo-shade"/>
       {front&&<>
       <div className="person-photo-name">
        <h2>{person.name}</h2>

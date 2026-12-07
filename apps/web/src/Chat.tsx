@@ -247,6 +247,13 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
  };
  const deleteTitle=t('删除会话？','Delete conversation?');
  const visibleSection=searchOpen||activityCategory==='friends'&&!friendsEnabled?null:activityCategory;
+ const openFriendChat=async(userId:string,signal:AbortSignal)=>{
+  const requestSignal=typeof AbortSignal.any==='function'?AbortSignal.any([signal,AbortSignal.timeout(20000)]):signal;
+  const conversation=await api<Conversation>('/conversations/direct',{
+   method:'POST',body:JSON.stringify({userId,restoreRemoved:true}),signal:requestSignal,
+  });
+  if(!signal.aborted)openThread(conversation);
+ };
  return <><section className="chat-page paper-page" inert={!!activityStory}>
   {searchOpen?<header className="message-search-header" onKeyDown={event=>{
    if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!composing.current){event.preventDefault();closeSearch();}
@@ -289,7 +296,7 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
    setActivityCategory(current=>current===category?null:category);
    }}/>
   </>}
-  {visibleSection==='friends'?<FriendsList active={active} onBack={()=>setActivityCategory(null)}/>:
+  {visibleSection==='friends'?<FriendsList active={active} onBack={()=>setActivityCategory(null)} onOpenChat={openFriendChat}/>:
    visibleSection?<ActivityInbox key={visibleSection} category={visibleSection} visible={active&&!covered&&!activityStory}
    onBack={()=>setActivityCategory(null)} onRead={onActivityRead} onOpenStory={setActivityStory}/>:<div className="conversation-results" ref={results}>
   <ErrorBox message={list.error} retry={list.reload}/>

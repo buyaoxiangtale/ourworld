@@ -40,6 +40,52 @@ test('authentication and verification gates protect write operations',async()=>{
  assert.equal((await request('GET','/admin/users',tokenA)).statusCode,403);
  const me=await request('GET','/me',tokenA);assert.equal(me.statusCode,200);assert.equal(me.json().password_hash,undefined);
 });
+test('discovery cards use only the published puzzle photo and preserve the avatar',async()=>{
+ const cityId=`${prefix}-card-city`;
+ await query("INSERT INTO places(id,kind,country,name,lat,lng) VALUES($1,'city','France',$2,48.8,2.3)",
+  [cityId,JSON.stringify({zh:'卡片测试城市',en:'Card fixture city'})]);
+ testPlaces.push(cityId);
+ const account=(await one('SELECT avatar,city_ids FROM users WHERE id=$1',[a]))!;
+ await query('UPDATE users SET city_ids=$2 WHERE id=$1',[a,[cityId]]);
+ const photos=[randomUUID(),randomUUID()];
+ for(const id of photos)await query("INSERT INTO files(id,user_id,storage_key,mime,size,purpose) VALUES($1,$2,$3,'image/jpeg',1,'public')",[id,a,`test/card-photo-${id}`]);
+ const draft=(await request('GET','/profile/draft',tokenA)).json();
+ let revision=draft.revision;
+ const puzzle={id:'life-puzzle',type:'gallery',span:2,size:'expanded',refs:photos.map(id=>mediaUrl(id)),content:'[{},{"showOnCard":true}]'};
+ const save=async(layout:unknown)=>{
+  const result=await request('PUT','/profile/draft',tokenA,{revision,layout});
+  assert.equal(result.statusCode,200,result.body);
+  revision=result.json().revision;
+ };
+ const publish=async()=>{
+  const result=await request('POST','/profile/publish',tokenA,{revision});
+  assert.equal(result.statusCode,200,result.body);
+ };
+ const feedPath=`/cities/${cityId}/people-feed`;
+ const first=await request('GET',feedPath,tokenC);
+ assert.equal(first.statusCode,200,first.body);
+ const card=async()=>{
+  const page=await request('GET',`${feedPath}?feedId=${first.json().feedId}&cursor=0`,tokenC);
+  assert.equal(page.statusCode,200,page.body);
+  const [person]=page.json().items;
+  assert.equal(person.id,a);
+  return person;
+ };
+ try{
+  await save({...draft.layout,blocks:[...draft.layout.blocks,puzzle]});
+  assert.equal((await card()).cardPhoto,undefined);
+  await publish();
+  const published=await card();
+  assert.equal(published.cardPhoto,`/api/v1/media/${photos[1]}?preview=detail`);
+  assert.equal(published.avatar,account.avatar);
+  await save(draft.layout);
+  assert.equal((await card()).cardPhoto,published.cardPhoto);
+  await publish();
+  assert.equal((await card()).cardPhoto,undefined);
+ }finally{
+  await query('UPDATE users SET city_ids=$2 WHERE id=$1',[a,account.city_ids]);
+ }
+});
 test('school and education can be saved, read publicly, cleared and validated independently',async()=>{
  const saved=await request('PATCH','/me',tokenC,{school:'  复旦大学  ',educationLevel:'bachelor'});assert.equal(saved.statusCode,200);assert.equal(saved.json().school,'复旦大学');assert.equal(saved.json().educationLevel,'bachelor');
  const publicProfile=await request('GET',`/users/${c}`);assert.equal(publicProfile.statusCode,200);assert.equal(publicProfile.json().user.school,'复旦大学');assert.equal(publicProfile.json().user.educationLevel,'bachelor');

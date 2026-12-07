@@ -87,6 +87,10 @@ for(const [method,path]of routes){
  if(['/admin/reports','/admin/verifications'].includes(path))operation.responses['200'].content['application/json'].schema=object({items:array(object({})),nextCursor:{type:['string','null']}},['items','nextCursor']);
  if(path==='/admin/reports/:id/media')operation.responses['200']={description:'Private reported image',content:{'image/*':{schema:{type:'string',format:'binary'}}}};
  if(path==='/places'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('Place')),nextOffset:{type:['integer','null'],minimum:0}},['items','nextOffset']);
+ if(path==='/cities/:cityId/people-feed'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({
+  feedId:id,items:array({allOf:[ref('User'),object({cardPhoto:{type:'string',description:'Selected photo from the published profile puzzle'}})]}),
+  nextCursor:{type:['string','null']},exhausted:{type:'boolean'},
+ },['feedId','items','nextCursor','exhausted']);
  if(path==='/places/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema={allOf:[ref('Place'),object({
   imageCredit:object({title:localized,source:string,author:string,license:string,licenseUrl:string},['title','source','author','license','licenseUrl']),
  })]};

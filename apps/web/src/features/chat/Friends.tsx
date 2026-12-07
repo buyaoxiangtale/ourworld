@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,Check,ChevronRight,Trash2,UserRoundPlus} from 'lucide-react';
 import type {Friend,FriendRequestState,Message} from '@yotrip/contracts';
 import {api,send} from '../../api';
@@ -6,19 +6,31 @@ import {useApp} from '../../context';
 import {errorMessage,useLoad,useRealtime} from '../../hooks';
 import {Avatar,Button,Empty,ErrorBox,IconButton,Loading,Modal} from '../../ui';
 
-export function FriendsList({onBack,active}:{onBack:()=>void;active:boolean}){
+export function FriendsList({onBack,active,onOpenChat}:{onBack:()=>void;active:boolean;onOpenChat:(userId:string,signal:AbortSignal)=>Promise<void>}){
  const {t,openProfile,toast}=useApp();
  const friends=useLoad(()=>api<{items:Friend[]}>('/me/friends'),[active]);
  const [removing,setRemoving]=useState<Friend|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
+ const [opening,setOpening]=useState(false);
+ const chatRequest=useRef<AbortController>(null);
  const removeTrigger=useRef<HTMLButtonElement>(null);
  const heading=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>()=>chatRequest.current?.abort(),[active]);
  useRealtime(event=>{
   if(['auth.ready','friendship.changed','activity.changed'].includes(event.event))friends.reload();
  });
  const title=t('我的挚友','My friends');
  const deleteTitle=t('删除挚友','Remove friend');
+ const openChat=async(userId:string)=>{
+  if(chatRequest.current)return;
+  const request=new AbortController();
+  chatRequest.current=request;
+  setOpening(true);
+  try{await onOpenChat(userId,request.signal);}
+  catch(cause){if(!request.signal.aborted)toast(errorMessage(cause),'error');}
+  finally{chatRequest.current=null;setOpening(false);}
+ };
  const cancel=()=>{
   if(busy)return;
   setRemoving(null);
@@ -51,11 +63,15 @@ export function FriendsList({onBack,active}:{onBack:()=>void;active:boolean}){
    <ErrorBox message={friends.error} retry={friends.reload}/>
    {friends.loading&&!friends.data?<Loading/>:friends.data?.items.length?<ul className="message-activity-list">
     {friends.data.items.map(person=><li className="friend-list-row" key={person.id}>
-     <button className="friend-list-profile" type="button" onClick={()=>openProfile(person.id)}>
-      <span aria-hidden="true"><Avatar src={person.avatar} name={person.name}/></span><strong>{person.name}</strong><ChevronRight size={17} aria-hidden="true"/>
+     <button className="friend-list-avatar" type="button" aria-label={t(`查看${person.name}的主页`,`View ${person.name}'s profile`)}
+      disabled={opening} onClick={()=>openProfile(person.id)}>
+      <Avatar src={person.avatar} name={person.name}/>
+     </button>
+     <button className="friend-list-chat" type="button" disabled={opening} onClick={()=>void openChat(person.id)}>
+      <strong>{person.name}</strong><ChevronRight size={17} aria-hidden="true"/>
      </button>
      {person.friendshipId&&<IconButton type="button" className="friend-list-remove" aria-haspopup="dialog"
-      label={t(`删除挚友 ${person.name}`,`Remove friend ${person.name}`)} onClick={event=>{
+      label={t(`删除挚友 ${person.name}`,`Remove friend ${person.name}`)} disabled={opening} onClick={event=>{
        removeTrigger.current=event.currentTarget;
        setError('');
        setRemoving(person);

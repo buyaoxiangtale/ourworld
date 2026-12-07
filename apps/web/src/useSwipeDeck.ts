@@ -2,17 +2,19 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { swipeDirection, swipeMotion } from './swipe-physics';
 
 const atRest={x:0,y:0};
+const pointerSlop=10,doubleTapWindow=350,doubleTapRadius=28;
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const springDamping=2*Math.sqrt(swipeMotion.springStiffness)*swipeMotion.springDampingPercent/100;
 
-export function useSwipeDeck(key:string|undefined,authorize:()=>boolean,connect:()=>Promise<boolean>,advance:()=>void){
+export function useSwipeDeck(key:string|undefined,authorize:()=>boolean,connect:()=>Promise<boolean>,advance:()=>void,openProfile:()=>void){
  const root=useRef<HTMLDivElement>(null),card=useRef<HTMLElement>(null);
  const animation=useRef(0),offset=useRef(atRest),width=useRef(320);
  const motionTimer=useRef<number|undefined>(undefined);
  const gesture=useRef<{id:number;x:number;y:number;origin:typeof atRest;samples:{x:number;t:number}[];axis:'x'|'y'|null;crossed:boolean}|null>(null);
+ const lastTap=useRef<{x:number;y:number;time:number;pointerType:string}|null>(null);
  const [phase,setPhase]=useState<'idle'|'dragging'|'returning'|'connecting'|'committing'>('idle');
  const locked=useRef(false),alive=useRef(true),version=useRef(0);
- const callbacks=useRef({authorize,connect,advance});callbacks.current={authorize,connect,advance};
+ const callbacks=useRef({authorize,connect,advance,openProfile});callbacks.current={authorize,connect,advance,openProfile};
  const stopMotion=()=>{cancelAnimationFrame(animation.current);window.clearTimeout(motionTimer.current);};
  const measure=()=>{width.current=card.current?.clientWidth||320;};
  const paint=(x:number,y=0,opacity=1)=>{
@@ -42,12 +44,14 @@ export function useSwipeDeck(key:string|undefined,authorize:()=>boolean,connect:
  };
  const interrupt=(id?:number)=>{
   const current=gesture.current;
+  if(id===undefined||current?.id===id)lastTap.current=null;
   if(!current||(id!==undefined&&current.id!==id))return;
   gesture.current=null;
   if(!locked.current)springBack();
  };
  const choose=async(direction:-1|1,velocity=0)=>{
   if(locked.current||!key)return;
+  lastTap.current=null;
   if(direction>0&&!callbacks.current.authorize()){springBack();return;}
   gesture.current=null;locked.current=true;stopMotion();measure();
   const generation=version.current;
@@ -88,7 +92,7 @@ export function useSwipeDeck(key:string|undefined,authorize:()=>boolean,connect:
   // A suspended frame callback must not strand the deck on a background card.
   motionTimer.current=window.setTimeout(finish,duration+120);
  };
- useLayoutEffect(()=>{version.current++;locked.current=false;stopMotion();paint(0);setPhase('idle');gesture.current=null;},[key]);
+ useLayoutEffect(()=>{version.current++;locked.current=false;stopMotion();paint(0);setPhase('idle');gesture.current=null;lastTap.current=null;},[key]);
  useEffect(()=>{
   alive.current=true;
   const blur=()=>interrupt();
@@ -97,21 +101,36 @@ export function useSwipeDeck(key:string|undefined,authorize:()=>boolean,connect:
  },[]);
  return {root,card,phase,busy:phase==='connecting'||phase==='committing',choose,
   onPointerDown:(e:PointerEvent<HTMLElement>)=>{
-   if(locked.current||!e.isPrimary||e.button!==0||(e.target as HTMLElement).closest('button,a'))return;
+   if(locked.current||!e.isPrimary||e.button!==0)return;
+   if(e.target instanceof Element&&e.target.closest('button,a')){lastTap.current=null;return;}
    stopMotion();measure();
    gesture.current={id:e.pointerId,x:e.clientX,y:e.clientY,origin:offset.current,samples:[{x:e.clientX,t:performance.now()}],axis:null,crossed:false};
    e.currentTarget.setPointerCapture(e.pointerId);
   },
   onPointerMove:(e:PointerEvent<HTMLElement>)=>{const g=gesture.current;if(!g||g.id!==e.pointerId)return;const x=e.clientX-g.x,y=e.clientY-g.y;
    if(e.pointerType==='mouse'&&!(e.buttons&1)){interrupt(e.pointerId);return;}
-   if(!g.axis&&Math.hypot(x,y)>10){g.axis=Math.abs(x)>Math.abs(y)*1.2?'x':'y';if(g.axis==='x')setPhase('dragging');}
+   if(!g.axis&&Math.hypot(x,y)>pointerSlop){g.axis=Math.abs(x)>Math.abs(y)*1.2?'x':'y';if(g.axis==='x')setPhase('dragging');}
    if(g.axis!=='x')return;const now=performance.now();g.samples=g.samples.filter(s=>now-s.t<100);g.samples.push({x:e.clientX,t:now});
    paint(g.origin.x+x,Math.max(-58,Math.min(58,g.origin.y+y*.62)));
    if(!g.crossed&&Math.abs(g.origin.x+x)>=width.current*swipeMotion.distancePercent/100){g.crossed=true;window.navigator.vibrate?.(8);}
   },
-  onPointerUp:(e:PointerEvent<HTMLElement>)=>{const g=gesture.current;if(!g||g.id!==e.pointerId)return;gesture.current=null;const now=performance.now(),sample=g.samples.find(s=>now-s.t<120),velocity=sample?(e.clientX-sample.x)/Math.max(1,now-sample.t)*1000:0;
-   const direction=g.axis==='x'?swipeDirection(g.origin.x+e.clientX-g.x,e.clientY-g.y,width.current,velocity):0;
-   if(direction)void choose(direction,velocity);else springBack(g.axis==='x'?velocity:0);
+  onPointerUp:(e:PointerEvent<HTMLElement>)=>{
+   const g=gesture.current;if(!g||g.id!==e.pointerId)return;
+   gesture.current=null;
+   const x=e.clientX-g.x,y=e.clientY-g.y,now=performance.now();
+   const sample=g.samples.find(s=>now-s.t<120),velocity=sample?(e.clientX-sample.x)/Math.max(1,now-sample.t)*1000:0;
+   const direction=g.axis==='x'?swipeDirection(g.origin.x+x,y,width.current,velocity):0;
+   if(direction){void choose(direction,velocity);return;}
+   springBack(g.axis==='x'?velocity:0);
+   if(g.axis||Math.hypot(x,y)>pointerSlop||now-g.samples[0].t>doubleTapWindow||Math.hypot(g.origin.x,g.origin.y)>=.5){
+    lastTap.current=null;
+    return;
+   }
+   const first=lastTap.current;
+   if(first&&first.pointerType===e.pointerType&&now-first.time<=doubleTapWindow&&Math.hypot(e.clientX-first.x,e.clientY-first.y)<=doubleTapRadius){
+    lastTap.current=null;
+    callbacks.current.openProfile();
+   }else lastTap.current={x:e.clientX,y:e.clientY,time:now,pointerType:e.pointerType};
   },
   onPointerCancel:(e:PointerEvent<HTMLElement>)=>interrupt(e.pointerId),
   onLostPointerCapture:(e:PointerEvent<HTMLElement>)=>interrupt(e.pointerId),

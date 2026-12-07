@@ -5,7 +5,7 @@ import {useApp} from '../../context';
 import {Cover,IconButton} from '../../ui';
 import {photoWallPhotoKey, readPhotoWall, resolveMainPhotos} from './profile-content';
 
-export type PhotoWallEditTarget = 'slogan';
+export type PhotoWallEditTarget = 'slogan'|'unassigned';
 type OpenPhotos=(index:number,trigger:HTMLButtonElement,photos:string[],label:string,captions:string[])=>void;
 
 export function ProfilePhotoWall({layout, photos, photoPreviews, storyPhotoCities, headingId, heading, footprints, onEdit, onManageCities, onOpenCityStories, onLocateCity, onPreview}: {
@@ -16,7 +16,7 @@ export function ProfilePhotoWall({layout, photos, photoPreviews, storyPhotoCitie
  headingId: string;
  heading: string;
  footprints?:ProfileFootprints;
- onEdit?: (target?: PhotoWallEditTarget) => void;
+ onEdit?: (trigger:HTMLButtonElement,target?:PhotoWallEditTarget) => void;
  onManageCities?: (trigger:HTMLButtonElement) => void;
  onOpenCityStories:(trigger:HTMLButtonElement,city:Place)=>void;
  onLocateCity:(city:Place)=>void;
@@ -53,7 +53,7 @@ export function ProfilePhotoWall({layout, photos, photoPreviews, storyPhotoCitie
  let unbound=0;
  if(groupPhotos){
   const available=new Set(footprints.cities.map(({city})=>city.id));
-  for(const url of orderedPhotos){
+  for(const url of photos){
    const cityId=photoCities.get(photoWallPhotoKey(url))??storyPhotoCities.get(url);
    if(!cityId||!available.has(cityId)){unbound++;continue;}
    const existing=photosByCity.get(cityId);
@@ -64,18 +64,18 @@ export function ProfilePhotoWall({layout, photos, photoPreviews, storyPhotoCitie
  return <section className="owner-section photo-wall" aria-labelledby={headingId}>
   <div className="photo-wall-header">
    <h2 id={headingId}>{heading}</h2>
-   {onEdit&&<button type="button" className="photo-wall-manage" aria-label={t('编辑我的足迹', 'Edit my footprints')} onClick={() => onEdit()}>
-    <Pencil size={17} aria-hidden="true" />
+   {onEdit&&<button type="button" className="photo-wall-manage" aria-label={t('编辑我的足迹', 'Edit my footprints')} aria-haspopup="dialog" onClick={event=>onEdit(event.currentTarget)}>
+    <Pencil size={17} aria-hidden="true" />{t('编辑','Edit')}
    </button>}
   </div>
   {footprints&&<FootprintCities cities={footprints.cities} photosByCity={photosByCity} photoPreviews={photoPreviews}
    onManage={onManageCities} onOpenStories={onOpenCityStories} onLocate={onLocateCity}
    onOpenPhotos={(index,trigger,photos,label)=>onPreview(index,trigger,photos,label,photos.map(captionFor))}/>}
   {showIntroduction&&(onEdit?<button type="button" className={slogan ? 'photo-wall-slogan' : 'photo-wall-slogan is-empty'}
-   onClick={() => onEdit('slogan')} aria-label={t('编辑我的足迹介绍', 'Edit footprint introduction')}>
+   onClick={event=>onEdit(event.currentTarget,'slogan')} aria-label={t('编辑我的足迹介绍', 'Edit footprint introduction')}>
    <span>{slogan || t('用一句话介绍你的足迹', 'Introduce your footprints in one line')}</span>
   </button>:slogan&&<p className="photo-wall-slogan"><span>{slogan}</span></p>)}
-  {groupPhotos?onEdit&&(unbound>0||!photos.length)&&<button type="button" className="footprint-photo-edit" onClick={()=>onEdit()}>
+  {groupPhotos?onEdit&&(unbound>0||!photos.length)&&<button type="button" className="footprint-photo-edit" onClick={event=>onEdit(event.currentTarget,unbound?'unassigned':undefined)}>
    <ImagePlus size={17} aria-hidden="true"/>{unbound?t(`${unbound} 张照片待绑定城市`,`${unbound} photos need a city`):t('添加足迹照片','Add footprint photos')}
   </button>:photos.length && footprints ? <div className="footprint-album">
    <h3>{albumLabel}</h3>
@@ -100,7 +100,7 @@ export function ProfilePhotoWall({layout, photos, photoPreviews, storyPhotoCitie
     tabIndex={secondary.length > 1 ? 0 : undefined} aria-label={t('普通照片','Other photos')}>
     {secondary.map(photoCard)}
    </div>}
-  </div> : onEdit&&<button type="button" className="photo-wall-upload profile-empty-action" onClick={() => onEdit()}>
+  </div> : onEdit&&<button type="button" className="photo-wall-upload profile-empty-action" onClick={event=>onEdit(event.currentTarget)}>
    <ImagePlus size={24} aria-hidden="true" />{t('添加照片', 'Add photos')}
   </button>}
  </section>;

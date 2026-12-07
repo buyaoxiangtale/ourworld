@@ -7,6 +7,7 @@ const user={id:'story-author',name:'林溪',verified:true,role:'user',avatar:''}
 const city={id:'city-shanghai',kind:'city',country:'China',name:{zh:'上海',en:'Shanghai'}};
 const country={...city,id:'country-china',kind:'country',name:{zh:'中国',en:'China'}};
 const picture=index=>'/api/v1/fixture/photo-'+index;
+const detailPreview=src=>src+'?preview=detail';
 const file=index=>({name:'photo-'+index+'.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
 
 async function exercise(width,height,mobile){
@@ -70,7 +71,10 @@ async function exercise(width,height,mobile){
    }
    else if(post&&path.endsWith('/like')){
     post.liked=method==='PUT';post.likes=Number(post.liked);json={liked:post.liked,likes:post.likes};
-   }else if(post){if(method==='PATCH')Object.assign(post,payload());json=post;}
+   }else if(post){
+    if(method==='PATCH')Object.assign(post,payload());
+    json=method==='GET'?{...post,imagePreviews:{details:post.images.map(detailPreview)}}:post;
+   }
    return route.fulfill({json});
   });
   const page=await context.newPage();
@@ -642,6 +646,12 @@ async function exercise(width,height,mobile){
   await receiver.goto(shared.url);
   const received=receiver.getByRole('dialog',{name:shared.title});
   await expect(received.getByRole('heading',{name:shared.title})).toBeVisible();
+  await received.getByRole('button',{name:'查看第 1 张手记原图',exact:true}).click();
+  const sharedPhotos=receiver.getByRole('dialog',{name:'手记原图',exact:true});
+  await expect(sharedPhotos.getByRole('img',{name:'手记原图 1',exact:true})).toHaveAttribute('src',picture(3));
+  await receiver.keyboard.press('Escape');
+  await expect(sharedPhotos).toHaveCount(0);
+  assert.equal(new URL(receiver.url()).searchParams.get('story'),posts[0].id);
   await received.getByRole('button',{name:'返回'}).click();
   assert.equal(new URL(receiver.url()).searchParams.has('story'),false);
   await receiver.close();
@@ -656,6 +666,31 @@ async function exercise(width,height,mobile){
    await swipe('touchEnd',null);await devtools.detach();
   }else await detail.getByRole('button',{name:'下一张'}).click();
   await expect(detail.locator('.story-photo-count')).toHaveText('2 / 2');
+  const originals=page.getByRole('dialog',{name:'手记原图',exact:true});
+  await expect(originals).toHaveCount(0);
+  const secondPhoto=detail.getByRole('button',{name:'查看第 2 张手记原图',exact:true});
+  await expect(secondPhoto.locator('img')).toHaveAttribute('src',detailPreview(picture(2)));
+  const photoReaderBody=detail.locator('.modal-body');
+  const readerScroll=await photoReaderBody.evaluate(el=>el.scrollTop);
+  if(mobile)await secondPhoto.tap();else await secondPhoto.press('Enter');
+  await expect(originals.getByRole('status')).toHaveText('2 / 2');
+  await expect(originals.getByRole('img',{name:'手记原图 2',exact:true})).toHaveAttribute('src',picture(2));
+  const originalBounds=await originals.boundingBox();
+  assert.ok(originalBounds.x>=bounds.x&&originalBounds.y>=bounds.y&&originalBounds.x+originalBounds.width<=bounds.x+bounds.width+1&&originalBounds.y+originalBounds.height<=bounds.y+bounds.height+1);
+  if(mobile){
+   const devtools=await context.newCDPSession(page);
+   const box=await originals.locator('.puzzle-photo-track').boundingBox(),y=box.y+box.height/2;
+   const swipe=async(type,offset)=>devtools.send('Input.dispatchTouchEvent',{type,touchPoints:offset===null?[]:[{x:box.x+box.width*offset,y}]});
+   await swipe('touchStart',0.16);
+   for(const offset of [0.3,0.45,0.6,0.75,0.85])await swipe('touchMove',offset);
+   await swipe('touchEnd',null);await devtools.detach();
+  }else await originals.getByRole('button',{name:'上一张',exact:true}).click();
+  await expect(originals.getByRole('status')).toHaveText('1 / 2');
+  await expect(originals.getByRole('img',{name:'手记原图 1',exact:true})).toHaveAttribute('src',picture(3));
+  await originals.getByRole('button',{name:'关闭',exact:true}).click();
+  await expect(secondPhoto).toBeFocused();
+  await expect(detail.locator('.story-photo-count')).toHaveText('2 / 2');
+  assert.equal(await photoReaderBody.evaluate(el=>el.scrollTop),readerScroll);
   await track.focus();await page.keyboard.press('ArrowLeft');await expect(detail.locator('.story-photo-count')).toHaveText('1 / 2');
   await detail.getByRole('button',{name:'喜欢'}).click();await expect(detail.getByRole('button',{name:'喜欢'})).toHaveAttribute('aria-pressed','true');
   await detail.getByRole('button',{name:'返回'}).click();await expect(tile.getByRole('button',{name:'喜欢'})).toHaveText('1');
@@ -866,7 +901,13 @@ async function exercise(width,height,mobile){
    await expect(card.locator('.story-card-cover img')).toHaveAttribute('src',picture(count));
    await card.locator('.story-open').click();
    await expect(detail.locator('.story-photo-slide')).toHaveCount(count);
-   await expect(detail.locator('.story-photo-slide img').first()).toHaveAttribute('src',picture(count));
+   await expect(detail.locator('.story-photo-slide img').first()).toHaveAttribute('src',detailPreview(picture(count)));
+   if(count===1){
+    await detail.getByRole('button',{name:'查看第 1 张手记原图',exact:true}).click();
+    await expect(originals.getByRole('img',{name:'手记原图 1',exact:true})).toHaveAttribute('src',picture(1));
+    await expect(originals.getByRole('button',{name:'下一张',exact:true})).toHaveCount(0);
+    await originals.getByRole('button',{name:'关闭',exact:true}).click();
+   }
    await detail.getByRole('button',{name:'返回'}).click();
   }
   assert.deepEqual(errors,[]);

@@ -1967,7 +1967,46 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "feedId": {
+                      "type": "string",
+                      "description": "Opaque resource identifier"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/User"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cardPhoto": {
+                                "type": "string",
+                                "description": "Selected photo from the published profile puzzle"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "exhausted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "feedId",
+                    "items",
+                    "nextCursor",
+                    "exhausted"
+                  ]
                 }
               }
             }

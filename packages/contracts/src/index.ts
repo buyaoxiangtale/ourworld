@@ -14,13 +14,14 @@ export type AccountType = 'individual'|'guide'|'agency'|'demo';
 export interface User { id: string; email?: string; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: AccountType; gender?: Gender; age?: number|null; priceRange?: PriceRange; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
 export interface PlaceImageCredit { title: Localized; source: string; author: string; license: string; licenseUrl: string }
 export interface Place { id: string; kind: 'country'|'city'|'attraction'; parentId?: string; country: string; name: Localized; lat: number; lng: number; description: Localized; image: string; aliases?: string[]; imageCredit?: PlaceImageCredit }
-export type Person = User;
+export type Person = User & {cardPhoto?:string};
 export interface Page<T> { items: T[]; nextCursor: string|null }
 export interface PeopleFeed extends Page<Person> { feedId: string; exhausted: boolean }
 export type BlockType = 'intro'|'prompts'|'gallery'|'experiences'|'skills'|'cities'|'packages'|'posts'|'social';
 export interface ProfileBlock { id: string; type: BlockType; span: 1|2; size: 'compact'|'expanded'; title?: string; content?: string; refs?: string[]; photoCityIds?: Record<string,string>; prompts?: {question:string;answer:string}[] }
 export const profilePhotoKey = (ref:string) => ref.match(/\/(?:media|uploads)\/([^/?#]+)/)?.[1] || ref;
 export interface ProfileLayout { schemaVersion: 1; theme: 'ocean'|'forest'|'nocturne'; accent: string; blocks: ProfileBlock[] }
+export {isLifePuzzleBlock,readLifePuzzleTiles,profileCardPhoto} from './profile-puzzle.js';
 export interface ProfileDraft { revision: number; layout: ProfileLayout; publishedRevision: number|null }
 export interface ProfileStoryStats { storyCount: number; cityCount: number }
 export interface ProfileFootprintCity { city:Place; countryName:Localized; storyCount:number; cover?:string }

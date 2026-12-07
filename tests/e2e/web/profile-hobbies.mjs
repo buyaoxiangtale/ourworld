@@ -72,7 +72,7 @@ try{
   await expect(page.locator('.app-shell')).toBeHidden();
   check(await dialog.evaluate(element=>{
    const {top,bottom,left,right}=element.getBoundingClientRect();
-   const body=element.querySelector('.profile-hobbies-scroll');
+   const body=element.querySelector('.profile-edit-scroll');
    const header=element.querySelector('header');
    const footer=element.querySelector('footer');
    const headerTop=header.getBoundingClientRect().top,footerBottom=footer.getBoundingClientRect().bottom;

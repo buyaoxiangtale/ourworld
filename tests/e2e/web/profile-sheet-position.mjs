@@ -134,7 +134,7 @@ try{
     assert(await field.evaluate(element=>parseFloat(getComputedStyle(element).fontSize)>=16),'text inputs do not trigger native focus zoom');
     await expect.poll(()=>field.evaluate(element=>{
      const rect=element.getBoundingClientRect();
-     const scroller=element.closest('.modal-body,.profile-about-editor-body,.profile-hobbies-scroll');
+     const scroller=element.closest('.modal-body,.profile-about-editor-body,.profile-edit-scroll');
      const area=scroller?.getBoundingClientRect();
      const top=Math.max(visualViewport.offsetTop,area?.top??0);
      const bottom=Math.min(visualViewport.offsetTop+visualViewport.height,area?.bottom??Infinity);
@@ -267,11 +267,13 @@ try{
     await picker.getByRole('button',{name:'返回',exact:true}).click();
     await picker.waitFor({state:'hidden'});
    }
-   await page.getByRole('button',{name:'编辑我的足迹介绍',exact:true}).click();
+   const editGallery=page.getByRole('button',{name:'编辑我的足迹介绍',exact:true});
+   await editGallery.click();
    const gallery=page.getByRole('dialog',{name:'编辑我的足迹',exact:true});
-   await checkKeyboard(gallery);
-   await gallery.getByRole('button',{name:'关闭',exact:true}).click();
+   await checkKeyboard(gallery,true);
+   await gallery.getByRole('button',{name:'返回',exact:true}).click();
    await gallery.waitFor({state:'hidden'});
+   await expect(editGallery).toBeFocused();
    for(const [button,title] of [['编辑 学校与学历','学校与学历'],['旅行社资质认证','旅行社资质认证']]){
     await page.getByRole('button',{name:button,exact:typeof button==='string'}).click();
     const editor=page.getByRole('dialog',{name:title,exact:true});

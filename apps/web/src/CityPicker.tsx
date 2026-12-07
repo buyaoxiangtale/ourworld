@@ -23,16 +23,16 @@ export async function loadPlaceCatalogue(kind:'city'|'country'){
 const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().trim();
 const maxCities=50;
 
-type CityPickerProps={onClose:()=>void;title?:string;description?:string} & (
+type CityPickerProps={onClose:()=>void;title?:string;description?:string;centered?:boolean} & (
  {mode:'single';initialCityId:string;confirmText?:(city?:Place)=>string;onConfirm:(city:Place)=>void} |
  {mode?:'multiple';initialCityIds:string[];onConfirm:(cityIds:string[])=>void|Promise<void>;
-  minSelection?:number;confirmText?:(count:number)=>string;allowClear?:boolean;centered?:boolean}
+  minSelection?:number;confirmText?:(count:number)=>string;allowClear?:boolean}
 );
 
 export function CityPicker(props:CityPickerProps){
  const {t,locale,appViewport}=useApp();
  const single=props.mode==='single';
- const centered=!single&&props.centered;
+ const {centered}=props;
  const title=props.title??(single?t('选择城市','Choose a city'):t('服务城市','Service cities'));
  const description=props.description??(single?undefined:t('选择你熟悉、可以提供服务的城市','Choose the cities where you offer your services'));
  const [query,setQuery]=useState('');

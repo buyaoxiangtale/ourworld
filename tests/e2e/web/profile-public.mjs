@@ -174,10 +174,12 @@ try{
  await expect(profile.getByText(/如果只留半天|旧版经历展示/)).toHaveCount(0);
 
  demoLayout={...demoLayout,blocks:[...demoLayout.blocks,{id:'life-puzzle',type:'gallery',span:2,size:'expanded',refs:puzzleImages,
-  content:JSON.stringify([{id:'current-piece',caption:'新拼图的照片配文。'},{id:'portrait',zoom:3,panY:80}])}]};
+  content:JSON.stringify([{id:'current-piece',caption:'新拼图的照片配文。'},{id:'portrait',zoom:3,panY:80,showOnCard:true}])}]};
  photoRequests.clear();
  await openProfile(demoStory);
  await expect(profile.locator('.life-puzzle-viewport svg image').first()).toHaveAttribute('href',photoPreviews[image]);
+ await expect(profile.locator('.life-puzzle-card-badge')).toHaveCount(1);
+ await expect(puzzlePhoto(2)).toHaveAttribute('aria-description','卡片展示图');
  await expect(profile.getByText('照片说明',{exact:true})).toHaveCount(0);
  await expect(profile.getByText('新拼图的照片配文。')).toHaveCount(0);
  await expect(profile.getByText('桥下还有积水。')).toHaveCount(0);

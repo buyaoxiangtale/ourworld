@@ -38,6 +38,7 @@ async function openFixture(width,desktop,guest,mode='mixed'){
  let manual=['mixed','manual'].includes(mode)?[cities[3].id,cities[4].id]:[];
  const saves=[],journalQueries=[];
  let failSave=false;
+ let uploadCount=0;
  await context.addInitScript(({owner,guest})=>{
   localStorage.setItem('ourworld.locale','zh');
   if(!guest){
@@ -54,6 +55,11 @@ async function openFixture(width,desktop,guest,mode='mixed'){
  await context.route('**/api/v1/**',async route=>{
   const url=new URL(route.request().url()),path=url.pathname.replace('/api/v1','');
   if(photos.has(url.pathname))return route.fulfill({contentType:'image/jpeg',body:photos.get(url.pathname)});
+  if(path==='/uploads'){
+   const id=`footprint-upload-${++uploadCount}`;
+   return route.fulfill({json:{id,url:`/api/v1/media/${id}`}});
+  }
+  if(path.startsWith('/media/footprint-upload-'))return route.fulfill({contentType:'image/jpeg',body:photos.get(cities[1].image)});
   const photoCityIds=profileLayout?.blocks.flatMap(block=>Object.values(block.photoCityIds??{}))??[];
   const grouped=[...new Set([...storyCities.map(city=>city.id),...manual.slice().reverse(),...photoCityIds])].map(id=>cities.find(place=>place.id===id));
   const footprints={photoCityBinding:true,cities:grouped.map((place,index)=>({city:place,countryName:place.countryName,storyCount:index<storyCities.length?1:0})),
@@ -176,8 +182,8 @@ try{
  await journal.getByRole('button',{name:'返回',exact:true}).click();
  await expect(tokyoStories).toBeFocused();
  await context.close();
- for(const mode of ['manual','photos','empty']){
-  const {page,context}=await openFixture(390,false,false,mode);
+ for(const [mode,width,desktop] of [['manual',390,false],['photos',390,false],['photos',1280,true],['empty',390,false]]){
+  const {page,context}=await openFixture(width,desktop,false,mode);
   const section=page.getByRole('region',{name:'我的足迹',exact:true});
   await expect(page.locator('.profile-journey-stats dd')).toHaveText([mode==='manual'?'2':'0','0']);
   await expect(section).toHaveCount(mode==='manual'?1:0);
@@ -185,22 +191,75 @@ try{
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   await expect(section.getByRole('button',{name:'管理足迹城市',exact:true})).toBeVisible();
   if(mode==='photos'){
-   await section.getByRole('button',{name:'1 张照片待绑定城市',exact:true}).click();
+   const edit=section.getByRole('button',{name:'编辑我的足迹',exact:true});
+   await expect(edit).toHaveText('编辑');
+   await edit.click();
    const editor=page.getByRole('dialog',{name:'编辑我的足迹',exact:true});
+   const editorPage=page.locator('.app-frame > .profile-gallery-editor');
+   await expect(editor).toBeVisible();
+   const frame=desktop?await page.locator('.app-frame').evaluate(element=>{
+    const {x,y}=element.getBoundingClientRect();
+    return {x:x+element.clientLeft,y:y+element.clientTop,width:element.clientWidth,height:element.clientHeight};
+   }):{x:0,y:0,...page.viewportSize()};
+   assert.deepEqual(await editor.boundingBox(),frame);
+   await expect(page.locator('.app-shell')).toHaveCSS('visibility','hidden');
+   await expect(editor.locator('.profile-edit-scroll')).toHaveCSS('overflow-y','auto');
    const save=editor.getByRole('button',{name:'保存',exact:true});
    await expect(save).toBeDisabled();
-   const choose=editor.getByRole('button',{name:'选择照片 1 的城市',exact:true});
+   await expect(editor.getByRole('button',{name:'添加照片',exact:true})).toHaveCount(0);
+   const choose=editor.getByRole('button',{name:'选择城市',exact:true});
    await choose.click();
-   const picker=page.getByRole('dialog',{name:'选择照片城市',exact:true});
-   await picker.getByRole('searchbox').fill('London');
-   await picker.getByRole('button',{name:'伦敦 · 英国',exact:true}).click();
-   await picker.getByRole('button',{name:'确认选择',exact:true}).click();
+   const picker=page.getByRole('dialog',{name:'选择足迹城市',exact:true});
+   const pickerLayer=page.locator('.app-frame > .profile-editor-backdrop');
+   await expect(pickerLayer).toHaveCount(1);
+   await expect(editorPage).toHaveAttribute('inert','');
+   await expect(picker).toBeVisible();
+   await picker.getByRole('button',{name:'返回',exact:true}).click();
    await expect(choose).toBeFocused();
-   await expect(choose).toHaveText('伦敦');
+   await expect(choose).toHaveText('选择城市');
+   await choose.click();
+   await picker.getByRole('searchbox').fill('Tokyo');
+   await picker.getByRole('button',{name:'东京 · 日本',exact:true}).click();
+   await picker.getByRole('button',{name:'确认选择',exact:true}).click();
+   await expect(editor.getByRole('button',{name:'搜索城市',exact:true})).toBeFocused();
+   const albums=editor.getByRole('combobox',{name:'足迹城市',exact:true});
+   await expect(albums).toHaveValue(cities[1].id);
+   const uploadedPhoto=name=>({name:`${name}.jpg`,mimeType:'image/jpeg',buffer:photos.get(cities[1].image)});
+   const fileInput=editor.locator('input[type=file]');
+   await fileInput.setInputFiles([uploadedPhoto('tokyo-one'),uploadedPhoto('tokyo-two')]);
+   const cards=editor.locator('.footprint-editor-album article');
+   await expect(cards).toHaveCount(2);
+   await cards.first().getByRole('textbox').fill('东京第一张');
+   await cards.last().getByRole('textbox').fill('东京第二张');
+   await cards.first().getByRole('button',{name:'设为主照片',exact:true}).click();
+   await cards.first().getByRole('button',{name:'后移照片',exact:true}).click();
+   await expect(cards.first().getByRole('textbox')).toHaveValue('东京第二张');
+   await editor.getByRole('button',{name:'待绑定城市的照片（1）',exact:true}).click();
+   await expect(cards).toHaveCount(1);
+   await expect(editor.getByRole('button',{name:'添加照片',exact:true})).toHaveCount(0);
+   await cards.first().getByRole('textbox').fill('伦敦原始介绍');
+   await cards.first().getByRole('button',{name:'绑定照片 1 的城市',exact:true}).click();
+   const bind=page.getByRole('dialog',{name:'选择照片城市',exact:true});
+   await bind.getByRole('searchbox').fill('London');
+   await bind.getByRole('button',{name:'伦敦 · 英国',exact:true}).click();
+   await bind.getByRole('button',{name:'确认选择',exact:true}).click();
+   await expect(albums).toHaveValue(cities[5].id);
+   const fileChooser=page.waitForEvent('filechooser');
+   await cards.first().getByRole('button',{name:'更换照片 1',exact:true}).click();
+   await (await fileChooser).setFiles(uploadedPhoto('london-replacement'));
+   await expect(cards.first().getByRole('img',{name:'照片 1',exact:true})).toHaveAttribute('src','/api/v1/media/footprint-upload-3');
+   await expect(cards.first().getByRole('textbox')).toHaveValue('伦敦原始介绍');
+   await albums.selectOption(cities[1].id);
+   await expect(cards).toHaveCount(2);
+   await expect(cards.first().getByRole('textbox')).toHaveValue('东京第二张');
+   await expect(cards.last().getByRole('textbox')).toHaveValue('东京第一张');
    await save.click();
    await expect(editor).toHaveCount(0);
    await expect(section.getByRole('button',{name:'查看伦敦的足迹照片 1',exact:true})).toBeVisible();
-   await expect(page.locator('.profile-journey-stats dd')).toHaveText(['1','0']);
+   await expect(edit).toBeFocused();
+   await expect(page.locator('.profile-journey-stats dd')).toHaveText(['2','0']);
+   await section.getByRole('button',{name:'查看东京的足迹照片 1',exact:true}).click();
+   await expect(page.getByRole('dialog',{name:'东京的足迹照片',exact:true}).getByText('东京第二张',{exact:true})).toBeVisible();
   }
   await context.close();
  }

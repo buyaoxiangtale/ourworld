@@ -1,4 +1,4 @@
-import {profilePhotoKey, type ProfileBlock,type ProfileLayout,type User} from '@yotrip/contracts';
+import {isLifePuzzleBlock,profilePhotoKey, type ProfileBlock,type ProfileLayout,type User} from '@yotrip/contracts';
 
 export function canShowServiceDetails(user:User|undefined|null){
  return user?.providerStatus==='approved'&&(user.accountType==='agency'||user.accountType==='guide'||user.guideVerified===true||
@@ -9,7 +9,6 @@ export function canShowServiceDetails(user:User|undefined|null){
 const PHOTO_CAPTION_ID='photo-caption';
 export const isPhotoCaption=(block:ProfileBlock)=>block.type==='gallery'&&(block.id===PHOTO_CAPTION_ID||block.id.startsWith(`${PHOTO_CAPTION_ID}-`));
 export const createPhotoCaptionId=()=>`${PHOTO_CAPTION_ID}-${Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('')}`;
-export const isLifePuzzleBlock=(block:ProfileBlock)=>block.type==='gallery'&&(block.id==='life-puzzle'||block.id.startsWith('life-puzzle-'));
 export const isPhotoGallery=(block:ProfileBlock)=>block.type==='gallery'&&!isPhotoCaption(block)&&!isLifePuzzleBlock(block);
 export const profileGalleryPhotos=(layout:ProfileLayout|null)=>[...new Set((layout?.blocks||[]).filter(isPhotoGallery).flatMap(block=>block.refs||[]).filter(Boolean))];
 
