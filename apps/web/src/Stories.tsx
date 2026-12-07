@@ -965,9 +965,10 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
  return <>{renderReader(<div ref={readerLayer} className={layerClass} hidden={editing} data-keyboard-open={keyboardOpen||undefined}><Modal title={post.title} back inert={editing||sharing||!!deleting||!!photoPreview} heading={authorHeading} onClose={onClose}
   className="story-detail-modal" footer={commentComposer}>
    <div className="story-reading">
-   {post.images.length>0&&<StoryGallery images={post.images} previews={post.imagePreviews?.details} onOpenPhoto={(index,trigger)=>
-    openPhoto(index,trigger,post.images,t('手记原图','Original story photos'),
-     post.images.map((_,i)=>t(`手记原图 ${i+1}`,`Original story photo ${i+1}`)))}/>}
+   {post.images.length>0&&<StoryGallery images={post.images} previews={post.imagePreviews?.details} onOpenPhoto={(index,trigger)=>openPhoto(index,trigger,{
+    label:t('手记原图','Original story photos'),title:post.title,description:post.body,
+    photos:post.images.map((src,i)=>({src,alt:t(`手记原图 ${i+1}`,`Original story photo ${i+1}`)})),
+   })}/>}
    <div className="story-detail-copy">
     <StoryText key={JSON.stringify([post.id, post.title, post.body, locale])} post={post}/>
    <div className="story-detail-byline">
@@ -1015,8 +1016,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
    </div>
    {report&&<ReportDialog targetType="post" targetId={post.id} onClose={()=>setReport(false)}/>}
  </Modal>{deleteDialog}{sharing&&<StoryLinkDialog url={url.href} onClose={()=>setSharing(false)}/>}
- {photoPreview&&<PuzzlePhotoViewer photos={photoPreview.photos} initialIndex={photoPreview.index} label={photoPreview.label}
-  photoLabels={photoPreview.photoLabels} onClose={closePhoto}/>}
+ {photoPreview&&<PuzzlePhotoViewer album={photoPreview.album} initialIndex={photoPreview.index} onClose={closePhoto}/>}
  </div>)}
  {editing&&<StoryComposer inProfile={inProfile} post={post} onClose={()=>setEditing(false)} onDone={saved=>{
   details.setData(saved);setEditing(false);

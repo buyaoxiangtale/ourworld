@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, profileCardPhoto, profilePhotoKey, type PeopleFeed, type Person, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
+import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, type PeopleFeed, type Person, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import {imagePreviewUrl,storyImagePreviews} from './image-previews.js';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -154,6 +154,12 @@ export class AppService {
   if(b.cityIds) await this.validCities(b.cityIds);
   const u=await transaction(async c=>{
    const {rows:[saved]}=await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   if(b.tags&&b.tags.length>MAX_PROFILE_HOBBIES){
+    // Older clients can resend an unchanged list while updating other profile fields.
+    const previous=saved.tags as string[];
+    assert(b.tags.length===previous.length&&b.tags.every((tag,index)=>tag===previous[index]),
+     400,'TOO_MANY_HOBBIES',`Choose up to ${MAX_PROFILE_HOBBIES} hobbies`);
+   }
    if(b.quote!==undefined||b.priceRange!==undefined)
     assert(shapes.canOfferServices(saved),403,'VERIFICATION_REQUIRED','Service approval is required to edit professional details');
    const current={name:saved.name,bio:saved.bio,signature:saved.signature,gender:saved.gender??null,age:saved.age??null,tags:saved.tags,cityIds:saved.city_ids,quote:saved.quote,avatar:saved.avatar,socialLinks:saved.social_links,priceRange:saved.price_range??null,languages:saved.languages||[],school:saved.school??null,educationLevel:saved.education_level??null,...b};

@@ -675,6 +675,16 @@ async function exercise(width,height,mobile){
   if(mobile)await secondPhoto.tap();else await secondPhoto.press('Enter');
   await expect(originals.getByRole('status')).toHaveText('2 / 2');
   await expect(originals.getByRole('img',{name:'手记原图 2',exact:true})).toHaveAttribute('src',picture(2));
+  await expect(originals.getByRole('heading',{name:shared.title,exact:true})).toBeVisible();
+  const originalNotes=originals.getByRole('region',{name:'图片说明',exact:true});
+  await expect(originalNotes).toContainText('晚霞里的桥。');
+  const originalCaption=originalNotes.locator('p');
+  await expect(originalCaption).toHaveCSS('font-size','16px');
+  await expect(originalCaption).toHaveCSS('white-space','pre-wrap');
+  await expect.poll(()=>originalNotes.evaluate(element=>{
+   element.scrollTop=element.scrollHeight;
+   return element.scrollTop;
+  })).toBeGreaterThan(0);
   const originalBounds=await originals.boundingBox();
   assert.ok(originalBounds.x>=bounds.x&&originalBounds.y>=bounds.y&&originalBounds.x+originalBounds.width<=bounds.x+bounds.width+1&&originalBounds.y+originalBounds.height<=bounds.y+bounds.height+1);
   if(mobile){
@@ -687,6 +697,7 @@ async function exercise(width,height,mobile){
   }else await originals.getByRole('button',{name:'上一张',exact:true}).click();
   await expect(originals.getByRole('status')).toHaveText('1 / 2');
   await expect(originals.getByRole('img',{name:'手记原图 1',exact:true})).toHaveAttribute('src',picture(3));
+  await expect(originalNotes).toContainText('晚霞里的桥。');
   await originals.getByRole('button',{name:'关闭',exact:true}).click();
   await expect(secondPhoto).toBeFocused();
   await expect(detail.locator('.story-photo-count')).toHaveText('2 / 2');

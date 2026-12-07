@@ -10,6 +10,7 @@ export interface BioBackground {fileId: string; image: string; opacity: number}
 export const GENDERS = ['male','female','other'] as const;
 export type Gender = typeof GENDERS[number];
 export const MAX_PROFILE_AGE = 120;
+export const MAX_PROFILE_HOBBIES = 5;
 export type AccountType = 'individual'|'guide'|'agency'|'demo';
 export interface User { id: string; email?: string; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: AccountType; gender?: Gender; age?: number|null; priceRange?: PriceRange; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
 export interface PlaceImageCredit { title: Localized; source: string; author: string; license: string; licenseUrl: string }

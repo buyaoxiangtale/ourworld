@@ -90,6 +90,8 @@ try{
     await firstPiece.click();
     await expect(gallery.getByRole('status')).toHaveText('1 / 2');
     await expect(gallery.getByRole('img',{name:'拼图照片 1',exact:true})).toHaveAttribute('src','/api/v1/fixture/caption-only.jpg');
+    await expect(gallery.locator('.puzzle-photo-notes')).toHaveCount(0);
+    await expect(gallery.getByText('这张照片背后的故事',{exact:true})).toHaveCount(0);
     await gallery.evaluate(dialog=>Promise.all(dialog.getAnimations().map(animation=>animation.finished)));
     if(width>800){
      const frame=await page.locator('.app-frame').boundingBox();

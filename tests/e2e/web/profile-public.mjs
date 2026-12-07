@@ -167,14 +167,18 @@ try{
  await puzzlePhoto(1).tap();
  await expect(viewer.getByRole('img',{name:'拼图照片 1',exact:true})).toHaveAttribute('src',image);
  await expect(viewer.getByRole('button',{name:'下一张',exact:true})).toHaveCount(0);
+ await expect(viewer.locator('.puzzle-photo-notes')).toHaveCount(0);
+ await expect(viewer.getByText('桥下还有积水。',{exact:true})).toHaveCount(0);
  await viewer.getByRole('button',{name:'关闭',exact:true}).tap();
  await expect(puzzlePhoto(1)).toBeFocused();
  await expect(profile.getByText('照片说明',{exact:true})).toHaveCount(0);
  await expect(profile.locator('.profile-block-grid')).toHaveCount(0);
  await expect(profile.getByText(/如果只留半天|旧版经历展示/)).toHaveCount(0);
 
+ const portraitCaption='沿河走到老桥，看到水中的倒影。';
  demoLayout={...demoLayout,blocks:[...demoLayout.blocks,{id:'life-puzzle',type:'gallery',span:2,size:'expanded',refs:puzzleImages,
-  content:JSON.stringify([{id:'current-piece',caption:'新拼图的照片配文。'},{id:'portrait',zoom:3,panY:80,showOnCard:true}])}]};
+  content:JSON.stringify([{id:'current-piece',caption:'新拼图的照片配文。'},
+   {id:'portrait',title:'这张照片背后的故事',caption:portraitCaption,zoom:3,panY:80,showOnCard:true}])}]};
  photoRequests.clear();
  await openProfile(demoStory);
  await expect(profile.locator('.life-puzzle-viewport svg image').first()).toHaveAttribute('href',photoPreviews[image]);
@@ -195,6 +199,9 @@ try{
  await expect(portrait).toHaveAttribute('src',puzzleImages[1]);
  await expect(portrait).toHaveCSS('object-fit','contain');
  await expect(portrait).toHaveCSS('transform','none');
+ await expect(viewer.locator('.puzzle-photo-notes')).toHaveCount(0);
+ await expect(viewer.getByText('这张照片背后的故事',{exact:true})).toHaveCount(0);
+ await expect(viewer.getByText(portraitCaption,{exact:true})).toHaveCount(0);
  const track=viewer.locator('.puzzle-photo-track');
  await expect.poll(()=>track.evaluate(element=>Math.round(element.scrollLeft/element.clientWidth))).toBe(1);
  if(!useWebKit){
@@ -213,6 +220,7 @@ try{
  await expect(viewer.getByRole('status')).toHaveText('2 / 3');
  await page.keyboard.press('ArrowLeft');
  await expect(viewer.getByRole('status')).toHaveText('1 / 3');
+ await expect(viewer.getByText('新拼图的照片配文。',{exact:true})).toHaveCount(0);
  await expect.poll(()=>track.evaluate(element=>element.scrollLeft)).toBe(0);
  await page.keyboard.press('Escape');
  await expect(viewer).toHaveCount(0);

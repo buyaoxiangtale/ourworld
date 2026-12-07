@@ -142,6 +142,18 @@ try{
   await album.getByRole('button',{name:'关闭',exact:true}).click();
   await expect(photo).toBeFocused();
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
+  const edit=section.getByRole('button',{name:'编辑我的足迹',exact:true});
+  await edit.click();
+  const editor=page.getByRole('dialog',{name:'编辑我的足迹',exact:true});
+  const albums=editor.getByRole('combobox',{name:'足迹城市',exact:true});
+  const editingPhotos=editor.locator('.footprint-editor-album article');
+  await expect(albums).toHaveValue(cities[0].id);
+  await expect(editingPhotos).toHaveCount(2);
+  await albums.selectOption(cities[1].id);
+  await expect(editingPhotos).toHaveCount(1);
+  await expect(editingPhotos.getByRole('textbox')).toHaveValue('东京的街角。');
+  await editor.getByRole('button',{name:'返回',exact:true}).click();
+  await expect(edit).toBeFocused();
   const manage=section.getByRole('button',{name:'管理足迹城市',exact:true});
   await manage.click();
   const picker=page.getByRole('dialog',{name:'管理足迹城市',exact:true});
@@ -190,6 +202,20 @@ try{
   await expect(section.locator('.footprint-city-list li')).toHaveCount(mode==='manual'?2:0);
   await page.getByRole('button',{name:'编辑主页',exact:true}).click();
   await expect(section.getByRole('button',{name:'管理足迹城市',exact:true})).toBeVisible();
+  if(mode==='manual'||mode==='empty'){
+   await section.getByRole('button',{name:'编辑我的足迹',exact:true}).click();
+   const editor=page.getByRole('dialog',{name:'编辑我的足迹',exact:true});
+   const albums=editor.getByRole('combobox',{name:'足迹城市',exact:true});
+   const upload=editor.getByRole('button',{name:'添加照片',exact:true});
+   if(mode==='manual'){
+    await expect(albums).toHaveValue(cities[4].id);
+    await expect(upload).toBeVisible();
+   }else{
+    await expect(editor.getByRole('button',{name:'选择城市',exact:true})).toBeVisible();
+    await expect(albums).toHaveCount(0);
+    await expect(upload).toHaveCount(0);
+   }
+  }
   if(mode==='photos'){
    const edit=section.getByRole('button',{name:'编辑我的足迹',exact:true});
    await expect(edit).toHaveText('编辑');
@@ -229,6 +255,7 @@ try{
    await fileInput.setInputFiles([uploadedPhoto('tokyo-one'),uploadedPhoto('tokyo-two')]);
    const cards=editor.locator('.footprint-editor-album article');
    await expect(cards).toHaveCount(2);
+   await expect(cards.getByRole('button',{name:/照片.*城市/})).toHaveCount(0);
    await cards.first().getByRole('textbox').fill('东京第一张');
    await cards.last().getByRole('textbox').fill('东京第二张');
    await cards.first().getByRole('button',{name:'设为主照片',exact:true}).click();

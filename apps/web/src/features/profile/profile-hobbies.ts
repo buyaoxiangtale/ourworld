@@ -4,8 +4,7 @@ type HobbyTuple=[string,string,string,string,string[]?];
 export interface Hobby {id:string;emoji:string;zh:string;en:string;aliases:string[]}
 interface HobbyGroup {id:string;zh:string;en:string;preview:number;items:Hobby[]}
 const group=(id:string,zh:string,en:string,items:HobbyTuple[],preview=6):HobbyGroup=>({id,zh,en,preview,items:items.map(([id,emoji,zh,en,aliases=[]])=>({id,emoji,zh,en,aliases}))});
-export const HOBBY_LIMIT=10;
-// Existing IDs and category membership also identify saved photos and introductions.
+// Existing hobby IDs still identify the category for legacy photos.
 const allHobbyGroups=[
  group('travel','旅行户外','Travel & outdoors',[
   ['city-walks','🚶','城市漫步','City walks',['Citywalk','散步','City walking']],
@@ -123,7 +122,8 @@ const retiredHobbyIds=new Set([
 export const HOBBY_GROUPS=allHobbyGroups.map(group=>({...group,items:group.items.filter(item=>!retiredHobbyIds.has(item.id))}));
 export const normalizeHobby=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().replace(/\s+/g,' ').trim();
 const allHobbies=allHobbyGroups.flatMap(group=>group.items);
-const allHobbyIds=new Set(allHobbies.map(item=>item.id));
+const categoryByHobbyId=new Map(allHobbyGroups.flatMap(group=>group.items.map(item=>[item.id,group] as const)));
+const otherCategory={id:'other',zh:'其他爱好',en:'Other interests'};
 // Search keywords can be broader than the aliases used to identify saved interests.
 const savedAliases:Record<string,string[]>={
  'city-walks':['City walking'],
@@ -145,13 +145,28 @@ export function hobbyLabel(value:string,locale:'zh'|'en',userId?:string){
  }
  return findHobby(value)?.[locale]||value;
 }
-export const hobbyKey=(value:string)=>findHobby(value)?.id||normalizeHobby(value);
+const categoryForHobby=(hobby?:Hobby)=>(hobby&&categoryByHobbyId.get(hobby.id))??otherCategory;
+export const hobbyCategoryId=(value:string)=>categoryForHobby(findHobby(value)).id;
 
-// Keep hobby metadata in the existing skills block and accept legacy single-photo refs.
-const HOBBY_PHOTO_PREFIX='hobby-photo:';
+const LEGACY_HOBBY_PHOTO_PREFIX='hobby-photo:';
+const CATEGORY_PHOTO_PREFIX='hobby-category-photo:';
 const HOBBY_INTRO_PREFIX='hobby-intro:';
 export const HOBBY_PHOTO_LIMIT=6;
 export const HOBBY_INTRO_LIMIT=180;
+
+function readHobbyRef(ref:string){
+ const prefix=[CATEGORY_PHOTO_PREFIX,HOBBY_INTRO_PREFIX,LEGACY_HOBBY_PHOTO_PREFIX].find(value=>ref.startsWith(value));
+ if(!prefix)return;
+ try{
+  const pair:unknown=JSON.parse(ref.slice(prefix.length));
+  if(!Array.isArray(pair))return;
+  const [key,value]:unknown[]=pair;
+  if(typeof key!=='string')return;
+  const categoryId=prefix===LEGACY_HOBBY_PHOTO_PREFIX?
+   categoryByHobbyId.get(normalizeHobby(key))?.id??hobbyCategoryId(key):key;
+  return {categoryId,value,isPhoto:prefix!==HOBBY_INTRO_PREFIX};
+ }catch{return;}
+}
 
 export function readHobbyDetails(layout?:ProfileLayout|null){
  const photos=new Map<string,string[]>();
@@ -159,46 +174,41 @@ export function readHobbyDetails(layout?:ProfileLayout|null){
  for(const block of layout?.blocks??[]){
   if(block.type!=='skills')continue;
   for(const ref of block.refs??[]){
-   const isPhoto=ref.startsWith(HOBBY_PHOTO_PREFIX);
-   if(!isPhoto&&!ref.startsWith(HOBBY_INTRO_PREFIX))continue;
-   try{
-    const pair=JSON.parse(ref.slice((isPhoto?HOBBY_PHOTO_PREFIX:HOBBY_INTRO_PREFIX).length));
-    if(!Array.isArray(pair)||typeof pair[0]!=='string')continue;
-    const [key,value]=pair;
-    if(!isPhoto){
-     if(typeof value==='string'&&value.trim())intros.set(key,value);
-     continue;
-    }
-    const ids=(Array.isArray(value)?value:[value]).filter(
-     (id):id is string=>typeof id==='string'&&/^[a-z0-9-]+$/i.test(id)
-    );
-    if(ids.length){
-     // A saved custom label can become a catalogue hobby later.
-     const photoKey=allHobbyIds.has(key)?key:hobbyKey(key);
-     photos.set(photoKey,[...new Set([...(photos.get(photoKey)??[]),...ids])]);
-    }
-   }catch{continue;}
+   const entry=readHobbyRef(ref);
+   if(!entry)continue;
+   const {categoryId,value,isPhoto}=entry;
+   if(!isPhoto){
+    if(typeof value==='string'&&value.trim())intros.set(categoryId,value);
+    continue;
+   }
+   const ids=(Array.isArray(value)?value:[value]).filter(
+    (id):id is string=>typeof id==='string'&&/^[a-z0-9-]+$/i.test(id)
+   );
+   if(ids.length)photos.set(categoryId,[...new Set([...(photos.get(categoryId)??[]),...ids])]);
   }
  }
  return {photos,intros};
 }
 
-export function updateHobbies(layout:ProfileLayout,selected:string[],photoChanges:ReadonlyMap<string,string[]>,introChanges:ReadonlyMap<string,string>):ProfileLayout{
- const {photos,intros}=readHobbyDetails(layout);
- for(const [key,ids] of photoChanges)photos.set(key,ids);
- for(const [key,intro] of introChanges)intros.set(key,intro.trim());
- const hobbyRefs=selected.map(hobbyKey).flatMap(key=>{
-  const ids=photos.get(key);
-  return ids?.length?[HOBBY_PHOTO_PREFIX+JSON.stringify([key,ids.length===1?ids[0]:ids])]:[];
- });
- for(const group of groupSelectedHobbies(selected)){
-  const intro=intros.get(group.id);
-  if(intro)hobbyRefs.push(HOBBY_INTRO_PREFIX+JSON.stringify([group.id,intro]));
+export function updateHobbies(layout:ProfileLayout,photoChanges:ReadonlyMap<string,string[]>,introChanges:ReadonlyMap<string,string>):ProfileLayout{
+ const hobbyRefs:string[]=[];
+ for(const [categoryId,ids] of photoChanges){
+  // A category can have more than six photos from earlier per-interest albums.
+  for(let start=0;start<ids.length;start+=HOBBY_PHOTO_LIMIT){
+   hobbyRefs.push(CATEGORY_PHOTO_PREFIX+JSON.stringify([categoryId,ids.slice(start,start+HOBBY_PHOTO_LIMIT)]));
+  }
+ }
+ for(const [categoryId,value] of introChanges){
+  const intro=value.trim();
+  if(intro)hobbyRefs.push(HOBBY_INTRO_PREFIX+JSON.stringify([categoryId,intro]));
  }
  const index=layout.blocks.findIndex(block=>block.type==='skills');
  const blocks=layout.blocks.map((block,i)=>{
   if(block.type!=='skills')return block;
-  const refs=(block.refs??[]).filter(ref=>!ref.startsWith(HOBBY_PHOTO_PREFIX)&&!ref.startsWith(HOBBY_INTRO_PREFIX));
+  const refs=(block.refs??[]).filter(ref=>{
+   const entry=readHobbyRef(ref);
+   return !entry||!(entry.isPhoto?photoChanges:introChanges).has(entry.categoryId);
+  });
   if(i===index)refs.push(...hobbyRefs);
   return {...block,refs};
  });
@@ -216,7 +226,7 @@ export function groupSelectedHobbies(values:string[]){
   const hobby=findHobby(value),key=hobby?.id||normalizeHobby(value);
   if(!key||seen.has(key))continue;
   seen.add(key);
-  const category=allHobbyGroups.find(group=>group.items.some(item=>item.id===hobby?.id))||{id:'other',zh:'其他爱好',en:'Other interests'};
+  const category=categoryForHobby(hobby);
   if(!groups.has(category.id))groups.set(category.id,{id:category.id,zh:category.zh,en:category.en,items:[]});
   groups.get(category.id)!.items.push({value,hobby});
  }

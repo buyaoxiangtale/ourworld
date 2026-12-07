@@ -1,11 +1,11 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowLeft,Check,ChevronDown,ImagePlus,Plus,RefreshCw,Search,Trash2,X} from 'lucide-react';
-import type {ProfileDraft,ProfileLayout,User} from '@yotrip/contracts';
+import {MAX_PROFILE_HOBBIES,type ProfileDraft,type ProfileLayout,type User} from '@yotrip/contracts';
 import {API_BASE,api,getSession,send,setSession,upload} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
-import {findHobby,groupSelectedHobbies,hobbyKey,hobbyLabel,HOBBY_GROUPS,HOBBY_INTRO_LIMIT,HOBBY_LIMIT,HOBBY_PHOTO_LIMIT,isSelectableHobby,normalizeHobby,readHobbyDetails,updateHobbies} from './profile-hobbies';
+import {findHobby,groupSelectedHobbies,hobbyCategoryId,hobbyLabel,HOBBY_GROUPS,HOBBY_INTRO_LIMIT,HOBBY_PHOTO_LIMIT,isSelectableHobby,normalizeHobby,readHobbyDetails,updateHobbies} from './profile-hobbies';
 import {Button,Cover,EarthSpinner,Empty,ErrorBox,IconButton} from '../../ui';
 import {useDialogFocus} from '../../useDialogFocus';
 
@@ -23,14 +23,14 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
  const [originalDetails]=useState(()=>readHobbyDetails(layout));
  const [photoChanges,setPhotoChanges]=useState<ReadonlyMap<string,string[]>>(new Map());
  const [introChanges,setIntroChanges]=useState<ReadonlyMap<string,string>>(new Map());
- const [photoHobby,setPhotoHobby]=useState('');
+ const [detailCategoryId,setDetailCategoryId]=useState('');
  const [uploading,setUploading]=useState(false);
  const photoInput=useRef<HTMLInputElement>(null);
- const currentHobby=selected.includes(photoHobby)?photoHobby:selected[0];
- const currentPhotoKey=currentHobby?hobbyKey(currentHobby):'';
- const currentPhotos=photoChanges.get(currentPhotoKey)??originalDetails.photos.get(currentPhotoKey)??[];
- const currentCategory=groupSelectedHobbies(selected).find(group=>group.items.some(item=>item.value===currentHobby));
- const currentIntro=currentCategory?(introChanges.get(currentCategory.id)??originalDetails.intros.get(currentCategory.id)??''):'';
+ const selectedCategories=groupSelectedHobbies(selected);
+ const currentCategory=selectedCategories.find(group=>group.id===detailCategoryId)??selectedCategories[0];
+ const currentCategoryId=currentCategory?.id??'';
+ const currentPhotos=photoChanges.get(currentCategoryId)??originalDetails.photos.get(currentCategoryId)??[];
+ const currentIntro=introChanges.get(currentCategoryId)??originalDetails.intros.get(currentCategoryId)??'';
  const replaceIndex=useRef<number|null>(null);
  const waiting=busy||uploading;
  const [groups]=useState(()=>HOBBY_GROUPS.map(group=>({...group,items:group.items.map(item=>({
@@ -52,9 +52,9 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
  const selectionTags=[...selected,...matchingLegacy.filter(value=>!selected.includes(value))];
  const toggle=(value:string)=>{
   if(selected.includes(value))setSelected(items=>items.filter(item=>item!==value));
-  else if(selected.length<HOBBY_LIMIT){
+  else if(selected.length<MAX_PROFILE_HOBBIES){
    setSelected(items=>[...items,value]);
-   setPhotoHobby(value);
+   setDetailCategoryId(hobbyCategoryId(value));
   }
  };
  const setPhotos=(key:string,ids:string[])=>setPhotoChanges(changes=>new Map(changes).set(key,ids));
@@ -66,7 +66,7 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
   input.click();
  };
  const uploadPhotos=async(files:File[])=>{
-  if(!currentPhotoKey||waiting)return;
+  if(!currentCategoryId||waiting)return;
   const index=replaceIndex.current;
   const batch=files.slice(0,index===null?Math.max(0,HOBBY_PHOTO_LIMIT-currentPhotos.length):1);
   if(!batch.length)return;
@@ -80,21 +80,19 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
    }
   }catch(error){setError(errorMessage(error));}
   finally{
-   if(next.some((id,i)=>id!==currentPhotos[i]))setPhotos(currentPhotoKey,[...new Set(next)]);
+   if(next.some((id,i)=>id!==currentPhotos[i]))setPhotos(currentCategoryId,[...new Set(next)]);
    setUploading(false);
   }
  };
  const save=async()=>{
-  if(waiting||selected.length>HOBBY_LIMIT)return;setBusy(true);setError('');
+  if(waiting||selected.length>MAX_PROFILE_HOBBIES)return;setBusy(true);setError('');
   try{
    const updated=await send<User>('/me',{tags:selected},'PATCH');
    setSession({...getSession()!,user:updated});
-   const selectedKeys=new Set(selected.map(hobbyKey));
-   const changes=new Map([...photoChanges].filter(([key])=>selectedKeys.has(key)));
-   if(changes.size||introChanges.size){
+   if(photoChanges.size||introChanges.size){
     const draft=await api<ProfileDraft>('/profile/draft');
     const saved=await send<ProfileDraft>('/profile/draft',{
-     revision:draft.revision,layout:updateHobbies(draft.layout,selected,changes,introChanges)
+     revision:draft.revision,layout:updateHobbies(draft.layout,photoChanges,introChanges)
     },'PUT');
     await send('/profile/publish',{revision:saved.revision});
    }
@@ -121,7 +119,10 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
   </div>
   </header>
   <div className="profile-edit-scroll" ref={scrollBody}>
-  <ErrorBox message={error||(selected.length>HOBBY_LIMIT?t('已选爱好超过 10 项，请取消部分选择后保存。','More than 10 hobbies are selected. Remove a few before saving.'):'')}/>
+  <ErrorBox message={error||(selected.length>MAX_PROFILE_HOBBIES?t(
+   `最多选择 ${MAX_PROFILE_HOBBIES} 个爱好，请调整后保存。`,
+   `Choose up to ${MAX_PROFILE_HOBBIES} hobbies before saving.`,
+  ):'')}/>
   <div role="tabpanel" id={`${id}-interests-panel`} aria-labelledby={`${id}-interests`} hidden={tab!=='interests'}>
    <div className="profile-hobby-filter">
     <div className="profile-hobbies-search">
@@ -138,14 +139,14 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
    <section className="profile-hobby-selection" aria-labelledby={`${id}-selected`}>
     <div className="profile-hobby-selection-heading">
      <h3 id={`${id}-selected`}>{t('已选爱好','Selected interests')}</h3>
-     <span className="profile-hobbies-count" aria-live="polite" aria-label={t('已选爱好数量','Selected hobby count')}>{selected.length}/{HOBBY_LIMIT}</span>
+     <span className="profile-hobbies-count" aria-live="polite" aria-label={t('已选爱好数量','Selected hobby count')}>{selected.length}/{MAX_PROFILE_HOBBIES}</span>
     </div>
     {!!selectionTags.length&&<ul className="profile-hobby-selected-tags">{selectionTags.map(value=>{
      const label=hobbyLabel(value,locale);
      const checked=selected.includes(value);
      return <li key={value}><button type="button" data-restorable={!checked||undefined}
       aria-label={checked?t(`移除爱好 ${label}`,`Remove interest ${label}`):t(`恢复爱好 ${label}`,`Restore interest ${label}`)}
-      disabled={waiting||!checked&&selected.length>=HOBBY_LIMIT} onClick={()=>toggle(value)}>
+      disabled={waiting||!checked&&selected.length>=MAX_PROFILE_HOBBIES} onClick={()=>toggle(value)}>
       <span>{label}</span>{checked?<X size={14} aria-hidden="true"/>:<Plus size={14} aria-hidden="true"/>}
      </button></li>;
     })}</ul>}
@@ -158,7 +159,7 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
      <div id={`${id}-${group.id}-options`} className="profile-hobby-pills">{visible.map(item=>{
       const checked=selected.includes(item.value);
       return <button type="button" role="checkbox" aria-label={item[locale]} aria-checked={checked} key={item.id}
-       disabled={waiting||!checked&&selected.length>=HOBBY_LIMIT} onClick={()=>toggle(item.value)}>
+       disabled={waiting||!checked&&selected.length>=MAX_PROFILE_HOBBIES} onClick={()=>toggle(item.value)}>
        <span aria-hidden="true">{item.emoji}</span><span>{item[locale]}</span>{checked&&<Check size={13} aria-hidden="true"/>}
       </button>;
      })}</div>
@@ -172,23 +173,24 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
    }):!matchingLegacy.length&&<Empty title={t('未找到爱好','No hobbies found')} description={t('试试其他关键词或分类。','Try another keyword or category.')}/>}
   </div>
   <div role="tabpanel" id={`${id}-details-panel`} aria-labelledby={`${id}-details`} hidden={tab!=='details'}>
-   {currentHobby?<div className="profile-hobby-image-editor">
+   {currentCategory?<div className="profile-hobby-image-editor">
     <label className="profile-hobby-field">
-     <span>{t('选择要编辑的爱好','Choose an interest')}</span>
-     <select value={currentHobby} disabled={waiting} onChange={event=>setPhotoHobby(event.target.value)}>
-      {selected.map(value=><option key={value} value={value}>{hobbyLabel(value,locale)}</option>)}
+     <span>{t('选择爱好大类','Choose a hobby category')}</span>
+     <select value={currentCategoryId} disabled={waiting} onChange={event=>setDetailCategoryId(event.target.value)}>
+      {selectedCategories.map(group=><option key={group.id} value={group.id}>{group[locale]}</option>)}
      </select>
     </label>
     <div className="profile-hobby-image-header">
      <h3 className="profile-hobby-image-heading">{t('爱好图片','Hobby photos')}</h3>
-     <span className="profile-hobby-image-count">{currentPhotos.length}/{HOBBY_PHOTO_LIMIT}</span>
+     <span className="profile-hobby-image-count">{currentPhotos.length>HOBBY_PHOTO_LIMIT?
+      t(`${currentPhotos.length} 张`,`${currentPhotos.length} photos`):`${currentPhotos.length}/${HOBBY_PHOTO_LIMIT}`}</span>
     </div>
     <ul className="profile-hobby-image-list">{currentPhotos.map((mediaId,index)=><li key={mediaId}>
      <Cover src={`${API_BASE}/media/${encodeURIComponent(mediaId)}`} alt={t(`第 ${index+1} 张爱好图片`,`Hobby photo ${index+1}`)}/>
      <div className="profile-hobby-image-actions">
       <IconButton type="button" label={t('更换图片','Replace photo')} disabled={waiting} onClick={()=>choosePhotos(index)}><RefreshCw size={15} aria-hidden="true"/></IconButton>
       <IconButton type="button" className="profile-hobby-image-remove" label={t('移除图片','Remove photo')} disabled={waiting}
-       onClick={()=>setPhotos(currentPhotoKey,currentPhotos.filter((_,i)=>i!==index))}><Trash2 size={15} aria-hidden="true"/></IconButton>
+       onClick={()=>setPhotos(currentCategoryId,currentPhotos.filter((_,i)=>i!==index))}><Trash2 size={15} aria-hidden="true"/></IconButton>
      </div>
     </li>)}
     {currentPhotos.length<HOBBY_PHOTO_LIMIT&&<li><button type="button" className="profile-hobby-image-upload" disabled={waiting} onClick={()=>choosePhotos(null)}>
@@ -201,20 +203,20 @@ export function ProfileHobbiesPage({onClose,onDone,initialUser,layout}:{onClose:
       event.target.value='';
       if(files.length)void uploadPhotos(files);
      }}/>
-    {currentCategory&&<label className="profile-hobby-intro-field">
+    <label className="profile-hobby-intro-field">
      <span>{t(`${currentCategory[locale]}介绍（选填）`,`${currentCategory[locale]} introduction (optional)`)}</span>
      <textarea value={currentIntro} maxLength={HOBBY_INTRO_LIMIT} rows={3} disabled={waiting}
       onChange={event=>{
        const intro=event.target.value;
-       setIntroChanges(changes=>new Map(changes).set(currentCategory.id,intro));
+       setIntroChanges(changes=>new Map(changes).set(currentCategoryId,intro));
       }}/>
-    </label>}
+    </label>
    </div>:<Empty title={t('先选择一个爱好','Choose an interest first')}
     action={<Button kind="secondary" type="button" onClick={()=>setTab('interests')}>{t('选择爱好','Choose interests')}</Button>}/>}
   </div>
   </div>
   <footer className="profile-edit-footer">
-   <Button type="button" busy={busy} disabled={waiting||selected.length>HOBBY_LIMIT} onClick={()=>void save()}>{t('保存爱好','Save hobbies')}</Button>
+   <Button type="button" busy={busy} disabled={waiting||selected.length>MAX_PROFILE_HOBBIES} onClick={()=>void save()}>{t('保存爱好','Save hobbies')}</Button>
   </footer>
  </section>,appFrame.current??document.body);
 }

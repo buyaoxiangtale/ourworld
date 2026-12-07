@@ -23,7 +23,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
  const [featuredPhotos,setFeaturedPhotos]=useState<ReadonlySet<string>>(new Set());
  const [photoCities,setPhotoCities]=useState<ReadonlyMap<string,string>>(new Map());
  const [chosenPlaces,setChosenPlaces]=useState<ReadonlyMap<string,Place>>(new Map());
- const [albumCityId,setAlbumCityId]=useState<string|null>(photoWallEditTarget==='unassigned'?'':null);
+ const [selectedCityId,setSelectedCityId]=useState<string|null>(photoWallEditTarget==='unassigned'?'':null);
  const [cityPicker,setCityPicker]=useState<{photoKey?:string;trigger:HTMLButtonElement}|null>(null);
  const citySearch=useRef<HTMLButtonElement>(null);
  const photoInput=useRef<HTMLInputElement>(null);
@@ -35,6 +35,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
   ...(footprints?.cities.map(({city})=>city.id)??[]),...chosenPlaces.keys(),
   ...photos.flatMap(url=>{const id=photoCities.get(photoWallPhotoKey(url));return id?[id]:[];}),
  ]);
+ const albumCityId=selectedCityId??cityIds.values().next().value??null;
  const albumPhotos=bindCities?photos.filter(url=>(photoCities.get(photoWallPhotoKey(url))??'')===albumCityId):photos;
  const showUnassigned=albumCityId==='';
  const canUpload=!bindCities||!!albumCityId;
@@ -164,7 +165,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
       {cityIds.size>0&&<label htmlFor={`${editorId}-city`}>{t('足迹城市','Footprint city')}</label>}
       <div className="footprint-editor-city-controls">
        {cityIds.size>0&&<select id={`${editorId}-city`} value={albumCityId||''} disabled={waiting}
-        onChange={event=>setAlbumCityId(event.target.value)}>
+        onChange={event=>setSelectedCityId(event.target.value)}>
         <option value="" disabled>{t('选择城市','Choose a city')}</option>
         {[...cityIds].map(id=><option value={id} key={id}>{cityName(id)??id}</option>)}
        </select>}
@@ -173,7 +174,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
         <Search size={16} aria-hidden="true"/>{cityIds.size?t('搜索城市','Search cities'):t('选择城市','Choose a city')}
        </button>
       </div>
-      {missingCities>0&&<button type="button" className="footprint-unassigned" aria-pressed={showUnassigned} disabled={waiting} onClick={()=>setAlbumCityId('')}>
+      {missingCities>0&&<button type="button" className="footprint-unassigned" aria-pressed={showUnassigned} disabled={waiting} onClick={()=>setSelectedCityId('')}>
        {t(`待绑定城市的照片（${missingCities}）`,`Photos without a city (${missingCities})`)}
       </button>}
      </div>}
@@ -225,10 +226,10 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
         </button>
        </div>
        <div className="photo-wall-photo-actions">
-        {bindCities&&<IconButton type="button" className={showUnassigned?'footprint-bind-city':undefined}
-         label={showUnassigned?t(`绑定照片 ${i+1} 的城市`,`Assign a city to photo ${i+1}`):t(`更改照片 ${i+1} 的城市`,`Change the city for photo ${i+1}`)}
+        {showUnassigned&&<IconButton type="button" className="footprint-bind-city"
+         label={t(`绑定照片 ${i+1} 的城市`,`Assign a city to photo ${i+1}`)}
          aria-haspopup="dialog" disabled={waiting} onClick={event=>setCityPicker({photoKey:key,trigger:event.currentTarget})}>
-          <MapPin size={17} aria-hidden="true"/>{showUnassigned&&t('绑定城市','Assign city')}
+          <MapPin size={17} aria-hidden="true"/>{t('绑定城市','Assign city')}
          </IconButton>}
         {!showUnassigned&&<>
          <IconButton type="button" label={t('前移照片','Move photo earlier')} disabled={i===0||waiting} onClick={()=>movePhoto(url,albumPhotos[i-1])}>
@@ -243,7 +244,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
          const remaining=photos.filter(photo=>photo!==url);
          setPhotos(remaining);
          setFeaturedPhotos(items=>resolveMainPhotos(remaining,items));
-         if(showUnassigned&&missingCities===1)setAlbumCityId(null);
+         if(showUnassigned&&missingCities===1)setSelectedCityId(null);
         }}><Trash2 size={16} aria-hidden="true"/></IconButton>
        </div>
       </article>;
@@ -269,12 +270,12 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
  </section>,appFrame.current??document.body)}
  {cityPicker&&<CityPicker centered mode="single"
   title={cityPicker.photoKey?t('选择照片城市','Choose a city for the photo'):t('选择足迹城市','Choose a footprint city')}
-  initialCityId={(cityPicker.photoKey?photoCities.get(cityPicker.photoKey):albumCityId)??''}
+  initialCityId={cityPicker.photoKey?'':albumCityId??''}
   onClose={closeCityPicker} onConfirm={city=>{
    const key=cityPicker.photoKey;
    setChosenPlaces(current=>new Map(current).set(city.id,city));
    if(key)setPhotoCities(current=>new Map(current).set(key,city.id));
-   if(!key||showUnassigned&&missingCities===1)setAlbumCityId(city.id);
+   if(!key||showUnassigned&&missingCities===1)setSelectedCityId(city.id);
    closeCityPicker();
   }}/>}
  </>;

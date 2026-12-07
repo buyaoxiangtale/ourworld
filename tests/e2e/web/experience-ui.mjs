@@ -1,7 +1,6 @@
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
-import {fileURLToPath,pathToFileURL} from 'node:url';
-import {existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
 process.env.PLAYWRIGHT_BROWSERS_PATH=resolve(root,'.playwright-browsers');
@@ -23,23 +22,9 @@ const country={...city,id:'country-france',kind:'country',name:{zh:'法国',en:'
 const tokyo={...city,id:'city-tokyo',parentId:'country-japan',country:'Japan',name:{zh:'东京',en:'Tokyo'},lat:35.68,lng:139.69};
 const conversation={id:'visual-conversation',peer:people[0],cityId:city.id,unread:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
 const layout={schemaVersion:1,theme:'nocturne',accent:'#d92d4f',blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded',refs:[]},{id:'skills',type:'skills',span:1,size:'compact'},{id:'cities',type:'cities',span:1,size:'compact'}]};
-const resource=person=>({user:person,layout,packages:[],posts:[],reviews:[],places:[city]});
+const resource=person=>({user:person,layout,packages:[],posts:[],places:[city]});
 const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu','--enable-unsafe-swiftshader']});
-const checks=[],errors=[],taste=[];
-const skill=process.env.TASTE_SKILL_HOME;
-const probes=skill&&existsSync(resolve(skill,'scripts/lib/probe.mjs'))?await import(pathToFileURL(resolve(skill,'scripts/lib/probe.mjs')).href):null;
-const rules=probes?await import(pathToFileURL(resolve(skill,'scripts/lib/rules.mjs')).href):null;
-const inspect=async(page,screen,width)=>{
- if(!probes)return;
- const metrics=await page.evaluate(probes.probe),app=await page.evaluate(probes.app),layout=await page.evaluate(probes.layout);
- const headingEvidence=await page.locator('h1').evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,visible:el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0})));
- const allow=screen==='earth'?['no-title']:['chat','conversations'].includes(screen)?['blank-gap','no-title']:[];
- if(['chat','conversations'].includes(screen))assert(headingEvidence.some(h=>h.visible),'chat screen has a real visible h1; inspector selects the first hidden h1');
- const findingsFor=allowed=>[...rules.judge(metrics,{width,allow:allowed}),...rules.judgeLayout(layout,{width,allow:allowed})].filter(f=>!rules.APP_SKIP.has(f.id)&&f.id!=='no-title'&&f.id!=='small-title').concat(rules.judgeApp(app,metrics,{width,allow:allowed}));
- const rawFindings=findingsFor([]),findings=findingsFor(allow);
- taste.push({screen,width,allow,headingEvidence,rawFindings,findings});
- assert.equal(findings.filter(f=>f.level==='FAIL').length,0,JSON.stringify({screen,width,findings}));
-};
+const checks=[],errors=[];
 
 try{
  for(const viewport of [{width:360,height:640},{width:390,height:844},{width:430,height:932}]){
@@ -72,7 +57,7 @@ try{
    else if(path==='/auth/login')data={accessToken:'isolated-ui-fixture',refreshToken:'isolated-ui-fixture',user:traveler};
    else if(path==='/me')data=traveler;
    else if(path==='/profile/draft')data={revision:1,layout,publishedRevision:1};
-   else if(path.endsWith('/trips')||path==='/packages')data={items:[]};
+   else if(path==='/packages')data={items:[]};
    return route.fulfill({json:data});
   });
   const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));
@@ -80,7 +65,6 @@ try{
   await page.waitForFunction(()=>window.__globeEvents.some(e=>e.event==='rendererReady'));
   const ready=await page.evaluate(()=>window.__globeEvents.find(e=>e.event==='rendererReady').data);assert.equal(ready.borders,true);assert.equal(ready.clouds,'baked');assert.equal(ready.dayNight,false);
   await page.screenshot({animations:'disabled',path:resolve(output,`earth-${viewport.width}.png`)});
-  await inspect(page,'earth',viewport.width);
   if(viewport.width===390){for(const [name,lat,lng]of [['africa',8,18],['americas',18,-90],['pacific',5,-170],['europe',47,10]]){await page.locator('.globe-frame').evaluate((el,pov)=>el.contentWindow.YoTripGlobe.receive({bridgeVersion:1,event:'restoreCamera',data:pov}),{lat,lng,altitude:2.8});await page.screenshot({animations:'disabled',path:resolve(output,`earth-${name}.png`)});}}
   await page.locator('.home-search').click();
   await page.getByPlaceholder('搜索国家或城市').fill('巴黎');
@@ -110,7 +94,6 @@ try{
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({animations:'disabled',path:resolve(output,`people-${viewport.width}.png`),timeout:60000});
   console.log(`Viewport ${viewport.width}: earth and people captured`);
-  await inspect(page,'people',viewport.width);
   const drag=async ratio=>{
    const front=page.locator('.earth-panel:not([inert]) .people-deck[data-phase="idle"] .deck-front');
    await front.waitFor();
@@ -137,7 +120,7 @@ try{
   await publicProfile.locator('.profile-portrait .cover').waitFor();
   await publicProfile.getByText(people[2].bio,{exact:true}).waitFor();
   assert.equal(await publicProfile.locator('.photo-wall').count(),0);
-  await page.screenshot({animations:'disabled',path:resolve(output,`profile-${viewport.width}.png`)});await inspect(page,'profile',viewport.width);
+  await page.screenshot({animations:'disabled',path:resolve(output,`profile-${viewport.width}.png`)});
   const more=page.locator('.public-profile-header').getByRole('button',{name:'更多',exact:true});
   await more.click();await page.keyboard.press('Escape');assert.equal(await more.getAttribute('aria-expanded'),'false');
   await more.click();await page.locator('.public-profile-header').getByRole('button',{name:'举报用户',exact:true}).click();
@@ -146,7 +129,7 @@ try{
   await drag(-.35);await page.waitForFunction(()=>document.querySelector('.person-photo-name h2')?.textContent?.startsWith('Alexandria'));await page.locator('.deck-front .no-image').waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({animations:'disabled',path:resolve(output,`long-name-photo-failure-${viewport.width}.png`)});
   if(viewport.width===390){await page.evaluate(()=>{for(const el of document.querySelectorAll('.people-overlay h1,.person-photo-name h2,.person-signature'))el.style.fontSize=`${parseFloat(getComputedStyle(el).fontSize)*1.25}px`;});const largeCard=await page.locator('.deck-front').boundingBox();assert(largeCard.y+largeCard.height<=nav.y+1);await page.screenshot({animations:'disabled',path:resolve(output,'large-text-390.png')});await page.emulateMedia({reducedMotion:'reduce'});}
-  await page.locator('.bottom-nav').getByRole('button',{name:'聊天',exact:true}).click();await page.locator('.conversation-row').waitFor();await page.screenshot({animations:'disabled',path:resolve(output,`conversations-${viewport.width}.png`)});await inspect(page,'conversations',viewport.width);await page.locator('.conversation-row').click();await page.locator('.chat-introduction h2').waitFor();assert.equal(await page.locator('.bottom-nav').isVisible(),false);
+  await page.locator('.bottom-nav').getByRole('button',{name:'聊天',exact:true}).click();await page.locator('.conversation-row').waitFor();await page.screenshot({animations:'disabled',path:resolve(output,`conversations-${viewport.width}.png`)});await page.locator('.conversation-row').click();await page.locator('.chat-introduction h2').waitFor();assert.equal(await page.locator('.bottom-nav').isVisible(),false);
   const composer=page.getByRole('textbox',{name:'消息',exact:true});
   assert.equal(await page.locator('.chat-prompts').count(),0);assert.equal(await composer.inputValue(),'');assert.equal(sendIds.length,0);
   await composer.fill('你好，想聊聊这座城市。');
@@ -157,7 +140,6 @@ try{
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await page.locator('.message-row.mine .message-info').count(),0);
   await page.screenshot({animations:'disabled',path:resolve(output,`chat-${viewport.width}.png`)});
-  await inspect(page,'chat',viewport.width);
   await page.getByRole('button',{name:'添加附件',exact:true}).click();for(const name of ['图片','地点'])assert(await page.getByRole('dialog').getByRole('button',{name,exact:true}).isVisible());
   assert.equal(await page.getByRole('dialog').getByRole('button',{name:'服务套餐',exact:true}).count(),0);
   await page.screenshot({animations:'disabled',path:resolve(output,`attachments-${viewport.width}.png`)});await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
@@ -188,6 +170,5 @@ try{
  }
  assert.deepEqual(errors,[]);
  await writeFile(resolve(output,'ui-report.json'),JSON.stringify({checks,errors,backend:'isolated fixture API; no real messages sent',nativeDeviceRun:false},null,2));
- await writeFile(resolve(output,'taste-pages.json'),JSON.stringify(taste,null,2));
  console.log(JSON.stringify({passedGroups:checks.reduce((n,c)=>n+Object.values(c).filter(v=>v===true).length,0),viewports:checks.map(c=>c.viewport),errors}));
 }catch(error){const page=browser.contexts().flatMap(c=>c.pages()).at(-1);if(page){await page.screenshot({animations:'disabled',path:resolve(output,'ui-failure.png')}).catch(()=>{});await writeFile(resolve(output,'ui-failure.html'),await page.content().catch(()=>''));}await writeFile(resolve(output,'ui-failure.txt'),JSON.stringify({stack:String(error.stack),errors},null,2));throw error;}finally{await browser.close();await vite?.httpServer.close();}

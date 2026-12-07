@@ -197,7 +197,7 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
    </button>}
    {canOfferServices&&<button type="button" aria-haspopup="dialog" onClick={event=>openPackages(event.currentTarget)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button>}<button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved cities')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
   </div>
-  {active&&puzzle&&<PuzzlePhotoViewer photos={puzzle.photos} initialIndex={puzzle.index} label={puzzle.label} photoLabels={puzzle.photoLabels} captions={puzzle.captions} onClose={closePuzzle}/>}
+  {active&&puzzle&&<PuzzlePhotoViewer album={puzzle.album} initialIndex={puzzle.index} onClose={closePuzzle}/>}
   {myStories==='compose'?<StoryComposer onClose={closeMyStories} onDone={()=>{
    myStoriesTrigger.current=journalButton.current;
    closeMyStories();
@@ -383,7 +383,7 @@ export function PublicProfile({userId,onClose,onOpenCity,blocked=false}:{userId:
    {report&&<ReportDialog targetType="user" targetId={userId} onClose={()=>setReport(false)}/>}
   </div>
  </section>
- {puzzle&&<PuzzlePhotoViewer photos={puzzle.photos} initialIndex={puzzle.index} label={puzzle.label} photoLabels={puzzle.photoLabels} captions={puzzle.captions} blocked={blocked} onClose={closePuzzle}/>}
+ {puzzle&&<PuzzlePhotoViewer album={puzzle.album} initialIndex={puzzle.index} blocked={blocked} onClose={closePuzzle}/>}
  {journalOpen&&resource&&<section ref={journalFocus} className="public-profile-shell profile-stories" role="dialog"
   aria-modal="true" aria-label={journalCity?t(`${journalCity.name[locale]}的手记`,`Stories in ${journalCity.name[locale]}`):t(`${resource.user.name}的手记`,`${resource.user.name}’s stories`)}
   inert={blocked} aria-hidden={blocked||undefined}>
@@ -483,8 +483,9 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,onOp
   <ProfilePhotoWall layout={layout} photos={photos} photoPreviews={footprintPreviews} storyPhotoCities={storyPhotoCities} headingId={sectionId+'-photos-title'} footprints={footprints}
    heading={owner?t('我的足迹','My footprints'):t('旅行足迹','Footprints')} onEdit={editor?.openEditor}
    onManageCities={footprints?.manualCityIds&&editor?.openFootprintCities} onOpenCityStories={onBrowseStories}
-   onLocateCity={place=>onOpenCity({place,view:'map'})} onPreview={(index,trigger,images,label,captions)=>
-    onOpenPuzzle(index,trigger,images,label,images.map((_,i)=>t(`足迹照片 ${i+1}`,`Footprint photo ${i+1}`)),captions)}/>
+   onLocateCity={place=>onOpenCity({place,view:'map'})} onPreview={(index,trigger,images,label,captions)=>onOpenPuzzle(index,trigger,{
+    label,photos:images.map((src,i)=>({src,alt:t(`足迹照片 ${i+1}`,`Footprint photo ${i+1}`),caption:captions[i]})),
+   })}/>
   {(editor||user.tags.length>0)&&<section className="owner-section" aria-labelledby={sectionId+'-interests-title'}>
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-interests-title'}
     heading={owner?t('我的爱好','My hobbies'):t('兴趣爱好','Interests')} onEdit={editor?.openInterests} onPreview={onOpenPuzzle}/>

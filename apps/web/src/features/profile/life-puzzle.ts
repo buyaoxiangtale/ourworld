@@ -1,7 +1,9 @@
 import {isLifePuzzleBlock,readLifePuzzleTiles,type ProfileBlock,type ProfileLayout} from '@yotrip/contracts';
-import {createPhotoCaptionId, isPhotoCaption, photoWallPhotoKey, profileGalleryPhotos, readPhotoWall} from './profile-content';
+import {newClientRequestId} from '../../hooks';
+import {isPhotoCaption, photoWallPhotoKey, profileGalleryPhotos, readPhotoWall} from './profile-content';
 
 export type PuzzleCrop = {zoom: number; panX: number; panY: number};
+// Preserve notes from saved puzzles when editing their photos or crops.
 export type PuzzlePiece = PuzzleCrop & {id:string;photo:string;title?:string;caption?:string;showOnCard?:true};
 
 export const centeredCrop: PuzzleCrop = {zoom: 1, panX: 0, panY: 0};
@@ -41,7 +43,7 @@ export function readLifePuzzle(layout: ProfileLayout | null): PuzzlePiece[] {
 }
 
 export function makePuzzlePiece(photo: string): PuzzlePiece {
- return {...centeredCrop, id: createPhotoCaptionId(), photo};
+ return {...centeredCrop, id: newClientRequestId(), photo};
 }
 
 export function writeLifePuzzle(layout: ProfileLayout, pieces: PuzzlePiece[]): ProfileLayout | undefined {

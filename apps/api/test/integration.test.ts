@@ -95,6 +95,26 @@ test('school and education can be saved, read publicly, cleared and validated in
  const cleared=await request('PATCH','/me',tokenC,{school:null,educationLevel:null});assert.equal(cleared.statusCode,200);assert.equal(cleared.json().school,undefined);assert.equal(cleared.json().educationLevel,undefined);
 });
 
+test('profile hobby edits are limited to five and preserve existing selections',async()=>{
+ const tags=['摄影','咖啡','阅读','城市漫步','建筑','音乐'];
+ const save=(payload:object)=>request('PATCH','/me',tokenC,payload);
+ const previous=(await request('GET','/me',tokenC)).json();
+ try{
+  assert.equal((await save({tags})).statusCode,400);
+  await query('UPDATE users SET tags=$2 WHERE id=$1',[c,JSON.stringify(tags)]);
+  const unchanged=await save({tags,signature:'Ready for a city walk'});
+  assert.equal(unchanged.statusCode,200,unchanged.body);
+  assert.deepEqual(unchanged.json().tags,tags);
+  assert.equal(unchanged.json().signature,'Ready for a city walk');
+  assert.equal((await save({tags:[...tags.slice(0,5),'电影']})).statusCode,400);
+  const reduced=await save({tags:tags.slice(0,5)});
+  assert.equal(reduced.statusCode,200,reduced.body);
+  assert.deepEqual(reduced.json().tags,tags.slice(0,5));
+ }finally{
+  await query('UPDATE users SET tags=$2,signature=$3 WHERE id=$1',[c,JSON.stringify(previous.tags),previous.signature??'']);
+ }
+});
+
 test('gender is optional, public when set, and can be cleared independently',async()=>{
  const profile=()=>request('GET',`/users/${a}`);
  assert.equal((await profile()).json().user.gender,undefined);

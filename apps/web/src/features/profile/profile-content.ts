@@ -5,10 +5,9 @@ export function canShowServiceDetails(user:User|undefined|null){
   user.accountType==='demo'||/^(city-local-|demo-|load-)/.test(user.id));
 }
 
-// A caption uses the existing gallery contract: one owned image, title and text.
+// Older photo-story blocks still supply their images to existing puzzles.
 const PHOTO_CAPTION_ID='photo-caption';
 export const isPhotoCaption=(block:ProfileBlock)=>block.type==='gallery'&&(block.id===PHOTO_CAPTION_ID||block.id.startsWith(`${PHOTO_CAPTION_ID}-`));
-export const createPhotoCaptionId=()=>`${PHOTO_CAPTION_ID}-${Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('')}`;
 export const isPhotoGallery=(block:ProfileBlock)=>block.type==='gallery'&&!isPhotoCaption(block)&&!isLifePuzzleBlock(block);
 export const profileGalleryPhotos=(layout:ProfileLayout|null)=>[...new Set((layout?.blocks||[]).filter(isPhotoGallery).flatMap(block=>block.refs||[]).filter(Boolean))];
 

@@ -6,6 +6,7 @@ import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
 import {Button, ErrorBox, IconButton} from '../../ui';
 import {LifePuzzleBoard} from './LifePuzzleBoard';
+import type {PhotoAlbum} from './PuzzlePhotoViewer';
 import {centeredCrop, makePuzzlePiece, readLifePuzzle, writeLifePuzzle, type PuzzlePiece} from './life-puzzle';
 
 export function BioBackgroundImage({background,thumbnail,lazy}: {background: BioBackground;thumbnail?:string;lazy?:boolean}) {
@@ -30,7 +31,7 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPho
  language?: string;
  ref?: Ref<ProfileAboutEditor>;
  onEditBio?: () => void;
- onPreview?: (index: number, trigger: SVGPathElement, photos: string[]) => void;
+ onPreview?: (index:number,trigger:SVGPathElement,album:PhotoAlbum)=>void;
  onBusyChange?: (busy: boolean) => void;
  onPublished?: () => void;
 }) {
@@ -214,7 +215,9 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPho
    </article>}
    {showPuzzle&&<div className="life-puzzle-gallery" ref={puzzleGallery}>
     <LifePuzzleBoard pieces={pieces} photoPreviews={photoPreviews} lazyPhotos={lazyPhotos} selected={editing ? selected : undefined} select={onEditBio ? select : undefined}
-     preview={onPreview && ((index, trigger) => onPreview(index, trigger, pieces.map(piece => piece.photo)))}
+     preview={onPreview&&((index,trigger)=>onPreview(index,trigger,{
+      photos:pieces.map(({photo})=>({src:photo})),
+     }))}
      adjust={editing ? adjust : undefined} scrollContainer={puzzleScroll}/>
    </div>}
   </div>
