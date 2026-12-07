@@ -5,12 +5,12 @@ import {Cover, IconButton} from '../../ui';
 import {useDialogFocus} from '../../useDialogFocus';
 
 export function usePuzzlePhotoPreview(userId?:string){
- const [preview,setPreview]=useState<{userId:string;index:number;photos:string[]}|null>(null);
- const trigger=useRef<SVGPathElement>(null);
- const openPuzzle=(index:number,element:SVGPathElement,photos:string[])=>{
+ const [preview,setPreview]=useState<{userId:string;index:number;photos:string[];label?:string;photoLabels?:string[];captions?:string[]}|null>(null);
+ const trigger=useRef<SVGPathElement|HTMLElement>(null);
+ const openPuzzle=(index:number,element:SVGPathElement|HTMLElement,photos:string[],label?:string,photoLabels?:string[],captions?:string[])=>{
   if(!userId)return;
   trigger.current=element;
-  setPreview({userId,index,photos});
+  setPreview({userId,index,photos,label,photoLabels,captions});
  };
  const closePuzzle=useCallback(()=>{
   setPreview(null);
@@ -19,9 +19,12 @@ export function usePuzzlePhotoPreview(userId?:string){
  return {puzzle:preview?.userId===userId?preview:null,openPuzzle,closePuzzle};
 }
 
-export function PuzzlePhotoViewer({photos, initialIndex, blocked=false, onClose}: {
+export function PuzzlePhotoViewer({photos, initialIndex, label, photoLabels, captions, blocked=false, onClose}: {
  photos: string[];
  initialIndex: number;
+ label?: string;
+ photoLabels?: string[];
+ captions?: string[];
  blocked?: boolean;
  onClose: () => void;
 }) {
@@ -46,7 +49,7 @@ export function PuzzlePhotoViewer({photos, initialIndex, blocked=false, onClose}
  };
 
  return <section ref={focus} className="public-profile-shell puzzle-photo-viewer" role="dialog" aria-modal="true"
-  aria-label={t('拼图原图','Original puzzle photos')} inert={blocked} aria-hidden={blocked||undefined}
+  aria-label={label??t('拼图原图','Original puzzle photos')} inert={blocked} aria-hidden={blocked||undefined}
   onKeyDown={event=>{
    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
    event.preventDefault();
@@ -61,10 +64,11 @@ export function PuzzlePhotoViewer({photos, initialIndex, blocked=false, onClose}
    if (clientWidth) setIndex(Math.max(0, Math.min(photos.length - 1, Math.round(scrollLeft / clientWidth))));
   }}>
    {photos.map((photo, position)=><div className="puzzle-photo-slide" key={`${photo}:${position}`} aria-hidden={position!==index||undefined}>
-    {Math.abs(position-index)<=1&&<Cover src={photo} alt={t(`拼图照片 ${position+1}`,`Puzzle photo ${position+1}`)}
+    {Math.abs(position-index)<=1&&<Cover src={photo} alt={photoLabels?.[position]??t(`拼图照片 ${position+1}`,`Puzzle photo ${position+1}`)}
      loading={position===index?'eager':'lazy'} fetchPriority={position===index?'high':'low'}/>}
    </div>)}
   </div>
+  {captions?.[index]&&<p className="puzzle-photo-caption">{captions[index]}</p>}
   {multiple&&<footer className="puzzle-photo-controls">
    <IconButton type="button" label={t('上一张','Previous photo')} disabled={index===0} onClick={()=>move(-1)}><ChevronLeft size={23}/></IconButton>
    <IconButton type="button" label={t('下一张','Next photo')} disabled={index===photos.length-1} onClick={()=>move(1)}><ChevronRight size={23}/></IconButton>

@@ -1,4 +1,4 @@
-import type {ProfileBlock,ProfileLayout,User} from '@yotrip/contracts';
+import {profilePhotoKey, type ProfileBlock,type ProfileLayout,type User} from '@yotrip/contracts';
 
 export function canShowServiceDetails(user:User|undefined|null){
  return user?.providerStatus==='approved'&&(user.accountType==='agency'||user.accountType==='guide'||user.guideVerified===true||
@@ -17,7 +17,7 @@ export const profileGalleryPhotos=(layout:ProfileLayout|null)=>[...new Set((layo
 // captions separate from photo story blocks and key them by the upload, not its order.
 // This prefix is part of saved profile layouts.
 const PHOTO_WALL_CONTENT = 'ourworld:photo-wall:1:';
-export const photoWallPhotoKey = (ref: string) => ref.match(/\/(?:media|uploads)\/([^/?#]+)/)?.[1] || ref;
+export const photoWallPhotoKey = profilePhotoKey;
 
 export function resolveMainPhotos(photos: readonly string[], selected: ReadonlySet<string>) {
  const keys = photos.map(photoWallPhotoKey);
@@ -30,7 +30,9 @@ export function readPhotoWall(layout: ProfileLayout | null) {
  let slogan = '';
  const featuredPhotos = new Set<string>();
  const captions = new Map<string, string>();
+ const photoCities = new Map<string, string>();
  for (const block of layout?.blocks.filter(isPhotoGallery) ?? []) {
+  for(const [key,cityId] of Object.entries(block.photoCityIds??{}))photoCities.set(key,cityId);
   const content = block.content;
   if (!content) continue;
   if (!content.startsWith(PHOTO_WALL_CONTENT)) {
@@ -55,7 +57,7 @@ export function readPhotoWall(layout: ProfileLayout | null) {
    slogan ||= content;
   }
  }
- return {slogan, captions, featuredPhotos: resolveMainPhotos(profileGalleryPhotos(layout), featuredPhotos)};
+ return {slogan, captions, photoCities, featuredPhotos: resolveMainPhotos(profileGalleryPhotos(layout), featuredPhotos)};
 }
 
 export function writePhotoWall(slogan: string, photos: string[], captions: ReadonlyMap<string, string>, featured: ReadonlySet<string>) {

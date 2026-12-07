@@ -88,10 +88,11 @@ body:has(.app-shell) .message-activity-heading .button { min-height: 44px; paddi
 .message-activity-comments .message-activity-meta > time { flex: none; white-space: nowrap; }
 .message-activity-comments .message-activity-meta > * { margin-top: 0; }
 body:has(.app-shell) .message-activity-action .cover { flex: none; width: 44px; height: 44px; min-height: 0; border-radius: 8px; }
-.friend-list-row { border-bottom: 1px solid var(--ow-line); }
-.friend-list-row button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; text-align: start; }
-.friend-list-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.friend-list-row svg { flex: none; color: var(--ow-inkMuted); }
+.friend-list-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--ow-line); }
+.friend-list-profile { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 60px; padding: 8px 0; text-align: start; }
+.friend-list-profile strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.friend-list-profile svg { flex: none; color: var(--ow-inkMuted); }
+body:has(.app-shell) .friend-list-row .friend-list-remove { flex: none; width: 44px; height: 44px; padding: 0; color: var(--ow-danger); }
 body:has(.app-shell) .mobile-app .message-row .message-bubble.friend-request-bubble {
  background: var(--ow-raised);
  color: var(--ow-ink);

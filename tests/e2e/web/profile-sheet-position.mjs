@@ -107,34 +107,34 @@ try{
   await checkCentered(avatarDialog);
   await avatarDialog.getByRole('button',{name:'关闭',exact:true}).click();
   await avatarDialog.waitFor({state:'hidden'});
-  const checkKeyboard=async(dialog)=>{
+  const checkKeyboard=async(dialog,fullPage=false)=>{
    await dialog.evaluate(element=>Promise.allSettled(element.getAnimations().map(animation=>animation.finished)));
-   await checkCentered(dialog);
+   if(!fullPage)await checkCentered(dialog);
    await expect(page.locator('html')).toHaveCSS('overflow-y','clip');
    await expect(page.locator('.mobile-app')).toHaveCSS('overflow-y','clip');
    const restingPanelHeight=await ownerPanel.evaluate(element=>element.clientHeight);
-   const controls=await dialog.locator(editable).all();
+   const controls=await dialog.locator(editable).filter({visible:true}).all();
    assert(controls.length>0,'the editor has a keyboard input');
    const checkFrame=async(height,top,event)=>{
     // Resize and pan may arrive as separate events within one keyboard animation.
     // Test the first layout after each event instead of only its settled position.
-    if(event)assert.deepEqual(await frameOnEvent(dialog,height,top,event,top,true),[0,true]);
+    if(event)assert.deepEqual(await frameOnEvent(dialog,height,top,event,top,!fullPage),[0,true]);
     else await setKeyboardViewport(height,top);
-    await expect.poll(()=>dialog.evaluate(element=>{
+    await expect.poll(()=>dialog.evaluate((element,fullPage)=>{
      const rect=element.getBoundingClientRect();
-     const y=(rect.top+rect.bottom-visualViewport.height)/2;
+     const y=fullPage?rect.top:(rect.top+rect.bottom-visualViewport.height)/2;
      const distance=y-visualViewport.offsetTop;
      return [Math.round(Math.abs(distance)),rect.bottom<=visualViewport.offsetTop+visualViewport.height+1,
       window.scrollY,document.querySelector('.mobile-app').scrollTop,
       document.querySelector('.tab-panel:has(>.owner-profile-page)').clientHeight];
-    })).toEqual([0,true,0,0,restingPanelHeight]);
+    },fullPage)).toEqual([0,true,0,0,restingPanelHeight]);
    };
    const checkField=async field=>{
     await expect(field).toBeFocused();
     assert(await field.evaluate(element=>parseFloat(getComputedStyle(element).fontSize)>=16),'text inputs do not trigger native focus zoom');
     await expect.poll(()=>field.evaluate(element=>{
      const rect=element.getBoundingClientRect();
-     const scroller=element.closest('.modal-body,.profile-about-editor-body');
+     const scroller=element.closest('.modal-body,.profile-about-editor-body,.profile-hobbies-scroll');
      const area=scroller?.getBoundingClientRect();
      const top=Math.max(visualViewport.offsetTop,area?.top??0);
      const bottom=Math.min(visualViewport.offsetTop+visualViewport.height,area?.bottom??Infinity);
@@ -169,7 +169,8 @@ try{
   for(const [button,title] of [['编辑个人简介','编辑个人简介'],['编辑爱好','我的爱好']]){
    const trigger=page.getByRole('button',{name:button,exact:true});await trigger.scrollIntoViewIfNeeded();const before=await page.locator('.tab-panel:has(.owner-profile-page)').evaluate(element=>element.scrollTop);await trigger.click();
    const dialog=page.getByRole('dialog',{name:title,exact:true});await dialog.waitFor();
-   if(title==='编辑个人简介'){
+   const fullPage=title==='我的爱好';
+   if(!fullPage){
     await expect(dialog.getByText(/用一种语言写即可|个人简介提示/)).toHaveCount(0);
     await expect(dialog.getByRole('heading',{name:'简介背景',exact:true})).toBeVisible();
    }
@@ -178,7 +179,13 @@ try{
    });
    const position=await dialog.evaluate(element=>{const rect=element.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right,width:innerWidth,height:innerHeight};});
    reports.push({width,title,before,position,samples});console.log(JSON.stringify({width,title,position,minTop:Math.min(...samples.map(sample=>sample.top)),maxBackdropScroll:Math.max(...samples.map(sample=>sample.scrollTop))}));
-   check(samples.every(sample=>sample.top>=-1&&sample.scrollTop===0&&Math.abs(sample.top+sample.bottom-position.height)<2),`${width}/${title}: the editor stays centered during the opening animation`);
+   if(fullPage){
+    await expect(page.locator('.app-shell')).toBeHidden();
+    const frame=await page.locator('.app-shell').evaluate(element=>{
+     const {top,bottom,left,right}=element.getBoundingClientRect();return {top,bottom,left,right};
+    });
+    check(Object.entries(frame).every(([edge,value])=>Math.abs(position[edge]-value)<1),`${width}/${title}: the editor fills the app frame`);
+   }else check(samples.every(sample=>sample.top>=-1&&sample.scrollTop===0&&Math.abs(sample.top+sample.bottom-position.height)<2),`${width}/${title}: the editor stays centered during the opening animation`);
    check(position.top>=0&&position.bottom<=position.height+1&&position.left>=-1&&position.right<=position.width+1,`${width}/${title}: editor settles fully inside the viewport`);
    if(width===390&&title==='编辑个人简介'){
     await dialog.getByRole('textbox',{name:'个人简介',exact:true}).focus();await page.setViewportSize({width,height:500});
@@ -186,7 +193,13 @@ try{
     await dialog.getByRole('textbox',{name:'个人简介',exact:true}).blur();
     await waitForRestingViewport();
    }
-   if(width===390)await checkKeyboard(dialog);
+   if(width===390){
+    await checkKeyboard(dialog,fullPage);
+    if(fullPage){
+     await dialog.getByRole('tab',{name:'照片与介绍',exact:true}).click();
+     await checkKeyboard(dialog,fullPage);
+    }
+   }
    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
    check(Math.abs((await page.locator('.tab-panel:has(.owner-profile-page)').evaluate(element=>element.scrollTop))-before)<2,`${width}/${title}: closing restores focus without moving the profile`);
   }

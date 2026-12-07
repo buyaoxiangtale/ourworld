@@ -108,7 +108,7 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 - 发布后检查 `/api/v1/ready`，并确认 `/frontend-version.json` 的 `revision` 与 API 和 worker 镜像的 Git 提交一致。地点搜索可用 `/api/v1/places?q=lon&limit=1` 检查；国家封面可查 `/api/v1/places/country-china` 返回的 `image` 和 `imageCredit`。
 - 容器、镜像和数据卷需在同一部署主机和 Compose 项目下清点。清理旧镜像时，按镜像 ID 核对运行中及已停止的容器引用，并保留需要用于回滚的版本。不要通过全局 prune 清理同机项目。
 - 当前 PostgreSQL 服务使用 `postgres-data` 卷。可在 PostgreSQL 内查询 `pg_database` 盘点用户数据库，并对照当前 API 实际连接的数据库和容器绑定的数据卷。默认业务库 `yotrip` 在改名前的环境中可能仍叫 `ourworld`，`postgres` 是默认管理库，模板库用于创建数据库。文件存储和 Redis 也各有持久卷。
-- 共享环境当前只有一个业务数据库 `yotrip`，使用 `yotrip_postgres-data`，按完整迁移链升级。迁移 `028` 为评论增加父评论关联，旧评论保留为独立评论。发布前应确认有可恢复的数据库备份，发布后可用 `GET /posts/:id/comments?replies=1` 返回的 `repliesEnabled` 确认回复入口已启用。对象存储使用 `yotrip_storage-data`，历史 `ourworld_storage-data` 卷含历史文件，按对象存储备份保留。
+- 共享环境当前只有一个业务数据库 `yotrip`，使用 `yotrip_postgres-data`，按完整迁移链升级。迁移 `028` 为评论增加父评论关联，`029` 新建手动补录足迹城市的表。发布前应确认有可恢复的数据库备份。发布后可检查公开主页 `GET /users/:id` 的 `footprints.photoCityBinding`，并在已绑定照片的城市下查看缩略图。对象存储使用 `yotrip_storage-data`，历史 `ourworld_storage-data` 卷含历史文件，按对象存储备份保留。
 - 已下线的行程和评价数据留在业务库内供历史查阅和回滚。旧行程标题仍可从聊天历史查看。
 - 只有确认用途、消费者和备份的旧库或旧卷才适合删除。停服务命令保留这些卷。仓库的 `apps/api/migrations/` 是新库初始化和旧库升级所需的迁移链。
 

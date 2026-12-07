@@ -586,25 +586,82 @@ test('community author controls and block visibility agree across accounts',asyn
  assert.equal((await request('POST','/admin'+path+'/action',tokenAdmin,{action:'restore',reason:'Regression test'})).statusCode,404);
 });
 
-test('profile story totals cover all visible pages and count each city once',async()=>{
+test('profile footprints combine all visible story pages with manually selected cities',async()=>{
  const owner=prefix+'-journal';
  all.push(owner);
- await query('INSERT INTO users(id,email,password_hash,name) VALUES($1,$2,$3,$4)',[owner,owner+'@example.test','unused-fixture','Journal fixture']);
+ const [account]=await query('INSERT INTO users(id,email,password_hash,name,verified,city_ids) VALUES($1,$2,$3,$4,true,$5) RETURNING *',
+  [owner,owner+'@example.test','unused-fixture','Journal fixture',['city-beijing']]);
+ const ownToken=(await new AppService().tokens(account)).accessToken;
  await query(`INSERT INTO posts(id,user_id,city_id,title,body,hidden,deleted_at,created_at)
   SELECT $1||'-story-'||n,$1,CASE WHEN n<=12 THEN 'city-paris' WHEN n<=22 THEN 'city-london' ELSE 'city-tokyo' END,
    'Travel story','Profile count fixture',n=23,CASE WHEN n=24 THEN now() END,now()-n*interval '1 minute'
   FROM generate_series(1,24) n`,[owner]);
  const path='/users/'+owner;
+ const summary=(profile:any)=>profile.footprints.cities.map(({city,storyCount}:any)=>[city.id,storyCount]);
  const profile=(await request('GET',path)).json();
  assert.deepEqual(profile.storyStats,{storyCount:22,cityCount:2});
  assert.equal(profile.posts.length,20);
  assert.equal(profile.posts[0].id,owner+'-story-1');
+ assert.deepEqual(summary(profile),[['city-paris',12],['city-london',10]]);
+ const manualPath='/me/footprint-cities';
+ assert.equal((await request('PUT',manualPath,tokenUnverified,{cityIds:[]})).statusCode,403);
+ assert.equal((await request('PUT',manualPath,ownToken,{cityIds:['country-france']})).statusCode,400);
+ const saved=await request('PUT',manualPath,ownToken,{cityIds:['city-tokyo','city-paris','city-tokyo','city-shanghai']});
+ assert.equal(saved.statusCode,200,saved.body);
+ assert.deepEqual(saved.json().cityIds,['city-tokyo','city-paris','city-shanghai']);
+ const publicView=(await request('GET',path)).json();
+ assert.deepEqual(summary(publicView),[['city-paris',12],['city-london',10],['city-shanghai',0],['city-tokyo',0]]);
+ assert.equal(publicView.footprints.manualCityIds,undefined);
+ assert.deepEqual((await request('GET',path,ownToken)).json().footprints.manualCityIds,saved.json().cityIds);
+ assert.deepEqual(publicView.user.cityIds,['city-beijing']);
  assert.equal((await request('PUT','/blocks/'+owner,tokenB)).statusCode,200);
  try{
   const blocked=(await request('GET',path,tokenB)).json();
   assert.deepEqual(blocked.storyStats,{storyCount:0,cityCount:0});
   assert.deepEqual(blocked.posts,[]);
+  assert.deepEqual(blocked.footprints,{cities:[],photoCityBinding:true});
  }finally{await request('DELETE','/blocks/'+owner,tokenB);}
+ const post='/posts/'+owner+'-story-1';
+ const cover='/api/v1/seed/city/sydney.jpg';
+ const moved=await request('PATCH',post,ownToken,{cityId:'city-sydney',images:[cover]});
+ assert.equal(moved.statusCode,200,moved.body);
+ const movedProfile=(await request('GET',path)).json();
+ assert.deepEqual(summary(movedProfile)[0],['city-sydney',1]);
+ assert.equal(movedProfile.footprints.cities[0].cover,cover+'?preview=cover');
+ assert.equal((await request('DELETE',post,ownToken)).statusCode,200);
+ assert.deepEqual(summary((await request('GET',path)).json()),[['city-paris',11],['city-london',10],['city-shanghai',0],['city-tokyo',0]]);
+ assert.equal((await request('PUT',manualPath,ownToken,{cityIds:[]})).statusCode,200);
+ assert.deepEqual(summary((await request('GET',path)).json()),[['city-paris',11],['city-london',10]]);
+ const [photo,newPhoto]=[randomUUID(),randomUUID()];
+ for(const id of [photo,newPhoto])await query("INSERT INTO files(id,user_id,storage_key,mime,size,purpose) VALUES($1,$2,'fixture/footprint-photo','image/jpeg',1,'public')",[id,owner]);
+ let draft=(await request('GET','/profile/draft',ownToken)).json();
+ const gallery={id:'gallery',type:'gallery',span:2,size:'compact',refs:[photo]};
+ const saveGallery=async(photoCityIds:Record<string,string>,refs=[photo])=>request('PUT','/profile/draft',ownToken,{revision:draft.revision,
+  layout:{...draft.layout,blocks:[{...gallery,refs,photoCityIds}]}});
+ assert.equal((await saveGallery({[photo]:'country-france'})).statusCode,400);
+ const photoDraft=await saveGallery({[photo]:'city-sydney'});
+ assert.equal(photoDraft.statusCode,200,photoDraft.body);
+ draft=photoDraft.json();
+ assert.deepEqual(summary((await request('GET',path)).json()),[['city-paris',11],['city-london',10]]);
+ assert.equal((await request('POST','/profile/publish',ownToken,{revision:draft.revision})).statusCode,200);
+ const bound=(await request('GET',path)).json();
+ assert.deepEqual(bound.layout.blocks[0].photoCityIds,{[photo]:'city-sydney'});
+ assert.deepEqual(summary(bound),[['city-paris',11],['city-london',10],['city-sydney',0]]);
+ assert.equal((await request('PUT','/blocks/'+owner,tokenB)).statusCode,200);
+ try{
+  const blocked=(await request('GET',path,tokenB)).json();
+  assert.deepEqual(blocked.footprints.cities,[]);
+  assert.equal(blocked.layout.blocks[0].photoCityIds,undefined);
+ }finally{await request('DELETE','/blocks/'+owner,tokenB);}
+ const legacyDraft=await saveGallery(draft.layout.blocks[0].photoCityIds,[newPhoto,photo]);
+ assert.equal(legacyDraft.statusCode,200,legacyDraft.body);
+ draft=legacyDraft.json();
+ assert.deepEqual(draft.layout.blocks[0].photoCityIds,{[photo]:'city-sydney'});
+ const rebound=await saveGallery({[photo]:'city-sydney',[newPhoto]:'city-london'},[newPhoto]);
+ assert.equal(rebound.statusCode,200,rebound.body);
+ assert.deepEqual(rebound.json().layout.blocks[0].photoCityIds,{[newPhoto]:'city-london'});
+ assert.equal((await request('POST','/profile/publish',ownToken,{revision:rebound.json().revision})).statusCode,200);
+ assert.deepEqual(summary((await request('GET',path)).json()),[['city-paris',11],['city-london',10]]);
 });
 
 test('groups require eligible contacts and restrict history and sends to current members',async()=>{
@@ -1060,4 +1117,36 @@ test('a private chat friend request only becomes mutual after the recipient acce
  assert.deepEqual(await friends(tokenB),[]);
  assert(!(await groupContactIds(tokenA)).includes(b),'a block still hides an accepted friend');
  assert.equal((await request('DELETE',`/blocks/${a}`,tokenB)).statusCode,200);
+
+ const listedFriend=(await request('GET','/me/friends',tokenA)).json().items.find((person:any)=>person.id===b);
+ assert.equal(listedFriend.friendshipId,pending.messageId);
+ const removalPath=`/me/friends/${listedFriend.friendshipId}`;
+ assert.equal((await request('DELETE',removalPath)).statusCode,401);
+ assert.equal((await request('DELETE',removalPath,tokenC)).statusCode,200);
+ assert.deepEqual(await friends(tokenA),[b],'a third party cannot remove the friendship');
+ const removals=await Promise.all([request('DELETE',removalPath,tokenA),request('DELETE',removalPath,tokenB)]);
+ for(const removal of removals)assert.deepEqual(removal.json(),{ok:true});
+ assert.deepEqual(await friends(tokenA),[]);
+ assert.deepEqual(await friends(tokenB),[]);
+ assert.equal((await request('GET',path,tokenB)).json().request,null);
+ assert(!(await groupContactIds(tokenA)).includes(b),'deletion leaves a removed conversation hidden');
+ assert((await groupContactIds(tokenB)).includes(a),'an active conversation still qualifies as a contact');
+ const eligibleFeed=await request('GET',feedPath,tokenA);
+ assert(eligibleFeed.json().items.some((person:any)=>person.id===b),'the former friend can reappear when their chat is removed');
+ const remainingChat=(await request('GET','/conversations',tokenB)).json().items.find((chat:any)=>chat.id===direct.json().id);
+ assert.equal(remainingChat.lastMessage,'[friendship-ended]');
+ assert.equal(remainingChat.lastSequence,messages[1].sequence);
+ const history=(await request('GET',thread+'/messages',tokenA)).json().items;
+ assert.equal(history.find((message:any)=>message.id===pending.messageId).data.friendshipEnded,true);
+ assert.equal((await request('POST',accept,tokenB)).statusCode,404);
+
+ const newRequest=(await request('POST',path,tokenB)).json();
+ assert.notEqual(newRequest.messageId,pending.messageId);
+ assert.equal((await request('DELETE',`/me/friends/${newRequest.messageId}`,tokenA)).statusCode,200);
+ assert.equal((await request('GET',path,tokenA)).json().request.messageId,newRequest.messageId,'deletion never cancels a pending request');
+ const reaccepted=await request('POST',`${path}/${newRequest.messageId}/accept`,tokenA);
+ assert.equal(reaccepted.statusCode,200,reaccepted.body);
+ assert.ok(reaccepted.json().acceptedAt);
+ assert.equal((await request('DELETE',removalPath,tokenA)).statusCode,200);
+ assert.deepEqual(await friends(tokenA),[b],'retrying an old deletion leaves the new friendship intact');
 });

@@ -215,6 +215,7 @@ try{
  await page.keyboard.press('Escape');
  await expect(viewer).toHaveCount(0);
  await expect(puzzlePhoto(2)).toBeFocused();
+ await expect(puzzlePhoto(2)).toHaveCSS('outline-style','none');
  await expect.poll(getPuzzleScroll).toBe(puzzleScroll);
 
  const puzzleBlock=demoLayout.blocks.at(-1);

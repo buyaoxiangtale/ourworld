@@ -22,7 +22,7 @@ const setup=async(session,path)=>{
   sessionStorage.setItem('ourworld.session',JSON.stringify(value));
   localStorage.setItem('ourworld.locale','zh');
  },session);
- await context.route('**/globe/**',route=>route.fulfill({body:'<!doctype html>',contentType:'text/html'}));
+ await context.route(url=>url.pathname.startsWith('/globe/'),route=>route.fulfill({body:'<!doctype html>',contentType:'text/html'}));
  const page=await context.newPage();
  await page.goto(path);
  return page;
@@ -233,7 +233,27 @@ try{
  expect(reopened.id).toBe(originalChat.id);
  await senderInbox.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).tap();
  await category(senderInbox,'我的挚友').tap();
- await expect(senderInbox.getByRole('region',{name:'我的挚友',exact:true}).getByRole('button',{name:author.user.name,exact:true})).toBeVisible();
+ const senderFriends=senderInbox.getByRole('region',{name:'我的挚友',exact:true});
+ await expect(senderFriends.getByRole('button',{name:author.user.name,exact:true})).toBeVisible();
+ const removeFriend=senderFriends.getByRole('button',{name:`删除挚友 ${author.user.name}`,exact:true});
+ const friendRemoval=senderInbox.getByRole('dialog',{name:'删除挚友',exact:true});
+ await removeFriend.tap();
+ await expect(friendRemoval).toContainText(author.user.name);
+ await friendRemoval.getByRole('button',{name:'取消',exact:true}).tap();
+ await expect(removeFriend).toBeFocused();
+ await expect(receivedCards.last()).toContainText('已成为挚友');
+ await removeFriend.tap();
+ await friendRemoval.getByRole('button',{name:'确认删除',exact:true}).tap();
+ await expect(senderFriends).toContainText('还没有挚友');
+ await expect(receivedCards.last()).toContainText('挚友关系已解除');
+ await recipientInbox.locator('.thread-header').getByRole('button',{name:'返回',exact:true}).tap();
+ await category(recipientInbox,'我的挚友').tap();
+ await expect(recipientFriends).toContainText('还没有挚友');
+ await senderFriends.getByRole('button',{name:'返回会话',exact:true}).tap();
+ await senderInbox.locator('.conversation-row').filter({hasText:author.user.name}).tap();
+ await expect(sentCards.last()).toContainText('挚友关系已解除');
+ await senderInbox.getByRole('button',{name:'更多',exact:true}).tap();
+ await expect(senderInbox.getByRole('button',{name:'发送好友申请',exact:true})).toBeVisible();
 
- console.log('Activity inbox, saved stories, friend requests and restoring a chat from a profile passed.');
+ console.log('Activity inbox, saved stories, friend requests, friend removal and restoring a chat from a profile passed.');
 }finally{await browser.close();await http.dispose();}

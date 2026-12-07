@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
+import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, profilePhotoKey, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import {imagePreviewUrl,storyImagePreviews} from './image-previews.js';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -264,8 +264,54 @@ export class AppService {
   }
   return {feedId,items,nextCursor:offset<list.length?String(offset):null,exhausted:offset>=list.length};
  }
+ async saveFootprintCities(actor:Row,input:unknown):Promise<{cityIds:string[]}> {
+  const {cityIds}=parse(z.object({cityIds:ids}).strict(),input);
+  const unique=[...new Set(cityIds)];
+  await transaction(async c=>{
+   await c.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   const cities=await c.query("SELECT id FROM places WHERE kind='city' AND id=ANY($1::text[]) ORDER BY id FOR SHARE",[unique]);
+   assert(cities.rowCount===unique.length,400,'INVALID_CITY','Select a valid footprint city');
+   await c.query('DELETE FROM profile_footprint_cities WHERE user_id=$1',[actor.id]);
+   await c.query(`INSERT INTO profile_footprint_cities(user_id,city_id,position)
+    SELECT $1,city_id,position FROM unnest($2::text[]) WITH ORDINALITY AS chosen(city_id,position)`,[actor.id,unique]);
+  });
+  return {cityIds:unique};
+ }
+ private async profileFootprints(id:string,viewerId:string,photoCityIds:string[]){
+  const rows=await query(`WITH visible AS (
+    SELECT p.city_id,p.id,p.created_at,p.images->>0 AS cover
+    FROM posts p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 AND ${visiblePost('$2')}
+   ), stories AS (
+    SELECT city_id,count(*)::int AS story_count,max(created_at) AS latest_at FROM visible GROUP BY city_id
+   ), covers AS (
+    SELECT DISTINCT ON (city_id) city_id,id,cover FROM visible WHERE nullif(cover,'') IS NOT NULL
+    ORDER BY city_id,created_at DESC,id DESC
+   ), manual AS (
+    SELECT f.city_id,f.position FROM profile_footprint_cities f WHERE f.user_id=$1 AND ${noBlock('$2','f.user_id')}
+   ), photo_cities AS (
+    SELECT city_id,min(position) AS position FROM unnest($3::text[]) WITH ORDINALITY AS photos(city_id,position) GROUP BY city_id
+   ), footprint_cities AS (
+    SELECT city_id FROM stories UNION SELECT city_id FROM manual UNION SELECT city_id FROM photo_cities
+   )
+   SELECT city.*,country.name AS country_name,s.story_count,m.position,covers.id AS cover_story_id,covers.cover
+   FROM footprint_cities f JOIN places city ON city.id=f.city_id
+   LEFT JOIN stories s ON s.city_id=city.id
+   LEFT JOIN manual m ON m.city_id=city.id
+   LEFT JOIN photo_cities p ON p.city_id=city.id
+   LEFT JOIN places country ON country.id=city.parent_id
+   LEFT JOIN covers ON covers.city_id=city.id
+   ORDER BY s.latest_at DESC NULLS LAST,m.position DESC NULLS LAST,p.position ASC NULLS LAST,city.id`,[id,viewerId,photoCityIds]);
+  const cityRows=rows.filter(row=>row.kind==='city');
+  const footprints:ProfileFootprints={photoCityBinding:true,cities:cityRows.map(row=>{
+   const original=row.cover&&(/^(seed-post-|story-demo-)/.test(row.cover_story_id)?upgradeSeedPhoto(row.cover):row.cover);
+   return {city:shapes.place(row),countryName:row.country_name??{zh:row.country,en:row.country},storyCount:row.story_count??0,
+    ...(original?{cover:imagePreviewUrl(original,config.publicBase,'cover')??original}:{})};
+  })};
+  if(viewerId===id)footprints.manualCityIds=cityRows.filter(row=>row.position!=null).sort((a,b)=>a.position-b.position).map(row=>row.id);
+  return {footprints,storyStats:{storyCount:rows.reduce((count,row)=>count+(row.story_count??0),0),cityCount:rows.filter(row=>row.story_count>0).length}};
+ }
  async publicProfile(id:string,viewer?:Row):Promise<any> {
-  const account=await one(`SELECT u.*,
+  const account=await one(`SELECT u.*, ${noBlock('$2','u.id')} AS footprint_photos_visible,
    v.id IS NOT NULL AS has_direct_conversation,
    v.id IS NOT NULL AND (${conversationIsListed}) AS has_visible_direct_conversation
    FROM users u
@@ -275,19 +321,22 @@ export class AppService {
    WHERE u.id=$1 AND u.active=true`,[id,viewer?.id??null]);assert(account,404,'NOT_FOUND','User not found');
   const ownProfile=viewer?.id===id;
   const approved=shapes.canOfferServices(account);
-  const [publication,packages,posts,places,storyTotals]=await Promise.all([
-   one('SELECT layout FROM profile_publications WHERE user_id=$1',[id]),
+  const publicationRequest=one('SELECT layout FROM profile_publications WHERE user_id=$1',[id]);
+  const [publication,packages,posts,places,travel]=await Promise.all([
+   publicationRequest,
    approved?this.packages(undefined,{userId:id}):{items:[]},
    this.posts(viewer,{userId:id}),
    query('SELECT * FROM places WHERE id=ANY($1::text[])',[account.city_ids]),
-   one(`SELECT count(*)::int AS story_count,count(DISTINCT p.city_id)::int AS city_count
-    FROM posts p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 AND ${visiblePost('$2')}`,[id,viewer?.id||'']),
+   publicationRequest.then(publication=>this.profileFootprints(id,viewer?.id||'',account.footprint_photos_visible
+    ?publication?.layout?.blocks.flatMap((block:ProfileLayout['blocks'][number])=>
+     (block.refs??[]).map(ref=>block.photoCityIds?.[profilePhotoKey(ref)]).filter((city):city is string=>typeof city==='string'))??[]:[])),
   ]);
   const published=photographicLayout(publication?.layout??null,account.id) as ProfileLayout|null;
   const layout=published?omitReviewBlocks(published):null;
   if(layout){
    const available={posts:new Set<string>(posts.items.map(item=>item.id)),packages:new Set<string>(packages.items.map((item:{id:string})=>item.id))};
    layout.blocks=layout.blocks.flatMap(block=>{
+    if(!account.footprint_photos_visible)delete block.photoCityIds;
     const type=block.type;
     if(type==='packages'&&!approved)return [];
     if(!block.refs?.length||(type!=='posts'&&type!=='packages'))return [block];
@@ -309,7 +358,7 @@ export class AppService {
    ...(ownProfile?{savedStoriesAvailable:true}:{}),
    ...(viewer&&viewer.id!==id?{hasDirectConversation:account.has_direct_conversation===true,
     hasVisibleDirectConversation:account.has_visible_direct_conversation===true}:{}),
-   storyStats:{storyCount:storyTotals?.story_count??0,cityCount:storyTotals?.city_count??0},
+   ...travel,
    places:places.map(shapes.place)};
  }
  async packages(actor:Row|undefined,q:Record<string,any>):Promise<any> {
@@ -704,13 +753,34 @@ export class AppService {
   if(r.type==='text'&&r.client_message_id?.startsWith('local-reply-'))body=cityLocalReplyText(r.sender_id,body);
   return {id:r.id,conversationId:r.conversation_id,senderId:r.sender_id,...(r.sender_name?{senderName:r.sender_name}:{}),clientMessageId:r.client_message_id,sequence:r.sequence,type:r.type,body,data,createdAt:r.created_at.toISOString()};
  }
- async friends(actor:Row):Promise<{items:ConversationMember[]}>{
-  const rows=await query(`SELECT u.* FROM friend_requests f
+ async friends(actor:Row):Promise<{items:Friend[]}>{
+  const rows=await query(`SELECT u.*,f.message_id AS friendship_id FROM friend_requests f
    JOIN conversations v ON v.id=f.conversation_id AND v.kind='direct'
    JOIN users u ON u.id=CASE WHEN v.user_a=$1 THEN v.user_b ELSE v.user_a END
    WHERE (v.user_a=$1 OR v.user_b=$1) AND f.accepted_at IS NOT NULL AND u.active AND ${noBlock('$1','u.id')}
    ORDER BY lower(u.name),u.id`,[actor.id]);
-  return {items:rows.map(row=>this.groupMember(row))};
+  return {items:rows.map(row=>({...this.groupMember(row),friendshipId:row.friendship_id}))};
+ }
+ async removeFriend(actor:Row,friendshipId:string):Promise<{ok:true}>{
+  return transaction(async c=>{
+   // Serialize with requests for this private chat and scope the removal to this accepted card.
+   const {rows:[conv]}=await c.query(`SELECT v.id,v.user_a,v.user_b,v.last_sequence FROM conversations v
+    JOIN friend_requests f ON f.conversation_id=v.id
+    WHERE f.message_id=$1 AND f.accepted_at IS NOT NULL AND v.kind='direct' AND (v.user_a=$2 OR v.user_b=$2)
+    FOR UPDATE OF v`,[friendshipId,actor.id]);
+   if(!conv)return {ok:true};
+   const removed=await c.query(`DELETE FROM friend_requests WHERE conversation_id=$1 AND message_id=$2
+    AND accepted_at IS NOT NULL`,[conv.id,friendshipId]);
+   if(!removed.rowCount)return {ok:true};
+   const {rows:[message]}=await c.query(`UPDATE messages SET body='挚友关系已解除 / Friendship ended',
+    data=data||'{"friendshipEnded":true}'::jsonb WHERE id=$1 RETURNING *`,[friendshipId]);
+   if(message.sequence===conv.last_sequence){
+    await c.query("UPDATE conversations SET last_message='[friendship-ended]' WHERE id=$1",[conv.id]);
+   }
+   const participantIds=[conv.user_a,conv.user_b];
+   await emit(c,participantIds,'friendship.changed',{conversationId:conv.id,participantIds,state:'removed',message:this.messageShape(message)});
+   return {ok:true};
+  });
  }
  async friendRequest(actor:Row,id:string):Promise<FriendRequestState>{
   const conv=await this.conversation(actor,id);

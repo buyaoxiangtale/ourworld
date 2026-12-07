@@ -68,11 +68,11 @@ export function App(){
   let keyboardOpenedInForm=false;
   let focusScrollBody:HTMLElement|null=null;
   let measuredHeight=-1,measuredTop=-1,measuredPageTop=-1,measuredRest=-1;
-  const keyboardEditors='.keyboard-form > .modal,.profile-card-sheet,.service-cities-page';
+  const keyboardEditors='.keyboard-form > .modal,.profile-card-sheet,.service-cities-page,.profile-hobbies-page';
   const isEditorField=(element:Element)=>element.matches(
    ':is(textarea,input:is(:not([type]),[type="text"],[type="number"],[type="search"],[type="email"],[type="password"],[type="tel"],[type="url"])):not([readonly],:disabled)')&&
    !!element.closest(keyboardEditors)&&!element.closest('[inert]');
-  const editorScroller=(field:Element)=>field.closest<HTMLElement>('.modal-body,.profile-about-editor-body');
+  const editorScroller=(field:Element)=>field.closest<HTMLElement>('.modal-body,.profile-about-editor-body,.profile-hobbies-scroll');
   const clearFocusSpace=()=>{
    focusScrollBody?.removeAttribute('data-keyboard-focus-space');
    focusScrollBody?.style.removeProperty('--keyboard-focus-space');
@@ -228,7 +228,8 @@ export function App(){
  };
  const account=getSession()?.clientId||'guest';
  const overlays=<>
-  <Suspense fallback={null}><SlidePresence>{profileId&&<PublicProfile userId={profileId} blocked={auth||!!emailAction} onClose={()=>setProfileId(null)}/>}</SlidePresence></Suspense>
+  <Suspense fallback={null}><SlidePresence>{profileId&&<PublicProfile userId={profileId} blocked={auth||!!emailAction} onClose={()=>setProfileId(null)}
+   onOpenCity={destination=>{setNotification(null);activateTab('earth',destination);}}/>}</SlidePresence></Suspense>
   {auth&&<div className="app-auth-layer"><Modal keyboardForm title={t('欢迎来到 YoTrip','Welcome to YoTrip')} onClose={()=>{setAuth(false);pendingAction.current=undefined;}}><Auth onClose={()=>setAuth(false)}/></Modal></div>}
   {emailAction&&<EmailAction token={emailAction.token} reset={emailAction.reset} onClose={()=>{setEmailAction(null);history.replaceState({},'',admin?'/admin':'/');}}/>}
   {notification&&<div className="toast" role={notification.kind==='error'?'alert':'status'}>{notification.kind==='error'?<AlertCircle size={16} aria-hidden="true"/>:<Check size={16} aria-hidden="true"/>}{notification.message}</div>}

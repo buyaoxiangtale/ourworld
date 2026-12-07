@@ -278,26 +278,75 @@ body:has(.app-shell) p.photo-wall-slogan{min-height:0;margin:8px 0 12px;padding:
 .profile-empty-action svg{flex:none;color:var(--ow-accent)}
 .profile-empty-action:focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:-2px}
 .photo-wall :is(button,.photo-wall-primary,.photo-wall-secondary):focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:-2px}
-.profile-hobby-heading{justify-content:space-between}
-.profile-hobby-cards{--hobby-card-gap:10px;position:relative;display:flex;gap:var(--hobby-card-gap);width:100%;min-width:0;margin:10px 0;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
-.profile-hobby-card{flex:0 0 calc((100% - var(--hobby-card-gap)) / 2);min-width:0;box-sizing:border-box;align-self:flex-start;padding:6px 6px 10px;border-radius:16px;background:var(--ow-surface);color:var(--ow-ink);scroll-snap-align:start}
-.profile-hobby-card:only-child{flex-basis:100%}
-.profile-hobby-media{position:relative;width:100%;aspect-ratio:1;overflow:hidden;border-radius:12px;background:var(--ow-upload)}
-.profile-hobby-card-photos{position:absolute;inset:0;height:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;scrollbar-width:none}
-.profile-hobby-cards::-webkit-scrollbar,.profile-hobby-card-photos::-webkit-scrollbar{display:none}
-.profile-hobby-card-photos img{display:block;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always}
-.profile-hobby-photo-position{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;gap:6px;padding:6px 4px;border-radius:14px;background:rgb(18 17 18 / .68);pointer-events:none}
-.profile-hobby-photo-position>span{width:5px;height:5px;border:1px solid var(--ow-ink);border-radius:50%;background:var(--ow-ink)}
-.profile-hobby-photo-position[data-dense=true]{display:flex;flex-direction:column;gap:0;max-height:88%;box-sizing:border-box}
-.profile-hobby-photo-position[data-dense=true]>span{min-height:0;box-sizing:border-box}
-.profile-hobby-photo-position>[data-active=true]{background:var(--ow-accent);border-color:var(--ow-accent);transform:scale(1.25)}
-.profile-hobby-card-emojis{display:flex;align-items:center;justify-content:center;gap:8px;font-size:34px}
-.profile-hobby-card-copy{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:9px 2px 0}
-.profile-hobby-card-tags{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;min-width:0;margin:0;padding:0;list-style:none}
-.profile-hobby-card-tags>li{max-width:100%;min-width:0;overflow-wrap:anywhere;padding:3px 10px;border-radius:999px;background:var(--ow-raised);color:var(--ow-accent);font-size:12px;line-height:1.5}
-body:has(.app-shell) .profile-hobby-card .profile-hobby-card-intro{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;flex:1 1 8ch;min-width:0;overflow:hidden;overflow-wrap:anywhere;white-space:normal;margin:0;color:var(--ow-ink);font-size:14px;line-height:1.5}
-.profile-hobby-card-edit{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;margin-right:-8px;color:var(--ow-accent)}
-:is(.profile-hobby-card-edit,.profile-hobby-cards,.profile-hobby-card-photos):focus-visible{outline:2px solid var(--action-focus-color,var(--ow-focus));outline-offset:-3px}
+.footprint-cities{
+ margin:8px 0 10px;padding:0 10px 4px;border:1px solid var(--ow-line);border-radius:16px;
+ background:var(--ow-surface)
+}
+.footprint-cities-heading{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:0 8px}
+body:has(.app-shell) .footprint-cities-heading h3,.footprint-album h3{
+ display:flex;align-items:center;gap:7px;margin:0;color:var(--ow-ink);font-size:14px;font-weight:650;letter-spacing:0
+}
+.footprint-cities-heading h3 svg{flex:none;color:var(--ow-accent)}
+.footprint-city-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 10px;margin-inline-start:auto}
+.footprint-manage-cities,.footprint-cities-toggle{min-height:44px;color:var(--ow-accent);font-size:13px;text-align:start}
+.footprint-city-list{list-style:none;margin:0;padding:0}
+.footprint-city{min-width:0;border-top:1px solid var(--ow-line)}
+.footprint-city-main{display:flex;align-items:center;gap:4px}
+.footprint-city-summary{
+ display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:54px;padding:6px 3px 6px 0;text-align:start
+}
+body:has(.app-shell) .footprint-city-cover{flex:none;width:46px;height:38px;min-height:0;border-radius:8px;object-fit:cover}
+.footprint-city-stories{display:inline-flex;align-items:center;gap:5px;flex:none;min-height:44px;padding:0 5px;color:var(--ow-accent);font-size:12px;white-space:nowrap}
+.footprint-city-photos{display:grid;grid-template-columns:repeat(3,minmax(0,88px));gap:6px;padding:0 0 10px}
+.footprint-photo-edit{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--ow-accent);font-size:13px;text-align:start}
+.footprint-photo-edit>svg{flex:none}
+.footprint-city-copy{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+.footprint-city-copy strong{color:var(--ow-ink);font-size:15px;font-weight:650}
+.footprint-city-copy small{color:var(--ow-inkMuted);font-size:12px}
+body:has(.app-shell) .footprint-city .footprint-city-locate{flex:none;width:44px;height:44px;padding:0;color:var(--ow-accent)}
+body:has(.app-shell) .footprint-cities-empty{margin:2px 0 6px;color:var(--ow-inkMuted);font-size:13px;overflow-wrap:anywhere}
+.footprint-album{margin-top:10px}
+.footprint-album-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.footprint-album-photo{position:relative;min-width:0;aspect-ratio:4/3;padding:0;overflow:hidden;border-radius:9px;background:var(--ow-raised)}
+body:has(.app-shell) .footprint-album-photo>.cover{display:block;width:100%;height:100%;min-height:0;border-radius:0;object-fit:cover}
+.footprint-album-more{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.6);color:var(--ow-ink);font-weight:650}
+body:has(.app-shell) .puzzle-photo-caption{flex:none;max-height:8rem;overflow:auto;margin:0;padding:5px 16px;color:var(--ow-ink);font-size:13px;text-align:center;overflow-wrap:anywhere}
+:is(.profile-hobby-heading,.profile-packages-heading){justify-content:space-between}
+.profile-hobby-cards{display:grid;gap:8px;min-width:0;margin-top:10px}
+.profile-hobby-card{
+ display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;gap:10px;
+ min-width:0;padding:12px;border:1px solid var(--ow-line);border-radius:16px;
+ background:var(--ow-surface);color:var(--ow-ink)
+}
+.profile-hobby-category-mark{
+ display:grid;place-items:center;width:36px;height:36px;border-radius:10px;
+ background:color-mix(in srgb,var(--ow-accent) 12%,var(--ow-raised));font-size:19px
+}
+.profile-hobby-card-copy{display:grid;gap:7px;min-width:0}
+body:has(.app-shell) .profile-hobby-card-copy h3{margin:0;font-size:14px;font-weight:650;line-height:1.4}
+.profile-hobby-card-tags{display:flex;flex-wrap:wrap;gap:5px;min-width:0;margin:0;padding:0;list-style:none}
+.profile-hobby-card-tags>li{
+ min-width:0;max-width:100%;padding:3px 8px;border:1px solid var(--ow-line);border-radius:999px;
+ overflow-wrap:anywhere;background:var(--ow-raised);color:var(--ow-accent);font-size:12px;line-height:1.4
+}
+body:has(.app-shell) .profile-hobby-card .profile-hobby-card-intro{
+ margin:0;white-space:pre-line;overflow-wrap:anywhere;color:var(--ow-inkMuted);font-size:13px;line-height:1.55
+}
+.profile-hobby-card-photos{display:grid;grid-template-columns:repeat(4,minmax(0,60px));gap:6px;min-width:0;margin-top:2px}
+.profile-hobby-card-photos>button{
+ display:grid;place-items:center;aspect-ratio:1;width:100%;min-width:0;padding:0;overflow:hidden;
+ border-radius:9px;background:var(--ow-raised);color:var(--ow-accent)
+}
+.profile-hobby-card-photos .cover{width:100%;height:100%;min-height:0}
+.profile-hobby-card-photos .cover.no-image{display:grid;place-items:center}
+.profile-hobby-card-photos .profile-hobby-more-photos{align-content:center;gap:2px;border:1px solid var(--ow-line);font-size:12px}
+:is(.profile-hobby-card-edit,.profile-packages-edit){
+ display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;
+ padding:0 6px;color:var(--ow-accent);font-size:13px
+}
+body:has(.app-shell) .owner-section .profile-hobby-empty{margin:5px 0 0;color:var(--ow-inkMuted);font-size:13px}
+body:has(.app-shell) .owner-section .profile-packages-empty{margin:5px 10px 0;color:var(--ow-inkMuted);font-size:13px}
+
 body:has(.app-shell) .owner-profile-page .profile-management{margin:0;padding:0;border-top:1px solid var(--ow-line)}
 @media(max-width:360px){
  .owner-identity{gap:12px}
@@ -306,9 +355,11 @@ body:has(.app-shell) .owner-profile-page .profile-management{margin:0;padding:0;
 }
 @media(prefers-reduced-motion:no-preference){.owner-toolbar button{transition:background-color .16s ease}}
 
-body:has(.app-shell) .modal:is(.profile-gallery-editor,.profile-hobbies-editor){background:var(--ow-bg)}
+body:has(.app-shell) .modal.profile-gallery-editor{background:var(--ow-bg)}
 body:has(.app-shell) .profile-gallery-editor .photo-wall-field{display:grid;gap:8px;color:var(--ow-accentEnd);font-size:13px}
 .profile-gallery-editor .profile-card-editor{min-width:0}
+.photo-wall-photo-city{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 9px;border:1px solid var(--ow-line);border-radius:10px;color:var(--ow-accent);font-size:13px;text-align:start}
+.photo-wall-photo-city>svg{flex:none}
 .profile-gallery-editor .photo-wall-field textarea{width:100%;min-width:0;border:1px solid var(--ow-controlOutline);background:var(--ow-raised);color:var(--ow-ink)}
 .profile-gallery-editor .photo-wall-field textarea::placeholder{color:var(--ow-inkMuted);opacity:1}
 .card-photo-editor-grid{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:clamp(144px,46%,208px);gap:12px;min-width:0;max-width:100%;padding-bottom:7px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--ow-controlOutline) transparent}
@@ -383,8 +434,9 @@ body:has(.app-shell) .life-puzzle-bio p{min-height:0;margin:0;overflow:auto;scro
 .life-puzzle-plus{fill:var(--ow-accent);font-size:66px;font-weight:400}
 .life-puzzle-outline{fill:none;stroke:var(--ow-raised);stroke-width:9;stroke-linejoin:round}
 .life-puzzle-outline.is-selected{stroke:var(--ow-accent)}
-.life-puzzle-hit{fill:transparent;cursor:pointer}
-.life-puzzle-hit:focus-visible{stroke:var(--ow-inkMuted);stroke-width:8;outline:none}
+.life-puzzle-hit{fill:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+body:has(.app-shell) .life-puzzle-hit:focus{outline:none}
+.life-puzzle-hit:focus-visible{stroke:var(--ow-inkMuted);stroke-width:8}
 .puzzle-photo-viewer{z-index:111;padding-bottom:env(safe-area-inset-bottom,0px)}
 .puzzle-photo-toolbar,.puzzle-photo-controls{position:relative;flex:none;display:flex;align-items:center;min-height:52px;padding:4px 12px}
 .puzzle-photo-toolbar{justify-content:flex-end;padding-top:max(4px,env(safe-area-inset-top,0px))}
@@ -479,52 +531,86 @@ body:has(.app-shell) .profile-about-editor-body .error-box{background:color-mix(
  }
  :root[data-soft-keyboard] .modal-backdrop[inert]:has(>.service-packages-dialog){visibility:hidden}
 }
-.profile-hobbies-editor>.modal-body{min-height:0}
-.profile-hobbies-editor>.modal-footer{display:grid;flex:none;padding:10px 20px 16px;border-top:1px solid var(--ow-line)}
-.profile-hobbies-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-.profile-hobbies-count{flex:none;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ow-accentEnd)}
-.profile-hobbies-search{display:flex;align-items:center;flex:1;min-width:0;gap:9px;min-height:46px;padding:0 12px;border:1px solid var(--ow-controlOutline);border-radius:30px;background:var(--ow-surface);color:var(--ow-inkMuted)}
+.app-frame:has(>.profile-hobbies-page)>.app-shell{visibility:hidden}
+.profile-hobbies-page{
+ position:absolute;inset:0;z-index:175;display:flex;flex-direction:column;min-height:0;
+ overflow:clip;overscroll-behavior:none;background:var(--ow-bg);color:var(--ow-ink);color-scheme:dark
+}
+.profile-hobbies-header,.profile-hobbies-footer{flex:none;background:var(--ow-bg)}
+.profile-hobbies-header{padding:env(safe-area-inset-top,0px) 16px 10px;border-bottom:1px solid var(--ow-line)}
+.profile-hobbies-heading{display:flex;align-items:center;gap:10px;min-height:56px}
+body:has(.app-shell) .profile-hobbies-heading h2{margin:0;font-size:22px;font-weight:600;line-height:1.3}
+.profile-hobbies-scroll{
+ flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;
+ padding:12px 16px 16px;scrollbar-width:none
+}
+.profile-hobbies-scroll::-webkit-scrollbar{display:none}
+.profile-hobbies-footer{display:grid;padding:10px 16px max(12px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--ow-line)}
+@media(max-width:800px),(pointer:coarse) and (max-height:540px){
+ .profile-hobbies-page.keyboard-form{
+  inset:var(--app-viewport-page-top,0px) 0 auto;height:var(--app-height,100dvh);padding:0;align-items:stretch
+ }
+}
+.profile-hobby-tabs{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;
+ padding:4px;border:1px solid var(--ow-line);border-radius:14px;background:var(--ow-surface)
+}
+.profile-hobby-tabs>button{min-height:44px;padding:4px 8px;border-radius:10px;color:var(--ow-inkMuted);font-size:14px}
+.profile-hobby-tabs>button[aria-selected=true]{background:var(--ow-accent);color:var(--ow-accentInk);font-weight:650}
+.profile-hobby-filter{display:flex;align-items:stretch;gap:8px;min-width:0}
+.profile-hobbies-search{display:flex;align-items:center;flex:1;min-width:0;gap:6px;min-height:48px;padding:0 10px;border:1px solid var(--ow-controlOutline);border-radius:14px;background:var(--ow-surface);color:var(--ow-inkMuted)}
+.profile-hobbies-search>svg{flex:none}
+body:has(.app-shell) .profile-hobby-filter>select{flex:none;width:auto;max-width:46%;min-height:48px;border-radius:14px;font-size:14px;text-overflow:ellipsis}
 body:has(.app-shell) .profile-hobbies-search input{flex:1;min-width:0;width:0;min-height:44px;padding:8px 0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ow-ink);font-size:16px;outline:none}
 body:has(.app-shell) .profile-hobbies-search input::placeholder{color:var(--ow-inkFaint)}
 .profile-hobbies-search input::-webkit-search-cancel-button{appearance:none}
-body:has(.app-shell) .profile-hobbies-search .icon-button{min-width:32px;min-height:32px;padding:4px;color:var(--ow-inkMuted)}
-.profile-hobby-category{margin:0 0 16px;padding:18px 14px 12px;border:1px solid var(--ow-line);border-radius:22px;background:var(--ow-surface)}
-.profile-hobby-category:last-child{margin-bottom:0}
-body:has(.app-shell) .profile-hobby-category h3{margin:0 0 16px;font-size:18px;line-height:1.5;font-weight:500;letter-spacing:0}
-.profile-hobby-pills{display:flex;flex-wrap:wrap;gap:8px}
-.profile-hobby-pills>button{display:inline-flex;align-items:center;justify-content:center;gap:5px;max-width:100%;min-height:36px;padding:7px 11px;border:1px solid transparent;border-radius:24px;background:var(--ow-raised);color:var(--ow-inkMuted);font-size:15px;line-height:1.4;text-align:left}
-.profile-hobby-pills>button>span:first-child{font-size:17px;line-height:1}
+body:has(.app-shell) .profile-hobbies-search .icon-button{min-width:36px;min-height:44px;padding:4px;color:var(--ow-inkMuted)}
+.profile-hobby-selection{margin:12px 0 8px;padding:10px 12px;border:1px solid var(--ow-line);border-radius:15px;background:var(--ow-surface)}
+.profile-hobby-selection-heading,.profile-hobby-image-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body:has(.app-shell) .profile-hobby-selection-heading h3,body:has(.app-shell) .profile-hobby-image-heading{margin:0;font-size:14px;font-weight:650;letter-spacing:0}
+.profile-hobbies-count,.profile-hobby-image-count{font-size:13px;font-variant-numeric:tabular-nums;color:var(--ow-accentEnd)}
+.profile-hobby-selected-tags{display:flex;flex-wrap:wrap;gap:4px 6px;margin:6px 0 0;padding:0;list-style:none}
+.profile-hobby-selected-tags>li{min-width:0;max-width:100%}
+.profile-hobby-selected-tags button{
+ display:flex;align-items:center;gap:5px;min-height:36px;max-width:100%;padding:4px 8px;
+ border-radius:999px;background:var(--ow-raised);color:var(--ow-accent);font-size:13px;overflow-wrap:anywhere
+}
+.profile-hobby-selected-tags svg{flex:none}
+.profile-hobby-selected-tags button[data-restorable]{border:1px dashed var(--ow-controlOutline);background:transparent;color:var(--ow-inkMuted)}
+.profile-hobby-category{padding:12px 0 14px;border-top:1px solid var(--ow-line)}
+body:has(.app-shell) .profile-hobby-category h3{margin:0 0 8px;font-size:15px;line-height:1.5;font-weight:650;letter-spacing:0}
+.profile-hobby-pills{display:flex;flex-wrap:wrap;gap:6px}
+.profile-hobby-pills>button{
+ display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:44px;padding:6px 9px;
+ border:1px solid var(--ow-line);border-radius:12px;background:var(--ow-surface);color:var(--ow-ink);font-size:13px;text-align:start
+}
+.profile-hobby-pills>button>span:first-child{font-size:16px}
 .profile-hobby-pills>button>span:nth-child(2){overflow-wrap:anywhere}
-.profile-hobby-pills>button[aria-checked=true]{background:var(--ow-bg);color:var(--ow-accent);border-color:var(--ow-accent)}
-.profile-hobby-pills>button:disabled{opacity:1;cursor:default;color:var(--ow-inkFaint)}
-.profile-hobby-pills>button[aria-checked=true]:disabled{opacity:1;border-color:var(--ow-line)}
-.profile-hobby-more{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;padding:12px 0;margin-top:14px;color:var(--ow-accentEnd);font-size:13px}
-.profile-hobby-more>span{flex:1;height:1px;background:var(--ow-line)}
-.profile-hobbies-editor .error-box{margin:0 0 16px}
-.profile-hobby-image-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px;padding:13px 14px;border:1px solid var(--ow-line);border-radius:16px;background:var(--ow-surface);color:var(--ow-ink);font-size:14px}
-body:has(.app-shell) .profile-hobby-image-heading{margin:0;font-size:14px;font-weight:600;color:var(--ow-accentEnd);letter-spacing:0}
-.profile-hobby-image-choices{position:relative;display:flex;gap:6px;min-width:0;padding:4px;overflow-x:auto;overscroll-behavior-x:contain;border-radius:14px;background:var(--ow-bg);scrollbar-width:thin;scrollbar-color:var(--ow-controlOutline) transparent}
-.profile-hobby-image-choices button{display:inline-flex;flex:0 0 auto;align-items:center;gap:5px;max-width:100%;min-height:44px;padding:6px 13px;border-radius:10px;background:var(--ow-raised);color:var(--ow-inkMuted)}
-.profile-hobby-image-choices button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.profile-hobby-image-choices svg{flex:none}
-.profile-hobby-image-choices button[aria-pressed="true"]{background:var(--ow-accent);color:var(--ow-accentInk)}
-.profile-hobby-image-choices button[aria-pressed="true"]:hover:not(:disabled){background:var(--ow-accentHover)}
-body:has(.app-shell) .profile-hobby-image-choices button:focus-visible{outline-offset:-2px;outline-color:var(--action-focus-color,var(--ow-focus))}
-body:has(.app-shell) .profile-hobby-image-choices button[aria-pressed="true"]:focus-visible{outline-color:var(--ow-accentInk)}
-.profile-hobby-image-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-.profile-hobby-image-actions button{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:5px 10px;border-radius:10px;background:var(--ow-raised);color:var(--ow-photoMat)}
-.profile-hobby-image-actions .profile-hobby-image-upload{background:var(--ow-upload);color:var(--ow-accent)}
-.profile-hobby-image-actions .profile-hobby-image-remove{color:var(--ow-danger)}
-.profile-hobby-image-actions img{flex:none;width:58px;height:42px;border-radius:7px;object-fit:cover}
-.profile-hobby-image-list{display:grid;gap:6px;list-style:none;padding:0;margin:0}
-.profile-hobby-image-list>li{padding:6px;border:1px solid var(--ow-line);border-radius:12px;background:var(--ow-bg)}
-.profile-hobby-image-count{padding:3px 7px;border-radius:6px;background:var(--ow-raised);color:var(--ow-inkMuted);font-size:12px;font-variant-numeric:tabular-nums}
+.profile-hobby-pills>button[aria-checked=true]{background:color-mix(in srgb,var(--ow-accent) 12%,var(--ow-surface));color:var(--ow-accent);border-color:var(--ow-accent)}
+.profile-hobby-pills>button:disabled{color:var(--ow-inkMuted)}
+.profile-hobby-more{display:flex;align-items:center;gap:5px;min-height:44px;padding:5px 4px;color:var(--ow-accent);font-size:13px}
+.profile-hobby-more[aria-expanded=true] svg{transform:rotate(180deg)}
+.profile-hobbies-page .error-box{margin:0 0 12px}
+.profile-hobby-image-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:var(--ow-ink)}
+.profile-hobby-field{display:grid;gap:6px;color:var(--ow-inkMuted);font-size:13px}
+.profile-hobby-field select{min-width:0}
+.profile-hobby-image-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;list-style:none;padding:0;margin:0}
+.profile-hobby-image-list>li{min-width:0}
+.profile-hobby-image-list .cover{display:block;aspect-ratio:1;width:100%;height:auto;border-radius:10px}
+.profile-hobby-image-list .cover.no-image{display:grid;place-items:center}
+.profile-hobby-image-actions{display:flex;justify-content:space-around;gap:2px}
+body:has(.app-shell) .profile-hobby-image-actions>.icon-button{min-width:0;width:50%;min-height:44px;color:var(--ow-accent)}
+body:has(.app-shell) .profile-hobby-image-actions>.profile-hobby-image-remove{color:var(--ow-danger)}
+.profile-hobby-image-upload{
+ display:grid;align-content:center;justify-items:center;gap:5px;aspect-ratio:1;width:100%;min-width:0;padding:4px;
+ border:1px dashed var(--ow-controlOutline);border-radius:10px;background:var(--ow-upload);color:var(--ow-accent);font-size:12px;text-align:center
+}
 .profile-hobby-intro-field{display:grid;gap:6px;color:var(--ow-accentEnd)}
 .profile-hobby-intro-field textarea{width:100%;box-sizing:border-box;resize:vertical;background:var(--ow-raised);color:var(--ow-ink)}
 
 
-body:has(.app-shell) .profile-hobbies-editor .empty{color:var(--ow-ink)}
-body:has(.app-shell) .profile-hobbies-editor .empty p{color:var(--ow-inkMuted)}
+body:has(.app-shell) .profile-hobbies-page .empty{color:var(--ow-ink)}
+body:has(.app-shell) .profile-hobbies-page .empty p{color:var(--ow-inkMuted)}
 
 /* Personal-profile overlays: pages slide, compact dialogs fade. */
 @keyframes profilePageSlideIn{from{translate:0 100%}to{translate:0 0}}
@@ -537,7 +623,7 @@ body:has(.app-shell) .profile-hobbies-editor .empty p{color:var(--ow-inkMuted)}
 
 body:has(.app-shell) .profile-about-save:hover:not(:disabled){background:var(--ow-accentHover)}
 /* A profile field has one focus indicator, on the control or on its visible wrapper. */
-body:has(.app-shell) :where(.profile-page [role="dialog"],.profile-editor-backdrop) :is(
+body:has(.app-shell) :where(.profile-page [role="dialog"],.profile-editor-backdrop,.profile-hobbies-page) :is(
  input:not([type="file"],[type="range"],[type="checkbox"],[type="radio"]),textarea,select
 ):focus{
  border-color:transparent;
@@ -613,11 +699,13 @@ body:has(.app-shell) .package-management-actions>.icon-button{
  width:44px;height:44px;padding:0;border:1px solid var(--ow-line);border-radius:50%;
  background:var(--ow-raised);color:var(--ow-accent)
 }
-body:has(.app-shell) .package-management-actions>.package-archive-button{background:transparent;color:var(--ow-inkMuted)}
+body:has(.app-shell) .package-management-actions>.package-delete-button{background:transparent;color:var(--ow-danger)}
+.package-delete-dialog>.modal-body{overflow-wrap:anywhere}
+.package-delete-dialog>.modal-footer{flex:none;padding:0 20px 16px}
 
 .package-editor>.modal-footer{flex:none;padding:10px 20px 16px;border-top:1px solid var(--ow-line)}
-.package-editor-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.package-editor-actions>.button{min-height:44px;padding-inline:8px}
+.package-editor-actions,.package-delete-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+:is(.package-editor-actions,.package-delete-actions)>.button{min-height:44px;padding-inline:8px}
 
 .package-cover-action{display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .package-cover-upload{font-size:14px}

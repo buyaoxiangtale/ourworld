@@ -17,7 +17,7 @@ import { ActivityCategories, ActivityInbox, type InboxSection } from './features
 import { FriendRequestCard, FriendsList } from './features/chat/Friends';
 import { BlockList } from './features/chat/BlockList';
 import { SharePackageDialog } from './features/chat/SharePackageDialog';
-import { PackageMessageCard } from './features/chat/PackageMessageCard';
+import { PackageMessageCard, PackageMessageDetails } from './features/chat/PackageMessageCard';
 import { sharedPackageId, useChatPackageDetails } from './features/chat/chat-packages';
 import { ConversationSwipeRow } from './ConversationSwipeRow';
 import { conversationListKey, readConversationListState, saveConversationListState, type ConversationListState } from './conversation-list-state';
@@ -458,7 +458,14 @@ function GroupMembers({id,members,onClose,onLeft}:{id:string;members:ReturnType<
 
 type LocalMessage=Message&{delivery?:'sending'|'failed'};
 const outbox=new Map<string,LocalMessage>();
-function messageSummary(value:string,t:(zh:string,en:string)=>string){return value.replace(/^\[friend-request-cancelled\]$/,t('好友申请已取消','Friend request cancelled')).replace(/^\[friend-request\]$/,t('好友申请','Friend request')).replace(/^\[image\].*/,t('图片','Photo')).replace(/^\[contact\]\s*/,t('联系方式 · ','Contact · ')).replace(/^\[place\].*/,t('分享了地点','Shared a place')).replace(/^\[package\]\s*/,t('服务 · ','Experience · ')).replace(/^\[trip\]\s*/,t('行程 · ','Trip · '));}
+function messageSummary(value:string,t:(zh:string,en:string)=>string){
+ return value.replace(/^\[friendship-ended\]$/,t('挚友关系已解除','Friendship ended'))
+  .replace(/^\[friend-request-cancelled\]$/,t('好友申请已取消','Friend request cancelled'))
+  .replace(/^\[friend-request\]$/,t('好友申请','Friend request'))
+  .replace(/^\[image\].*/,t('图片','Photo')).replace(/^\[contact\]\s*/,t('联系方式 · ','Contact · '))
+  .replace(/^\[place\].*/,t('分享了地点','Shared a place')).replace(/^\[package\]\s*/,t('服务 · ','Experience · '))
+  .replace(/^\[trip\]\s*/,t('行程 · ','Trip · '));
+}
 function ChatPeerBio({peer}:{peer:Conversation['peer']}){
  const {bio,textLanguage,translation}=useCityLocalProfileText(peer);
  return <><p lang={textLanguage}>{bio}</p>{translation}</>;
@@ -574,8 +581,19 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
  const canOfferServices=canShowServiceDetails(user);
  const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
  const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
+ const [packageMessage,setPackageMessage]=useState<Message|null>(null);
+ const packageTrigger=useRef<HTMLButtonElement>(null);
  const group=isGroup(conversation), direct=isGroup(conversation)?null:conversation;
  const chatPackages=useChatPackageDetails(messages,locale,user?.id,direct?.peer.id);
+ const packageForMessage=(message:Message)=>{
+  const id=sharedPackageId(message);
+  const item=id?chatPackages.byId.get(id):undefined;
+  return item?.userId===message.senderId?item:undefined;
+ };
+ const closePackageDetails=()=>{
+  setPackageMessage(null);
+  requestAnimationFrame(()=>packageTrigger.current?.focus({preventScroll:true}));
+ };
  const path=`/conversations/${conversation.id}`;
  const friendPath=path+'/friend-request';
  const friendship=useLoad(()=>direct&&active&&friendsEnabled?api<FriendRequestState>(friendPath):Promise.resolve(undefined),[direct?.id,active,friendsEnabled]);
@@ -638,7 +656,7 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
    return result.sort((a,b)=>a.sequence-b.sequence||a.createdAt.localeCompare(b.createdAt));
   });
  };
- const markRequestCancelled=(message:Message)=>{
+ const closeFriendRequestCard=(message:Message)=>{
   if(messagesRef.current.some(current=>current.id===message.id))merge([message]);
   friendship.setData(current=>current?.request?.messageId===message.id?{...current,request:null}:current);
  };
@@ -786,7 +804,7 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
   }
   if(e.event==='friendship.changed'&&e.data.conversationId===conversation.id){
    const message=e.data.message as Message|undefined;
-   if(message?.data?.friendRequestCancelled===true)markRequestCancelled(message);
+   if(message&&(message.data?.friendRequestCancelled===true||message.data?.friendshipEnded===true))closeFriendRequestCard(message);
    friendship.reload();
   }
   if(e.event==='activity.changed')friendship.reload();
@@ -796,7 +814,7 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
   setFriendBusy(true);
   try{
    const endpoint=action?`${friendPath}/${encodeURIComponent(action.messageId)}/${action.type}`:friendPath;
-   if(action?.type==='cancel')markRequestCancelled(await send<Message>(endpoint));
+   if(action?.type==='cancel')closeFriendRequestCard(await send<Message>(endpoint));
    else{
     const request=await send<FriendRequest>(endpoint);
     friendship.setData(current=>current&&({...current,request}));
@@ -837,8 +855,6 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
     const mine=message.senderId===user?.id;
     const sender=mine?user:direct?.peer??members.data?.items.find(member=>member.id===message.senderId);
     const name=sender?.name||message.senderName||t('群成员','Group member');
-    const packageId=sharedPackageId(message);
-    const packageDetails=packageId?chatPackages.byId.get(packageId):undefined;
     return <Fragment key={message.id}>
      <MessageTime at={message.createdAt} previous={messages[index-1]?.createdAt}/>
      <div className={`message-row${mine?' mine':''}`} data-message-sequence={message.delivery?undefined:message.sequence}>
@@ -847,12 +863,13 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
        {group&&!mine&&<span className="group-message-sender">{name}</span>}
        <div className={`message-bubble${message.type==='friend-request'?' friend-request-bubble':message.type==='package'?' package-message-bubble':''}`}
         onContextMenu={e=>{e.preventDefault();if(!message.delivery)setReport({type:'message',id:message.id});}}
-        onPointerDown={e=>{if(message.delivery||(e.target as HTMLElement).closest('button,a'))return;cancelLongPress();longPress.current={x:e.clientX,y:e.clientY,timer:window.setTimeout(()=>setReport({type:'message',id:message.id}),550)};}}
+        onPointerDown={e=>{if(message.delivery||(e.target as HTMLElement).closest('button:not(.package-message-card),a'))return;cancelLongPress();longPress.current={x:e.clientX,y:e.clientY,timer:window.setTimeout(()=>setReport({type:'message',id:message.id}),550)};}}
         onPointerMove={e=>{if(longPress.current&&Math.hypot(e.clientX-longPress.current.x,e.clientY-longPress.current.y)>8)cancelLongPress();}} onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress}>
         {message.type==='friend-request'?<FriendRequestCard message={message} mine={mine} state={friendship.data} loading={friendship.loading} busy={friendBusy}
          onAccept={()=>void updateFriendship({messageId:message.id,type:'accept'})}
          onCancel={()=>void updateFriendship({messageId:message.id,type:'cancel'})}/>:
-         message.type==='package'?<PackageMessageCard item={packageDetails?.userId===message.senderId?packageDetails:undefined} fallbackTitle={message.body} cityNames={chatPackages.cityNames}/>:
+         message.type==='package'?<PackageMessageCard item={packageForMessage(message)} fallbackTitle={message.body} cityNames={chatPackages.cityNames}
+          onOpen={trigger=>{if(report)return;packageTrigger.current=trigger;setPackageMessage(message);}}/>:
          message.type==='image'?<AuthedImage src={String(message.data?.url||message.body)} alt={t('聊天图片','Chat photo')}/>:
          message.type==='contact'?<div className="contact-card"><span><UserRound size={18}/>{t('联系方式','Contact details')}</span><strong>{contactLabel(String(message.data?.label||'Contact'),t)}</strong><p>{String(message.data?.value||message.body)}</p></div>:
          message.type==='trip'?<div><div className="message-share-title">{t('旧行程','Past trip')}</div><p>{message.body}</p></div>:
@@ -900,6 +917,8 @@ function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:Ch
    onClose={()=>setShare(null)} onConfirm={city=>{setShare(null);void deliver('place',city.name[locale],{placeId:city.id});}}/>}</SlidePresence>
   {canOfferServices&&user&&share==='package'&&<SharePackageDialog key={user.id} userId={user.id} onClose={()=>setShare(null)}
    onSend={item=>{setShare(null);void deliver('package',item.title,{packageId:item.id});}}/>}
+  {packageMessage&&<PackageMessageDetails item={packageForMessage(packageMessage)} fallbackTitle={packageMessage.body} cityNames={chatPackages.cityNames}
+   loading={!!sharedPackageId(packageMessage)&&chatPackages.isLoading(packageMessage.senderId)} onClose={closePackageDetails}/>}
   {showMembers&&group&&<GroupMembers id={conversation.id} members={members} onClose={()=>setShowMembers(false)} onLeft={()=>{for(const [key,message] of outbox)if(message.conversationId===conversation.id)outbox.delete(key);onBack();}}/>}
   {report&&<ReportDialog targetType={report.type} targetId={report.id} onClose={()=>setReport(null)}/>}
  </section>;

@@ -250,6 +250,10 @@ try{
    await nextLocal.waitFor();
    await remote('friendship.changed',participants);
    await nextLocal.waitFor({state:'detached'});
+   await remote('friendship.changed',{...participants,state:'removed'});
+   await nextLocal.waitFor();
+   await remote('friendship.changed',participants);
+   await nextLocal.waitFor({state:'detached'});
    blockedLocals.add(people[1].id);
    await remote('people-feed.changed',{});
    await page.getByRole('heading',{name:'当前城市暂无当地人',exact:true}).waitFor();

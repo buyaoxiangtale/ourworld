@@ -80,11 +80,8 @@ body:has(.app-shell) :is(.sheet-handle){background:var(--ow-line)}
 body:has(.app-shell) :is(.cover,.avatar){background:var(--ow-raised)}
 body:has(.app-shell) :is(.no-image,.avatar.placeholder){background:var(--ow-raised);color:var(--ow-inkMuted)}
 body:has(.app-shell) :is(.profile-render){background:var(--ow-bg);color:var(--ow-ink);--profile-accent:var(--ow-accent)}
-body:has(.app-shell) :is(.profile-identity){text-align:left;padding:0 20px 24px;position:relative;background:transparent;border-radius:0}
 body:has(.app-shell) :is(.profile-portrait){height:320px;overflow:hidden;border-radius:24px;margin-bottom:20px;background:var(--ow-raised)}
 body:has(.app-shell) :is(.profile-portrait .cover){height:100%;width:100%;object-position:50% 35%}
-body:has(.app-shell) :is(.profile-identity h2){font-size:30px;line-height:1.2;margin:0 0 12px;font-weight:600}
-body:has(.app-shell) :is(.profile-identity>p){font-size:15px;color:var(--ow-inkMuted);max-width:none;line-height:1.6;margin:0 0 12px}
 body:has(.app-shell) :is(.identity-badges){justify-content:flex-start;flex-wrap:wrap;font-size:12px;color:var(--ow-inkMuted);gap:12px}
 body:has(.app-shell) :is(.profile-management button){font-size:14px;color:var(--ow-ink);min-height:48px}
 body:has(.app-shell) :is(.profile-welcome){text-align:left;padding:20px}
@@ -121,7 +118,6 @@ body:has(.app-shell) :is(.empty p){font-size:14px;color:var(--ow-inkMuted)}
 .mobile-app.earth-mode:has(.people-overlay,.stories-page) .bottom-nav .active{color:var(--ow-accent)}
 .mobile-app.earth-mode:has(.people-overlay,.stories-page) .bottom-nav .active>span:before{background:var(--ow-raised)}
 body:has(.app-shell) .mobile-app .profile-render{margin:0;padding:20px}
-body:has(.app-shell) .profile-identity{padding:0 0 24px}
 body:has(.app-shell) .modal .profile-render{margin:0;padding:0;background:transparent}
 body:has(.app-shell) .modal-header{border:0}
 body:has(.app-shell) .profile-portrait{width:100%}
@@ -134,7 +130,6 @@ body:has(.app-shell) .thread-person small{font-size:12px;color:var(--ow-inkMuted
 body:has(.app-shell) .message-bubble>p{font-size:16px;line-height:1.6}
 body:has(.app-shell) .message-info{font-size:12px;color:var(--ow-inkFaint)}
 body:has(.app-shell) .message-row.mine .message-info{color:var(--ow-inkFaint)}
-body:has(.app-shell) .profile-identity>p{opacity:1}
 .mobile-app .person-card{max-height:none}
 .mobile-app .person-photo{max-height:none}
 body:has(.app-shell) .identity-badges span{font-size:12px;color:var(--ow-inkMuted);line-height:1.5}
@@ -189,15 +184,16 @@ body:has(.app-shell) .auth-links button{font-size:14px;color:var(--ow-accent);mi
    Gold stays text/icon/border only on navy surfaces; any gold fill pairs with accentInk. */
 body:has(.app-shell) .profile-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
 body:has(.app-shell) .public-profile-shell .profile-chips{margin:0 16px 24px}
-body:has(.app-shell) .profile-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;color:var(--ow-inkMuted);background:var(--ow-raised);border:1px solid transparent;border-radius:16px;padding:7px 11px;max-width:100%}
+body:has(.app-shell) .profile-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;color:var(--ow-ink);background:var(--ow-raised);border:1px solid transparent;border-radius:16px;padding:7px 11px;max-width:100%}
 body:has(.app-shell) .profile-chip svg{color:var(--ow-inkMuted);flex-shrink:0}
-body:has(.app-shell) .profile-chip[data-profile-chip="cities"]{background:var(--ow-upload);color:var(--ow-photoMat)}
-body:has(.app-shell) .profile-chip[data-profile-chip="price"]:not(.is-empty){color:var(--ow-photoMat)}
+body:has(.app-shell) .profile-chip[data-profile-chip="cities"]{background:var(--ow-upload)}
 body:has(.app-shell) .profile-chip:is([data-profile-chip="cities"],[data-profile-chip="education"],[data-profile-chip="price"])>svg:first-child{color:var(--ow-accentEnd)}
 body:has(.app-shell) .profile-chip[data-profile-chip="languages"]>svg:first-child{color:color-mix(in srgb,var(--ow-starSoft) 62%,var(--ow-inkFaint))}
 body:has(.app-shell) .profile-chip[data-profile-chip].is-empty:not([data-profile-chip="price"]){background:var(--ow-surface);color:var(--ow-inkMuted);border:1px dashed var(--ow-controlOutline)}
 body:has(.app-shell) .profile-chip[data-profile-chip].is-empty>svg:last-of-type{color:var(--ow-accent)}
-body:has(.app-shell) button.profile-chip[data-profile-chip]:hover{color:var(--ow-accentHover)}
+@media (hover: hover){
+ body:has(.app-shell) button.profile-chip[data-profile-chip]:hover{color:var(--ow-accentHover)}
+}
 
 body:has(.app-shell) .profile-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body:has(.app-shell) button.profile-chip.is-empty{background:transparent;border:1px dashed color-mix(in srgb,var(--ow-accent) 55%,transparent);color:var(--ow-accent);font-weight:600}

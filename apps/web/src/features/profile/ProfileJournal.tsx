@@ -6,12 +6,12 @@ import {useLoad} from '../../hooks';
 import {formatDate} from '../../i18n';
 import {Button,Cover} from '../../ui';
 
-export function ProfileJourneyStats({stats}:{stats?:ProfileStoryStats}){
+export function ProfileJourneyStats({stats,footprintCount}:{stats?:ProfileStoryStats;footprintCount?:number}){
  const {t,locale}=useApp();
  const language=locale==='zh'?'zh-CN':'en';
  const count=(value:number|undefined)=>value===undefined?'—':value.toLocaleString(language);
  return <dl className="profile-journey-stats" aria-label={t('旅行记录','Travel activity')}>
-  <div><dt>{t('城市足迹','Cities in stories')}</dt><dd>{count(stats?.cityCount)}</dd></div>
+  <div><dt>{t('城市足迹',footprintCount===undefined?'Cities in stories':'Cities visited')}</dt><dd>{count(footprintCount??stats?.cityCount)}</dd></div>
   <div><dt>{t('篇手记','Stories')}</dt><dd>{count(stats?.storyCount)}</dd></div>
  </dl>;
 }

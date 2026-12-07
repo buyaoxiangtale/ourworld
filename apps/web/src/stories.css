@@ -587,6 +587,12 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
   color: var(--ow-inkMuted);
 }
 .story-writing-count[aria-hidden="true"] { visibility: hidden; }
+.story-edit-field-label { flex: none; color: var(--ow-inkMuted); font-size: 12px; font-weight: 600; }
+.story-edit-body-label { border-top: 1px solid var(--ow-line); margin-top: 4px; padding-top: 10px; }
+.story-editor.is-editing .story-writing-body { margin-top: 6px; }
+.story-editor.is-editing .story-photo-thumb, .story-editor.is-editing .story-photo-strip > .story-add-photo:not(:only-child) {
+  flex-basis: clamp(66px, 24%, 82px);
+}
 .story-composer-layer[data-hold-photos] .story-editor-photos { display: none; }
 @container (max-height: 370px) {
   .story-composer-layer[data-writing] .story-editor-photos:has(.story-photo-thumb) { display: none; }
@@ -603,6 +609,7 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
   .story-composer-layer[data-writing] .story-editor-photos { display: none; }
 }
 @container (max-height: 200px) {
+  .story-edit-field-label { display: none; }
   body:has(.app-shell) .story-composer-modal > .modal-header { flex-basis: max(44px,calc(100cqh - 136px)); }
   .story-composer-modal > .modal-body { padding-block: max(4px,calc(100cqh - 188px)) max(4px,calc(100cqh - 194px)); }
   .story-writing { padding-block: max(5px,calc(100cqh - 188px)) max(5px,calc(100cqh - 190px)); }

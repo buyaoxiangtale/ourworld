@@ -389,7 +389,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
    Array.isArray(participantIds)&&participantIds.includes(viewer)?participantIds.find(id=>id!==viewer):
    detail.event==='message.created'?senderId:undefined;
   if(typeof peer!=='string'||peer===viewer)return;
-  if(detail.event==='conversation.list-state'&&state==='removed'){
+  if(state==='removed'&&(detail.event==='conversation.list-state'||detail.event==='friendship.changed')){
    contactIds().delete(peer);
    void load(true);
    return;

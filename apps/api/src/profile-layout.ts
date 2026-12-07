@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
-import { DEFAULT_LAYOUT, BLOCK_TYPES, type ProfileLayout } from '@yotrip/contracts';
+import { DEFAULT_LAYOUT, BLOCK_TYPES, PROFILE_THEMES, profilePhotoKey, type ProfileLayout } from '@yotrip/contracts';
 import { parse, assert, ApiError } from './security.js';
 import { one, query, transaction, emit, type Row } from './db.js';
 import { layoutTasks,mediaUrl } from './infrastructure.js';
@@ -14,14 +14,20 @@ export function omitReviewBlocks(layout:LegacyLayout):ProfileLayout {
  return {...layout,blocks:blocks.length?blocks:DEFAULT_LAYOUT.blocks.slice(0,1)};
 }
 
-const blockSchema=z.object({id:z.string().min(1).max(100),type:z.enum(['reviews',...BLOCK_TYPES] as const),span:z.union([z.literal(1),z.literal(2)]),size:z.enum(['compact','expanded']),title:z.string().max(120).nullish().transform(v=>v??undefined),content:z.string().max(10000).nullish().transform(v=>v??undefined),refs:z.array(z.string().max(2000)).max(50).nullish().transform(v=>v??undefined),prompts:z.array(z.object({question:z.string().min(1).max(120),answer:z.string().min(1).max(500)})).min(1).max(5).nullish().transform(v=>v??undefined)}).strict();
-export const layoutSchema=z.object({schemaVersion:z.literal(1),theme:z.enum(['ocean','forest','nocturne']),accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),blocks:z.array(blockSchema).min(1).max(24)}).strict();
+const blockSchema=z.object({
+ id:z.string().min(1).max(100),type:z.enum(['reviews',...BLOCK_TYPES] as const),span:z.union([z.literal(1),z.literal(2)]),size:z.enum(['compact','expanded']),
+ title:z.string().max(120).nullish().transform(v=>v??undefined),content:z.string().max(10000).nullish().transform(v=>v??undefined),
+ refs:z.array(z.string().max(2000)).max(50).nullish().transform(v=>v??undefined),
+ photoCityIds:z.record(z.string().min(1).max(2000),z.string().min(1).max(100)).refine(ids=>Object.keys(ids).length<=50).optional(),
+ prompts:z.array(z.object({question:z.string().min(1).max(120),answer:z.string().min(1).max(500)})).min(1).max(5).nullish().transform(v=>v??undefined)
+}).strict();
+export const layoutSchema=z.object({schemaVersion:z.literal(1),theme:z.enum(PROFILE_THEMES),accent:z.string().regex(/^#[0-9a-fA-F]{6}$/),blocks:z.array(blockSchema).min(1).max(24)}).strict();
 // Strict Structured Outputs represents optional values as required nullable fields.
 // All renderer-controlled enums are taken from the same shared component contract.
 export const PROFILE_LAYOUT_JSON_SCHEMA={
  type:'object',additionalProperties:false,required:['schemaVersion','theme','accent','blocks'],
  properties:{
-  schemaVersion:{type:'integer',enum:[1]},theme:{type:'string',enum:['ocean','forest','nocturne']},accent:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},
+  schemaVersion:{type:'integer',enum:[1]},theme:{type:'string',enum:PROFILE_THEMES},accent:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},
   blocks:{type:'array',minItems:1,maxItems:24,items:{type:'object',additionalProperties:false,required:['id','type','span','size','title','content','refs','prompts'],properties:{
    id:{type:'string',minLength:1,maxLength:100},type:{type:'string',enum:BLOCK_TYPES},span:{type:'integer',enum:[1,2]},size:{type:'string',enum:['compact','expanded']},
    title:{type:['string','null'],maxLength:120},content:{type:['string','null'],maxLength:10000},refs:{type:['array','null'],maxItems:50,items:{type:'string',maxLength:2000}},
@@ -37,7 +43,11 @@ export function modelResponseFormat(mode:'json'|'json_schema'|'plain'):Record<st
 export function validateLayout(input:unknown):ProfileLayout {
  const value=omitReviewBlocks(parse(layoutSchema,input));
  assert(new Set(value.blocks.map(x=>x.id)).size===value.blocks.length,400,'INVALID_LAYOUT','Block identifiers must be unique');
- for(const b of value.blocks) if(['packages','cities','posts','skills','social'].includes(b.type)) assert(!b.content,400,'INVALID_LAYOUT','Data components must reference actual profile resources');
+ for(const b of value.blocks){
+  if(['packages','cities','posts','skills','social'].includes(b.type)) assert(!b.content,400,'INVALID_LAYOUT','Data components must reference actual profile resources');
+  if(b.photoCityIds) assert(b.type==='gallery'&&!/^(life-puzzle|photo-caption)(-|$)/.test(b.id),
+   400,'INVALID_LAYOUT','Photo cities belong on footprint galleries');
+ }
  return value;
 }
 export async function getDraft(userId:string):Promise<any> {
@@ -48,6 +58,19 @@ export async function getDraft(userId:string):Promise<any> {
 export async function checkReferences(userId:string,layout:ProfileLayout,publishing=false,c?:PoolClient):Promise<void> {
  const read=async(sql:string,values:(string|string[])[])=>c?(await c.query(sql,values)).rows:query(sql,values);
  const lock=c?' FOR SHARE':'';
+ for(const block of layout.blocks){
+  if(!block.photoCityIds)continue;
+  // Older editors can remove or reorder refs without updating the city map.
+  const keys=new Set((block.refs??[]).map(profilePhotoKey));
+  const retained=Object.entries(block.photoCityIds).filter(([key])=>keys.has(key));
+  block.photoCityIds=retained.length?Object.fromEntries(retained):undefined;
+ }
+ const photoCityIds=[...new Set(layout.blocks.flatMap(block=>Object.values(block.photoCityIds??{})))];
+ if(photoCityIds.length){
+  const found=await read("SELECT id FROM places WHERE kind='city' AND id=ANY($1::text[]) ORDER BY id"+lock,[photoCityIds]);
+  assert(found.length===photoCityIds.length,400,'INVALID_REFERENCE','Unknown footprint photo city');
+ }
+ const bindings=new Map<string,string>();
  for(const block of layout.blocks) {
   const refs=block.refs||[];if(!refs.length) continue;
   if(block.type==='gallery') {
@@ -58,6 +81,13 @@ export async function checkReferences(userId:string,layout:ProfileLayout,publish
     if(ref.includes('://')) assert(ref.startsWith(`${config.publicBase}/api/v1/`),400,'INVALID_REFERENCE','Gallery URLs must use this server');
     const [file]=await read("SELECT id FROM files WHERE id=$1 AND user_id=$2 AND purpose='public'"+lock,[id,userId]);
     assert(file,400,'INVALID_REFERENCE','Gallery images must be your public uploads');
+    const key=profilePhotoKey(ref);
+    const cityId=block.photoCityIds&&Object.hasOwn(block.photoCityIds,key)?block.photoCityIds[key]:undefined;
+    if(cityId){
+     const existing=bindings.get(file.id);
+     assert(!existing||existing===cityId,400,'INVALID_LAYOUT','A footprint photo cannot belong to multiple cities');
+     bindings.set(file.id,cityId);
+    }
     normalized.push(mediaUrl(file.id));
    }
    block.refs=normalized;

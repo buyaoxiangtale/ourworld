@@ -25,6 +25,7 @@ uv run yotrip test web profile-public
 uv run yotrip test web profile-guide
 uv run yotrip test web profile-items
 uv run yotrip test web profile-hobbies
+uv run yotrip test web profile-footprints
 uv run yotrip test web profile-package-cities
 uv run yotrip test web profile-sheet-position
 uv run yotrip test web slide-exit
@@ -51,9 +52,11 @@ uv run yotrip test web locale
 
 `profile-items` 验证所在城市、性别、年龄和学校等标签的顺序、年龄范围校验、单项保存与取消，以及城市和语言的全页选择器。`profile-public` 检查旧账号、演示账号、账号类型的位置、空签名、有无手记及年龄的公开显示。
 
+`profile-footprints` 在手机和桌面验证同城照片位置、原图相册、城市手记入口、地图定位和旧照片补选城市。API 集成用例还检查旧版编辑器增删照片后，保留照片的城市绑定。
+
 `profile-guide` 使用测试资料验证签名编辑、认证入口、同意后上传和访客徽章。`profile-sheet-position` 模拟键盘缩放和视口偏移，检查签名、报价等输入面板的位置、主页滚动位置和独立保存。API 集成测试在隔离数据库验证证件访问权限、审核状态、公开服务字段、手记统计和会话偏好。跨设备验收可分别用两个浏览器会话登录同一测试账号，确认手动未读、打开后清除标记、移除后双方列表行为和新消息恢复。
 
-`activity-inbox` 在隔离的本地网页和 API 中创建三个测试账号，验证收藏星标与总数、评论的实时通知、从主页加入和恢复对话。测试覆盖好友申请发送、取消、重发、同意及双方挚友列表实时更新，也检查黑名单按账号隔离、从消息页解除拉黑及互动通知恢复。在运行前将 `ACTIVITY_TEST_WEB_URL` 设为这套环境的本地网页地址，默认使用 `http://127.0.0.1:5192`，并启动后台任务进程。
+`activity-inbox` 在隔离的本地网页和 API 中创建三个测试账号，验证收藏星标与总数、评论的实时通知、从主页加入和恢复对话。测试覆盖好友申请发送、取消、重发、同意、删除挚友及双方列表实时更新，也检查黑名单按账号隔离、从消息页解除拉黑及互动通知恢复。在运行前将 `ACTIVITY_TEST_WEB_URL` 设为这套环境的本地网页地址，默认使用 `http://127.0.0.1:5192`，并启动后台任务进程。
 
 `uv run yotrip test web all` 顺序运行全部网页脚本。含真实服务的脚本需要开发或隔离测试环境，同时设置 `YOTRIP_WEB_URL` 和 `ACTIVITY_TEST_WEB_URL`。
 

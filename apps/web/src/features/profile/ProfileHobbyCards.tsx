@@ -1,69 +1,62 @@
-import {useState,type KeyboardEvent} from 'react';
-import {Pencil} from 'lucide-react';
+import {Images,Pencil} from 'lucide-react';
 import type {ProfileLayout} from '@yotrip/contracts';
 import {API_BASE} from '../../api';
 import {useApp} from '../../context';
+import {Cover} from '../../ui';
 import {groupSelectedHobbies,hobbyKey,hobbyLabel,readHobbyDetails} from './profile-hobbies';
 
-type HobbyPhoto={id:string;label:string};
-
-function scrollBySlide(event:KeyboardEvent<HTMLDivElement>,axis:'x'|'y'){
- if(event.target!==event.currentTarget)return;
- const keys=axis==='x'?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown'];
- const direction=keys.indexOf(event.key);
- if(direction<0)return;
- const track=event.currentTarget;
- event.preventDefault();
- const nextCard=track.children[1] as HTMLElement|undefined;
- const stride=axis==='x'?(nextCard?.offsetLeft??track.clientWidth):track.clientHeight;
- const distance=(direction===0?-1:1)*stride;
- const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
- track.scrollBy(axis==='x'?{left:distance,behavior}:{top:distance,behavior});
-}
-
-function HobbyGallery({photos,label}:{photos:HobbyPhoto[];label:string}){
- const {t}=useApp();
- const [active,setActive]=useState(0);
- const multiple=photos.length>1;
- return <div className="profile-hobby-media">
-  <div className="profile-hobby-card-photos" data-multiple={multiple} tabIndex={multiple?0:undefined}
-   role={multiple?'group':undefined} aria-label={multiple?label:undefined}
-   onKeyDown={event=>scrollBySlide(event,'y')}
-   onScroll={event=>{
-    const track=event.currentTarget;
-    setActive(Math.min(photos.length-1,Math.round(track.scrollTop/track.clientHeight)));
-   }}>
-   {photos.map(({id,label})=><img key={id} src={`${API_BASE}/media/${encodeURIComponent(id)}`} alt={label} loading="lazy" draggable={false}/>)}
-  </div>
-  {multiple&&<div className="profile-hobby-photo-position" data-dense={photos.length>12} role="status" aria-label={t(`第 ${active+1} 张，共 ${photos.length} 张`,`Photo ${active+1} of ${photos.length}`)}>
-   {photos.map(({id},index)=><span key={id} aria-hidden="true" data-active={index===active}/>)}
-  </div>}
- </div>;
-}
-
-export function ProfileHobbyCards({userId,tags,layout,onEdit,headingId,heading}:{userId:string;tags:string[];layout?:ProfileLayout|null;onEdit?:()=>void;headingId:string;heading:string}){
+export function ProfileHobbyCards({userId,tags,layout,onEdit,onPreview,headingId,heading}:{
+ userId:string;
+ tags:string[];
+ layout?:ProfileLayout|null;
+ onEdit?:(trigger:HTMLButtonElement)=>void;
+ onPreview:(index:number,trigger:HTMLButtonElement,photos:string[],label:string,photoLabels:string[])=>void;
+ headingId:string;
+ heading:string;
+}){
  const {t,locale}=useApp();
  const groups=groupSelectedHobbies(tags);
  const {photos:savedPhotos,intros}=readHobbyDetails(layout);
- const editButton=onEdit&&<button type="button" className="profile-hobby-card-edit owner-interest-card" onClick={onEdit} aria-label={t('编辑爱好','Edit hobbies')}><Pencil size={17}/></button>;
  return <>
-  <div className="owner-section-heading profile-hobby-heading"><h2 id={headingId}>{heading}</h2>{editButton}</div>
-  {groups.length>0&&<div className="profile-hobby-cards" role="group" tabIndex={groups.length>2?0:undefined}
-   aria-label={t('爱好分类卡片','Hobby category cards')} onKeyDown={event=>scrollBySlide(event,'x')}>
+  <div className="owner-section-heading profile-hobby-heading">
+   <h2 id={headingId}>{heading}</h2>
+   {onEdit&&<button type="button" className="profile-hobby-card-edit owner-interest-card" aria-haspopup="dialog"
+    onClick={event=>onEdit(event.currentTarget)} aria-label={t('编辑爱好','Edit hobbies')}>
+    <Pencil size={16} aria-hidden="true"/>{t('编辑','Edit')}
+   </button>}
+  </div>
+  {groups.length>0?<div className="profile-hobby-cards">
    {groups.map(group=>{
     const photos=[...new Map(group.items.flatMap(({value})=>
-     (savedPhotos.get(hobbyKey(value))??[]).map(id=>[id,{id,label:hobbyLabel(value,locale,userId)}] as const)
-    )).values()];
+     (savedPhotos.get(hobbyKey(value))??[]).map(id=>[id,hobbyLabel(value,locale,userId)] as const)
+    ))];
     const intro=intros.get(group.id);
-    return <article className="profile-hobby-card" key={group.id} data-hobby-category={group.id} aria-label={group[locale]}>
-     {photos.length>0?<HobbyGallery key={photos.map(photo=>photo.id).join(',')} photos={photos} label={t(`${group[locale]}图片，上下滑动切换`,`${group[locale]} photos, swipe vertically to browse`)}/>
-      :<div className="profile-hobby-media profile-hobby-card-emojis" aria-hidden="true">{group.items.slice(0,3).map(({value,hobby})=><span key={value}>{hobby?.emoji||'✨'}</span>)}</div>}
+    const title=group[locale];
+    const albumName=t(`${title}照片`,`${title} photos`);
+    const open=(index:number,trigger:HTMLButtonElement)=>onPreview(index,trigger,
+     photos.map(([id])=>`${API_BASE}/media/${encodeURIComponent(id)}`),albumName,photos.map(([,label])=>label));
+    return <article className="profile-hobby-card" key={group.id} data-hobby-category={group.id} aria-label={title}>
+     <span className="profile-hobby-category-mark" aria-hidden="true">{group.items[0].hobby?.emoji||'✨'}</span>
      <div className="profile-hobby-card-copy">
+      <h3>{title}</h3>
       <ul className="profile-hobby-card-tags">{group.items.map(({value})=><li key={value}>{hobbyLabel(value,locale,userId)}</li>)}</ul>
       {intro&&<p className="profile-hobby-card-intro">{intro}</p>}
+      {!!photos.length&&<div className="profile-hobby-card-photos">
+       {photos.slice(0,3).map(([id,label],index)=>{
+        const original=`${API_BASE}/media/${encodeURIComponent(id)}`;
+        return <button key={id} type="button" aria-haspopup="dialog"
+         aria-label={t(`查看${label}照片 ${index+1}`,`View ${label} photo ${index+1}`)} onClick={event=>open(index,event.currentTarget)}>
+         <Cover src={original} thumbnail={original+'?preview=cover'} alt=""/>
+        </button>;
+       })}
+       {photos.length>3&&<button type="button" className="profile-hobby-more-photos" aria-haspopup="dialog"
+        aria-label={t(`查看全部 ${photos.length} 张${albumName}`,`View all ${photos.length} ${albumName}`)} onClick={event=>open(3,event.currentTarget)}>
+        <Images size={15} aria-hidden="true"/><span>+{photos.length-3}</span>
+       </button>}
+      </div>}
      </div>
     </article>;
    })}
-  </div>}
+  </div>:<p className="profile-hobby-empty">{t('还没有添加爱好','No hobbies added yet')}</p>}
  </>;
 }

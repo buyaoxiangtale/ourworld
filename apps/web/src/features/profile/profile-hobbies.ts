@@ -5,35 +5,138 @@ export interface Hobby {id:string;emoji:string;zh:string;en:string;aliases:strin
 interface HobbyGroup {id:string;zh:string;en:string;preview:number;items:Hobby[]}
 const group=(id:string,zh:string,en:string,items:HobbyTuple[],preview=6):HobbyGroup=>({id,zh,en,preview,items:items.map(([id,emoji,zh,en,aliases=[]])=>({id,emoji,zh,en,aliases}))});
 export const HOBBY_LIMIT=10;
-export const HOBBY_GROUPS:HobbyGroup[]=[
- group('values','价值公益','Values & causes',[
-  ['development','🧑‍🤝‍🧑','社会性发展','Social development'],['equality','⚖️','平等','Equality'],['politics','🏛️','政治','Politics'],['activism','✊','行动主义','Activism'],['human-rights','⚖️','人权','Human rights'],['mental-health','🧠','心理健康意识','Mental health awareness'],['volunteering','🤝','志愿服务','Volunteering'],['environment','🌱','环境保护','Environment'],['animal-welfare','🐾','动物保护','Animal welfare'],['community','🏘️','社区活动','Community activities'],
- ]),
- group('wellbeing','健康生活','Wellbeing',[
-  ['self-love','💖','自爱','Self-love'],['new-things','🦋','尝试新事物','Trying new things'],['tarot','🔮','塔罗牌','Tarot'],['spa','🕯️','水疗','Spa'],['self-care','🌼','自我照顾','Self-care'],['meditation','🧘','冥想','Meditation'],['skincare','🧴','护肤','Skincare'],['yoga','🧘‍♀️','瑜伽','Yoga'],['pilates','🤸','普拉提','Pilates'],['slow-living','🌿','慢生活','Slow living'],
- ],7),
- group('going-out','外出游玩','Going out',[
-  ['escape-rooms','🔑','密室逃脱','Escape rooms'],['bars','🍺','酒吧','Bars'],['museums','🏛️','博物馆','Museums'],['thrifting','👜','淘二手货','Thrifting'],['parties','🕺','跳舞派对','Dance parties'],['drive-in','🚗','汽车影院','Drive-in cinema'],['concerts','🎵','演唱会','Concerts'],['stand-up','🎤','脱口秀','Stand-up comedy'],['exhibitions','🖼️','看展','Exhibitions'],['theme-parks','🎡','游乐园','Theme parks'],
- ]),
+// Existing IDs and category membership also identify saved photos and introductions.
+const allHobbyGroups=[
  group('travel','旅行户外','Travel & outdoors',[
-  ['city-walks','🚶','城市漫步','City walks',['城市漫步 City walks','City walking']],['hiking','🥾','徒步','Hiking'],['camping','🏕️','露营','Camping'],['road-trips','🚙','自驾旅行','Road trips'],['beaches','🏖️','海边','Beaches'],['diving','🤿','潜水','Diving'],['cycling','🚲','骑行','Cycling'],['climbing','🧗','攀岩','Climbing'],['skiing','⛷️','滑雪','Skiing'],['birdwatching','🦜','观鸟','Birdwatching'],['travel','🌍','旅行','Travel'],['surfing','🏄','冲浪','Surfing'],
+  ['city-walks','🚶','城市漫步','City walks',['Citywalk','散步','City walking']],
+  ['hiking','🥾','徒步','Hiking',['爬山','登山']],
+  ['camping','🏕️','露营','Camping'],
+  ['road-trips','🚙','自驾旅行','Road trips',['自驾']],
+  ['beaches','🏖️','海边','Beaches',['看海','海滩']],
+  ['cycling','🚲','骑行','Cycling',['骑车']],
+  ['sunrise-sunset','🌅','看日出日落','Sunrise & sunset',['日出','日落','夕阳']],
+  ['rail-travel','🚆','火车旅行','Train travel',['坐火车','Rail travel']],
+  ['travel','🌍','旅行','Travel',['旅游']],
+  ['diving','🤿','潜水','Diving'],
+  ['climbing','🧗','攀岩','Climbing'],
+  ['skiing','⛷️','滑雪','Skiing'],
+  ['birdwatching','🦜','观鸟','Birdwatching'],
+  ['surfing','🏄','冲浪','Surfing'],
  ]),
  group('food','美食饮品','Food & drink',[
-  ['coffee','☕','咖啡','Coffee'],['cooking','🍳','烹饪','Cooking'],['baking','🥐','烘焙','Baking'],['food-spots','🍜','美食探店','Food spots'],['tea','🍵','茶','Tea'],['wine','🍷','葡萄酒','Wine'],['desserts','🍰','甜品','Desserts'],['street-food','🥟','街头美食','Street food'],['vegetarian','🥗','素食','Vegetarian food'],['seafood','🦐','海鲜','Seafood'],
+  ['food-spots','🍜','美食探店','Food spots'],
+  ['coffee','☕','咖啡','Coffee',['咖啡馆']],
+  ['cooking','🍳','烹饪','Cooking',['做饭','下厨']],
+  ['baking','🥐','烘焙','Baking'],
+  ['tea','🍵','茶','Tea',['喝茶','品茶']],
+  ['street-food','🥟','街头美食','Street food',['小吃']],
+  ['desserts','🍰','甜品','Desserts',['甜点']],
+  ['barbecue','🍢','烧烤','Barbecue',['烤肉','BBQ']],
+  ['wine','🍷','葡萄酒','Wine',['红酒']],
+  ['vegetarian','🥗','素食','Vegetarian food'],
+  ['seafood','🦐','海鲜','Seafood'],
  ]),
  group('arts','文化艺术','Arts & culture',[
-  ['photography','📷','摄影','Photography',['摄影 Photography']],['music','🎧','音乐','Music'],['films','🎬','电影','Films',['Movies']],['reading','📚','阅读','Reading'],['painting','🎨','绘画','Painting'],['dance','💃','舞蹈','Dance'],['crafts','🧶','手工','Crafts'],['writing','✍️','写作','Writing'],['architecture','🏛️','建筑','Architecture'],['design','✏️','设计','Design'],['anime','🌸','动漫','Anime'],['history','📜','历史','History'],
+  ['photography','📷','摄影','Photography',['拍照']],
+  ['music','🎧','音乐','Music',['听歌']],
+  ['films','🎬','电影','Films',['Movies']],
+  ['reading','📚','阅读','Reading',['看书']],
+  ['painting','🎨','绘画','Painting',['画画']],
+  ['crafts','🧶','手工','Crafts'],
+  ['musical-instruments','🎸','乐器演奏','Playing instruments',['乐器','弹琴','Playing music']],
+  ['dance','💃','舞蹈','Dance',['跳舞']],
+  ['writing','✍️','写作','Writing'],
+  ['architecture','🏛️','建筑','Architecture'],
+  ['design','✏️','设计','Design'],
+  ['anime','🌸','动漫','Anime'],
+  ['history','📜','历史','History'],
  ]),
  group('sports','运动健身','Sports & fitness',[
-  ['running','🏃','跑步','Running'],['fitness','🏋️','健身','Fitness'],['swimming','🏊','游泳','Swimming'],['basketball','🏀','篮球','Basketball'],['football','⚽','足球','Football',['Soccer']],['tennis','🎾','网球','Tennis'],['badminton','🏸','羽毛球','Badminton'],['table-tennis','🏓','乒乓球','Table tennis'],['boxing','🥊','拳击','Boxing'],['skating','🛼','轮滑','Skating'],
+  ['running','🏃','跑步','Running',['慢跑','Jogging']],
+  ['fitness','🏋️','健身','Fitness',['力量训练','Gym']],
+  ['swimming','🏊','游泳','Swimming'],
+  ['badminton','🏸','羽毛球','Badminton'],
+  ['basketball','🏀','篮球','Basketball'],
+  ['football','⚽','足球','Football',['Soccer']],
+  ['tennis','🎾','网球','Tennis'],
+  ['table-tennis','🏓','乒乓球','Table tennis'],
+  ['volleyball','🏐','排球','Volleyball'],
+  ['boxing','🥊','拳击','Boxing'],
+  ['skating','🛼','轮滑','Skating'],
+ ]),
+ group('going-out','城市休闲','Things to do',[
+  ['museums','🏛️','博物馆','Museums'],
+  ['exhibitions','🖼️','看展','Exhibitions',['展览']],
+  ['markets','🧺','逛市集','Visiting markets',['集市','跳蚤市场','Flea markets']],
+  ['concerts','🎵','演唱会','Concerts',['音乐节','Live music']],
+  ['theme-parks','🎡','游乐园','Theme parks'],
+  ['karaoke','🎙️','唱歌','Karaoke',['KTV']],
+  ['stand-up','🎤','脱口秀','Stand-up comedy'],
+  ['thrifting','👜','淘二手货','Thrifting',['古着','二手店']],
+  ['escape-rooms','🔑','密室逃脱','Escape rooms'],
+  ['bars','🍺','酒吧','Bars'],
+  ['parties','🕺','跳舞派对','Dance parties'],
+  ['drive-in','🚗','汽车影院','Drive-in cinema'],
  ]),
  group('everyday','日常兴趣','Everyday interests',[
-  ['gaming','🎮','游戏','Gaming'],['board-games','🎲','桌游','Board games'],['technology','💻','科技','Technology'],['coding','⌨️','编程','Coding'],['podcasts','🎙️','播客','Podcasts'],['gardening','🪴','园艺','Gardening'],['pets','🐱','宠物','Pets'],['collecting','🎟️','收藏','Collecting'],['shopping','🛍️','购物','Shopping'],['languages','🗣️','学语言','Learning languages'],
+  ['pets','🐱','宠物','Pets',['养猫','养狗']],
+  ['gaming','🎮','游戏','Gaming',['电子游戏','Video games']],
+  ['board-games','🎲','桌游','Board games'],
+  ['gardening','🪴','园艺','Gardening',['种花','养植物']],
+  ['podcasts','🎙️','播客','Podcasts'],
+  ['languages','🗣️','学语言','Learning languages'],
+  ['puzzles','🧩','拼图','Jigsaw puzzles'],
+  ['journaling','📔','手帐','Journaling',['手账','日记']],
+  ['collecting','🎟️','收藏','Collecting'],
+  ['shopping','🛍️','购物','Shopping'],
+  ['technology','💻','科技','Technology'],
+  ['coding','⌨️','编程','Coding'],
+ ]),
+ group('wellbeing','身心放松','Relaxation',[
+  ['yoga','🧘‍♀️','瑜伽','Yoga'],
+  ['meditation','🧘','冥想','Meditation'],
+  ['pilates','🤸','普拉提','Pilates'],
+  ['spa','🕯️','水疗','Spa'],
+  ['skincare','🧴','护肤','Skincare'],
+  ['slow-living','🌿','慢生活','Slow living'],
+  ['tarot','🔮','塔罗牌','Tarot'],
+  ['self-love','💖','自爱','Self-love'],
+  ['new-things','🦋','尝试新事物','Trying new things'],
+  ['self-care','🌼','自我照顾','Self-care'],
+ ]),
+ group('values','公益社区','Community & volunteering',[
+  ['volunteering','🤝','志愿服务','Volunteering',['做义工','志愿者']],
+  ['community','🏘️','社区活动','Community activities'],
+  ['environment','🌱','环境保护','Environment',['环保']],
+  ['animal-welfare','🐾','动物保护','Animal welfare'],
+  ['development','🧑‍🤝‍🧑','社会性发展','Social development'],
+  ['equality','⚖️','平等','Equality'],
+  ['politics','🏛️','政治','Politics'],
+  ['activism','✊','行动主义','Activism'],
+  ['human-rights','⚖️','人权','Human rights'],
+  ['mental-health','🧠','心理健康意识','Mental health awareness'],
  ]),
 ];
+const retiredHobbyIds=new Set([
+ 'development','equality','politics','activism','human-rights','mental-health','self-love','new-things','self-care',
+]);
+export const HOBBY_GROUPS=allHobbyGroups.map(group=>({...group,items:group.items.filter(item=>!retiredHobbyIds.has(item.id))}));
 export const normalizeHobby=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().replace(/\s+/g,' ').trim();
-const byAlias=new Map(HOBBY_GROUPS.flatMap(group=>group.items).flatMap(item=>[item.zh,item.en,`${item.zh} ${item.en}`,...item.aliases].map(alias=>[normalizeHobby(alias),item] as const)));
+const allHobbies=allHobbyGroups.flatMap(group=>group.items);
+const allHobbyIds=new Set(allHobbies.map(item=>item.id));
+// Search keywords can be broader than the aliases used to identify saved interests.
+const savedAliases:Record<string,string[]>={
+ 'city-walks':['City walking'],
+ films:['Movies'],
+ football:['Soccer'],
+};
+const byAlias=new Map(allHobbies.flatMap(item=>[item.zh,item.en,`${item.zh} ${item.en}`,...savedAliases[item.id]??[]]
+ .map(alias=>[normalizeHobby(alias),item] as const)));
 export const findHobby=(value:string)=>byAlias.get(normalizeHobby(value));
+export function isSelectableHobby(value:string){
+ const hobby=findHobby(value);
+ return !!hobby&&!retiredHobbyIds.has(hobby.id);
+}
 export function hobbyLabel(value:string,locale:'zh'|'en',userId?:string){
  // Seeded city locals store each interest as a Chinese and English pair.
  if(userId?.startsWith('city-local-')){
@@ -69,7 +172,11 @@ export function readHobbyDetails(layout?:ProfileLayout|null){
     const ids=(Array.isArray(value)?value:[value]).filter(
      (id):id is string=>typeof id==='string'&&/^[a-z0-9-]+$/i.test(id)
     );
-    if(ids.length)photos.set(key,[...new Set(ids)]);
+    if(ids.length){
+     // A saved custom label can become a catalogue hobby later.
+     const photoKey=allHobbyIds.has(key)?key:hobbyKey(key);
+     photos.set(photoKey,[...new Set([...(photos.get(photoKey)??[]),...ids])]);
+    }
    }catch{continue;}
   }
  }
@@ -109,7 +216,7 @@ export function groupSelectedHobbies(values:string[]){
   const hobby=findHobby(value),key=hobby?.id||normalizeHobby(value);
   if(!key||seen.has(key))continue;
   seen.add(key);
-  const category=HOBBY_GROUPS.find(group=>group.items.some(item=>item.id===hobby?.id))||{id:'other',zh:'其他爱好',en:'Other interests'};
+  const category=allHobbyGroups.find(group=>group.items.some(item=>item.id===hobby?.id))||{id:'other',zh:'其他爱好',en:'Other interests'};
   if(!groups.has(category.id))groups.set(category.id,{id:category.id,zh:category.zh,en:category.en,items:[]});
   groups.get(category.id)!.items.push({value,hobby});
  }

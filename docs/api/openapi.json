@@ -1277,7 +1277,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/ConversationMember"
+                        "$ref": "#/components/schemas/Friend"
                       }
                     }
                   },
@@ -1315,6 +1315,169 @@
           },
           "503": {
             "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/me/friends/{friendshipId}": {
+      "delete": {
+        "operationId": "DELETE_me_friends_friendshipId",
+        "tags": [
+          "me"
+        ],
+        "summary": "DELETE /me/friends/:friendshipId",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "friendshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/me/footprint-cities": {
+      "put": {
+        "operationId": "PUT_me_footprint_cities",
+        "tags": [
+          "me"
+        ],
+        "summary": "PUT /me/footprint-cities",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cityIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "Opaque resource identifier"
+                      },
+                      "maxItems": 50
+                    }
+                  },
+                  "required": [
+                    "cityIds"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cityIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "description": "Opaque resource identifier"
+                    },
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "cityIds"
+                ]
+              }
+            }
           }
         }
       }
@@ -1929,6 +2092,63 @@
                         "cityCount"
                       ]
                     },
+                    "footprints": {
+                      "type": "object",
+                      "properties": {
+                        "photoCityBinding": {
+                          "const": true
+                        },
+                        "cities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "city": {
+                                "$ref": "#/components/schemas/Place"
+                              },
+                              "countryName": {
+                                "type": "object",
+                                "properties": {
+                                  "zh": {
+                                    "type": "string"
+                                  },
+                                  "en": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "zh",
+                                  "en"
+                                ]
+                              },
+                              "storyCount": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "cover": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "city",
+                              "countryName",
+                              "storyCount"
+                            ]
+                          }
+                        },
+                        "manualCityIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "description": "Opaque resource identifier"
+                          },
+                          "description": "Selected footprint cities, included only for the profile owner"
+                        }
+                      },
+                      "required": [
+                        "cities"
+                      ]
+                    },
                     "hasDirectConversation": {
                       "type": "boolean",
                       "description": "Whether the signed-in viewer and this profile owner already share a private conversation"
@@ -1948,7 +2168,8 @@
                     "packages",
                     "posts",
                     "places",
-                    "storyStats"
+                    "storyStats",
+                    "footprints"
                   ]
                 }
               }
@@ -7576,6 +7797,15 @@
               "type": "string"
             }
           },
+          "photoCityIds": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "description": "Opaque resource identifier"
+            },
+            "maxProperties": 50,
+            "description": "Catalogue city IDs keyed by each footprint photo upload ID"
+          },
           "prompts": {
             "type": "array",
             "items": {
@@ -7757,6 +7987,31 @@
           "id",
           "name",
           "avatar"
+        ]
+      },
+      "Friend": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "name": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "friendshipId": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "avatar",
+          "friendshipId"
         ]
       },
       "ActivityItem": {

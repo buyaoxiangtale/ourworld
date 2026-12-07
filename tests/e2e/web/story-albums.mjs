@@ -813,6 +813,12 @@ async function exercise(width,height,mobile){
   await editStory.scrollIntoViewIfNeeded();
   const beforeEditing=await readerBody.evaluate(el=>el.scrollTop);
   await editStory.click();
+  await expect(composer.getByLabel('标题',{exact:true})).toBeEditable();
+  await expect(composer.getByLabel('正文',{exact:true})).toBeEditable();
+  await expect(composer.getByRole('button',{name:'手记城市 上海'})).toBeVisible();
+  assert(await composer.locator('.story-editor-photos').evaluate(photos=>
+   photos.getBoundingClientRect().top>=photos.previousElementSibling.getBoundingClientRect().bottom),
+   'The edit page places story photos below the writing fields');
   await composer.getByRole('button',{name:'关闭'}).click();
   await expect(detail).toBeVisible();
   assert.deepEqual(await readerBody.evaluate(el=>({connected:el.isConnected,scroll:el.scrollTop})),

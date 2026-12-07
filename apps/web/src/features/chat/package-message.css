@@ -1,9 +1,12 @@
 body:has(.app-shell) .mobile-app .message-row .message-bubble.package-message-bubble{
- width:268px;max-width:100%;padding:10px 12px 12px;
+ width:268px;max-width:100%;padding:0;
  border:1px solid var(--ow-line);background:var(--ow-raised);color:var(--ow-ink)
 }
-.package-message-card{display:grid;gap:8px}
+.package-message-card{display:grid;gap:8px;width:100%;min-width:0;padding:10px 12px 12px;border-radius:inherit;text-align:start}
+.package-message-card:hover{background:color-mix(in srgb,var(--ow-accent) 7%,transparent)}
 .package-message-label{display:flex;align-items:center;gap:6px;color:var(--ow-accent);font-size:12px;line-height:1.4}
+.package-message-label>svg{flex:none}
+.package-message-chevron{margin-inline-start:auto;color:var(--ow-inkMuted)}
 .package-message-summary{display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:10px}
 .package-message-cover{display:block;width:60px;height:60px;overflow:hidden;border-radius:9px}
 .package-message-cover>.cover{width:100%;height:100%;min-height:0;border-radius:inherit}
@@ -18,3 +21,20 @@ body:has(.app-shell) .mobile-app .message-row .message-bubble.package-message-bu
 .package-message-cities{display:flex;align-items:center;gap:4px;min-width:0;color:var(--ow-inkMuted);font-size:12px;line-height:1.4}
 .package-message-cities>svg{flex:none}
 .package-message-cities>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.package-message-details-content{display:grid;gap:14px;min-width:0;overflow-wrap:anywhere}
+.package-message-details-content>.cover{
+ width:100%;height:auto;min-height:0;aspect-ratio:16/9;object-fit:contain;border-radius:12px;background:var(--ow-surface)
+}
+.package-message-details-content>.no-image{display:grid;place-items:center}
+.package-message-details-content :is(h3,h4,p,dl,dd){margin:0}
+.package-message-details-content h3{font-size:20px;line-height:1.3}
+.package-message-details-facts{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));
+ gap:12px;padding:12px;border:1px solid var(--ow-line);border-radius:12px;background:var(--ow-surface)
+}
+.package-message-details-facts dt{margin-bottom:3px;color:var(--ow-inkMuted);font-size:12px}
+.package-message-details-facts dd{font-size:14px;line-height:1.45}
+.package-message-details-description{display:grid;gap:6px}
+.package-message-details-description h4{font-size:14px;font-weight:650}
+.package-message-details-description p{white-space:pre-wrap;line-height:1.6}

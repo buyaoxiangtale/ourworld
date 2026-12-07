@@ -7,7 +7,7 @@ try{
  const user={id:'guide-fixture',name:'林予',signature:'跟我一起慢慢看城市。',bio:'I keep notes about old streets.',
   bioTranslations:{zh:'长期记录街区的故事。'},avatar:'',verified:true,
   providerStatus:'none',guideVerified:false,role:'user',accountType:'individual',tags:['摄影'],cityIds:['city-beijing'],
-  languages:['中文','English'],experienceYears:5,priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
+  languages:['中文','English'],experienceYears:5,priceRange:{min:80,max:120,currency:'CNY',unit:'day'},quote:'城市导览'};
  const city={id:'city-beijing',kind:'city',country:'China',name:{zh:'北京',en:'Beijing'}};
  const post={id:'fixture-post',userId:user.id,author:user,cityId:city.id,title:'北京手记',body:'一段旅程',images:[],likes:0,liked:false,createdAt:'2026-12-02T00:00:00Z'};
  const experience={id:'published-package',userId:user.id,title:'胡同半日漫步',description:'沿着胡同了解北京街区。',
@@ -86,6 +86,15 @@ try{
   await expect(region.getByText('CNY 120 / 半日',{exact:true})).toBeVisible();
   await expect(region.getByText('北京',{exact:true})).toBeVisible();
  }
+ async function expectProfileChipColors(profile){
+  const chips=profile.locator('[data-profile-chip]:not(.is-empty)>span');
+  await expect(chips).toHaveCount(4);
+  const {colors,ink}=await chips.evaluateAll(labels=>({
+   colors:labels.map(label=>getComputedStyle(label).color),
+   ink:getComputedStyle(labels[0].closest('.profile-content')).color,
+  }));
+  assert.ok(colors.every(color=>color===ink),'populated profile labels share the profile text color');
+ }
  const profileCopy=pageContent=>pageContent.locator('.profile-content').evaluate(content=>{
   const text=selector=>Array.from(content.querySelectorAll(selector),element=>element.textContent.trim());
   return {
@@ -132,6 +141,8 @@ try{
  await page.reload();
  await expect(owner.locator('.owner-avatar img')).toHaveAttribute('src',user.avatar);
  await expectPublicPackages(owner);
+ await expect(owner.getByRole('button',{name:'编辑服务套餐',exact:true})).toHaveCount(0);
+ await expectProfileChipColors(owner);
  const {sections:ownerSections,...savedPreview}=await profileCopy(owner);
  assert.deepEqual(ownerSections,['关于我','服务套餐','我的足迹','我的爱好','最新手记']);
  assert.equal(savedPreview.identity[0],'一条新签名');
@@ -140,6 +151,8 @@ try{
  await expect(owner.getByRole('button',{name:'翻译成中文'})).toHaveCount(0);
  await openVisitor('专业向导');
  await expectPublicPackages(visitor);
+ await expect(visitor.getByRole('button',{name:'编辑服务套餐',exact:true})).toHaveCount(0);
+ await expectProfileChipColors(visitor);
  const {sections:visitorSections,...visitorCopy}=await profileCopy(visitor);
  assert.deepEqual(visitorSections,['个人简介','服务套餐','旅行足迹','兴趣爱好','最新手记']);
  assert.deepEqual(visitorCopy,savedPreview,'the saved owner preview matches the visitor profile');
@@ -155,6 +168,8 @@ try{
  await expect(owner.locator('[data-profile-chip="years"]')).toHaveCount(0);
  await owner.getByRole('button',{name:'编辑主页',exact:true}).click();
  await expectEditedAccount('专业向导');
+ await expect(servicePackages(owner).getByRole('button',{name:'编辑服务套餐',exact:true})).toBeVisible();
+ await expectProfileChipColors(owner);
  await expect(owner.locator('[data-profile-chip="years"]')).toHaveCount(0);
  await row.getByRole('button',{name:'专业向导',exact:true}).click();
  await expect(guide).toBeVisible();
@@ -166,6 +181,7 @@ try{
  await expect(owner.getByText('旅行者',{exact:true})).toBeVisible();
  await expect(owner.locator('[data-profile-chip="years"],[data-profile-chip="price"],[data-profile-chip="quote"]')).toHaveCount(0);
  await expect(owner.getByRole('button',{name:'我的服务套餐',exact:true})).toHaveCount(0);
+ await expect(servicePackages(owner)).toHaveCount(0);
  await expect(owner.locator('[data-profile-chip="cities"],[data-profile-chip="languages"]')).toHaveCount(2);
  await page.setViewportSize({width:320,height:780});
  await expectEditedAccount('旅行者');
@@ -196,6 +212,7 @@ try{
  await page.locator('[data-tab="profile"]').click();
  await owner.getByRole('button',{name:'编辑主页',exact:true}).click();
  await expectEditedAccount('认证旅行社');
+ await expect(servicePackages(owner).getByRole('button',{name:'编辑服务套餐',exact:true})).toBeVisible();
  await expect(owner.locator('[data-profile-chip="price"],[data-profile-chip="quote"]')).toHaveCount(2);
  await expect(owner.locator('[data-profile-chip="years"]')).toHaveCount(0);
  user.accountType='demo';
@@ -203,6 +220,7 @@ try{
  await expect(owner.getByText('演示账号',{exact:true})).toBeVisible();
  await owner.getByRole('button',{name:'编辑主页',exact:true}).click();
  await expectEditedAccount('演示账号');
+ await expect(servicePackages(owner)).toHaveCount(0);
  await expect(owner.getByRole('button',{name:/认证向导|旅行社资质认证/})).toHaveCount(0);
  await openVisitor('演示账号');
  await expect(servicePackages(visitor)).toHaveCount(0);

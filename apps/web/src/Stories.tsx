@@ -12,7 +12,7 @@ import { SlidePresence } from './SlidePresence';
 import { StoryText, CommentText } from './features/stories/StoryText';
 import { groupStoryComments } from './features/stories/comment-threads';
 import './stories.css';
-type StoriesProps={city?:Place;onClose?:()=>void;userId?:string;initialStory?:Post;active?:boolean;savedJournal?:boolean;
+type StoriesProps={city?:Place;profileCity?:Place;onClose?:()=>void;userId?:string;initialStory?:Post;active?:boolean;savedJournal?:boolean;
  profileJournal?:{name:string;onOpenProfile:(id:string)=>void}};
 
 function useStoryLikes(updatePost:(post:Post,update:(post:Post)=>Post)=>void){
@@ -51,7 +51,7 @@ export function ActivityStoryReader({postId,commentId,onClose}:{postId:string;co
   onClose={onClose} onPostLoaded={setPost} onReload={()=>{}} onPostRemoved={onClose}/>;
 }
 
-export function Stories({city,onClose,userId,initialStory,active=true,savedJournal=false,profileJournal}:StoriesProps){
+export function Stories({city,profileCity,onClose,userId,initialStory,active=true,savedJournal=false,profileJournal}:StoriesProps){
  const {t,locale,user,requireAuth}=useApp();
  const community=!onClose&&!city&&!userId&&!savedJournal;
  const ownJournal=!!userId&&userId===user?.id;
@@ -65,12 +65,13 @@ export function Stories({city,onClose,userId,initialStory,active=true,savedJourn
  };
  const openComposer=()=>{if(requireAuth(()=>setCompose(true)))setCompose(true);};
  const composeLabel=t('写手记','Write a story');
- const title=profileJournal?t(`${profileJournal.name}的手记`,`${profileJournal.name}’s stories`):
+ const storyCity=profileCity??city;
+ const title=profileCity?t(`${profileCity.name[locale]}的手记`,`Stories in ${profileCity.name[locale]}`):profileJournal?t(`${profileJournal.name}的手记`,`${profileJournal.name}’s stories`):
   savedJournal?t('我收藏的手记','My saved stories'):community?t('社区','Community'):city?t('城市手记','City stories'):ownJournal?t('我发布的手记','My published stories'):t('旅行手记','Travel journal');
  return <section className={`stories-page paper-page${community?' community-feed':''}`}>
   <PageHeader title={title} back={onClose}
    subtitle={city&&<span className="story-location"><MapPin size={14} aria-hidden="true"/>{city.name[locale]}</span>}
-   actions={!savedJournal&&!profileJournal&&<Button className={community?'story-compose-button':undefined} aria-label={community?composeLabel:undefined} onClick={openComposer}>
+   actions={!savedJournal&&!profileJournal&&!profileCity&&<Button className={community?'story-compose-button':undefined} aria-label={community?composeLabel:undefined} onClick={openComposer}>
     <PenLine size={community?19:17} aria-hidden="true"/>{!community&&composeLabel}
    </Button>}/>
   {community&&<form role="search" className="community-search" onSubmit={e=>{e.preventDefault();if(!composing.current)submitSearch();}}>
@@ -81,7 +82,7 @@ export function Stories({city,onClose,userId,initialStory,active=true,savedJourn
     onChange={e=>{setInput(e.target.value);if(!e.target.value.trim())setQuery('');}}/>
    <button type="submit" aria-label={t('搜索','Search')}><Search size={19} aria-hidden="true"/></button>
   </form>}
-  <StoryFeed key={JSON.stringify([query,city?.id,userId,initialStory?.id,savedJournal])} active={active} query={community?query:''} community={community} ownJournal={ownJournal} savedJournal={savedJournal} city={city} userId={userId} revision={revision} initialStory={initialStory} onClose={onClose} profileJournal={profileJournal}/>
+  <StoryFeed key={JSON.stringify([query,storyCity?.id,userId,initialStory?.id,savedJournal])} active={active} query={community?query:''} community={community} ownJournal={ownJournal} savedJournal={savedJournal} city={storyCity} userId={userId} revision={revision} initialStory={initialStory} onClose={onClose} profileJournal={profileJournal}/>
   {active&&compose&&<StoryComposer city={city} onClose={()=>setCompose(false)} onDone={()=>{setCompose(false);setRevision(n=>n+1);}}/>}
  </section>;
 }
@@ -105,7 +106,11 @@ function StoryFeed({city,userId,community,ownJournal,savedJournal,query,revision
  };
  const {t,user,openProfile}=useApp();const [moreBusy,setMoreBusy]=useState(false);const [error,setError]=useState('');
  const feedPath=savedJournal?'/me/saved-posts':'/posts';
- const suffix=city?`cityId=${encodeURIComponent(city.id)}`:userId?`userId=${encodeURIComponent(userId)}`:query?`q=${encodeURIComponent(query)}`:'';
+ const filters=new URLSearchParams();
+ if(city)filters.set('cityId',city.id);
+ if(userId)filters.set('userId',userId);
+ if(query)filters.set('q',query);
+ const suffix=filters.toString();
  const posts=useLoad(()=>api<Page<Post>>(`${feedPath}?${suffix}`),[feedPath,suffix,user?.id,revision]);
  const updatePosts=posts.setData;
  const cityId=city?.id;
@@ -480,7 +485,7 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
  const [writingField,setWritingField]=useState<'title'|'body'>('title');
  const writing=useRef<HTMLDivElement>(null);
  const webkitTouch=navigator.maxTouchPoints>0&&CSS.supports('-webkit-touch-callout','none');
- const cityFieldId=useId();
+ const fieldId=useId(),cityFieldId=`${fieldId}-city`;
  const [choosingCity,setChoosingCity]=useState(false);
  const [pickedCity,setPickedCity]=useState<Place>();
  const fixedCity=post?undefined:city;
@@ -550,7 +555,7 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
  };
  const cityControl=<div className="story-city-field">
   <span className="story-city-icon"><MapPin size={17} aria-hidden="true"/></span>
-  <div><span id={cityFieldId}>{t('关于哪个城市','Story location')}</span>
+  <div><span id={cityFieldId}>{post?t('手记城市','Story city'):t('关于哪个城市','Story location')}</span>
    {fixedCity?<strong className="story-city-value">{cityValue}</strong>:<button type="button" className="story-city-value"
     aria-haspopup="dialog" aria-labelledby={`${cityFieldId} ${cityFieldId}-value`} disabled={busy} onClick={()=>setChoosingCity(true)}>
     <span id={`${cityFieldId}-value`}>{cityValue}</span><ChevronRight size={15} aria-hidden="true"/>
@@ -597,17 +602,19 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
   heading={<h2 className="story-writing-heading"><span><PenLine size={16} aria-hidden="true"/></span>{editorTitle}</h2>}
   headerAction={keyboardOpen?<button type="button" className="story-finish-typing" aria-label={t('收起键盘','Dismiss keyboard')}
    onMouseDown={e=>e.preventDefault()} onClick={finishTyping}><Check size={15} aria-hidden="true"/>{t('完成','Done')}</button>:undefined} onClose={requestClose} inert={confirmDiscard||choosingCity} className="story-composer-modal" footer={footer}>
-  <div className="story-editor">
-   {photos}
+  <div className={`story-editor${post?' is-editing':''}`}>
+   {!post&&photos}
    <div className="story-writing" ref={writing} onMouseDown={focusWritingField}>
+    {post&&<label className="story-edit-field-label" htmlFor={`${fieldId}-title`}>{t('标题','Title')}</label>}
     <div className="story-writing-title">
-     <input className="story-title-input" aria-label={t('标题','Title')} onFocus={()=>setWritingField('title')} placeholder={t('给手记起个标题','Give your story a title')}
+     <input id={`${fieldId}-title`} className="story-title-input" aria-label={t('标题','Title')} onFocus={()=>setWritingField('title')} placeholder={t('给手记起个标题','Give your story a title')}
       value={title} onChange={e=>setTitle(e.target.value)} maxLength={160} disabled={busy} required/>
      {/* A native mirror keeps WebKit's title baseline during focus. */}
      <input className="story-writing-preview" readOnly inert aria-hidden="true"/>
     </div>
+    {post&&<label className="story-edit-field-label story-edit-body-label" htmlFor={`${fieldId}-body`}>{t('正文','Story')}</label>}
     <div className="story-writing-body">
-     <textarea aria-label={t('正文','Story')} onFocus={()=>setWritingField('body')}
+     <textarea id={`${fieldId}-body`} aria-label={t('正文','Story')} onFocus={()=>setWritingField('body')}
       placeholder={t('写下旅途中想记住的事…','What do you want to remember about this trip?')}
       value={body} onChange={e=>setBody(e.target.value)} rows={6} maxLength={15000} disabled={busy} required/>
      <div className="story-writing-preview" aria-hidden="true"/>
@@ -615,6 +622,7 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false}:{city?:
     <div className="story-writing-count" aria-hidden={!keyboardOpen}><span>{writingField==='title'?t('标题','Title'):t('正文','Story')}</span>
      {writingField==='title'?title.length:body.length} / {writingField==='title'?'160':'15,000'}</div>
    </div>
+   {post&&photos}
    <ErrorBox message={error||(!currentCity?savedCity.error:'')} retry={error?undefined:savedCity.reload}/>
   </div>
  </Modal>

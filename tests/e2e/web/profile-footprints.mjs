@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium,expect,webkit} from '@playwright/test';
+
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
+const browser=await (process.env.YOTRIP_BROWSER==='webkit'?webkit.launch({executablePath:process.env.YOTRIP_WEBKIT_BINARY}):chromium.launch());
+const city=(slug,zh,en,country,lat,lng)=>({id:`city-${slug}`,kind:'city',name:{zh,en},country:country.en,
+ countryName:country,lat,lng,image:`/api/v1/fixture-photo/${slug}.jpg`,description:{zh:'',en:''}});
+const cities=[
+ city('paris','巴黎','Paris',{zh:'法国',en:'France'},48.86,2.35),
+ city('tokyo','东京','Tokyo',{zh:'日本',en:'Japan'},35.68,139.69),
+ city('rome','罗马','Rome',{zh:'意大利',en:'Italy'},41.90,12.49),
+ city('shanghai','上海','Shanghai',{zh:'中国',en:'China'},31.23,121.47),
+ city('sydney','悉尼','Sydney',{zh:'澳大利亚',en:'Australia'},-33.87,151.21),
+ city('london','伦敦','London',{zh:'英国',en:'United Kingdom'},51.51,-0.13),
+];
+const countries=cities.map(place=>({id:`country-${place.id.slice(5)}`,kind:'country',country:place.country,name:place.countryName}));
+const photos=new Map(await Promise.all(cities.map(async place=>[place.image,
+ await readFile(new URL(`../../../apps/api/assets/photos/places/${place.id.slice(5)}.jpg`,import.meta.url))])));
+const owner={id:'footprint-owner',name:'林予',verified:true,role:'user',accountType:'individual',providerStatus:'none',
+ avatar:'',bio:'喜欢在旅途中散步。',tags:[],cityIds:[cities[3].id]};
+const posts=cities.slice(0,3).map((place,index)=>({id:`footprint-story-${index}`,userId:owner.id,author:owner,cityId:place.id,
+ title:['沿塞纳河散步','东京街角','罗马清晨'][index],body:'一段关于城市的手记。',images:[place.image],likes:0,createdAt:'2026-12-06T12:00:00Z'}));
+const layout={schemaVersion:1,theme:'nocturne',accent:'#DBB473',blocks:[{id:'gallery',type:'gallery',span:2,size:'expanded',
+ refs:cities.slice(0,5).map(place=>place.image),content:'ourworld:photo-wall:1:'+JSON.stringify({
+  slogan:'把走过的路留在这里。',featuredPhotos:[cities[1].image],captions:[[cities[1].image,'东京的街角。']]
+ })}]};
+
+async function openFixture(width,desktop,guest,mode='mixed'){
+ const context=await browser.newContext({viewport:{width,height:844},isMobile:!desktop,hasTouch:!desktop,reducedMotion:'reduce'});
+ const storyCities=mode==='mixed'?cities.slice(0,3):[];
+ const profilePosts=mode==='mixed'?posts:[];
+ const block=layout.blocks[0];
+ const linked=[cities[0],cities[1],cities[0],cities[3],cities[4]];
+ let profileLayout=mode==='mixed'?{...layout,blocks:[{...block,photoCityIds:Object.fromEntries(block.refs.map((ref,index)=>[ref,linked[index].id]))}]}:
+  mode==='photos'?{...layout,blocks:[{...block,refs:[cities[5].image]}]}:null;
+ let draftLayout=profileLayout,revision=1,publishedRevision=1;
+ let manual=['mixed','manual'].includes(mode)?[cities[3].id,cities[4].id]:[];
+ const saves=[],journalQueries=[];
+ let failSave=false;
+ await context.addInitScript(({owner,guest})=>{
+  localStorage.setItem('ourworld.locale','zh');
+  if(!guest){
+   sessionStorage.setItem('ourworld.session',JSON.stringify({user:owner,accessToken:'fixture',refreshToken:'fixture'}));
+   sessionStorage.setItem('ourworld.frontend.tab','profile');
+  }
+ },{owner,guest});
+ await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
+ await context.route('**/globe/index.html*',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><p id="current-city"></p><script>
+  window.YoTripGlobe={ready:true};
+  window.addEventListener('message',event=>{if(event.data.event==='focusPlace')document.querySelector('p').textContent=event.data.data.place.id;});
+  parent.postMessage({bridgeVersion:1,event:'rendererReady'},location.origin);
+ </script>`}));
+ await context.route('**/api/v1/**',async route=>{
+  const url=new URL(route.request().url()),path=url.pathname.replace('/api/v1','');
+  if(photos.has(url.pathname))return route.fulfill({contentType:'image/jpeg',body:photos.get(url.pathname)});
+  const photoCityIds=profileLayout?.blocks.flatMap(block=>Object.values(block.photoCityIds??{}))??[];
+  const grouped=[...new Set([...storyCities.map(city=>city.id),...manual.slice().reverse(),...photoCityIds])].map(id=>cities.find(place=>place.id===id));
+  const footprints={photoCityBinding:true,cities:grouped.map((place,index)=>({city:place,countryName:place.countryName,storyCount:index<storyCities.length?1:0})),
+   ...(guest?{}:{manualCityIds:manual})};
+  if(path===`/users/${owner.id}`)return route.fulfill({json:{user:owner,places:cities,posts:profilePosts,layout:profileLayout,footprints,
+   storyStats:{cityCount:storyCities.length,storyCount:profilePosts.length}}});
+  if(path==='/me')return route.fulfill({json:owner});
+  if(path==='/profile/draft'){
+   if(route.request().method()==='PUT'){
+    const input=route.request().postDataJSON();
+    assert.equal(input.revision,revision);
+    draftLayout=input.layout;
+    revision++;
+   }
+   return route.fulfill({json:{revision,publishedRevision,layout:draftLayout}});
+  }
+  if(path==='/profile/publish'){
+   assert.equal(route.request().postDataJSON().revision,revision);
+   profileLayout=draftLayout;
+   publishedRevision=revision;
+   return route.fulfill({json:{revision,publishedRevision,layout:profileLayout}});
+  }
+  if(path==='/me/footprint-cities'){
+   const {cityIds}=route.request().postDataJSON();
+   if(failSave){failSave=false;return route.fulfill({status:503,json:{code:'SERVICE_UNAVAILABLE',message:'Unavailable'}});}
+   saves.push(cityIds);manual=cityIds;
+   return route.fulfill({json:{cityIds}});
+  }
+  if(path==='/places')return route.fulfill({json:{items:url.searchParams.get('kind')==='city'?cities:countries,nextOffset:null}});
+  if(path==='/posts'){
+   const cityId=url.searchParams.get('cityId');
+   if(cityId)journalQueries.push({cityId,userId:url.searchParams.get('userId')});
+   return route.fulfill({json:{items:posts.filter(post=>!cityId||post.cityId===cityId),nextCursor:null}});
+  }
+  return route.fulfill({json:posts.find(post=>path===`/posts/${post.id}`)??{items:[]}});
+ });
+ const page=await context.newPage();
+ await page.goto(base+(guest?`/?story=${posts[0].id}`:''));
+ return {page,context,saves,journalQueries,failNextSave:()=>{failSave=true;}};
+}
+
+try{
+ for(const [width,desktop] of [[390,false],[1280,true]]){
+  const {page,context,saves,journalQueries,failNextSave}=await openFixture(width,desktop,false);
+  const section=page.getByRole('region',{name:'我的足迹',exact:true});
+  const rows=section.locator('.footprint-city-list li');
+  await expect(rows).toHaveCount(2);
+  await expect(section.getByText('把走过的路留在这里。',{exact:true})).toHaveCount(0);
+  await expect(section.locator('.footprint-album')).toHaveCount(0);
+  const parisPhotos=rows.nth(0).getByRole('group',{name:'巴黎的足迹照片',exact:true});
+  await expect(parisPhotos.getByRole('button')).toHaveCount(2);
+  await expect(rows.nth(1).getByRole('button',{name:'查看东京的足迹照片 1',exact:true})).toBeVisible();
+  assert(await parisPhotos.evaluate(group=>group.getBoundingClientRect().top>=group.previousElementSibling.getBoundingClientRect().bottom),
+   'City photos are rendered beneath the city summary');
+  await expect(page.locator('.profile-journey-stats dd')).toHaveText(['5','3']);
+  assert(await section.evaluate(element=>element.clientHeight<=390&&element.scrollWidth<=element.clientWidth),'The compact footprint preview fits the app frame');
+  if(!desktop&&process.env.YOTRIP_FOOTPRINT_SCREENSHOT)await section.screenshot({path:process.env.YOTRIP_FOOTPRINT_SCREENSHOT,animations:'disabled'});
+  const expand=section.getByRole('button',{name:'查看全部 5 座城市',exact:true});
+  await expand.click();
+  await expect(rows).toHaveCount(5);
+  await section.getByRole('button',{name:'收起城市',exact:true}).click();
+  await expect(rows).toHaveCount(2);
+  await expand.click();
+  const paris=section.getByRole('button',{name:'查看巴黎的手记',exact:true});
+  await expect(paris).toHaveText('查看手记');
+  await expect(section.getByRole('button',{name:'查看悉尼的手记',exact:true})).toHaveCount(0);
+  await paris.click();
+  const journal=page.getByRole('dialog',{name:'巴黎的手记',exact:true});
+  await expect(journal.getByText(posts[0].title,{exact:true})).toBeVisible();
+  await expect(journal.getByText(posts[1].title,{exact:true})).toHaveCount(0);
+  assert.deepEqual(journalQueries[0],{cityId:cities[0].id,userId:owner.id});
+  await journal.getByRole('button',{name:'返回',exact:true}).click();
+  await expect(paris).toBeFocused();
+  const photo=parisPhotos.getByRole('button',{name:'查看巴黎的足迹照片 2',exact:true});
+  await photo.click();
+  const album=page.getByRole('dialog',{name:'巴黎的足迹照片',exact:true});
+  await expect(album.getByRole('status')).toHaveText('2 / 2');
+  await album.getByRole('button',{name:'上一张',exact:true}).click();
+  await expect(album.getByRole('status')).toHaveText('1 / 2');
+  await album.getByRole('button',{name:'关闭',exact:true}).click();
+  await expect(photo).toBeFocused();
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
+  const manage=section.getByRole('button',{name:'管理足迹城市',exact:true});
+  await manage.click();
+  const picker=page.getByRole('dialog',{name:'管理足迹城市',exact:true});
+  await expect(picker.getByText(/公开展示/)).toBeVisible();
+  await picker.getByRole('checkbox',{name:'悉尼 · 澳大利亚'}).click();
+  await picker.getByRole('searchbox').fill('London');
+  await picker.getByRole('checkbox',{name:'伦敦 · 英国'}).click();
+  const save=picker.getByRole('button',{name:'保存所选城市（2）',exact:true});
+  failNextSave();
+  await save.click();
+  await expect(picker.getByRole('alert')).toBeVisible();
+  await expect(picker.getByRole('checkbox',{name:'伦敦 · 英国'})).toHaveAttribute('aria-checked','true');
+  await save.click();
+  await expect(picker).toBeHidden();
+  await expect(manage).toBeFocused();
+  assert.deepEqual(saves,[[cities[3].id,cities[5].id]]);
+  await expect(rows).toContainText(['巴黎','东京','罗马','伦敦','上海','悉尼']);
+  await section.getByRole('button',{name:'在地图上查看伦敦',exact:true}).click();
+  await expect(page.locator('.bottom-nav [data-tab="earth"]')).toHaveAttribute('aria-current','page');
+  await expect(page.frameLocator('iframe[src^="/globe/"]').locator('#current-city')).toHaveText(cities[5].id);
+  await context.close();
+ }
+ const {page,context,journalQueries}=await openFixture(390,false,true);
+ await page.locator('.story-detail-modal .story-author').click();
+ const visitor=page.getByRole('dialog',{name:'个人主页',exact:true});
+ const footprints=visitor.getByRole('region',{name:'旅行足迹',exact:true});
+ await expect(footprints.getByText('把走过的路留在这里。',{exact:true})).toHaveCount(0);
+ await expect(footprints.getByRole('button',{name:'管理足迹城市',exact:true})).toHaveCount(0);
+ await footprints.getByRole('button',{name:'查看东京的足迹照片 1',exact:true}).click();
+ const tokyoAlbum=page.getByRole('dialog',{name:'东京的足迹照片',exact:true});
+ await expect(tokyoAlbum.getByText('东京的街角。',{exact:true})).toBeVisible();
+ await tokyoAlbum.getByRole('button',{name:'关闭',exact:true}).click();
+ const tokyoStories=footprints.getByRole('button',{name:'查看东京的手记',exact:true});
+ await tokyoStories.click();
+ const journal=page.getByRole('dialog',{name:'东京的手记',exact:true});
+ await expect(journal.getByText(posts[1].title,{exact:true})).toBeVisible();
+ assert.deepEqual(journalQueries[0],{cityId:cities[1].id,userId:owner.id});
+ await journal.getByRole('button',{name:'返回',exact:true}).click();
+ await expect(tokyoStories).toBeFocused();
+ await context.close();
+ for(const mode of ['manual','photos','empty']){
+  const {page,context}=await openFixture(390,false,false,mode);
+  const section=page.getByRole('region',{name:'我的足迹',exact:true});
+  await expect(page.locator('.profile-journey-stats dd')).toHaveText([mode==='manual'?'2':'0','0']);
+  await expect(section).toHaveCount(mode==='manual'?1:0);
+  await expect(section.locator('.footprint-city-list li')).toHaveCount(mode==='manual'?2:0);
+  await page.getByRole('button',{name:'编辑主页',exact:true}).click();
+  await expect(section.getByRole('button',{name:'管理足迹城市',exact:true})).toBeVisible();
+  if(mode==='photos'){
+   await section.getByRole('button',{name:'1 张照片待绑定城市',exact:true}).click();
+   const editor=page.getByRole('dialog',{name:'编辑我的足迹',exact:true});
+   const save=editor.getByRole('button',{name:'保存',exact:true});
+   await expect(save).toBeDisabled();
+   const choose=editor.getByRole('button',{name:'选择照片 1 的城市',exact:true});
+   await choose.click();
+   const picker=page.getByRole('dialog',{name:'选择照片城市',exact:true});
+   await picker.getByRole('searchbox').fill('London');
+   await picker.getByRole('button',{name:'伦敦 · 英国',exact:true}).click();
+   await picker.getByRole('button',{name:'确认选择',exact:true}).click();
+   await expect(choose).toBeFocused();
+   await expect(choose).toHaveText('伦敦');
+   await save.click();
+   await expect(editor).toHaveCount(0);
+   await expect(section.getByRole('button',{name:'查看伦敦的足迹照片 1',exact:true})).toBeVisible();
+   await expect(page.locator('.profile-journey-stats dd')).toHaveText(['1','0']);
+  }
+  await context.close();
+ }
+ console.log('Profile footprints passed on mobile and desktop, including guest journals, photo navigation, saved cities and map focus.');
+}finally{await browser.close();}

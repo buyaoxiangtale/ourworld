@@ -19,8 +19,6 @@ export function formatDate(value:string,locale:Locale,now=new Date()){
  return date.toLocaleDateString(dateLocales[locale],{dateStyle:'medium'});
 }
 
-export const formatDateTime=(value:string,locale:Locale)=>new Date(value).toLocaleString(dateLocales[locale],{dateStyle:'medium',timeStyle:'short'});
-
 export function formatMessageTime(value:string,locale:Locale,now=new Date()){
  const date=new Date(value);
  if(!Number.isFinite(date.getTime()))return '';

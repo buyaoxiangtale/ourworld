@@ -4,14 +4,14 @@ import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
 import {PuzzlePhotoViewer,usePuzzlePhotoPreview} from './PuzzlePhotoViewer';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Archive, ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, Compass, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trophy, UserRound, Wallet } from 'lucide-react';
-import { type Conversation, type Page, type Place, type Post, type ProfileLayout, type ProfileStoryStats, type ServicePackage, type User } from '@yotrip/contracts';
+import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, Compass, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trash2, Trophy, UserRound, Wallet } from 'lucide-react';
+import { type Conversation, type Page, type Place, type Post, type ProfileFootprints, type ProfileLayout, type ProfileStoryStats, type ServicePackage, type User } from '@yotrip/contracts';
 import { api, getSession, send, upload } from '../../api';
 import { countryName, unitLabels } from '../../i18n';
 import { useApp } from '../../context';
 import type { CityDestination } from '../../Explore';
 import { errorMessage, useLoad, useRealtime } from '../../hooks';
-import { Avatar, Button, Cover, EarthSpinner, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
+import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
 import { ProfileStoryReader, ReportDialog, Stories, StoryComposer } from '../../Stories';
 import {ProfileCardsEditor} from './ProfileCardsEditor';
 import {EducationDialog,ServiceCitiesPage,educationText} from './ProfileItems';
@@ -19,7 +19,7 @@ import {CityPicker,loadPlaceCatalogue} from '../../CityPicker';
 import {BiographyEditor} from './ProfileAboutEditor';
 import {canShowServiceDetails,profileGalleryPhotos} from './profile-content';
 import {ProfileAvatarEditor} from './ProfileAvatarEditor';
-import {InterestsDialog} from './ProfileHobbies';
+import {ProfileHobbiesPage} from './ProfileHobbies';
 import {ProfileHobbyCards} from './ProfileHobbyCards';
 import {LatestProfileStory,ProfileJourneyStats} from './ProfileJournal';
 import {GuideVerificationDialog} from './GuideVerificationDialog';
@@ -29,7 +29,7 @@ import {ProfileLanguagesPage,profileLanguagesText} from './ProfileLanguages';
 import {MediaCredits} from './MediaCredits';
 import {ProfileServicePackages,servicePackagePrice} from './ProfileServicePackages';
 
-export interface ProfileResource {user:User;layout:ProfileLayout|null;photoPreviews?:Record<string,string>;posts:Post[];packages?:ServicePackage[];storyStats?:ProfileStoryStats;places:Place[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
+export interface ProfileResource {user:User;layout:ProfileLayout|null;photoPreviews?:Record<string,string>;posts:Post[];packages?:ServicePackage[];storyStats?:ProfileStoryStats;footprints?:ProfileFootprints;places:Place[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
@@ -129,10 +129,15 @@ async function loadProfileWithStoryStats(userId:string){
 
 export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destination:CityDestination)=>void}){
  const [myStories,setMyStories]=useState<'journal'|'saved'|'compose'|Post|null>(null);
+ const [journalCity,setJournalCity]=useState<Place>();
+ const [footprintTrigger,setFootprintTrigger]=useState<HTMLButtonElement|null>(null);
  const myStoriesTrigger=useRef<HTMLElement>(null);
  const journalButton=useRef<HTMLButtonElement>(null);
- const openMyStories=(trigger:HTMLElement,view:'journal'|'saved'|'compose'|Post='journal')=>{
+ const hobbiesTrigger=useRef<HTMLButtonElement>(null);
+ const packagesTrigger=useRef<HTMLButtonElement>(null);
+ const openMyStories=(trigger:HTMLElement,view:'journal'|'saved'|'compose'|Post='journal',city?:Place)=>{
   myStoriesTrigger.current=trigger;
+  setJournalCity(city);
   setMyStories(view);
  };
  const closeMyStories=()=>{
@@ -141,6 +146,26 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
   requestAnimationFrame(()=>myStoriesTrigger.current?.focus({preventScroll:true}));
  };
  const {t,user,openAuth,requireAuth}=useApp();const [bioEditor,setBioEditor]=useState(false);const [cardEditor,setCardEditor]=useState(false);const [photoWallEditTarget,setPhotoWallEditTarget]=useState<PhotoWallEditTarget>();const openEditor=(target?:PhotoWallEditTarget)=>{setPhotoWallEditTarget(target);setCardEditor(true);};const [settings,setSettings]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [education,setEducation]=useState(false);const [languagePicker,setLanguagePicker]=useState(false);const [profileField,setProfileField]=useState<BasicProfileField|null>(null);const [guide,setGuide]=useState(false);const [verification,setVerification]=useState(false);const [packages,setPackages]=useState(false);const [interests,setInterests]=useState(false);const [saved,setSaved]=useState(false);
+ const closeFootprintCities=()=>{
+  setFootprintTrigger(null);
+  requestAnimationFrame(()=>footprintTrigger?.focus({preventScroll:true}));
+ };
+ const openInterests=(trigger:HTMLButtonElement)=>{
+  hobbiesTrigger.current=trigger;
+  setInterests(true);
+ };
+ const closeInterests=()=>{
+  setInterests(false);
+  requestAnimationFrame(()=>hobbiesTrigger.current?.focus({preventScroll:true}));
+ };
+ const openPackages=(trigger:HTMLButtonElement)=>{
+  packagesTrigger.current=trigger;
+  setPackages(true);
+ };
+ const closePackages=()=>{
+  setPackages(false);
+  requestAnimationFrame(()=>packagesTrigger.current?.focus({preventScroll:true}));
+ };
  const openComposer=(button:HTMLButtonElement)=>{
   const open=()=>openMyStories(button,'compose');
   if(requireAuth(open))open();
@@ -157,25 +182,38 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
  const settingsDialog=settings&&<ProfileSettings onClose={()=>setSettings(false)}/>;
  if(!user)return <section className="profile-page paper-page"><PageHeader title={t('我的','Profile')} eyebrow={t('属于你的世界','A LITTLE WORLD, ALL YOURS')} actions={<IconButton label={t('设置','Settings')} onClick={()=>setSettings(true)}><Settings size={21}/></IconButton>}/><div className="profile-welcome"><div className="profile-welcome-shape"><span>{t('你','you.')}</span></div><h2>{t('你的世界，','A little world,')}<br/><em>{t('由你来搭建。','made by you.')}</em></h2><p>{t('照片、故事、喜欢的事。把它们拼成独一无二的主页。','Your photographs. Your stories. The things you love. Arrange them into a place that feels like you.')}</p><Button onClick={openAuth}>{t('开始我的主页','Start my profile')}<ArrowRight size={17}/></Button><DemoProfileLinks/></div>{settingsDialog}</section>;
  return <section className="profile-page paper-page owner-profile-page">
-  <div inert={!!(myStories||puzzle)}>
-   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={()=>setInterests(true)} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onBrowseStories={openMyStories} onWriteStory={openComposer} onOpenPuzzle={openPuzzle}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
+  <div inert={!!(myStories||puzzle||footprintTrigger)}>
+   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={openInterests} openPackages={openPackages} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onBrowseStories={(trigger,city)=>openMyStories(trigger,'journal',city)} onWriteStory={openComposer} onOpenPuzzle={openPuzzle}
+    onOpenCity={onOpenCity} openFootprintCities={setFootprintTrigger}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
    <button ref={journalButton} type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget)}><span><BookOpen size={19}/>{t('我发布的手记','My published stories')}</span><ArrowRight size={17}/></button>
    {resource.data.savedStoriesAvailable&&<button type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget,'saved')}>
     <span><Star size={19} aria-hidden="true"/>{t('我收藏的手记','My saved stories')}</span><ArrowRight size={17} aria-hidden="true"/>
    </button>}
-   {canOfferServices&&<button onClick={()=>setPackages(true)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button>}<button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved cities')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
+   {canOfferServices&&<button type="button" aria-haspopup="dialog" onClick={event=>openPackages(event.currentTarget)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button>}<button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved cities')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
   </div>
-  {active&&puzzle&&<PuzzlePhotoViewer photos={puzzle.photos} initialIndex={puzzle.index} onClose={closePuzzle}/>}
+  {active&&puzzle&&<PuzzlePhotoViewer photos={puzzle.photos} initialIndex={puzzle.index} label={puzzle.label} photoLabels={puzzle.photoLabels} captions={puzzle.captions} onClose={closePuzzle}/>}
   {myStories==='compose'?<StoryComposer onClose={closeMyStories} onDone={()=>{
    myStoriesTrigger.current=journalButton.current;
    closeMyStories();
-  }}/>:myStories&&<ProfileStories userId={user.id} savedJournal={myStories==='saved'}
+  }}/>:myStories&&<ProfileStories userId={user.id} city={journalCity} savedJournal={myStories==='saved'}
    initialStory={typeof myStories==='object'?myStories:undefined} onClose={closeMyStories}/>}
   {bioEditor&&resource.data&&<BiographyEditor initialUser={resource.data.user} onClose={()=>setBioEditor(false)} onDone={resource.reload}/>} {profileField&&(canOfferServices||profileField==='name'||profileField==='signature'||profileField==='gender'||profileField==='age')&&<BasicProfileEditor key={profileField} field={profileField} user={resource.data?.user??user}
    onClose={()=>setProfileField(null)} onSaved={()=>{setProfileField(null);resource.reload();}}/>}
   {guide&&<GuideVerificationDialog user={resource.data?.user??user}
    onClose={()=>setGuide(false)} onSubmitted={resource.reload}/>}
-  {cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>} {canOfferServices&&packages&&<PackagesDialog onClose={()=>setPackages(false)} onChanged={resource.reload}/>} {interests&&<InterestsDialog initialUser={resource.data?.user} layout={resource.data?.layout} onClose={()=>setInterests(false)} onDone={()=>{setInterests(false);resource.reload();}}/>}{saved&&<SavedDialog active={active} onClose={()=>setSaved(false)} onOpenCity={destination=>{
+  {cardEditor&&<ProfileCardsEditor photoWallEditTarget={photoWallEditTarget} footprints={resource.data?.footprints} onClose={()=>setCardEditor(false)} onPublished={resource.reload}/>}{cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>}
+  {canOfferServices&&packages&&<PackagesDialog onClose={closePackages} onChanged={resource.reload}/>}
+  {footprintTrigger&&<CityPicker initialCityIds={resource.data?.footprints?.manualCityIds??[]}
+   title={t('管理足迹城市','Manage footprint cities')}
+   description={t('补录去过的城市。保存后会在个人主页公开展示。','Add cities you’ve visited. They’ll appear on your public profile when you save.')}
+   onClose={closeFootprintCities} onConfirm={async cityIds=>{
+    await send('/me/footprint-cities',{cityIds},'PUT');
+    resource.reload();
+    closeFootprintCities();
+   }}/>}
+  {interests&&<ProfileHobbiesPage initialUser={resource.data?.user} layout={resource.data?.layout} onClose={closeInterests}
+   onDone={()=>{closeInterests();resource.reload();}}/>}
+  {saved&&<SavedDialog active={active} onClose={()=>setSaved(false)} onOpenCity={destination=>{
    if(destination.view==='map')setSaved(false);
    onOpenCity(destination);
   }}/>}
@@ -183,30 +221,33 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
  </section>;
 }
 
-function ProfileStories({userId,initialStory,savedJournal,onClose}:{userId:string;initialStory?:Post;savedJournal:boolean;onClose:()=>void}){
- const {t}=useApp();
+function ProfileStories({userId,city,initialStory,savedJournal,onClose}:{userId:string;city?:Place;initialStory?:Post;savedJournal:boolean;onClose:()=>void}){
+ const {t,locale}=useApp();
  const focus=useDialogFocus(onClose);
  return <section ref={focus} className="full-overlay profile-stories" role="dialog" aria-modal="true"
-  aria-label={savedJournal?t('我收藏的手记','My saved stories'):t('我发布的手记','My published stories')}>
-  <Stories userId={savedJournal?undefined:userId} savedJournal={savedJournal} initialStory={initialStory} onClose={onClose}/>
+  aria-label={city?t(`${city.name[locale]}的手记`,`Stories in ${city.name[locale]}`):savedJournal?t('我收藏的手记','My saved stories'):t('我发布的手记','My published stories')}>
+  <Stories userId={savedJournal?undefined:userId} profileCity={city} savedJournal={savedJournal} initialStory={initialStory} onClose={onClose}/>
  </section>;
 }
 
 type ProfileEditingActions=ProfileOwnerActions&{
  openGuide:()=>void;
  openVerification:()=>void;
- openInterests:()=>void;
+ openInterests:(trigger:HTMLButtonElement)=>void;
+ openPackages:(trigger:HTMLButtonElement)=>void;
+ openFootprintCities:(trigger:HTMLButtonElement)=>void;
  openEditor:(target?:PhotoWallEditTarget)=>void;
  onEditBio:()=>void;
  onWriteStory:(button:HTMLButtonElement)=>void;
 };
 
-function OwnerProfile({resource,onSettings,onProfileSaved,onOpenStory,onBrowseStories,onOpenPuzzle,...actions}:ProfileEditingActions&{
+function OwnerProfile({resource,onSettings,onProfileSaved,onOpenStory,onBrowseStories,onOpenPuzzle,onOpenCity,...actions}:ProfileEditingActions&{
  resource:ProfileResource;
  onSettings:()=>void;
  onProfileSaved:()=>void;
  onOpenStory:(trigger:HTMLElement,post:Post)=>void;
- onBrowseStories:(trigger:HTMLButtonElement)=>void;
+ onBrowseStories:(trigger:HTMLButtonElement,city?:Place)=>void;
+ onOpenCity:(destination:CityDestination)=>void;
  onOpenPuzzle:ReturnType<typeof usePuzzlePhotoPreview>['openPuzzle'];
 }){
  const {t}=useApp();
@@ -226,15 +267,15 @@ function OwnerProfile({resource,onSettings,onProfileSaved,onOpenStory,onBrowseSt
    </IconButton>
    <IconButton label={t('设置','Settings')} onClick={onSettings}><Settings size={22}/></IconButton>
   </div>
-  <ProfileRenderer resource={resource} onOpenStory={onOpenStory} onBrowseStories={onBrowseStories} onOpenPuzzle={onOpenPuzzle}
+  <ProfileRenderer resource={resource} onOpenStory={onOpenStory} onBrowseStories={onBrowseStories} onOpenPuzzle={onOpenPuzzle} onOpenCity={onOpenCity}
    owner={{aboutEditor,onProfileSaved,onPuzzleBusy:setPuzzleBusy}}
    editor={editing?{...actions,openAvatar:()=>setAvatarEditor(true)}:undefined}/>
   {avatarEditor&&<ProfileAvatarEditor avatar={resource.user.avatar} onClose={()=>setAvatarEditor(false)} onSaved={onProfileSaved}/>}
  </div>;
 }
 
-export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onClose:()=>void;blocked?:boolean}){
- const {t,requireAuth,toast,user,conversationAdded,openProfile}=useApp();
+export function PublicProfile({userId,onClose,onOpenCity,blocked=false}:{userId:string;onClose:()=>void;onOpenCity:(destination:CityDestination)=>void;blocked?:boolean}){
+ const {t,locale,requireAuth,toast,user,conversationAdded,openProfile}=useApp();
  const data=useLoad(async()=>{
   const viewerId=getSession()?.user.id;
   const resource=await loadProfileWithStoryStats(userId);
@@ -244,15 +285,16 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
  const {puzzle,openPuzzle,closePuzzle}=usePuzzlePhotoPreview(userId);
  const [selectedStory,setSelectedStory]=useState<Post|null>(null);
  const story=selectedStory?.userId===userId?selectedStory:null;
- const [journalUserId,setJournalUserId]=useState<string|null>(null);
- const journalOpen=journalUserId===userId;
+ const [journal,setJournal]=useState<{userId:string;city?:Place}|null>(null);
+ const journalOpen=journal?.userId===userId;
+ const journalCity=journalOpen?journal?.city:undefined;
  const journalTrigger=useRef<HTMLButtonElement>(null);
- const openJournal=(trigger:HTMLButtonElement)=>{
+ const openJournal=(trigger:HTMLButtonElement,city?:Place)=>{
   journalTrigger.current=trigger;
-  setJournalUserId(userId);
+  setJournal({userId,city});
  };
  const closeJournal=()=>{
-  setJournalUserId(null);
+  setJournal(null);
   requestAnimationFrame(()=>journalTrigger.current?.focus({preventScroll:true}));
  };
  const journalFocus=useDialogFocus(closeJournal,journalOpen&&!blocked);
@@ -324,7 +366,7 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
    {data.loading&&!resource?<Loading/>:<>
     <ErrorBox message={data.error} retry={data.reload}/>
     {resource&&<>
-     <ProfileRenderer key={resource.user.id} resource={resource} onOpenStory={openStory} onBrowseStories={openJournal} onOpenPuzzle={openPuzzle}/>
+     <ProfileRenderer key={resource.user.id} resource={resource} onOpenStory={openStory} onBrowseStories={openJournal} onOpenPuzzle={openPuzzle} onOpenCity={onOpenCity}/>
      {userId!==user?.id&&<div className="public-profile-actions">
       {joined?<span className="public-profile-chat-status" role="status"><Check size={18} aria-hidden="true"/>{t('已加入会话','Added to chats')}</span>
        :<Button busy={busy} onClick={()=>void connect()}><MessageCircle size={18}/>{t('加入对话','Add to chats')}</Button>}
@@ -334,12 +376,12 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
    {report&&<ReportDialog targetType="user" targetId={userId} onClose={()=>setReport(false)}/>}
   </div>
  </section>
- {puzzle&&<PuzzlePhotoViewer photos={puzzle.photos} initialIndex={puzzle.index} blocked={blocked} onClose={closePuzzle}/>}
+ {puzzle&&<PuzzlePhotoViewer photos={puzzle.photos} initialIndex={puzzle.index} label={puzzle.label} photoLabels={puzzle.photoLabels} captions={puzzle.captions} blocked={blocked} onClose={closePuzzle}/>}
  {journalOpen&&resource&&<section ref={journalFocus} className="public-profile-shell profile-stories" role="dialog"
-  aria-modal="true" aria-label={t(`${resource.user.name}的手记`,`${resource.user.name}’s stories`)}
+  aria-modal="true" aria-label={journalCity?t(`${journalCity.name[locale]}的手记`,`Stories in ${journalCity.name[locale]}`):t(`${resource.user.name}的手记`,`${resource.user.name}’s stories`)}
   inert={blocked} aria-hidden={blocked||undefined}>
-  <Stories userId={userId} onClose={closeJournal} profileJournal={{name:resource.user.name,onOpenProfile:id=>{
-   setJournalUserId(null);
+  <Stories userId={userId} profileCity={journalCity} onClose={closeJournal} profileJournal={{name:resource.user.name,onOpenProfile:id=>{
+   setJournal(null);
    openProfile(id);
   }}}/>
  </section>}
@@ -351,16 +393,17 @@ export function PublicProfile({userId,onClose,blocked=false}:{userId:string;onCl
  </>;
 }
 
-function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,owner,editor}:{
+function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,onOpenCity,owner,editor}:{
  resource:ProfileResource;
  onOpenStory:(trigger:HTMLElement,post:Post)=>void;
- onBrowseStories:(trigger:HTMLButtonElement)=>void;
+ onBrowseStories:(trigger:HTMLButtonElement,city?:Place)=>void;
+ onOpenCity:(destination:CityDestination)=>void;
  onOpenPuzzle:ReturnType<typeof usePuzzlePhotoPreview>['openPuzzle'];
  owner?:{aboutEditor:React.Ref<ProfileAboutEditor>;onProfileSaved:()=>void;onPuzzleBusy:(busy:boolean)=>void};
  editor?:ProfileEditingActions&{openAvatar:()=>void};
 }){
  const {t}=useApp();
- const {user,layout,posts,places,storyStats,photoPreviews}=resource;
+ const {user,layout,posts,places,storyStats,photoPreviews,footprints}=resource;
  const instanceId=useId();
  const sectionId=owner?'owner':instanceId;
  const textLanguage=cityLocalProfileLanguage(user);
@@ -376,10 +419,12 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,owne
  const photos=galleryPhotos.length||!demo||editor?galleryPhotos:
   [...new Set(posts.flatMap(post=>post.images))].filter(Boolean).slice(0,12);
  const footprintPreviews={...photoPreviews};
+ const storyPhotoCities=new Map<string,string>();
  if(!galleryPhotos.length&&photos.length){
-  for(const post of posts)post.imagePreviews?.details.forEach((detail,index)=>{
-   const thumbnail=(index===0&&post.imagePreviews?.cover)||detail;
-   if(thumbnail)footprintPreviews[post.images[index]]=thumbnail;
+  for(const post of posts)post.images.forEach((image,index)=>{
+   const thumbnail=(index===0&&post.imagePreviews?.cover)||post.imagePreviews?.details[index];
+   if(!storyPhotoCities.has(image))storyPhotoCities.set(image,post.cityId);
+   if(thumbnail)footprintPreviews[image]=thumbnail;
   });
  }
  const avatar=user.avatar||(demo&&!editor?galleryPhotos[0]:undefined);
@@ -420,18 +465,22 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,owne
    </button>}
   </div>}
   <ProfileInfoChips resource={resource} owner={editor} compact/>
-  <ProfileJourneyStats stats={storyStats}/>
+  <ProfileJourneyStats stats={storyStats} footprintCount={footprints?.cities.length}/>
   <ProfileAbout ref={owner?.aboutEditor} bio={editor?user.bio:bio} bioBackground={user.bioBackground} layout={layout}
    photoPreviews={photoPreviews} lazyPhotos={!owner} headingId={sectionId+'-about-title'}
    heading={owner?t('关于我','About me'):t('个人简介','About')} language={textLanguage}
    onEditBio={editor?.onEditBio} onPreview={editor?undefined:onOpenPuzzle}
    onBusyChange={owner?.onPuzzleBusy} onPublished={owner?.onProfileSaved}/>
-  {approved&&<ProfileServicePackages packages={resource.packages??[]} places={places} userId={user.id} headingId={sectionId+'-packages-title'}/>}
-  <ProfilePhotoWall layout={layout} photos={photos} photoPreviews={footprintPreviews} headingId={sectionId+'-photos-title'}
-   heading={owner?t('我的足迹','My footprints'):t('旅行足迹','Footprints')} onEdit={editor?.openEditor}/>
+  {approved&&<ProfileServicePackages packages={resource.packages??[]} places={places} userId={user.id}
+   headingId={sectionId+'-packages-title'} onEdit={editor?.openPackages}/>}
+  <ProfilePhotoWall layout={layout} photos={photos} photoPreviews={footprintPreviews} storyPhotoCities={storyPhotoCities} headingId={sectionId+'-photos-title'} footprints={footprints}
+   heading={owner?t('我的足迹','My footprints'):t('旅行足迹','Footprints')} onEdit={editor?.openEditor}
+   onManageCities={footprints?.manualCityIds&&editor?.openFootprintCities} onOpenCityStories={onBrowseStories}
+   onLocateCity={place=>onOpenCity({place,view:'map'})} onPreview={(index,trigger,images,label,captions)=>
+    onOpenPuzzle(index,trigger,images,label,images.map((_,i)=>t(`足迹照片 ${i+1}`,`Footprint photo ${i+1}`)),captions)}/>
   {(editor||user.tags.length>0)&&<section className="owner-section" aria-labelledby={sectionId+'-interests-title'}>
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-interests-title'}
-    heading={owner?t('我的爱好','My hobbies'):t('兴趣爱好','Interests')} onEdit={editor?.openInterests}/>
+    heading={owner?t('我的爱好','My hobbies'):t('兴趣爱好','Interests')} onEdit={editor?.openInterests} onPreview={onOpenPuzzle}/>
   </section>}
   <LatestProfileStory post={latestStory} places={places} headingId={sectionId+'-latest-story-title'} onOpen={onOpenStory}
    onBrowse={onBrowseStories} onWrite={editor?.onWriteStory} permalink/>
@@ -525,36 +574,49 @@ function PackagesDialog({onClose,onChanged}:{onClose:()=>void;onChanged:()=>void
  const {t,locale,user,toast}=useApp();
  const list=useLoad(()=>api<{items:ServicePackage[]}>(`/packages?userId=${user!.id}`),[user!.id]);
  const [editing,setEditing]=useState<Partial<ServicePackage>|null>(null);
- const [error,setError]=useState('');
- const [archiving,setArchiving]=useState<string|null>(null);
- const editorTrigger=useRef<HTMLButtonElement>(null);
+ const [removing,setRemoving]=useState<ServicePackage|null>(null);
+ const [deleteError,setDeleteError]=useState('');
+ const [deleting,setDeleting]=useState(false);
+ const actionTrigger=useRef<HTMLButtonElement>(null);
+ const managerHeading=useRef<HTMLHeadingElement>(null);
+ const title=t('我的服务套餐','My experiences');
  const items=list.data?.items.filter(item=>item.status!=='archived')??[];
  const openEditor=(trigger:HTMLButtonElement,value:Partial<ServicePackage>)=>{
-  editorTrigger.current=trigger;
+  actionTrigger.current=trigger;
   setEditing(value);
  };
+ const restoreActionFocus=()=>requestAnimationFrame(()=>actionTrigger.current?.focus({preventScroll:true}));
  const closeEditor=()=>{
   setEditing(null);
-  requestAnimationFrame(()=>editorTrigger.current?.focus({preventScroll:true}));
+  restoreActionFocus();
  };
- const archive=async(item:ServicePackage)=>{
-  setArchiving(item.id);
-  setError('');
+ const cancelDelete=()=>{
+  if(deleting)return;
+  setRemoving(null);
+  restoreActionFocus();
+ };
+ const deletePackage=async()=>{
+  if(!removing||deleting)return;
+  setDeleting(true);
+  setDeleteError('');
   try{
-   await send(`/packages/${item.id}`,undefined,'DELETE');
-   list.setData(current=>current&&{items:current.items.filter(saved=>saved.id!==item.id)});
+   await send(`/packages/${encodeURIComponent(removing.id)}`,undefined,'DELETE');
+   list.setData(current=>current&&{items:current.items.filter(saved=>saved.id!==removing.id)});
    list.reload();
    onChanged();
-  }catch(cause){setError(errorMessage(cause));}
-  finally{setArchiving(null);}
+   setRemoving(null);
+   requestAnimationFrame(()=>managerHeading.current?.focus({preventScroll:true}));
+   toast(t('服务套餐已删除','Experience deleted'));
+  }catch(cause){setDeleteError(errorMessage(cause));}
+  finally{setDeleting(false);}
  };
  return <>
-  <Modal title={t('我的服务套餐','My experiences')} className="service-packages-dialog" onClose={onClose} inert={!!editing}
-   footer={<Button type="button" disabled={!!archiving} onClick={event=>openEditor(event.currentTarget,{
+  <Modal title={title} heading={<h2 ref={managerHeading} tabIndex={-1}>{title}</h2>}
+   className="service-packages-dialog" onClose={onClose} inert={!!(editing||removing)}
+   footer={<Button type="button" onClick={event=>openEditor(event.currentTarget,{
     title:'',description:'',cityIds:user!.cityIds,price:'',currency:'USD',unit:'day',image:'',
    })}><Plus size={18} aria-hidden="true"/>{t('发布服务','Create an experience')}</Button>}>
    <ErrorBox message={list.error} retry={list.reload}/>
-   <ErrorBox message={error}/>
    {list.loading&&!list.data&&<div className="package-management-loading"><Loading label={t('正在加载服务套餐','Loading experiences')} showLabel/></div>}
    {list.data&&!list.error&&!items.length&&<div className="package-management-empty">
     <span className="package-empty-icon" aria-hidden="true"><Compass size={24}/></span>
@@ -565,7 +627,6 @@ function PackagesDialog({onClose,onChanged}:{onClose:()=>void;onChanged:()=>void
    </div>}
    {!!items.length&&<ul className="package-list">{items.map(item=>{
     const published=item.status==='published';
-    const isArchiving=archiving===item.id;
     const cityCount=item.cityIds.length;
     return <li className="package-management-card" key={item.id}>
      <div className="package-management-summary">
@@ -583,17 +644,30 @@ function PackagesDialog({onClose,onChanged}:{onClose:()=>void;onChanged:()=>void
       </div>
      </div>
      <div className="package-management-actions">
-      <IconButton type="button" label={t('编辑','Edit')} disabled={!!archiving} onClick={event=>openEditor(event.currentTarget,item)}>
+      <IconButton type="button" label={t('编辑','Edit')} onClick={event=>openEditor(event.currentTarget,item)}>
        <Pencil size={18} aria-hidden="true"/>
       </IconButton>
-      <IconButton type="button" className="package-archive-button" label={published?t('下架','Unpublish'):t('归档','Archive')}
-       disabled={!!archiving} aria-busy={isArchiving||undefined} onClick={()=>void archive(item)}>
-       {isArchiving?<EarthSpinner small/>:<Archive size={18} aria-hidden="true"/>}
+      <IconButton type="button" className="package-delete-button" label={t('删除','Delete')} aria-haspopup="dialog" onClick={event=>{
+       actionTrigger.current=event.currentTarget;
+       setDeleteError('');
+       setRemoving(item);
+      }}>
+       <Trash2 size={18} aria-hidden="true"/>
       </IconButton>
      </div>
     </li>;
    })}</ul>}
   </Modal>
+  {removing&&<Modal className="package-delete-dialog" title={t('删除服务套餐','Delete experience')} onClose={cancelDelete} headerAction={false}
+   footer={<div className="package-delete-actions">
+    <Button type="button" kind="secondary" disabled={deleting} onClick={cancelDelete}>{t('取消','Cancel')}</Button>
+    <Button type="button" kind="danger" busy={deleting} onClick={()=>void deletePackage()}>{t('确认删除','Confirm deletion')}</Button>
+   </div>}>
+   <p>{removing.status==='published'
+    ?t(`删除「${removing.title}」后，套餐会从你的列表和公开主页移除。`,`“${removing.title}” will be removed from your list and public profile.`)
+    :t(`删除「${removing.title}」后，套餐会从你的列表移除。`,`“${removing.title}” will be removed from your list.`)}</p>
+   <ErrorBox message={deleteError}/>
+  </Modal>}
   {editing&&<PackageEditor value={editing} onClose={closeEditor} onDone={status=>{
    closeEditor();
    list.reload();

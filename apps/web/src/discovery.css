@@ -193,7 +193,6 @@ body:has(.app-shell) .button.primary{background:var(--ow-accent);color:var(--ow-
 .thread-menu-icon:not([data-danger]) { background: var(--ow-surface); color: var(--ow-inkMuted); }
 .thread-menu-action:disabled { color: var(--ow-inkMuted); cursor: default; }
 .public-profile-scroll{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain;padding-bottom:90px}
-body:has(.app-shell) .public-profile-shell .profile-identity{padding:0 16px 24px}
 body:has(.app-shell) .public-profile-shell .profile-portrait{height:340px;border-radius:24px}
 .public-profile-shell .public-profile-actions{position:absolute;bottom:0;left:0;right:0;background:var(--ow-bg);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px}
 .public-profile-actions>.button{flex:1}
@@ -447,7 +446,7 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
   top:var(--app-viewport-page-top,0px);
   height:var(--app-editor-frame-height,var(--app-height,100dvh));
  }
- :root:has(.profile-editor-backdrop:not([hidden])) .app-shell{
+ :root:has(.profile-editor-backdrop:not([hidden]),.profile-hobbies-page) .app-shell{
   --app-editor-frame-height:var(--app-resting-height,100dvh);
  }
  :root:has(.keyboard-form:not([hidden]),.service-cities-page):not(:has(.story-composer-layer)) .mobile-app{

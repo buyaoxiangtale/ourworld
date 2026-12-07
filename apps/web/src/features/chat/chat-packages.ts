@@ -33,5 +33,6 @@ export function useChatPackageDetails(messages:Message[],locale:Locale,userId?:s
  const packages=[...(sentPackages.data??[]),...(receivedPackages.data??[])];
  const byId=new Map(packages.map(item=>[item.id,item]));
  const cityNames=usePackageCityNames(packages.some(item=>item.cityIds.length>0),locale);
- return {byId,cityNames};
+ const isLoading=(senderId:string)=>senderId===userId?sentPackages.loading:senderId===peerId&&receivedPackages.loading;
+ return {byId,cityNames,isLoading};
 }

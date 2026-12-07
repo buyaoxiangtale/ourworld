@@ -1,4 +1,4 @@
-import {ChevronDown,MapPin} from 'lucide-react';
+import {ChevronDown,MapPin,Pencil} from 'lucide-react';
 import type {Locale,Place,ServicePackage} from '@yotrip/contracts';
 import {useApp} from '../../context';
 import {unitLabels,type Translate} from '../../i18n';
@@ -15,19 +15,24 @@ export function servicePackageCities(cityIds:string[],names:ReadonlyMap<string,s
  return cities.length===count?cities.join(' · '):t(`${count} 座城市`,count===1?'1 city':`${count} cities`);
 }
 
-export function ProfileServicePackages({packages,places,userId,headingId}:{
+export function ProfileServicePackages({packages,places,userId,headingId,onEdit}:{
  packages:ServicePackage[];
  places:Place[];
  userId:string;
  headingId:string;
+ onEdit?:(trigger:HTMLButtonElement)=>void;
 }){
  const {t,locale}=useApp();
  const published=packages.filter(item=>item.userId===userId&&item.status==='published');
- if(!published.length)return null;
+ if(!published.length&&!onEdit)return null;
  const cityNames=new Map(places.filter(place=>place.kind==='city').map(place=>[place.id,place.name[locale]]));
  return <section className="owner-section public-service-packages" aria-labelledby={headingId}>
-  <div className="owner-section-heading"><h2 id={headingId}>{t('服务套餐','Experiences')}</h2></div>
-  <ul className="public-service-package-list">
+  <div className="owner-section-heading profile-packages-heading">
+   <h2 id={headingId}>{t('服务套餐','Experiences')}</h2>
+   {onEdit&&<button type="button" className="profile-packages-edit" aria-haspopup="dialog" aria-label={t('编辑服务套餐','Edit experiences')}
+    onClick={event=>onEdit(event.currentTarget)}><Pencil size={16} aria-hidden="true"/>{t('编辑','Edit')}</button>}
+  </div>
+  {published.length>0?<ul className="public-service-package-list">
    {published.map(item=>{
     const cityText=servicePackageCities(item.cityIds,cityNames,t);
     return <li key={item.id}>
@@ -45,6 +50,6 @@ export function ProfileServicePackages({packages,places,userId,headingId}:{
      </details>
     </li>;
    })}
-  </ul>
+  </ul>:<p className="profile-packages-empty">{t('暂无公开套餐','No published experiences yet')}</p>}
  </section>;
 }

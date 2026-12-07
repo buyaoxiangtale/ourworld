@@ -18,10 +18,13 @@ export type Person = User;
 export interface Page<T> { items: T[]; nextCursor: string|null }
 export interface PeopleFeed extends Page<Person> { feedId: string; exhausted: boolean }
 export type BlockType = 'intro'|'prompts'|'gallery'|'experiences'|'skills'|'cities'|'packages'|'posts'|'social';
-export interface ProfileBlock { id: string; type: BlockType; span: 1|2; size: 'compact'|'expanded'; title?: string; content?: string; refs?: string[]; prompts?: {question:string;answer:string}[] }
+export interface ProfileBlock { id: string; type: BlockType; span: 1|2; size: 'compact'|'expanded'; title?: string; content?: string; refs?: string[]; photoCityIds?: Record<string,string>; prompts?: {question:string;answer:string}[] }
+export const profilePhotoKey = (ref:string) => ref.match(/\/(?:media|uploads)\/([^/?#]+)/)?.[1] || ref;
 export interface ProfileLayout { schemaVersion: 1; theme: 'ocean'|'forest'|'nocturne'; accent: string; blocks: ProfileBlock[] }
 export interface ProfileDraft { revision: number; layout: ProfileLayout; publishedRevision: number|null }
 export interface ProfileStoryStats { storyCount: number; cityCount: number }
+export interface ProfileFootprintCity { city:Place; countryName:Localized; storyCount:number; cover?:string }
+export interface ProfileFootprints { cities:ProfileFootprintCity[]; manualCityIds?:string[]; photoCityBinding?:true }
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
 export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; imagePreviews?:{cover?:string;details:(string|null)[]}; likes:number; liked?:boolean; saved?:boolean; saves?:number; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; parentId?:string; author?:User; createdAt:string; editedAt?:string|null; likes?:number; liked?:boolean }
@@ -29,6 +32,7 @@ export interface PostCommentsPage extends Page<PostComment> { total?:number; rep
 export interface Conversation { id:string; peer:User; cityId?:string; lastMessage?:string; lastSequence?:number; listState?:'default'|'unread'|'removed'|null; isNew?:boolean; unread:number; createdAt:string; updatedAt:string }
 export interface GroupConversation extends Omit<Conversation,'peer'|'cityId'> { kind:'group'; title:string }
 export interface ConversationMember { id:string; name:string; avatar:string }
+export interface Friend extends ConversationMember { friendshipId:string }
 export const ACTIVITY_CATEGORIES = ['reactions','comments'] as const;
 export type ActivityCategory = typeof ACTIVITY_CATEGORIES[number];
 export type ActivityKind = 'like'|'save'|'comment';
@@ -55,7 +59,6 @@ export const PROFILE_THEMES = ['ocean','forest','nocturne'] as const;
 export const CURRENCIES: Currency[] = ['USD','CNY','EUR','GBP','JPY'];
 export const PRICE_UNITS: PriceUnit[] = ['hour','half-day','day','experience'];
 export const DEFAULT_LAYOUT: ProfileLayout = { schemaVersion:1, theme:'nocturne', accent:'#d9a670', blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'prompts',type:'prompts',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded'},{id:'skills',type:'skills',span:1,size:'compact'},{id:'cities',type:'cities',span:1,size:'compact'},{id:'packages',type:'packages',span:2,size:'expanded'}] };
-export const DESIGN_TOKENS = { colors:{night:'#071b26',paper:'#f7f5ed',ink:'#193936',coral:'#d9846a',mint:'#cbe8d4',rose:'#efc6c2'},radius:{card:26,button:18},motion:{card:260,focus:850} } as const;
 export interface PaymentProvider { createPayment(input:unknown):Promise<unknown>; getStatus(id:string):Promise<unknown>; refund(input:unknown):Promise<unknown>; settle(input:unknown):Promise<unknown>; verifyWebhook(input:unknown):Promise<boolean> }
 
 export * from './translation.js';

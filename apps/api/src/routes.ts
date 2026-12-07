@@ -63,6 +63,8 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
   reply.header('Cache-Control','private, no-store');
   return s.friends(actor(r));
  });
+ add('DELETE','/me/friends/:friendshipId','user',r=>s.removeFriend(actor(r),params(r).friendshipId),[60,60]);
+ add('PUT','/me/footprint-cities','verified',r=>s.saveFootprintCities(actor(r),body(r)),[60,60]);
  add('PATCH','/me','user',r=>s.editMe(actor(r),body(r)),[30,60]);
  add('GET','/places','optional',r=>s.places(qs(r)),[300,60]);
  add('GET','/places/:id','optional',r=>s.getPlace(params(r).id));
