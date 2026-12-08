@@ -46,6 +46,12 @@ uv run yotrip dev web
 
 API 默认 3000，Vite 默认 5173，Vite 默认将 `/api` 和 `/media` 转发到 `http://127.0.0.1:8188`。直接连接本地 API 进程时，用 `API_PROXY_TARGET=http://127.0.0.1:3000` 启动 Vite。只有容器入口 Nginx 会提供完整的同源部署和生产构建。
 
+### 腾讯云 MPS 文本翻译
+
+主账号开通腾讯云媒体处理（MPS）后，给程序子账号授予 `mps:TextTranslation` 权限，在本机 `.env` 或部署环境中设置 `MPS_SECRET_ID` 和 `MPS_SECRET_KEY`。API 和 worker 在启动时读取配置。手记由 worker 预生成译文。评论和回复由 YoTrip API 按需调用，成功结果在共享 Redis 中缓存 30 天。 [MPS 开通说明](https://cloud.tencent.com/document/faq/862/117336)
+
+MPS 配置缺失时，worker 暂停生成新手记译文，评论翻译接口返回服务不可用，已有手记译文仍可阅读。演示当地人简介保留独立的后台翻译流程。 [腾讯云接口说明](https://cloud.tencent.com/document/api/862/126431)
+
 ## 共享资源
 
 ```sh

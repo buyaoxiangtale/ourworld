@@ -2,6 +2,7 @@ import { test,before,after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID,randomInt } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import {setTimeout as sleep} from 'node:timers/promises';
 import sharp from 'sharp';
 import { buildApp } from '../src/main.js';
 import { AppService } from '../src/service.js';
@@ -10,6 +11,7 @@ import { redis,mailTasks,layoutTasks,queueConnection,initStorage,mediaUrl,upload
 import { hashPassword } from '../src/security.js';
 import { DEFAULT_LAYOUT } from '@yotrip/contracts';
 import { config } from '../src/config.js';
+import { prepareNextTranslation } from '../src/content-translations.js';
 
 let instance:any;let tokenA:string,tokenB:string,tokenC:string,tokenAdmin:string,tokenUnverified:string;
 const prefix=`test-${randomUUID()}`;const a=`${prefix}-a`,b=`${prefix}-b`,c=`${prefix}-c`,admin=`${prefix}-admin`,unverified=`${prefix}-unverified`;
@@ -1093,6 +1095,100 @@ test('story comment replies are threaded, idempotent and notify the comment auth
  const remaining=(await request('GET',path,tokenC)).json();
  assert.equal(remaining.total,2);
  assert.equal(remaining.items[0].id,reply.id);
+});
+
+test('public comment and reply translations share successful MPS results and follow visibility',async t=>{
+ const savedConfig={...config.mps};
+ Object.assign(config.mps,{secretId:'test-id',secretKey:'test-key'});
+ t.after(()=>Object.assign(config.mps,savedConfig));
+ const calls:{text:string;target:string}[]=[];
+ const replyBody='景色がきれいです。';
+ let quota=true;
+ t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
+  assert.equal(url,'https://mps.tencentcloudapi.com/');
+  assert.equal(init.method,'POST');
+  const headers=new Headers(init.headers);
+  assert.equal(headers.get('X-TC-Action'),'TextTranslation');
+  assert.equal(headers.get('X-TC-Version'),'2019-06-12');
+  assert.match(headers.get('Authorization')??'',/^TC3-HMAC-SHA256 Credential=test-id\/\d{4}-\d{2}-\d{2}\/mps\/tc3_request,.+Signature=[a-f0-9]{64}$/);
+  const input=JSON.parse(String(init.body));
+  const {SourceText:text,Target:target}=input;
+  assert.deepEqual(input,{SourceText:text,Source:'auto',Target:target});
+  calls.push({text,target});
+  if(text===replyBody && quota){
+   quota=false;
+   return Response.json({Response:{Error:{Code:'RequestLimitExceeded',Message:'Provider quota reached'}}});
+  }
+  await sleep(200);
+  return Response.json({Response:{TargetText:`${target}: ${text}`}});
+ });
+ const post=(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Morning light',body:'We went out for a walk.'})).json();
+ const path=`/posts/${post.id}/comments`;
+ const comment=(await request('POST',path,tokenB,{body:'The trail was quiet.'})).json();
+ const reply=(await request('POST',`${path}/${comment.id}/replies`,tokenC,{body:replyBody})).json();
+ const translate=(id:string,locale:string,token?:string)=>request('POST',`${path}/${id}/translation`,token,{locale});
+ assert.equal((await request('GET',path)).statusCode,200);
+ assert.equal((await translate(comment.id,'ja')).statusCode,400);
+ assert.equal((await translate('missing-comment','zh')).statusCode,404);
+ assert.deepEqual((await translate(comment.id,'en')).json(),{source:comment.body,body:comment.body});
+ assert.equal(calls.length,0);
+ for(const result of await Promise.all([translate(comment.id,'zh'),translate(comment.id,'zh',tokenA)])){
+  assert.equal(result.statusCode,200,result.body);
+  assert.equal(result.headers['cache-control'],'private, no-store');
+  assert.deepEqual(result.json(),{source:comment.body,body:`zh: ${comment.body}`});
+ }
+ assert.equal(calls.length,1);
+ const failed=await translate(reply.id,'zh');
+ assert.equal(failed.statusCode,429,failed.body);
+ assert.equal(failed.json().code,'TRANSLATION_QUOTA');
+ assert.equal((await translate(reply.id,'zh')).json().body,`zh: ${replyBody}`);
+ assert.equal((await translate(reply.id,'en')).json().body,`en: ${replyBody}`);
+ assert.equal((await translate(reply.id,'zh',tokenB)).json().body,`zh: ${replyBody}`);
+ assert.deepEqual(calls.slice(1),['zh','zh','en'].map(target=>({text:replyBody,target})));
+ const revised='The new trail was busy.';
+ await query('UPDATE comments SET body=$2 WHERE id=$1',[comment.id,revised]);
+ assert.deepEqual((await translate(comment.id,'zh')).json(),{source:revised,body:`zh: ${revised}`});
+ await request('DELETE',`${path}/${comment.id}`,tokenB);
+ assert.equal((await translate(comment.id,'zh')).statusCode,404);
+ assert.equal((await translate(reply.id,'zh')).statusCode,200);
+ await request('DELETE',`/posts/${post.id}`,tokenA);
+ assert.equal((await translate(reply.id,'zh')).statusCode,404);
+ assert.equal(calls.length,5);
+});
+
+test('a story edit clears the prepared copy and stops an in-flight worker publishing old text',async t=>{
+ const savedConfig={...config.mps};
+ Object.assign(config.mps,{secretId:'test-id',secretKey:'test-key'});
+ t.after(()=>Object.assign(config.mps,savedConfig));
+ const started=Promise.withResolvers<void>();
+ const resume=Promise.withResolvers<void>();
+ t.mock.method(globalThis,'fetch',async (_url:string,init:RequestInit)=>{
+  const {SourceText:text}=JSON.parse(String(init.body));
+  if(text==='Original title'){
+   started.resolve();
+   await resume.promise;
+  }
+  return Response.json({Response:{TargetText:`译文 ${text}`}});
+ });
+ const post=(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'First title',body:'The path was quiet.'})).json();
+ const path=`/posts/${post.id}`;
+ const takeNext=async()=>{
+  await query("UPDATE posts SET translate_after='1900-01-01' WHERE id=$1",[post.id]);
+  return prepareNextTranslation('posts');
+ };
+ assert.equal(await takeNext(),'done');
+ assert.deepEqual((await request('GET',path)).json().translations.zh,{title:'译文 First title',body:'译文 The path was quiet.'});
+ assert.deepEqual((await request('PATCH',path,tokenA,{title:'Original title'})).json().translations,{});
+ const oldJob=assert.rejects(takeNext(),/Translation revision changed/);
+ await Promise.race([started.promise,oldJob.then(()=>{throw new Error('Worker finished before calling MPS');})]);
+ try {
+  const updated=await request('PATCH',path,tokenA,{title:'New title',body:'The path was busy.'});
+  assert.deepEqual(updated.json().translations,{});
+ } finally { resume.resolve(); }
+ await oldJob;
+ assert.equal(await takeNext(),'done');
+ assert.deepEqual((await request('GET',path)).json().translations.zh,{title:'译文 New title',body:'译文 The path was busy.'});
+ await request('DELETE',path,tokenA);
 });
 
 test('a private chat friend request only becomes mutual after the recipient accepts it',async()=>{

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { storyNeedsTranslation, textNeedsTranslation, translateStory, type Post, translateText } from '@yotrip/contracts';
+import { storyNeedsTranslation, textNeedsTranslation, type Post, type PostCommentTranslation } from '@yotrip/contracts';
 import { useApp } from '../../context';
 import { api } from '../../api';
 import { useLoad } from '../../hooks';
@@ -27,13 +27,9 @@ function StoryContent({post,prepared,checking=false}:{post:Post;prepared?:Copy;c
   const {id,title,body}=post;
   const needsTranslation=useMemo(()=>storyNeedsTranslation({title,body},locale),[title,body,locale]);
   const translation=useTranslation([id,title,body], async signal=>{
-    if (post.translations !== undefined) {
-      const fresh=await api<Post>('/posts/'+encodeURIComponent(id),{signal});
-      if (fresh.title!==title || fresh.body!==body) throw new SourceChanged();
-      return fresh.translations?.[locale];
-    }
-    // Older API instances do not include the persistent cache during rollout.
-    return translateStory(post,locale,signal,id.startsWith('city-journal-'));
+    const fresh=await api<Post>('/posts/'+encodeURIComponent(id),{signal});
+    if (fresh.title!==title || fresh.body!==body) throw new SourceChanged();
+    return fresh.translations?.[locale];
   },copy=>sameText(copy.title,title) && sameText(copy.body,body),needsTranslation?prepared:{title,body});
   const text=translation.value??post;
   const lang=translation.value?locale:undefined;
@@ -45,10 +41,15 @@ function StoryContent({post,prepared,checking=false}:{post:Post;prepared?:Copy;c
   </>;
 }
 
-export function CommentText({id,body}:{id:string;body:string}) {
+export function CommentText({postId,id,body}:{postId:string;id:string;body:string}) {
   const {locale}=useApp();
   const needsTranslation=useMemo(()=>textNeedsTranslation(body,locale),[body,locale]);
-  const translation=useTranslation([id,body],signal=>translateText(body,locale,signal),value=>sameText(value,body),needsTranslation?undefined:body);
+  const translation=useTranslation([postId,id,body],async signal=>{
+    const path=`/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(id)}/translation`;
+    const result=await api<PostCommentTranslation>(path,{method:'POST',body:JSON.stringify({locale}),signal});
+    if (result.source!==body) throw new SourceChanged();
+    return result.body;
+  },value=>sameText(value,body),needsTranslation?undefined:body);
   return <>
     <p className="preserve-lines" lang={translation.value?locale:undefined}>{translation.value??body}</p>
     {translation.button && <div className="story-translation comment-translation">{translation.button}</div>}

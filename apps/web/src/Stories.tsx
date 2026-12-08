@@ -995,7 +995,7 @@ function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoaded,onRe
      <div className="story-comment-content">
       <strong>{name}</strong>
       {item.parentId&&<span className="story-reply-to">{parent?t(`回复 ${authorName(parent.author)}`,`Reply to ${authorName(parent.author)}`):t('回复评论','Reply to a comment')}</span>}
-      <CommentText id={item.id} body={item.body}/>
+      <CommentText postId={post.id} id={item.id} body={item.body}/>
       <div className="story-comment-byline">
        <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
        {comments.data?.repliesEnabled&&<button className="story-reply-action" type="button" disabled={busy||olderBusy}

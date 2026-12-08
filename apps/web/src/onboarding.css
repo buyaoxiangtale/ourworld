@@ -1,0 +1,117 @@
+.onboarding-profile > p,
+.auth-form > .onboarding-identity-note {
+ margin: 0;
+ font-size: 14px;
+ line-height: 1.55;
+ color: var(--ow-inkMuted);
+}
+
+.onboarding-city {
+ display: grid;
+ gap: 8px;
+ font-size: 14px;
+}
+
+.onboarding-city .button {
+ justify-content: flex-start;
+}
+
+.onboarding-actions {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 10px;
+}
+
+.onboarding-actions > .button {
+ flex: 1 1 128px;
+}
+
+.pending-contacts {
+ margin: 0 20px 16px;
+}
+
+.pending-contacts > header {
+ display: flex;
+ align-items: baseline;
+ justify-content: space-between;
+ gap: 12px;
+ padding: 12px 0;
+ border-bottom: 1px solid var(--ow-line);
+}
+
+.pending-contacts h2 {
+ margin: 0;
+ font-size: 17px;
+}
+
+.pending-contacts header > span,
+.pending-contact-row small {
+ color: var(--ow-inkMuted);
+ font-size: 13px;
+}
+
+.pending-contacts ul {
+ margin: 0;
+ padding: 0;
+ list-style: none;
+}
+
+.pending-contacts li {
+ display: flex;
+ align-items: center;
+ gap: 8px;
+ border-bottom: 1px solid var(--ow-line);
+}
+
+.pending-contact-row {
+ display: flex;
+ gap: 12px;
+ align-items: center;
+ flex: 1;
+ min-width: 0;
+ padding: 10px 0;
+ text-align: start;
+}
+
+.pending-contact-row > span:not(.avatar) {
+ display: grid;
+ gap: 4px;
+ flex: 1;
+ min-width: 0;
+}
+
+.pending-contact-row strong,
+.pending-contact-row small {
+ overflow: hidden;
+ text-overflow: ellipsis;
+ white-space: nowrap;
+}
+
+.pending-contact-row > svg {
+ flex-shrink: 0;
+ color: var(--ow-inkMuted);
+}
+
+.pending-chat .pending-chat-auth {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 10px;
+ flex: 1;
+ min-height: 48px;
+ padding: 8px 16px;
+ border: 1px solid var(--ow-line);
+ border-radius: 24px;
+ background: var(--ow-raised);
+ color: var(--ow-inkMuted);
+ text-align: start;
+}
+
+.pending-chat .pending-chat-auth svg {
+ flex-shrink: 0;
+ color: var(--ow-accent);
+}
+
+.pending-chat .message-composer > .button {
+ flex-shrink: 0;
+}

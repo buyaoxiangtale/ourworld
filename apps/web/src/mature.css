@@ -154,7 +154,6 @@ body:has(.app-shell) .modal-backdrop{background:rgba(0,0,0,.6);backdrop-filter:n
 .modal-backdrop[hidden]{display:none}
 .app-auth-layer{position:fixed;inset:0;z-index:120}
 body:has(.app-shell) .auth-form .auth-symbol{display:none}
-body:has(.app-shell) .auth-form>.eyebrow{display:none}/* taste-skill-ignore: removes a decorative kicker */
 body:has(.app-shell) .auth-form h2{font-size:26px;line-height:1.35;text-align:left;margin:4px 0 12px;color:var(--ow-ink)}
 body:has(.app-shell) .auth-form>p{font-size:16px;line-height:1.6;color:var(--ow-inkMuted);text-align:left}
 body:has(.app-shell) .auth-links button{font-size:14px;color:var(--ow-accent);min-height:44px}

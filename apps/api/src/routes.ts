@@ -111,6 +111,10 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/posts/:id/comments','optional',r=>s.comments(r.actor,params(r).id,qs(r).before,qs(r).replies==='1'));
  add('POST','/posts/:id/comments','verified',r=>s.comment(actor(r),params(r).id,body(r)),[60,3600]);
  add('POST','/posts/:id/comments/:commentId/replies','verified',r=>s.comment(actor(r),params(r).id,body(r),params(r).commentId),[60,3600]);
+ add('POST','/posts/:id/comments/:commentId/translation','optional',(r,reply)=>{
+  reply.header('Cache-Control','private, no-store');
+  return s.translateComment(r.actor,params(r).id,params(r).commentId,body(r));
+ },[60,60]);
  add('PUT','/posts/:id/comments/:commentId/like','verified',r=>s.likeComment(actor(r),params(r).id,params(r).commentId,true));
  add('DELETE','/posts/:id/comments/:commentId/like','verified',r=>s.likeComment(actor(r),params(r).id,params(r).commentId,false));
  add('DELETE','/posts/:id/comments/:commentId','verified',r=>s.deleteComment(actor(r),params(r).id,params(r).commentId));

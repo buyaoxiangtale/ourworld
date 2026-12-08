@@ -14,6 +14,7 @@ const object=(properties,required=[])=>({type:'object',properties,...(required.l
 const array=items=>({type:'array',items});
 const localized=object({zh:string,en:string},['zh','en']);
 const storyText=object({title:string,body:string},['title','body']);
+const commentTranslationPath='/posts/:id/comments/:commentId/translation';
 const profileAge={type:['integer','null'],minimum:1,maximum:120};
 const listState={lastSequence:{type:'integer',minimum:0},listState:{enum:['default','unread',null]}};
 const schemas={
@@ -70,6 +71,7 @@ const bodies={
  'PATCH /posts/:id':{...object({cityId:id,title:{type:'string',maxLength:160},body:{type:'string',maxLength:15000},images:{...array(string),maxItems:9}}),minProperties:1,additionalProperties:false},
  'POST /posts/:id/comments':object({body:string,requestId},['body']),
  'POST /posts/:id/comments/:commentId/replies':object({body:string,requestId},['body']),
+ ['POST '+commentTranslationPath]:{...object({locale:{enum:['zh','en']}},['locale']),additionalProperties:false},
  'PUT /activity/read':object({ids:{...array(activityId),minItems:1,maxItems:100}},['ids']),
  'POST /admin/places':ref('Place'),
  'PATCH /admin/places/:id':object(schemas.Place.properties)
@@ -82,7 +84,7 @@ for(const [method,path]of routes){
  const queries=path==='/places'?['q','kind','parentId','limit','offset']:path.includes('people-feed')?['feedId','cursor','cityIds','coverage']:path.endsWith('/messages')&&method==='GET'?['before','after']:path==='/posts/:id/comments'&&method==='GET'?['before']:path==='/posts'&&method==='GET'?['cityId','userId','cursor','q']:path==='/me/saved-posts'?['cursor']:path==='/admin/reports'?['status','cursor']:path==='/admin/verifications'?['kind','status','cursor']:path==='/packages'?['userId']:path==='/conversations'&&method==='GET'?['includeGroups','cursor']:[];
  parameters.push(...queries.map(name=>({name,in:'query',required:false,schema:name==='limit'?{type:'integer',minimum:1,maximum:250,default:250}:name==='offset'?{type:'integer',minimum:0,maximum:1000000,default:0}:name==='coverage'?{type:'string',enum:['any','all']}:name==='includeGroups'?{type:'boolean',default:false}:string})));
  if(path==='/posts/:id/comments'&&method==='GET')parameters.push({name:'replies',in:'query',schema:{const:'1'},description:'Return the replies capability flag'});
- const optional=path.startsWith('/auth/')||['/health','/ready','/places','/places/:id','/posts','/posts/:id','/posts/:id/comments','/packages','/users/:id'].includes(path)&&method==='GET'||path.includes('people-feed');
+ const optional=path.startsWith('/auth/')||['/health','/ready','/places','/places/:id','/posts','/posts/:id','/posts/:id/comments','/packages','/users/:id'].includes(path)&&method==='GET'||path.includes('people-feed')||path===commentTranslationPath;
  const operation={operationId:(method+'_'+path).replace(/[^a-zA-Z0-9]+/g,'_'),tags:[path.split('/')[1]],summary:method+' '+path,security:optional?[{},{bearerAuth:[]}]:[{bearerAuth:[]}],parameters,responses:{'200':{description:'Resource or page; see docs/api/contract.md',content:{'application/json':{schema:object({})}}},'400':{description:'Invalid request',content:{'application/json':{schema:ref('Error')}}},'401':{description:'Authentication required'},'403':{description:'Not authorized'},'404':{description:'Unavailable resource'},'409':{description:'Version/state conflict'},'429':{description:'Rate limit exceeded'},'503':{description:'Dependency or model unavailable'}}};
  if(['/admin/reports','/admin/verifications'].includes(path))operation.responses['200'].content['application/json'].schema=object({items:array(object({})),nextCursor:{type:['string','null']}},['items','nextCursor']);
  if(path==='/admin/reports/:id/media')operation.responses['200']={description:'Private reported image',content:{'image/*':{schema:{type:'string',format:'binary'}}}};
@@ -123,6 +125,10 @@ for(const [method,path]of routes){
  if(path==='/posts/:id'&&method==='GET')operation.responses['200'].content['application/json'].schema=ref('Post');
  if(path==='/posts/:id/comments'&&method==='GET')operation.responses['200'].content['application/json'].schema=object({items:array(ref('PostComment')),nextCursor:{type:['string','null']},total:{type:'integer',minimum:0,description:'Total comments visible to the viewer. Returned on the first page.'},repliesEnabled:{const:true}},['items','nextCursor']);
  if(['/posts/:id/comments','/posts/:id/comments/:commentId/replies'].includes(path)&&method==='POST')operation.responses['200'].content['application/json'].schema=ref('PostComment');
+ if(path===commentTranslationPath){
+  operation.responses['200'].content['application/json'].schema=object({source:string,body:string},['source','body']);
+  operation.responses['504']={description:'Translation timed out',content:{'application/json':{schema:ref('Error')}}};
+ }
  if(path==='/activity'){
   (operation.parameters??=[]).push({name:'category',in:'query',required:true,schema:activityCategory},{name:'before',in:'query',schema:activityId});
   operation.responses['200'].content['application/json'].schema=object({items:array(ref('ActivityItem')),nextCursor:{type:['string','null']}},['items','nextCursor']);

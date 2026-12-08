@@ -15,6 +15,7 @@ import {CountryCities,type CountryTarget} from './features/explore/CountryCities
 import {PlaceDetailsLoading} from './features/explore/PlaceDetailsLoading';
 import {useCountryDetails} from './features/explore/useCountryDetails';
 import {findCityAt,loadCityArea,type CityArea} from './features/explore/city-map';
+import {addGuestContact,MAX_GUEST_CONTACTS} from './features/chat/pending-contacts';
 
 const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
 type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean;cityLabel?:CityMapLabel};
@@ -418,6 +419,17 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
  const restart=()=>{setError('');void load(true);};
  const join=async()=>{
   if(!person)return false;
+  if(!getSession()){
+   const result=addGuestContact({id:person.id,name:person.name,avatar:person.avatar||person.cardPhoto||'',cityId:city.id,cityName:city.name});
+   if(result==='full'){
+    toast(t(`游客最多保留 ${MAX_GUEST_CONTACTS} 位待联系人。可在消息中移除一位再添加。`,
+     `Guests can keep ${MAX_GUEST_CONTACTS} pending contacts. Remove one in Messages to add another.`),'error');
+    return false;
+   }
+   toast(result==='added'?t('已加入待联系，可在消息中查看','Added to Pending contacts in Messages'):
+    t('这位当地人已在待联系中','This local is already in Pending contacts'));
+   return true;
+  }
   joiningPerson.current=person.id;
   const requestGeneration=generation.current;
   const controller=new AbortController();
@@ -448,7 +460,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
   }finally{window.clearTimeout(timer);}
  };
  const resumeSwipe=useRef<()=>void>(()=>{});
- const swipe=useSwipeDeck(person?.id,()=>requireAuth(()=>resumeSwipe.current()),join,advance,()=>{if(person)openProfile(person.id);});
+ const swipe=useSwipeDeck(person?.id,()=>!getSession()||requireAuth(()=>resumeSwipe.current()),join,advance,()=>{if(person)openProfile(person.id);});
  resumeSwipe.current=()=>void swipe.choose(1);
  const guide=person?.accountType==='guide'||person?.guideVerified===true;
  const agency=person?.accountType==='agency';

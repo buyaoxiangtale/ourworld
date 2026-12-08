@@ -23,6 +23,10 @@ export const config = {
  smtpFrom: process.env.SMTP_FROM || 'YoTrip <hello@yotrip.test>',
  llmBase: process.env.LLM_BASE_URL || '', llmModel: process.env.LLM_MODEL || '', llmKey: process.env.LLM_API_KEY || '',
  llmFormat: llmOutputMode as 'json'|'json_schema'|'plain',
+ mps: {
+  secretId: process.env.MPS_SECRET_ID?.trim() || '',
+  secretKey: process.env.MPS_SECRET_KEY?.trim() || '',
+ },
 };
 
 export function requireSecret(): string {

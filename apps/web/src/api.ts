@@ -58,7 +58,7 @@ export async function api<T=unknown>(path:string,options:RequestInit&{responseTy
   if(session&&!authPath&&getSession()?.clientId!==session.clientId)throw changed();
   if(response.status===401&&session&&!authPath){
     if(retried){if(getSession()?.accessToken===session.accessToken)setSession(null);}
-    else{await refreshSession(session);return api(path,options,true);}
+    else{await refreshSession(session);if(getSession()?.clientId!==session.clientId)throw changed();return api(path,options,true);}
   }
   if(!response.ok){let error:{message?:string;code?:string}={};try{error=await response.json();}catch{}throw new ApiError(response.status,error.code||'REQUEST_FAILED',error.message||`Request failed (${response.status})`);}
   if(response.status===204)return undefined as T;

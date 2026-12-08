@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Languages } from 'lucide-react';
 import { TranslationError, type TranslationIssue } from '@yotrip/contracts';
+import { ApiError } from '../../api';
 import { useApp } from '../../context';
 
 export class SourceChanged extends Error {}
 type Issue = TranslationIssue | 'pending' | 'changed';
 type Result<T> = {key:string; value?:T; show?:boolean; same?:boolean; busy?:boolean; issue?:Issue};
+const apiIssues:Partial<Record<string,Issue>> = {
+  RATE_LIMITED:'quota', TRANSLATION_QUOTA:'quota', TRANSLATION_TIMEOUT:'timeout', TRANSLATION_NETWORK:'network',
+};
 
 export function sameText(left:string, right:string) {
   const normalize=(text:string)=>text.trim().replace(/\r\n?/g,'\n').normalize();
@@ -35,7 +39,11 @@ export function useTranslation<T>(identity:unknown[], load:(signal:AbortSignal)=
       else if (same(value)) setResult({key,same:true});
       else setResult({key,value,show:true});
     } catch (error) {
-      if (active.current === controller) setResult({key,issue:controller.signal.aborted?'timeout':error instanceof SourceChanged?'changed':error instanceof TranslationError?error.issue:'service'});
+      if (active.current === controller) {
+        const issue=controller.signal.aborted?'timeout':error instanceof SourceChanged?'changed':
+          error instanceof ApiError?apiIssues[error.code]??'service':error instanceof TranslationError?error.issue:'service';
+        setResult({key,issue});
+      }
     } finally {
       window.clearTimeout(timeout);
       if (active.current === controller) active.current=null;

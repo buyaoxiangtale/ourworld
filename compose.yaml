@@ -22,6 +22,10 @@ x-api-environment: &api-environment
   LLM_OUTPUT_MODE: ${LLM_OUTPUT_MODE:-json}
   AUTH_LOGIN_LIMIT: ${AUTH_LOGIN_LIMIT:-60}
 
+x-mps-environment: &mps-environment
+  MPS_SECRET_ID: ${MPS_SECRET_ID:-}
+  MPS_SECRET_KEY: ${MPS_SECRET_KEY:-}
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -72,7 +76,8 @@ services:
       migrate: { condition: service_completed_successfully }
   api:
     image: yotrip-api:local
-    environment: *api-environment
+    environment:
+      <<: [*api-environment, *mps-environment]
     init: true
     depends_on:
       seed: { condition: service_completed_successfully }
@@ -87,7 +92,8 @@ services:
     restart: unless-stopped
   worker:
     image: yotrip-api:local
-    environment: *api-environment
+    environment:
+      <<: [*api-environment, *mps-environment]
     command: ["node", "apps/api/dist/worker.js"]
     init: true
     depends_on:

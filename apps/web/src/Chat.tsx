@@ -24,6 +24,8 @@ import { conversationListKey, readConversationListState, saveConversationListSta
 import './group-picker.css';
 import {canShowServiceDetails} from './features/profile/profile-content';
 import {useCityLocalProfileText} from './features/profile/useCityLocalProfileText';
+import { PendingChat, PendingContacts } from './features/chat/PendingChat';
+import type { PendingContact } from './features/chat/pending-contacts';
 
 type ChatConversation=Conversation|GroupConversation;
 const isGroup=(conversation:ChatConversation):conversation is GroupConversation=>'kind' in conversation&&conversation.kind==='group';
@@ -35,9 +37,13 @@ const loadConversationPage=(cursor:string|null,signal?:AbortSignal)=>{
  return api<ConversationPage>('/conversations?'+params,{signal});
 };
 
-export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{active:boolean;covered:boolean;activityCounts?:ActivityCounts;onActivityRead:()=>void;onListSeen:()=>void}){
+export function Chat({active,covered,activityCounts,onActivityRead,onListSeen,pendingContacts,pendingPeerId,onPendingPeerChange}:{
+ active:boolean;covered:boolean;activityCounts?:ActivityCounts;onActivityRead:()=>void;onListSeen:()=>void;
+ pendingContacts:PendingContact[];pendingPeerId:string|null;onPendingPeerChange:(id:string|null)=>void;
+}){
  const {t,locale,user,openAuth,requireAuth,toast}=useApp();
  const [selected,setSelected]=useState<ChatConversation|null>(null),[creating,setCreating]=useState(false);
+ const [firstMessage,setFirstMessage]=useState<Message>();
  const [blockListOpen,setBlockListOpen]=useState(false);
  const [activityCategory,setActivityCategory]=useState<InboxSection|null>(null);
  const [activityStory,setActivityStory]=useState<ActivityItem|null>(null);
@@ -105,7 +111,7 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
   setSelected(item);
  };
  const list=useLoad<ConversationPage>(async()=>{
-  if(!user)return {items:[],groupsEnabled:false,friendsEnabled:false,nextCursor:null};
+  if(!user?.verified)return {items:[],groupsEnabled:false,friendsEnabled:false,nextCursor:null};
   const items=new Map<string,ChatConversation>();
   let cursor:string|null=null,groupsEnabled=false,listStateSync=false,friendsEnabled=false,blockListEnabled=false;
   for(let page=0;page<requestedPages;page++){
@@ -119,7 +125,7 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
    if(!cursor)break;
   }
   return {items:[...items.values()],groupsEnabled,listStateSync,friendsEnabled,blockListEnabled,nextCursor:cursor};
- },[user?.id,requestedPages]);
+ },[user?.id,user?.verified,requestedPages]);
  async function saveListState(item:ChatConversation,state:'default'|'unread'|'removed'){
   if(!list.data?.listStateSync){
    setPreference(item.id,state==='removed'?{removedAt:item.updatedAt}:state==='unread'?state:undefined);
@@ -193,7 +199,7 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
   }
   if(uploads.length)void Promise.all(uploads).then(results=>{if(results.some(Boolean))list.reload();});
  },[user?.id,list.data,remaining]);
- const closeThread=()=>{setSelected(null);list.reload();};
+ const closeThread=()=>{setSelected(null);setFirstMessage(undefined);list.reload();};
  useEffect(()=>{if(active){onListSeen();list.reload();}else{setActionsId(null);setRemoving(null);setBlockListOpen(false);}},[active]);
  useRealtime(e=>{
   if(!user)return;
@@ -209,9 +215,24 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
   }
   if(e.event==='group.left'||!selected&&['conversation.created','conversation.list-state','message.created','conversation.read','auth.ready','friendship.changed','group.created','group.message.created','group.read'].includes(e.event))list.reload();
  });
- if(!user)return <section className="paper-page"><PageHeader title={t('消息','Messages')} eyebrow={t('从一句你好开始','GOOD THINGS BEGIN WITH HELLO')}/><Empty title={t('下一段故事，从一句你好开始','Your next story begins with hello')} description={t('登录后，右滑遇见的人会留在这里。','Sign in to keep your new connections here.')} action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/></section>;
  const friendsEnabled=!!list.data?.friendsEnabled;
- if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} friendsEnabled={friendsEnabled} onBack={closeThread}/>;
+ if(selected)return <ChatThread key={selected.id} conversation={selected} active={active} friendsEnabled={friendsEnabled} onBack={closeThread} initialMessage={firstMessage}/>;
+ const pending=pendingContacts.find(contact=>contact.id===pendingPeerId);
+ if(pending)return <PendingChat key={pending.requestId} contact={pending} onBack={()=>onPendingPeerChange(null)} onSent={(thread,message)=>{
+  setFirstMessage(message);
+  setSelected(thread);
+  onPendingPeerChange(null);
+  if(preference(thread.id))setPreference(thread.id);
+ }}/>;
+ const pendingSection=pendingContacts.length>0&&<PendingContacts contacts={pendingContacts} onOpen={onPendingPeerChange}/>;
+ if(!user?.verified)return <section className="chat-page paper-page">
+  <PageHeader title={t('消息','Messages')}/>
+  <div className="conversation-results">
+   {pendingSection||<Empty title={t('还没有待联系人','No pending contacts yet')}
+    description={t('在「寻觅当地人」右滑，先把想聊的人加到这里。','Swipe right in Meet the locals to add people you want to chat with.')}
+    action={<Button onClick={openAuth}>{t('登录，开始对话','Sign in to connect')}</Button>}/>}
+  </div>
+ </section>;
  const searchResult=searching?remaining:undefined;
  const searchIsCurrent=!!searchResult&&searchResult.base===searchBase;
  const searchLoading=searching&&(list.loading||!searchIsCurrent);
@@ -299,6 +320,7 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
   {visibleSection==='friends'?<FriendsList active={active} onBack={()=>setActivityCategory(null)} onOpenChat={openFriendChat}/>:
    visibleSection?<ActivityInbox key={visibleSection} category={visibleSection} visible={active&&!covered&&!activityStory}
    onBack={()=>setActivityCategory(null)} onRead={onActivityRead} onOpenStory={setActivityStory}/>:<div className="conversation-results" ref={results}>
+  {!searchOpen&&pendingSection}
   <ErrorBox message={list.error} retry={list.reload}/>
   <ErrorBox message={searchError??''} retry={()=>setSearchRetry(n=>n+1)}/>
   {list.loading&&!list.data?<Loading/>:items.length?<div className="conversation-list">{items.map(item=>{
@@ -315,7 +337,7 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen}:{
    </ConversationSwipeRow>;
   })}</div>:!list.loading&&!list.error&&list.data&&!searchLoading&&!searchError&&
    (searching?<Empty title={t('没有找到匹配的联系人或群聊','No matching contacts or groups')}/>:
-    <Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')}/>)}
+    !pendingSection&&<Empty title={t('从一座城市，认识一个人','Meet someone through a city')} description={t('在城市里右滑一位当地人，对话就会出现在这里。','Swipe right on a local to start a conversation here.')}/>)}
   {searchLoading&&<Loading/>}
   {!searching&&list.data?.nextCursor&&<Button className="chat-history-more" kind="secondary" busy={list.loading} disabled={!!list.error||list.loading} onClick={()=>setRequestedPages(pages=>pages+1)}>{t('加载更多会话','Load more conversations')}</Button>}
   </div>}
@@ -583,10 +605,13 @@ function ChatProfileAvatar({userId,src,name,size}:{userId:string;src?:string;nam
  </button>;
 }
 
-function ChatThread({conversation,active,friendsEnabled,onBack}:{conversation:ChatConversation;active:boolean;friendsEnabled:boolean;onBack:()=>void}){
+function ChatThread({conversation,active,friendsEnabled,onBack,initialMessage}:{conversation:ChatConversation;active:boolean;friendsEnabled:boolean;onBack:()=>void;initialMessage?:Message}){
  const {t,locale,user,openProfile,toast}=useApp();
  const canOfferServices=canShowServiceDetails(user);
- const [messages,setMessages]=useState<LocalMessage[]>(()=>[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id));
+ const [messages,setMessages]=useState<LocalMessage[]>(()=>[
+  ...(initialMessage?[initialMessage]:[]),
+  ...[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id),
+ ]);
  const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
  const [packageMessage,setPackageMessage]=useState<Message|null>(null);
  const packageTrigger=useRef<HTMLButtonElement>(null);

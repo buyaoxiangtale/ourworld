@@ -1,4 +1,4 @@
-import { translateText, type User } from '@yotrip/contracts';
+import type { User } from '@yotrip/contracts';
 import { api } from '../../api';
 import { useApp } from '../../context';
 import { SourceChanged, sameText, useTranslation } from '../translation/useTranslation';
@@ -12,8 +12,7 @@ export function useCityLocalProfileText(user:User) {
     // Chat summaries can predate the latest publication or omit its translations.
     const fresh=(await api<{user:User}>('/users/'+encodeURIComponent(user.id),{signal})).user;
     if (cityLocalProfileBio(fresh.bio,originalLanguage) !== original) throw new SourceChanged();
-    if (fresh.bioTranslations !== undefined) return fresh.bioTranslations[locale];
-    return translateText(original,locale,signal);
+    return fresh.bioTranslations?.[locale];
   },value=>sameText(value,original),user.bioTranslations?.[locale]);
   const textLanguage=control.value!==undefined?locale:originalLanguage;
   const translation=control.button && originalLanguage!==locale && original

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {storyNeedsTranslation, translateStory} from '@yotrip/contracts';
+import {storyNeedsTranslation, translateStory, TranslationError} from '@yotrip/contracts';
 
 test('new stories skip same-language translation before calling the provider', async () => {
   const signal = AbortSignal.timeout(1000);
@@ -28,42 +28,33 @@ test('new stories skip same-language translation before calling the provider', a
   assert.deepEqual(translated, {title:'A trip to Paris', body:'Changing trains on the RER B 🚆'});
 });
 
-test('translates only the title and journal prose for legacy demo posts', async t => {
+test('translates only the title and journal prose for legacy demo posts', async () => {
   const queries = [];
-  t.mock.method(globalThis, 'fetch', async url => {
-    const params = new URL(url).searchParams;
-    assert.equal(params.get('langpair'), 'autodetect|zh-CN');
-    const text = params.get('q');
+  const translate = async (text, locale) => {
+    assert.equal(locale, 'zh');
     queries.push(text);
-    return Response.json({responseStatus: 200, responseData: {translatedText: {Pier: '码头', Dawn: '清晨', Dusk: '黄昏'}[text]}});
-  });
+    return {Pier: '码头', Dawn: '清晨', Dusk: '黄昏'}[text];
+  };
   const story = {title: 'Pier', body: 'Dawn\nDusk\n\nDemo journal · City photograph: A. Lee (CC BY-SA 3.0)'};
-  const result = await translateStory(story, 'zh', new AbortController().signal, true);
+  const result = await translateStory(story, 'zh', new AbortController().signal, true, translate);
   assert.deepEqual(queries, ['Pier', 'Dawn', 'Dusk']);
   assert.deepEqual(result, {title: '码头', body: '清晨\n黄昏'});
   const ordinary = await translateStory(story, 'en', new AbortController().signal, false, async text => text);
   assert.deepEqual(ordinary, story);
 });
 
-test('long UTF-8 paragraphs fit the provider limit without losing characters or newlines', async t => {
+test('long UTF-8 paragraphs fit the provider limit without losing characters or newlines', async () => {
   const parts = [];
-  t.mock.method(globalThis, 'fetch', async url => {
-    const text = new URL(url).searchParams.get('q');
-    assert.ok(Buffer.byteLength(text) <= 500);
+  const translate = async text => {
+    assert.ok(Buffer.byteLength(text) < 2000);
     assert.ok(text.isWellFormed());
     parts.push(text);
-    return Response.json({responseStatus: 403, responseDetails: 'PLEASE SELECT TWO DISTINCT LANGUAGES'});
-  });
-  const story = {title: '123', body: '海🌊'.repeat(190) + '\r\n\r\n' + 'word'.repeat(200)};
-  assert.deepEqual(await translateStory(story, 'en', new AbortController().signal, false), story);
+    return text;
+  };
+  const story = {title: '123', body: '海🌊'.repeat(700) + '\r\n\r\n' + 'word'.repeat(750)};
+  assert.deepEqual(await translateStory(story, 'en', new AbortController().signal, false, translate), story);
   assert.ok(parts.length > 3);
-});
-
-test('rejects a provider quota message instead of displaying it as the translated story', async t => {
-  t.mock.method(globalThis, 'fetch', async () => Response.json({
-    responseStatus: 429, quotaFinished: true, responseData: {translatedText: 'Quota exceeded'},
-  }));
-  await assert.rejects(translateStory({title: 'Pier', body: 'Dusk'}, 'zh', new AbortController().signal, false));
+  assert.ok(!parts.includes(story.title));
 });
 
 test('current and legacy demo journals show only the original or translated prose offline', async () => {
@@ -88,10 +79,12 @@ test('current and legacy demo journals show only the original or translated pros
   }
 });
 
-test('network and HTTP quota errors have distinct failure reasons', async t => {
-  const request = t.mock.method(globalThis, 'fetch', async () => {throw new TypeError('Failed to fetch');});
-  const translate = () => translateStory({title: 'Pier', body: 'Dusk'}, 'zh', new AbortController().signal, false);
-  await assert.rejects(translate, {issue:'network'});
-  request.mock.mockImplementation(async () => new Response(null, {status:429}));
-  await assert.rejects(translate, {issue:'quota'});
+test('a provider failure rejects the whole translated story', async () => {
+  for (const issue of ['network','quota','timeout']) {
+    const translate = async text => {
+      if (text === 'Dusk') throw new TranslationError(issue);
+      return '码头';
+    };
+    await assert.rejects(translateStory({title:'Pier',body:'Dusk'},'zh',new AbortController().signal,false,translate),{issue});
+  }
 });

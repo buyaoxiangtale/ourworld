@@ -7,23 +7,39 @@ try {
  const post={id:'fixture-note',userId:user.id,author:user,cityId:'city-beijing',title:'Riverside',body:'A walk by the river.',translations:{zh:{title:'河畔',body:'在河边散步。'}},images:[],likes:0,createdAt:new Date().toISOString(),editedAt:null};
  const commenter={...user,id:'comment-author',name:'Morgan',bio:'I photograph shorebirds.',bioTranslations:{}};
  const comment={id:'first-comment',author:commenter,body:'I liked the view.',createdAt:post.createdAt};
- const extraComments=['你好👋','好看！','風景很美！','Nice! 👋✌️','景色がきれいです。','日本語','Très beau !','1️⃣ 👩‍👩‍👧‍👦 🇨🇳'].map((body,index)=>
+ const reply={...comment,id:'first-reply',parentId:comment.id,body:'That was a wonderful walk.'};
+ const extraComments=['你好👋','好看！','風景很美！','Nice! 👋✌️','景色がきれいです。','日本語','Très beau !','1️⃣ 👩‍👩‍👧‍👦 🇨🇳','Beautiful view!','Looks amazing!'].map((body,index)=>
    ({...comment,id:'comment-'+index,body}));
- let external=0;
+ let external=0, commentRequests=0, replyRequests=0;
  let commentTranslation='我很喜欢这里的风景。';
  const commentResponse=Promise.withResolvers();
  await ctx.addInitScript(()=>{
    sessionStorage.setItem('ourworld.frontend.tab','community');
    if (!localStorage.getItem('ourworld.locale')) localStorage.setItem('ourworld.locale','zh');
  });
- await ctx.route('https://api.mymemory.translated.net/**',async r=>{
-   external++;assert.equal(new URL(r.request().url()).searchParams.get('q'), comment.body);
-   await commentResponse.promise;
-   await r.fulfill({json:{responseStatus:200,responseData:{translatedText:commentTranslation}}});
+ await ctx.route(/^https:\/\/(?:api\.mymemory\.translated\.net|mps\.tencentcloudapi\.com)\//,r=>{
+   external++;
+   return r.abort();
  });
- await ctx.route('**/api/v1/**',r=>{
+ await ctx.route('**/api/v1/**',async r=>{
    const path=new URL(r.request().url()).pathname;
-   const json=path.endsWith('/posts')?{items:[post]}:path.endsWith('/comments')?{items:[comment,...extraComments]}:path.endsWith('/posts/fixture-note')?post:path.includes('/users/')?
+   if(path.endsWith('/translation')){
+    assert.equal(r.request().method(),'POST');
+    if(path.endsWith(`/${extraComments[0].id}/translation`)){
+     assert.deepEqual(r.request().postDataJSON(),{locale:'en'});
+     return r.fulfill({json:{source:extraComments[0].body,body:'Hello 👋'}});
+    }
+    assert.deepEqual(r.request().postDataJSON(),{locale:'zh'});
+    if(path.endsWith(`/${reply.id}/translation`)){
+     if(++replyRequests===1)return r.fulfill({status:503,json:{code:'TRANSLATION_SERVICE'}});
+     return r.fulfill({json:{source:reply.body,body:'那次散步真棒。'}});
+    }
+    assert.equal(path,`/api/v1/posts/${post.id}/comments/${comment.id}/translation`);
+    commentRequests++;
+    await commentResponse.promise;
+    return r.fulfill({json:{source:comment.body,body:commentTranslation}});
+   }
+   const json=path.endsWith('/posts')?{items:[post]}:path.endsWith('/comments')?{items:[comment,...extraComments,reply],repliesEnabled:true}:path.endsWith('/posts/fixture-note')?post:path.includes('/users/')?
      {user:path.endsWith('/'+commenter.id)?commenter:user,layout:{schemaVersion:1,theme:'nocturne',blocks:[{id:'about',type:'intro',span:2,size:'expanded'}]},posts:[],places:[],reviews:[],packages:[]}
      :{items:[]};
    return r.fulfill({json});
@@ -40,16 +56,28 @@ try {
  }
  await expect(reader.locator('.story-discussion')).not.toContainText('MyMemory');
  const translate=reader.locator('.story-detail-copy .story-translation button');
+ await expect(reader.locator('h2')).toHaveText(post.title);
  await translate.click();await expect(reader.locator('h2')).toHaveText('河畔');
  await expect(translate).toHaveAttribute('aria-pressed','true');
  await expect(translate).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
- assert.equal(external,0);
+ assert.equal(commentRequests+replyRequests,0);
  await commentTranslate(0).tap();
  await expect(commentTranslate(0)).toBeDisabled();
  await expect(commentTranslate(0)).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
  commentResponse.resolve();
- await expect(reader.locator('.comment .preserve-lines').first()).toHaveText('我很喜欢这里的风景。');assert.equal(external,1);
+ await expect(reader.locator('.comment .preserve-lines').first()).toHaveText('我很喜欢这里的风景。');assert.equal(commentRequests,1);
  await commentTranslate(0).click();await expect(commentRow(comment.body)).toBeVisible();
+ await commentTranslate(0).click();
+ await expect(reader.locator('.comment .preserve-lines').first()).toHaveText('我很喜欢这里的风景。');
+ assert.equal(commentRequests,1);
+ await commentTranslate(0).click();
+ const replyRow=reader.locator(`[data-comment-id="${reply.id}"]`);
+ await replyRow.getByRole('button',{name:'翻译成中文',exact:true}).click();
+ await expect(replyRow.locator('.preserve-lines')).toHaveText(reply.body);
+ await expect(replyRow.getByRole('status')).toHaveText('暂时无法读取译文，请稍后再试。');
+ await replyRow.getByRole('button',{name:'重新翻译'}).click();
+ await expect(replyRow.locator('.preserve-lines')).toHaveText('那次散步真棒。');
+ assert.equal(replyRequests,2);
  const profile=pg.locator('.public-profile-shell');
  const commenterAvatar=commentRow(comment.body).getByRole('button',{name:'查看 Morgan 的主页'});
  await commenterAvatar.scrollIntoViewIfNeeded();
@@ -66,7 +94,7 @@ try {
  await expect(profile.getByRole('button',{name:/翻译成中文|查看原文/})).toHaveCount(0);
  await expect(profile.getByText('我喜欢画桥。',{exact:true})).toHaveCount(0);
  await expect(profile.getByText('演示账号',{exact:true})).toHaveCount(0);
- assert.equal(external,1);
+ assert.equal(commentRequests,1);
  // A known identical translation should have no control or empty action row on first render.
  post.translations.zh={title:post.title,body:post.body};
  commentTranslation=comment.body;
@@ -85,11 +113,13 @@ try {
  await pg.reload();
  await pg.locator('[data-tab=community]').click();
  await pg.getByRole('button',{name:post.title,exact:true}).click();
- for (const [body,visible] of [[comment.body,false],['你好👋',true],['好看！',true],['Nice! 👋✌️',false],['Très beau !',true],['1️⃣ 👩‍👩‍👧‍👦 🇨🇳',false]]) {
+ for (const [body,visible] of [[comment.body,false],['你好👋',true],['好看！',true],['Nice! 👋✌️',false],['Beautiful view!',false],['Looks amazing!',false],['Très beau !',true],['1️⃣ 👩‍👩‍👧‍👦 🇨🇳',false]]) {
    const row=commentRow(body);
    await expect(row).toBeVisible();
    await expect(row.locator('.comment-translation button')).toHaveCount(Number(visible));
  }
+ await commentRow('你好👋').getByRole('button',{name:'Translate to English',exact:true}).click();
+ await expect(commentRow('Hello 👋')).toBeVisible();
  post.title='夏日晴空';
  post.body='旅途中放晴，我对着天空轻轻挥笔...';
  const englishCopy={title:'Summer sky',body:'The sky cleared, and I painted it on my trip.'};
@@ -104,12 +134,18 @@ try {
    await expect(reader.locator('.story-detail-copy > .story-translation')).toHaveCount(0);
  }
  await pg.evaluate(()=>localStorage.setItem('ourworld.locale','en'));
+ post.translations={};
  await pg.reload();
  await pg.locator('[data-tab=community]').click();
  await pg.getByRole('button',{name:post.title,exact:true}).click();
  await reader.locator('.story-detail-copy').getByRole('button',{name:'Translate to English',exact:true}).click();
+ await expect(reader.getByRole('status')).toHaveText('Your translation is being prepared. Please try again shortly.');
+ await expect(reader.locator('h2')).toHaveText(post.title);
+ post.translations={en:englishCopy};
+ await reader.locator('.story-detail-copy').getByRole('button',{name:'Retry translation',exact:true}).click();
  await expect(reader.locator('h2')).toHaveText(englishCopy.title);
  await expect(reader.locator('.story-body')).toHaveText(englishCopy.body);
- assert.equal(external,2);
- console.log('PASS story and comment translations respect the original language and the current locale');
+ assert.equal(commentRequests,2);
+ assert.equal(external,0);
+ console.log('PASS story, comment and reply translations respect the interface language and use the YoTrip API');
 } finally {await browser.close()}

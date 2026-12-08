@@ -20,6 +20,7 @@ uv run yotrip check
 ```sh
 uv run yotrip browsers
 uv run yotrip test web auth-session
+uv run yotrip test web guest-onboarding
 uv run yotrip test web profile-owner
 uv run yotrip test web profile-public
 uv run yotrip test web profile-guide
@@ -52,7 +53,9 @@ uv run yotrip test web locale
 
 `profile-items` 验证所在城市、性别、年龄和学校等标签的顺序、年龄范围校验、单项保存与取消，以及城市和语言的全页选择器。`profile-public` 检查旧账号、演示账号、账号类型的位置、空签名、有无手记及年龄的公开显示。
 
-`profile-footprints` 在手机和桌面验证默认选中已有足迹城市、切换城市再上传、换图保留配文、同城排序及公开展示顺序，以及同城原图相册、城市手记入口、地图定位和旧照片补选城市。API 集成用例还检查旧版编辑器增删照片后，保留照片的城市绑定。
+`guest-onboarding` 使用接口夹具验证游客待联系上限及去重、刷新后恢复、账号间隔离、注册到原联系人、首条消息重试及资质申请。
+
+`profile-footprints` 在手机和桌面验证足迹标题的三项统计、默认选中已有足迹城市、切换城市再上传、换图保留配文、同城排序及公开展示顺序，以及同城原图相册、城市手记入口、地图定位和旧照片补选城市。API 集成用例还检查旧版编辑器增删照片后，保留照片的城市绑定。
 
 `profile-guide` 使用测试资料验证签名编辑、认证入口、同意后上传和访客徽章。`profile-sheet-position` 模拟键盘缩放和视口偏移，检查签名、报价等输入面板的位置、主页滚动位置和独立保存。API 集成测试在隔离数据库验证证件访问权限、审核状态、公开服务字段、手记统计和会话偏好。跨设备验收可分别用两个浏览器会话登录同一测试账号，确认手动未读、打开后清除标记、移除后双方列表行为和新消息恢复。
 

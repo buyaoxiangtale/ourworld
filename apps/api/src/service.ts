@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, type PeopleFeed, type Person, type Place, type Post, type PostComment, type PostCommentsPage, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
+import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, TranslationError, type PeopleFeed, type Person, type Place, type Post, type PostComment, type PostCommentsPage, type PostCommentTranslation, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import {imagePreviewUrl,storyImagePreviews} from './image-previews.js';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -9,6 +9,7 @@ import { ApiError, assert, parse, passwordSchema, hashPassword, verifyPassword, 
 import { randomToken, config } from './config.js';
 import { redis, sendMail, mediaUrl } from './infrastructure.js';
 import * as shapes from './shapes.js';
+import { translateCommentText } from './comment-translations.js';
 import { getDraft,omitReviewBlocks } from './profile-layout.js';
 import type { PoolClient } from 'pg';
 import { decodeJwt } from 'jose';
@@ -552,6 +553,20 @@ export class AppService {
   const nextCursor=newest.length>200?page.at(-1)!.id:null;
   return {items:page.reverse().map(row=>storyComment(row,row.author)),nextCursor,
    ...(before===undefined?{total:rows[0].total}:{}),...(repliesRequested?{repliesEnabled:true}:{})};
+ }
+ async translateComment(actor:Row|undefined,id:string,commentId:string,input:unknown):Promise<PostCommentTranslation> {
+  const {locale}=parse(z.object({locale:z.enum(['zh','en'])}).strict(),input);
+  const row=await one<{body:string}>(`SELECT c.body FROM comments c JOIN posts p ON p.id=c.post_id
+   JOIN users u ON u.id=p.user_id JOIN users a ON a.id=c.user_id
+   WHERE p.id=$1 AND c.id=$2 AND ${visiblePost('$3')} AND ${visibleComment('$3')}`,[id,commentId,actor?.id||'']);
+  assert(row,404,'NOT_FOUND','Comment not found');
+  try {
+   return {source:row.body,body:await translateCommentText(commentId,row.body,locale)};
+  } catch (error) {
+   if (!(error instanceof TranslationError)) throw error;
+   const status=error.issue==='quota'?429:error.issue==='timeout'?504:503;
+   throw new ApiError(status,`TRANSLATION_${error.issue.toUpperCase()}`,'Translation is unavailable. Please try again.');
+  }
  }
  async comment(actor:Row,id:string,input:unknown,parentId?:string):Promise<PostComment> {
   const b=parse(commentFields.extend({requestId:creationRequestId}),input);

@@ -28,7 +28,8 @@ export function textNeedsTranslation(source: string, locale: Locale) {
   if (locale === 'en') {
     if (!/^\p{Script=Latin}+$/u.test(letters)) return true;
     // Common short reactions can be too short for language detection.
-    if (/^(?:amazing|awesome|beautiful|cool|great|hello|hey|hi|nice|thanks|wonderful|wow|looks great|nice photo|so beautiful)$/i.test(text)) return false;
+    if (/^(?:hello|hey|hi|ok(?:ay)?|perfect|thanks|wow)$/i.test(text)) return false;
+    if (/^(?:(?:looks|really|so|very) )?(?:amazing|awesome|beautiful|cool|great|lovely|nice|pretty|wonderful)(?: (?:city|photos?|place|shot|view))?$/i.test(text)) return false;
   }
   const [best, next] = detectAll(text);
   return best?.lang !== locale || best.accuracy <= (next?.accuracy ?? 0) * 1.2;
@@ -42,15 +43,13 @@ function journalProse(body: string) {
   return body.replace(/\n\n(?:Demo journal · City photograph|演示手记 · 城市摄影): [^\r\n]+(?:\r?\nderivative work: [^\r\n]+)?$/u, '');
 }
 
-// MyMemory accepts up to 500 UTF-8 bytes per query. Prefer the last sentence
-// or word boundary that fits, including when the text has no spaces.
-function* chunks(line: string) {
+function* chunks(line: string, maxBytes: number) {
   let start = 0;
   while (start < line.length) {
     let end = start, bytes = 0, sentenceEnd = start, wordEnd = start;
     for (const char of line.slice(start)) {
       bytes += encoder.encode(char).length;
-      if (bytes > 500) break;
+      if (bytes > maxBytes) break;
       end += char.length;
       if (/[.!?。！？]/u.test(char)) sentenceEnd = end;
       if (/\s/u.test(char)) wordEnd = end;
@@ -62,38 +61,17 @@ function* chunks(line: string) {
   }
 }
 
-export async function translateChunk(text: string, locale: Locale, signal: AbortSignal) {
-  if (!/\p{L}/u.test(text)) return text;
-  const query = new URLSearchParams({ q: text, langpair: 'autodetect|' + (locale === 'zh' ? 'zh-CN' : 'en') });
-  let response: Response;
-  try {
-    response = await fetch('https://api.mymemory.translated.net/get?' + query, {
-      signal, credentials: 'omit', referrerPolicy: 'no-referrer',
-    });
-  } catch {
-    throw new TranslationError(signal.aborted ? 'timeout' : 'network');
-  }
-  if (response.status === 429) throw new TranslationError('quota');
-  if (!response.ok) throw new TranslationError('service');
-  const result = await response.json();
-  if (Number(result.responseStatus) === 429 || result.quotaFinished === true) throw new TranslationError('quota');
-  if (Number(result.responseStatus) === 403 && result.responseDetails === 'PLEASE SELECT TWO DISTINCT LANGUAGES') return text;
-  const translated = result.responseData?.translatedText;
-  if (Number(result.responseStatus) !== 200 || typeof translated !== 'string' || !translated.trim()) {
-    throw new TranslationError('service');
-  }
-  return translated.trim();
-}
+type TranslatePart = (text: string, locale: Locale, signal: AbortSignal) => Promise<string>;
 
-export async function translateText(text: string, locale: Locale, signal: AbortSignal, part = translateChunk) {
+export async function translateText(text: string, locale: Locale, signal: AbortSignal, part: TranslatePart, maxBytes = 1999) {
   const output: string[] = [];
   for (const line of text.split(/(\r\n|[\r\n])/u)) {
     let previous = '';
     let previousChanged = false;
-    for (const chunk of chunks(line)) {
+    for (const chunk of chunks(line, maxBytes)) {
       const core = chunk.trim();
       if (!core) { output.push(chunk); continue; }
-      const translated = await part(core, locale, signal);
+      const translated = /\p{L}/u.test(core) ? await part(core, locale, signal) : core;
       const offset = chunk.indexOf(core);
       const piece = chunk.slice(0, offset) + translated + chunk.slice(offset + core.length);
       if (locale === 'en' && (previousChanged || translated !== core) && previous && !/\s$/u.test(previous) && /^\p{L}/u.test(piece)) output.push(' ');
@@ -105,7 +83,7 @@ export async function translateText(text: string, locale: Locale, signal: AbortS
   return output.join('');
 }
 
-export async function translateStory(story: StoryText, locale: Locale, signal: AbortSignal, seeded: boolean, part = translateChunk): Promise<StoryText> {
+export async function translateStory(story: StoryText, locale: Locale, signal: AbortSignal, seeded: boolean, part: TranslatePart): Promise<StoryText> {
   if (!seeded && !storyNeedsTranslation(story, locale)) return { title: story.title, body: story.body };
   const body = seeded ? journalProse(story.body) : story.body;
   const title = await translateText(story.title, locale, signal, part);
