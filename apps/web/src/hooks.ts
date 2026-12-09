@@ -35,6 +35,7 @@ export function errorMessage(e:unknown){
   if(!(e instanceof ApiError))return message;
   if(locale==='zh'&&Object.hasOwn(labels,code))return labels[code];
   switch(code){
+   case 'INVALID_EMAIL_CODE':return t('验证码错误、已过期或已使用。请检查或重新获取。','The code is incorrect, expired or used. Check it or request another.');
    case 'EMAIL_EXISTS':return t('该邮箱已注册。','This email is already registered.');
    case 'EMAIL_NOT_VERIFIED':return t('请先验证邮箱。','Verify your email first.');
    case 'FILE_REQUIRED':return t('请先选择文件。','Select a file first.');

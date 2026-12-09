@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, TranslationError, type PeopleFeed, type Person, type Place, type Post, type PostComment, type PostCommentsPage, type PostCommentTranslation, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
+import { DEFAULT_LAYOUT, cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, TranslationError, type PeopleFeed, type Person, type Place, type Post, type PostComment, type PostCommentsPage, type PostCommentTranslation, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import {imagePreviewUrl,storyImagePreviews} from './image-previews.js';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -7,13 +7,14 @@ import { z } from 'zod';
 import { query, one, transaction, emit, type Row } from './db.js';
 import { ApiError, assert, parse, passwordSchema, hashPassword, verifyPassword, sha256, signAccess, readAccess } from './security.js';
 import { randomToken, config } from './config.js';
-import { redis, sendMail, mediaUrl } from './infrastructure.js';
+import { redis, mediaUrl } from './infrastructure.js';
 import * as shapes from './shapes.js';
 import { translateCommentText } from './comment-translations.js';
-import { getDraft,omitReviewBlocks } from './profile-layout.js';
+import { omitReviewBlocks } from './profile-layout.js';
 import type { PoolClient } from 'pg';
 import { decodeJwt } from 'jose';
 import {noBlock,recordActivity,removeTargetActivity,retractActivity} from './activity.js';
+import { accountEmail, emailCode, issueEmailCode, consumeEmailCode, limitEmailCodes, invalidateAccountEmailCodes } from './account-email-codes.js';
 
 const text=(max=1000)=>z.string().trim().min(1).max(max);
 const ids=z.array(text(100)).max(50);
@@ -106,37 +107,124 @@ export class AppService {
   if(c) await c.query(sql,[id,actor.id,sha256(refresh)]);else await query(sql,[id,actor.id,sha256(refresh)]);
   return {accessToken:await signAccess(actor.id,id),refreshToken:refresh,user:shapes.user(actor,true)};
  }
- async register(input:unknown):Promise<any> {
-  const b=parse(z.object({email:z.string().email().max(254),password:passwordSchema,name:text(80)}),input);const email=b.email.trim().toLowerCase();
-  const hash=await hashPassword(b.password);
-  let actor:Row;
-  try { actor=(await query('INSERT INTO users(email,password_hash,name,verified) VALUES($1,$2,$3,true) RETURNING *',[email,hash,b.name]))[0]; }
-  catch(error:any) { if(error.code==='23505') throw new ApiError(409,'EMAIL_EXISTS','An account with this email already exists');throw error; }
-  await getDraft(actor.id);
-  return this.tokens(actor);
- }
- async login(input:unknown):Promise<any> {
-  const b=parse(z.object({email:z.string().email(),password:z.string().max(128)}),input);
-  const actor=await one('SELECT * FROM users WHERE email=$1',[b.email.trim().toLowerCase()]);
-  const valid=actor?await verifyPassword(b.password,actor.password_hash):await verifyPassword(b.password,'scrypt:unknown:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000');
-  assert(actor&&actor.active&&valid,401,'INVALID_CREDENTIALS','Email or password is incorrect');return this.tokens(actor);
- }
- async verify(input:unknown):Promise<any> {
-  const b=parse(z.object({token:text(200)}),input);
-  return transaction(async c=>{
-   const t=(await c.query("UPDATE email_tokens SET consumed=true WHERE hash=$1 AND kind='verify' AND consumed=false AND expires_at>now() RETURNING user_id",[sha256(b.token)])).rows[0];
-   assert(t,400,'INVALID_TOKEN','Verification link is invalid or expired');
-   const u=(await c.query('UPDATE users SET verified=true WHERE id=$1 RETURNING *',[t.user_id])).rows[0];return {ok:true,user:shapes.user(u,true)};
-  });
- }
- async forgot(input:unknown):Promise<any> {
-  const b=parse(z.object({email:z.string().email()}),input);const actor=await one('SELECT id,email FROM users WHERE email=$1 AND active=true',[b.email.toLowerCase()]);
-  if(actor) { const token=randomToken();await query("INSERT INTO email_tokens(hash,user_id,kind,expires_at) VALUES($1,$2,'reset',now()+interval '1 hour')",[sha256(token),actor.id]);await sendMail(actor.email,'Reset your YoTrip password / 重置密码',`Reset password:\n${config.publicBase}/?reset=${encodeURIComponent(token)}\n\nReset token: ${token}\nExpires in one hour.`); }
+ async requestRegistrationCode(input:unknown){
+  const {email}=parse(z.object({email:accountEmail}).strict(),input);
+  await limitEmailCodes('register',email);
+  if(!await one('SELECT 1 FROM users WHERE email=$1',[email]))await issueEmailCode('register',email);
   return {ok:true};
  }
+ async register(input:unknown):Promise<any> {
+  const b=parse(z.object({email:accountEmail,password:passwordSchema,name:text(80),code:emailCode}),input);
+  const hash=await hashPassword(b.password);
+  let session;
+  try {
+   session=await transaction(async c=>{
+    if(!await consumeEmailCode(c,'register',b.email,b.code))return null;
+    const {rows:[actor]}=await c.query('INSERT INTO users(email,password_hash,name,verified,email_verified_at) VALUES($1,$2,$3,true,now()) RETURNING *',[b.email,hash,b.name]);
+    await c.query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[actor.id,JSON.stringify(DEFAULT_LAYOUT)]);
+    return this.tokens(actor,c);
+   });
+  }catch(error:any){
+   if(error.code==='23505')throw new ApiError(409,'EMAIL_EXISTS','An account with this email already exists');
+   throw error;
+  }
+  assert(session,400,'INVALID_EMAIL_CODE','The email code is invalid or expired');
+  return session;
+ }
+ async login(input:unknown):Promise<any> {
+  const b=parse(z.object({email:accountEmail,password:z.string().max(128)}),input);
+  const actor=await one('SELECT * FROM users WHERE email=$1',[b.email]);
+  const valid=await verifyPassword(b.password,actor?.password_hash||'scrypt:unknown:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000');
+  assert(actor?.active&&valid,401,'INVALID_CREDENTIALS','Email or password is incorrect');
+  return transaction(async c=>{
+   const {rows:[current]}=await c.query('SELECT * FROM users WHERE id=$1 AND active AND password_hash=$2 FOR UPDATE',[actor.id,actor.password_hash]);
+   assert(current,401,'INVALID_CREDENTIALS','Email or password is incorrect');
+   return this.tokens(current,c);
+  });
+ }
+ private async useLegacyEmailToken(c:PoolClient,token:string,kind:'verify'|'reset'){
+  const hash=sha256(token);
+  const {rows:[actor]}=await c.query(`SELECT u.* FROM users u JOIN email_tokens t ON t.user_id=u.id
+   WHERE t.hash=$1 AND t.kind=$2 AND NOT t.consumed AND t.expires_at>now() AND u.active FOR UPDATE OF u`,[hash,kind]);
+  if(!actor)return null;
+  const result=await c.query("UPDATE email_tokens SET consumed=true WHERE hash=$1 AND NOT consumed AND expires_at>now()",[hash]);
+  return result.rowCount?actor:null;
+ }
+ private async verifyEmail(c:PoolClient,actor:Row){
+  const {rows:[user]}=await c.query('UPDATE users SET verified=true,email_verified_at=COALESCE(email_verified_at,now()) WHERE id=$1 RETURNING *',[actor.id]);
+  return {ok:true,user:shapes.user(user,true)};
+ }
+ async verify(input:unknown):Promise<any> {
+  const {token}=parse(z.object({token:text(200)}),input);
+  return transaction(async c=>{
+   const actor=await this.useLegacyEmailToken(c,token,'verify');
+   assert(actor,400,'INVALID_TOKEN','Verification link is invalid or expired');
+   return this.verifyEmail(c,actor);
+  });
+ }
+ async requestAccountCode(actor:Row,purpose:'verify'|'close'){
+  const email=parse(accountEmail,actor.email);
+  await limitEmailCodes(purpose,email);
+  await issueEmailCode(purpose,email,actor.id);
+  return {ok:true};
+ }
+ async verifyAccountEmail(actor:Row,input:unknown){
+  const {code}=parse(z.object({code:emailCode}).strict(),input);
+  const result=await transaction(async c=>{
+   const {rows:[user]}=await c.query('SELECT * FROM users WHERE id=$1 AND active FOR UPDATE',[actor.id]);
+   if(!user||!await consumeEmailCode(c,'verify',user.email.toLowerCase(),code,user.id))return null;
+   return this.verifyEmail(c,user);
+  });
+  assert(result,400,'INVALID_EMAIL_CODE','The email code is invalid or expired');
+  return result;
+ }
+ async forgot(input:unknown):Promise<any> {
+  const {email}=parse(z.object({email:accountEmail}),input);
+  await limitEmailCodes('reset',email);
+  const actor=await one('SELECT id FROM users WHERE email=$1 AND active',[email]);
+  if(actor)await issueEmailCode('reset',email,actor.id);
+  return {ok:true};
+ }
+ private async revokeAccountSessions(c:PoolClient,userId:string){
+  await c.query('UPDATE sessions SET revoked=true WHERE user_id=$1 AND NOT revoked',[userId]);
+  await emit(c,[userId],'session.revoked',{all:true});
+ }
  async reset(input:unknown):Promise<any> {
-  const b=parse(z.object({token:text(200),password:passwordSchema}),input),hash=await hashPassword(b.password);
-  await transaction(async c=>{const t=(await c.query("UPDATE email_tokens SET consumed=true WHERE hash=$1 AND kind='reset' AND consumed=false AND expires_at>now() RETURNING user_id",[sha256(b.token)])).rows[0];assert(t,400,'INVALID_TOKEN','Reset link is invalid or expired');await c.query('UPDATE users SET password_hash=$2 WHERE id=$1',[t.user_id,hash]);await c.query('UPDATE sessions SET revoked=true WHERE user_id=$1',[t.user_id]);await emit(c,[t.user_id],'session.revoked',{all:true});});return {ok:true};
+  const b=parse(z.union([
+   z.object({email:accountEmail,code:emailCode,password:passwordSchema}).strict(),
+   z.object({token:text(200),password:passwordSchema}).strict(),
+  ]),input);
+  const hash=await hashPassword(b.password);
+  const updated=await transaction(async c=>{
+   const actor='token' in b?await this.useLegacyEmailToken(c,b.token,'reset'):
+    (await c.query('SELECT * FROM users WHERE email=$1 AND active FOR UPDATE',[b.email])).rows[0];
+   if(!actor||('code' in b&&!await consumeEmailCode(c,'reset',b.email,b.code,actor.id)))return false;
+   await c.query('UPDATE users SET password_hash=$2,verified=true,email_verified_at=COALESCE(email_verified_at,now()) WHERE id=$1',[actor.id,hash]);
+   await c.query('DELETE FROM email_tokens WHERE user_id=$1',[actor.id]);
+   await invalidateAccountEmailCodes(c,actor.email.toLowerCase(),actor.id);
+   await this.revokeAccountSessions(c,actor.id);
+   return true;
+  });
+  assert(updated,400,'token' in b?'INVALID_TOKEN':'INVALID_EMAIL_CODE','The password reset credential is invalid or expired');
+  return {ok:true};
+ }
+ async closeAccount(actor:Row,input:unknown){
+  const {code}=parse(z.object({code:emailCode}).strict(),input);
+  const closed=await transaction(async c=>{
+   const {rows:[user]}=await c.query('SELECT * FROM users WHERE id=$1 AND active FOR UPDATE',[actor.id]);
+   if(!user||!await consumeEmailCode(c,'close',user.email.toLowerCase(),code,user.id))return false;
+   await c.query(`UPDATE users SET email='retired:'||id,password_hash='',name='已注销用户',avatar='',bio='',signature='',bio_background=NULL,
+    tags='[]',social_links='[]',city_ids='{}',languages='{}',gender=NULL,age=NULL,school=NULL,education_level=NULL,price_range=NULL,quote='',
+    verified=false,email_verified_at=NULL,provider_status='none',account_type='individual',active=false WHERE id=$1`,[user.id]);
+   await c.query('DELETE FROM email_tokens WHERE user_id=$1',[user.id]);
+   await invalidateAccountEmailCodes(c,user.email.toLowerCase(),user.id);
+   await c.query("UPDATE packages SET status='archived' WHERE user_id=$1 AND status<>'archived'",[user.id]);
+   await c.query('DELETE FROM profile_publications WHERE user_id=$1',[user.id]);
+   await this.revokeAccountSessions(c,user.id);
+   return true;
+  });
+  assert(closed,400,'INVALID_EMAIL_CODE','The email code is invalid or expired');
+  return {ok:true};
  }
  async refresh(input:unknown):Promise<any> {
   const b=parse(z.object({refreshToken:text(300)}),input);
@@ -1097,7 +1185,7 @@ export class AppService {
  }
  private async changeUserStatus(c:PoolClient,actor:Row,id:string,action:'suspend'|'restore',reason:string){
   assert(id!==actor.id,400,'INVALID_ACTION','Cannot moderate your own administrator account');
-  const result=await c.query('UPDATE users SET active=$2 WHERE id=$1 RETURNING id',[id,action==='restore']);
+  const result=await c.query("UPDATE users SET active=$2 WHERE id=$1 AND email<>('retired:' || id) RETURNING id",[id,action==='restore']);
   assert(result.rowCount,404,'NOT_FOUND','User not found');
   if(action==='suspend'){
    await c.query('UPDATE sessions SET revoked=true WHERE user_id=$1',[id]);

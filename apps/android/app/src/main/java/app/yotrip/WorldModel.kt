@@ -148,7 +148,7 @@ class WorldModel(app:Application):AndroidViewModel(app) {
         pendingConnect=p;pendingGeneration=feedGeneration;authReturnRoute=route;route="auth";return false
     }
     private fun resumePendingConnect(){pendingConnect?.let{p->if(user?.optBoolean("verified")==true && pendingGeneration==feedGeneration){pendingConnect=null;if(route=="people" && people.getOrNull(personIndex)?.s("id")==p.s("id"))resumeConnectId=p.s("id") else connectPerson(p)}}}
-    fun refreshVerification(){run{user=api.call("/me");if(user?.optBoolean("verified")!=true)throw IllegalStateException(t("邮箱尚未验证，请打开验证邮件。","Open the verification email first."));route=authReturnRoute;resumePendingConnect()}}
+    fun refreshVerification(){run{user=api.call("/me");if(user?.optBoolean("verified")!=true)throw IllegalStateException(t("请先验证邮箱。","Verify your email first."));route=authReturnRoute;resumePendingConnect()}}
     suspend fun connectForSwipe(p:JSONObject):Boolean {
         val personId=p.s("id")
         if(!ensureConnectAuth(p) || personId in connecting)return false

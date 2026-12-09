@@ -379,24 +379,109 @@ fun profileRows(blocks:List<JSONObject>):List<List<JSONObject>> {
 }
 fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","About");"prompts"->vm.t("旅行问答","Travel prompts");"gallery"->vm.t("照片","Gallery");"experiences"->vm.t("旅行经历","Experiences");"skills"->vm.t("特长与兴趣","Skills");"cities"->vm.t("服务城市","Cities");"packages"->vm.t("服务套餐","Services");"posts"->vm.t("我的动态","Stories");else->vm.t("社交链接","Social")}
 
-@Composable fun Auth(vm:WorldModel){var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var name by remember{mutableStateOf("")};var token by remember{mutableStateOf("")};var mode by remember{mutableStateOf("login")};Form(vm,vm.t("欢迎来到 YoTrip","Welcome to YoTrip")){
-    if(vm.tab==2 && vm.user==null){
-        Text(vm.t("示例主页","Example profiles"),style=MaterialTheme.typography.titleLarge)
-        TextButton(onClick={vm.openProfile("city-local-5898aa39e52faaa6a240dca8a91f336e-1")}){Text(vm.t("巴黎 · 演示当地人","Paris · Demo local"))}
-        TextButton(onClick={vm.openProfile("city-local-cd934bdcf89a16b472f18f6bdd65af79-1")}){Text(vm.t("东京 · 演示当地人","Tokyo · Demo local"))}
-        HorizontalDivider()
+@Composable fun Auth(vm:WorldModel) {
+    var email by remember{mutableStateOf("")}
+    var password by remember{mutableStateOf("")}
+    var name by remember{mutableStateOf("")}
+    var code by remember{mutableStateOf("")}
+    var mode by remember{mutableStateOf("login")}
+    Form(vm,vm.t("欢迎来到 YoTrip","Welcome to YoTrip")){
+        if(vm.tab==2 && vm.user==null){
+            Text(vm.t("示例主页","Example profiles"),style=MaterialTheme.typography.titleLarge)
+            TextButton(onClick={vm.openProfile("city-local-5898aa39e52faaa6a240dca8a91f336e-1")}){Text(vm.t("巴黎 · 演示当地人","Paris · Demo local"))}
+            TextButton(onClick={vm.openProfile("city-local-cd934bdcf89a16b472f18f6bdd65af79-1")}){Text(vm.t("东京 · 演示当地人","Tokyo · Demo local"))}
+            HorizontalDivider()
+        }
+        val existing=vm.user
+        if(existing!=null && !existing.optBoolean("verified")){
+            Text(existing.s("email"))
+            EmailCodeInput(vm,code,{code=it}){vm.api.call("/me/email/code","POST")}
+            Action(vm.t("验证邮箱","Verify email"),!vm.busy&&code.length==6){vm.run{
+                vm.api.call("/me/email/verify","POST",json("code" to code))
+                vm.refreshVerification()
+            }}
+            TextButton(onClick=vm::logout){Text(vm.t("切换账号","Use another account"))}
+        }else{
+            Field(email,"Email"){email=it;code=""}
+            if(mode=="register")Field(name,vm.t("姓名","Name")){name=it}
+            if(mode!="login")EmailCodeInput(vm,code,{code=it},email.isNotBlank()){
+                vm.api.call(if(mode=="register")"/auth/register/code" else "/auth/forgot","POST",json("email" to email.trim()))
+            }
+            Field(password,if(mode=="reset")vm.t("新密码","New password") else vm.t("密码","Password"),true){password=it}
+            val action=when(mode){"register"->vm.t("创建账号","Create account");"reset"->vm.t("更新密码","Update password");else->vm.t("登录","Sign in")}
+            Action(action,!vm.busy&&(mode=="login"||code.length==6)){vm.run{
+                when(mode){
+                    "register"->vm.signedIn(vm.api.call("/auth/register","POST",json("email" to email.trim(),"password" to password,"name" to name,"code" to code)))
+                    "reset"->{
+                        vm.api.call("/auth/reset","POST",json("email" to email.trim(),"password" to password,"code" to code))
+                        password="";code="";mode="login"
+                        vm.notice=vm.t("密码已更新，请登录","Password updated. Please sign in.")
+                    }
+                    else->{code="";vm.signedIn(vm.api.call("/auth/login","POST",json("email" to email.trim(),"password" to password)))}
+                }
+            }}
+            Row{
+                TextButton(onClick={mode=if(mode=="login")"register" else "login";code=""},enabled=!vm.busy){Text(vm.t("注册 / 登录","Register / Sign in"))}
+                if(mode=="login")TextButton(onClick={mode="reset";code="";password=""},enabled=!vm.busy){Text(vm.t("忘记密码","Forgot password"))}
+            }
+        }
     }
-    if(vm.user!=null && vm.user?.optBoolean("verified")!=true){Text(vm.t("打开注册邮箱中的验证链接，完成后继续刚才的操作。","Open the verification email, then continue your previous action."));Action(vm.t("我已完成验证","I have verified my email"),!vm.busy,vm::refreshVerification)}
-    Field(email,"Email"){email=it};if(mode!="forgot")Field(password,vm.t("密码","Password"),true){password=it};if(mode=="register")Field(name,vm.t("姓名","Name")){name=it}
-    Action(if(mode=="register")vm.t("注册并发送验证邮件","Register & verify") else if(mode=="forgot")vm.t("发送重置邮件","Send reset email") else vm.t("登录","Sign in"),!vm.busy){vm.run{when(mode){"register"->{vm.api.call("/auth/register","POST",json("email" to email,"password" to password,"name" to name));vm.notice=vm.t("请查看验证邮件，本地邮件在 Mailpit 中","Check your verification email in Mailpit");mode="login"};"forgot"->{vm.api.call("/auth/forgot","POST",json("email" to email));vm.notice=vm.t("重置邮件已发送","Reset email sent")};else->vm.signedIn(vm.api.call("/auth/login","POST",json("email" to email,"password" to password)))}}}
-    Row{TextButton(onClick={mode=if(mode=="register")"login" else "register"}){Text(vm.t("注册 / 登录","Register / Sign in"))};TextButton(onClick={mode="forgot"}){Text(vm.t("忘记密码","Forgot password"))}}
-    if(BuildConfig.DEBUG){
-    Text(vm.t("本地调试：邮件操作","Local development: email actions"))
-    Field(token,vm.t("邮件验证或重置 token","Email verification or reset token")){token=it}
-    TextButton(onClick={vm.run{vm.api.call("/auth/verify","POST",json("token" to token));if(vm.user!=null)vm.refreshVerification();vm.notice=vm.t("邮箱已验证","Email verified")}}){Text(vm.t("验证邮箱","Verify email"))}
-    TextButton(onClick={vm.run{vm.api.call("/auth/reset","POST",json("token" to token,"password" to password));vm.notice=vm.t("密码已重置","Password reset")}}){Text(vm.t("设置新密码","Set new password"))}
+}
+
+@Composable private fun EmailCodeInput(vm:WorldModel,code:String,onChange:(String)->Unit,enabled:Boolean=true,send:suspend()->Unit){
+    Field(code,vm.t("邮箱验证码","Email verification code")){onChange(it.filter{digit->digit in '0'..'9'}.take(6))}
+    TextButton(onClick={vm.run{send();vm.notice=vm.t("请查收邮箱，验证码 10 分钟内有效。","Check your email. Codes are valid for 10 minutes.")}},enabled=enabled&&!vm.busy){
+        Text(vm.t("发送验证码","Send code"))
     }
-}}
+}
+
+@Composable private fun AccountEmailSettings(vm:WorldModel){
+    val user=vm.user?:return
+    val email=user.s("email")
+    if(email.isBlank())return
+    var action by remember{mutableStateOf("")}
+    var code by remember(action){mutableStateOf("")}
+    var password by remember(action){mutableStateOf("")}
+    var confirmed by remember(action){mutableStateOf(false)}
+    if(user.optBoolean("emailVerified"))Text(vm.t("邮箱已验证","Email verified"))
+    else TextButton(onClick={action="verify"}){Text(vm.t("验证邮箱","Verify email"))}
+    TextButton(onClick={action="password"}){Text(vm.t("修改密码","Change password"))}
+    TextButton(onClick={action="close"}){Text(vm.t("注销账号","Close account"))}
+    if(action.isNotBlank()){
+        val closing=action=="close"
+        val changing=action=="password"
+        val title=if(closing)vm.t("注销账号","Close account") else if(changing)vm.t("修改密码","Change password") else vm.t("验证邮箱","Verify email")
+        AlertDialog(onDismissRequest={if(!vm.busy)action=""},title={Text(title)},text={
+            Column{
+                Text(email)
+                if(closing)Text(vm.t("注销后无法恢复，公开内容将下线，历史聊天记录会保留。","Closing is permanent. Public content will be taken down. Chat history is retained."))
+                EmailCodeInput(vm,code,{code=it}){
+                    when(action){
+                        "close"->vm.api.call("/me/closure/code","POST")
+                        "password"->vm.api.call("/auth/forgot","POST",json("email" to email))
+                        else->vm.api.call("/me/email/code","POST")
+                    }
+                }
+                if(changing)Field(password,vm.t("新密码","New password"),true){password=it}
+                if(closing)Row(verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(confirmed,{confirmed=it},enabled=!vm.busy)
+                    Text(vm.t("我确认注销此账号","I confirm account closure"))
+                }
+                if(vm.error.isNotBlank())Text(vm.error,color=MaterialTheme.colorScheme.error)
+            }
+        },confirmButton={
+            TextButton(enabled=!vm.busy&&code.length==6&&(!closing||confirmed)&&(!changing||password.length>=8),
+             onClick={vm.run{
+                when(action){
+                    "close"->{vm.api.call("/me/closure","POST",json("code" to code));vm.logout()}
+                    "password"->{vm.api.call("/auth/reset","POST",json("email" to email,"code" to code,"password" to password));vm.logout()}
+                    else->{vm.user=vm.api.call("/me/email/verify","POST",json("code" to code)).optJSONObject("user")}
+                }
+                action=""
+            }}){Text(if(closing)vm.t("确认注销","Confirm closure") else title)}
+        },dismissButton={TextButton(onClick={action=""},enabled=!vm.busy){Text(vm.t("取消","Cancel"))}})
+    }
+}
 
 @Composable fun Settings(vm:WorldModel){
     val profileDetails=currentProfileDetails(vm)
@@ -460,6 +545,7 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
         }
         Action(vm.t("切换中英文","Switch language")){vm.language()}
         GlobeCredits(vm)
+        AccountEmailSettings(vm)
         OutlinedButton(onClick=vm::logout,modifier=Modifier.fillMaxWidth()){Text(vm.t("退出登录","Sign out"))}
     }
 }

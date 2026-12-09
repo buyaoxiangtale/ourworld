@@ -15,11 +15,13 @@ const array=items=>({type:'array',items});
 const localized=object({zh:string,en:string},['zh','en']);
 const storyText=object({title:string,body:string},['title','body']);
 const commentTranslationPath='/posts/:id/comments/:commentId/translation';
+const emailCode={type:'string',pattern:'^[0-9]{6}$'};
+const email={type:'string',format:'email',maxLength:254};
 const profileAge={type:['integer','null'],minimum:1,maximum:120};
 const listState={lastSequence:{type:'integer',minimum:0},listState:{enum:['default','unread',null]}};
 const schemas={
  Error:object({code:string,message:string,requestId:string},['code','message']),
- User:object({id,name:string,avatar:string,bio:string,signature:{type:'string',maxLength:100},gender:{enum:['male','female','other']},age:profileAge,guideVerified:{type:'boolean'},bioTranslations:object({zh:string,en:string}),verified:{type:'boolean'},providerStatus:{enum:['none','pending','approved','rejected']},role:{enum:['user','admin']},accountType:{enum:['individual','guide','agency','demo'],readOnly:true},priceRange:object({min:{type:'number',minimum:0,maximum:1000000},max:{type:'number',minimum:0,maximum:1000000},currency:{enum:['USD','CNY','EUR','GBP','JPY']},unit:{enum:['hour','half-day','day','experience']}},['min','max','currency','unit']),languages:array({type:'string',maxLength:30}),school:{type:'string',maxLength:120},educationLevel:{enum:['high-school','vocational','associate','bachelor','master','doctorate','other']},tags:array(string),cityIds:array(id),quote:string},['id','name','avatar','bio','verified','providerStatus','role','accountType','tags','cityIds']),
+ User:object({id,email,emailVerified:{type:'boolean',readOnly:true,description:'Only exposed to the account owner'},name:string,avatar:string,bio:string,signature:{type:'string',maxLength:100},gender:{enum:['male','female','other']},age:profileAge,guideVerified:{type:'boolean'},bioTranslations:object({zh:string,en:string}),verified:{type:'boolean'},providerStatus:{enum:['none','pending','approved','rejected']},role:{enum:['user','admin']},accountType:{enum:['individual','guide','agency','demo'],readOnly:true},priceRange:object({min:{type:'number',minimum:0,maximum:1000000},max:{type:'number',minimum:0,maximum:1000000},currency:{enum:['USD','CNY','EUR','GBP','JPY']},unit:{enum:['hour','half-day','day','experience']}},['min','max','currency','unit']),languages:array({type:'string',maxLength:30}),school:{type:'string',maxLength:120},educationLevel:{enum:['high-school','vocational','associate','bachelor','master','doctorate','other']},tags:array(string),cityIds:array(id),quote:string},['id','name','avatar','bio','verified','providerStatus','role','accountType','tags','cityIds']),
  Post:object({id,userId:id,author:ref('User'),cityId:id,title:string,body:string,images:array(string),likes:{type:'integer',minimum:0},liked:{type:'boolean'},saved:{type:'boolean'},saves:{type:'integer',minimum:0},createdAt:date,editedAt:{type:['string','null'],format:'date-time'},translations:object({zh:storyText,en:storyText})},['id','userId','cityId','title','body','images','likes','saves','createdAt']),
  PostComment:object({id,body:string,parentId:id,author:ref('User'),createdAt:date,editedAt:{type:['string','null'],format:'date-time'},likes:{type:'integer',minimum:0},liked:{type:'boolean'}},['id','body','createdAt','likes','liked']),
  Place:object({id,kind:{enum:['country','city','attraction']},parentId:id,country:string,name:localized,lat:{type:'number',minimum:-90,maximum:90},lng:{type:'number',minimum:-180,maximum:180},description:localized,image:string,aliases:array(string)},['id','kind','country','name','lat','lng','description','image']),
@@ -39,13 +41,19 @@ const schemas={
 };
 const bodies={
  'PUT /me/footprint-cities':object({cityIds:{...array(id),maxItems:50}},['cityIds']),
- 'POST /auth/register':object({email:{type:'string',format:'email'},password:{type:'string',minLength:8},name:string},['email','password','name']),
+ 'POST /auth/register/code':object({email},['email']),
+ 'POST /auth/register':object({email,password:{type:'string',minLength:8},name:string,code:emailCode},['email','password','name','code']),
  'POST /auth/login':object({email:{type:'string',format:'email'},password:string},['email','password']),
  'POST /auth/refresh':object({refreshToken:string},['refreshToken']),
  'POST /auth/logout':object({refreshToken:string},['refreshToken']),
  'POST /auth/verify':object({token:string},['token']),
  'POST /auth/forgot':object({email:{type:'string',format:'email'}},['email']),
- 'POST /auth/reset':object({token:string,password:{type:'string',minLength:8}},['token','password']),
+ 'POST /auth/reset':{oneOf:[
+  object({email,code:emailCode,password:{type:'string',minLength:8}},['email','code','password']),
+  object({token:string,password:{type:'string',minLength:8}},['token','password']),
+ ]},
+ 'POST /me/email/verify':object({code:emailCode},['code']),
+ 'POST /me/closure':object({code:emailCode},['code']),
  'PATCH /me':object({name:string,bio:string,signature:{type:'string',maxLength:100},gender:{enum:['male','female','other',null]},age:profileAge,tags:array({type:'string',maxLength:40}),cityIds:array(id),quote:{type:'string',maxLength:100},avatar:string,socialLinks:array(object({label:string,url:string},['label','url'])),priceRange:schemas.User.properties.priceRange,languages:array({type:'string',maxLength:30}),school:{type:['string','null'],maxLength:120},educationLevel:{enum:['high-school','vocational','associate','bachelor','master','doctorate','other',null]}}),
  'POST /verification':{oneOf:[
   object({kind:{const:'guide'},name:string,description:string,guideDocuments:object({licenseId:id,identityId:id},['licenseId']),consent:{const:true}},['kind','name','description','guideDocuments','consent']),

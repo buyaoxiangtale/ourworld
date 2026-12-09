@@ -115,3 +115,9 @@
 .pending-chat .message-composer > .button {
  flex-shrink: 0;
 }
+
+.email-code-field { text-align: start; }
+.email-code-entry { display: flex; align-items: end; gap: 8px; }
+.email-code-entry label { flex: 1; min-width: 0; }
+.email-code-entry .button { flex: none; }
+.email-code-field > p { margin: 8px 0 0; font-size: 13px; }

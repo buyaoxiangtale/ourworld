@@ -38,7 +38,9 @@ async function setup(insecure=false){
   if(path===`/places/${city.id}`)return route.fulfill({json:city});
   if(path.endsWith('/people-feed'))return route.fulfill({json:{feedId:'fixture-feed',items:state.feed,nextCursor:null,exhausted:true}});
   if(path==='/auth/login')return route.fulfill({json:fakeSession(state.accounts.get(body().email.startsWith('other')?other.id:traveler.id))});
+  if(path==='/auth/register/code')return route.fulfill({json:{ok:true}});
   if(path==='/auth/register'){
+   assert.equal(body().code,'123456');
    state.registrations.push(body());
    const user={...traveler,name:body().name};
    state.accounts.set(user.id,user);
@@ -133,6 +135,8 @@ async function register(page,identity){
  await auth(page).getByRole('button',{name:'还没有账号？注册'}).click();
  await auth(page).getByLabel('公开昵称').fill('地图上的旅人');
  await credentials(page,'new@example.test');
+ await auth(page).getByRole('button',{name:'发送验证码'}).click();
+ await auth(page).getByLabel('邮箱验证码').fill('123456');
  const submit=auth(page).getByRole('button',{name:'创建账号',exact:true});
  await expect(submit).toBeDisabled();
  await auth(page).getByLabel('选择身份').selectOption(identity);
@@ -196,7 +200,7 @@ try{
  await expect(profile).toHaveCount(0);
  await expect(page.locator('.pending-chat h1')).toHaveText(contacts[0].name);
  assert.deepEqual(state.registrations.map(({name,...data})=>[name,Object.keys(data).sort()]),[
-  ['地图上的旅人',['email','password']],
+  ['地图上的旅人',['code','email','password']],
  ]);
  assert.deepEqual(state.patches,[{avatar:'/api/v1/media/media-1',cityIds:[city.id],bio:'我喜欢城市漫步。'}]);
  assert.deepEqual(state.uploads,['public']);

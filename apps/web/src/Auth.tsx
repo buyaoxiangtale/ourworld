@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Globe2, Mail, MapPin } from 'lucide-react';
 import type { Place, User } from '@yotrip/contracts';
-import { api, getSession, send, setSession, upload } from './api';
+import { getSession, send, setSession, upload } from './api';
 import type { Session } from './session';
 import { CityPicker } from './CityPicker';
+import { EmailCodeField } from './EmailCodeField';
 import { useApp } from './context';
 import { errorMessage } from './hooks';
 import { SignOutButton } from './SignOutButton';
 import { Button, ErrorBox, Modal } from './ui';
 import './onboarding.css';
 
-type Mode = 'login' | 'register' | 'forgot' | 'reset';
+type Mode = 'login' | 'register' | 'reset';
 type VerificationKind = 'guide' | 'agency';
 type Identity = 'individual' | VerificationKind;
 
@@ -25,7 +26,7 @@ export function Auth({onClose,onSession,onRequestVerification}:{
  const [email,setEmail]=useState('');
  const [name,setName]=useState('');
  const [password,setPassword]=useState('');
- const [token,setToken]=useState('');
+ const [code,setCode]=useState('');
  const [identity,setIdentity]=useState<Identity|''>('');
  const [avatar,setAvatar]=useState<File>();
  const [city,setCity]=useState<Place>();
@@ -52,18 +53,13 @@ export function Auth({onClose,onSession,onRequestVerification}:{
   catch(cause){setError(errorMessage(cause));}
   finally{submitting.current=false;setBusy(false);}
  };
- const changeMode=(next:Mode)=>{setMode(next);setError('');setNotice('');};
+ const changeMode=(next:Mode)=>{setMode(next);setCode('');setError('');setNotice('');};
  const submit=(event:FormEvent)=>{
   event.preventDefault();
   if(mode==='register'&&(!identity||!name.trim()))return;
   void run(async()=>{
-   if(mode==='forgot'){
-    await send('/auth/forgot',{email:email.trim()});
-    setNotice(t('若邮箱已注册，重置链接已发送。请查看收件箱。','If registered, a reset link has been sent. Check your inbox.'));
-    return;
-   }
    if(mode==='reset'){
-    await send('/auth/reset',{token,password});
+    await send('/auth/reset',{email:email.trim(),code,password});
     setPassword('');
     changeMode('login');
     setNotice(t('密码已更新，请登录。','Password updated. Please sign in.'));
@@ -71,12 +67,13 @@ export function Auth({onClose,onSession,onRequestVerification}:{
    }
    const before=getSession()?.clientId;
    const session=await send<Session>(`/auth/${mode}`,{
-    email:email.trim(),password,...(mode==='register'?{name:name.trim()}:{}),
+    email:email.trim(),password,...(mode==='register'?{name:name.trim(),code}:{}),
    });
    if(getSession()?.clientId!==before)return;
    if(mode==='register')setStage('profile');
    if(!session.user.verified)awaitingVerification.current=session.user.id;
    setPassword('');
+   setCode('');
    onSession(session);
    if(mode==='login'&&session.user.verified){
     toast(t('很高兴再次见到你','Welcome to your world'));
@@ -84,15 +81,16 @@ export function Auth({onClose,onSession,onRequestVerification}:{
    }
   });
  };
- const verify=()=>void run(async()=>{
-  const before=getSession();
-  if(!before)return;
-  const fresh=await api<User>('/me');
-  const current=getSession();
-  if(current?.clientId!==before.clientId)return;
-  setSession({...current,user:fresh});
-  if(!fresh.verified)setError(t('邮箱尚未验证','Email has not been verified yet'));
- });
+ const verify=(event:FormEvent)=>{
+  event.preventDefault();
+  void run(async()=>{
+   const before=getSession();
+   if(!before)return;
+   const {user:fresh}=await send<{user:User}>('/me/email/verify',{code});
+   const current=getSession();
+   if(current?.clientId===before.clientId)setSession({...current,user:fresh});
+  });
+ };
  const next=()=>{
   setError('');
   if(identity==='guide'||identity==='agency')setStage('verification');
@@ -127,15 +125,15 @@ export function Auth({onClose,onSession,onRequestVerification}:{
 
  return <div className="app-auth-layer">
   <Modal keyboardForm title={title} onClose={close} hidden={selectingCity} inert={selectingCity}>
-   {user&&!user.verified?<div className="auth-form">
+   {user&&!user.verified?<form className="auth-form" onSubmit={verify}>
     <span className="auth-symbol"><Mail size={30}/></span>
     <h2>{t('旅程开始前，再一步','One small step before you go')}</h2>
-    <p>{t('请打开注册邮箱的验证链接。','Open the verification link sent to your email.')}</p>
     <p className="muted">{user.email}</p>
+    <EmailCodeField key={user.id} code={code} onChange={setCode} disabled={busy} onSend={()=>send('/me/email/code')}/>
     <ErrorBox message={error}/>
-    <Button busy={busy} onClick={verify}>{t('我已完成验证','I have verified my email')}</Button>
+    <Button type="submit" busy={busy}>{t('验证邮箱','Verify email')}</Button>
     <SignOutButton kind="ghost" label={t('切换账号','Use another account')}/>
-   </div>:stage==='profile'?<form className="form-stack onboarding-profile" onSubmit={saveProfile}>
+   </form>:stage==='profile'?<form className="form-stack onboarding-profile" onSubmit={saveProfile}>
     <p className="muted">{t('头像、城市和简介会显示在个人主页。你也可以稍后补充。','Your avatar, city and bio appear on your profile. You can add them later.')}</p>
     <label>{t('头像','Avatar')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
      onChange={event=>setAvatar(event.target.files?.[0])}/></label>
@@ -161,8 +159,7 @@ export function Auth({onClose,onSession,onRequestVerification}:{
     </div>
    </div>:<form className="auth-form" onSubmit={submit}>
     <span className="auth-symbol"><Globe2 size={32}/></span>
-    <h2>{mode==='register'?t('创建账号','Create an account'):mode==='forgot'?t('找回密码','Recover your password'):
-     mode==='reset'?t('设置新密码','Choose a new password'):t('世界很大，总有人在等你','The world is closer than you think')}</h2>
+    <h2>{mode==='register'?t('创建账号','Create an account'):mode==='reset'?t('设置新密码','Choose a new password'):t('世界很大，总有人在等你','The world is closer than you think')}</h2>
     {mode==='register'&&<>
      <label>{t('公开昵称','Public display name')}<input autoComplete="nickname" maxLength={80} value={name}
       disabled={busy} onChange={event=>setName(event.target.value)} required/></label>
@@ -175,24 +172,23 @@ export function Auth({onClose,onSession,onRequestVerification}:{
      </select></label>
      {identity&&identity!=='individual'&&<p className="onboarding-identity-note">{t('资质申请通过人工审核后，主页才会展示认证身份。','Your verified role appears on your profile after a manual review.')}</p>}
     </>}
-    {mode!=='reset'&&<label>{t('邮箱','Email')}<input type="email" autoComplete="email" maxLength={254} value={email}
-     disabled={busy} onChange={event=>setEmail(event.target.value)} required/></label>}
-    {mode==='reset'&&<label>{t('重置凭证','Reset token')}<input value={token} disabled={busy} autoComplete="off" maxLength={200}
-     onChange={event=>setToken(event.target.value)} required/></label>}
-    {mode!=='forgot'&&<label>{t('密码','Password')}<input type="password" autoComplete={mode==='login'?'current-password':'new-password'}
-     minLength={8} maxLength={128} value={password} disabled={busy} onChange={event=>setPassword(event.target.value)} required/></label>}
+    <label>{t('邮箱','Email')}<input type="email" autoComplete="email" maxLength={254} value={email}
+     disabled={busy} onChange={event=>{setEmail(event.target.value);setCode('');}} required/></label>
+    {mode!=='login'&&<EmailCodeField key={mode+email.trim().toLowerCase()} code={code} onChange={setCode}
+     disabled={busy||!email.trim()} onSend={()=>send(mode==='register'?'/auth/register/code':'/auth/forgot',{email:email.trim()})}/>}
+    <label>{mode==='reset'?t('新密码','New password'):t('密码','Password')}<input type="password" autoComplete={mode==='login'?'current-password':'new-password'}
+     minLength={8} maxLength={128} value={password} disabled={busy} onChange={event=>setPassword(event.target.value)} required/></label>
     <ErrorBox message={error}/>
     {notice&&<div className="notice" role="status">{notice}</div>}
     <Button type="submit" busy={busy} disabled={mode==='register'&&(!identity||!name.trim())}>
      {mode==='login'?t('进入我的世界','Enter my world'):mode==='register'?t('创建账号','Create account'):
-      mode==='reset'?t('更新密码','Update password'):t('发送重置邮件','Send reset email')}<ArrowRight size={17}/>
+      t('更新密码','Update password')}<ArrowRight size={17}/>
     </Button>
     <div className="auth-links">
      <button type="button" disabled={busy} onClick={()=>changeMode(mode==='login'?'register':'login')}>
       {mode==='login'?t('还没有账号？注册','New here? Create account'):t('已有账号，登录','Already have an account? Sign in')}
      </button>
-     {mode==='login'&&<button type="button" disabled={busy} onClick={()=>changeMode('forgot')}>{t('忘记密码','Forgot password')}</button>}
-     {mode==='forgot'&&<button type="button" disabled={busy} onClick={()=>changeMode('reset')}>{t('输入重置凭证','Enter reset token')}</button>}
+     {mode==='login'&&<button type="button" disabled={busy} onClick={()=>changeMode('reset')}>{t('忘记密码','Forgot password')}</button>}
     </div>
    </form>}
   </Modal>

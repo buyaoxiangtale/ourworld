@@ -1,3 +1,4 @@
+import {AccountEmailDialog,type AccountEmailAction} from './AccountEmailDialog';
 import {SignOutButton} from '../../SignOutButton';
 import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
@@ -36,6 +37,7 @@ const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.c
 function ProfileSettings({onClose}:{onClose:()=>void}){
  const {t,locale,setLocale,user}=useApp();
  const languageLabel=useId();
+ const [emailAction,setEmailAction]=useState<AccountEmailAction|null>(null);
  const [creditsView,setCreditsView]=useState<'index'|'earth'|'photos'|null>(null);
  const creditsEntry=useRef<HTMLButtonElement>(null);
  const sourceTrigger=useRef<HTMLAnchorElement>(null);
@@ -62,7 +64,7 @@ function ProfileSettings({onClose}:{onClose:()=>void}){
   requestAnimationFrame(()=>creditsEntry.current?.focus({preventScroll:true}));
  };
  return <>
-  <Modal title={t('设置','Settings')} onClose={onClose} hidden={creditsView!==null} className="profile-settings-dialog">
+  <Modal title={t('设置','Settings')} onClose={onClose} hidden={creditsView!==null||emailAction!==null} className="profile-settings-dialog">
    <div className="settings-list">
     <div className="settings-language">
      <span id={languageLabel}>{t('界面语言','Interface language')}</span>
@@ -81,12 +83,20 @@ function ProfileSettings({onClose}:{onClose:()=>void}){
      <ChevronRight size={18} aria-hidden="true"/>
     </button>
     {user&&<div className="profile-settings-account">
-     {user.email&&<div className="profile-settings-account-email"><Mail size={18} aria-hidden="true"/><span>{user.email}</span></div>}
+     {user.email&&<>
+      <div className="profile-settings-account-email"><Mail size={18} aria-hidden="true"/><span>{user.email}</span>
+       {user.emailVerified&&<small>{t('已验证','Verified')}</small>}
+      </div>
+      {!user.emailVerified&&<Button type="button" kind="secondary" onClick={()=>setEmailAction('verify')}>{t('验证邮箱','Verify email')}</Button>}
+      <Button type="button" kind="secondary" onClick={()=>setEmailAction('password')}>{t('修改密码','Change password')}</Button>
+      <Button type="button" kind="ghost" onClick={()=>setEmailAction('close')}>{t('注销账号','Close account')}</Button>
+     </>}
      {user.role==='admin'&&<a className="button secondary" href="/admin">{t('打开管理后台','Open administration')}<ExternalLink size={16}/></a>}
      <SignOutButton/>
     </div>}
    </div>
   </Modal>
+  {emailAction&&user?.email&&<AccountEmailDialog action={emailAction} email={user.email} onClose={()=>setEmailAction(null)}/>}
   {creditsView&&<Modal title={creditsTitle} onClose={closeCreditsList} back hidden={!!credits} className="profile-credits-index">
    <ul className="profile-credits-list">
     {creditsPages.map(page=><li key={page.id}>

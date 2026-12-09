@@ -52,7 +52,8 @@ export async function uploadFile(actor:Row,bytes:Buffer,mime:string,purpose:stri
  return {id,url:mediaUrl(id,purpose)};
 }
 export async function readMedia(id:string,actor:Row|undefined,q:Record<string,unknown>):Promise<{body:any;mime:string;private:boolean;preview?:boolean}> {
- const file=await one('SELECT * FROM files WHERE id=$1',[id]);assert(file,404,'NOT_FOUND','File not found');
+ const file=await one(`SELECT f.* FROM files f JOIN users u ON u.id=f.user_id
+  WHERE f.id=$1 AND (f.purpose<>'public' OR u.email<>('retired:' || u.id))`,[id]);assert(file,404,'NOT_FOUND','File not found');
  const privileged=actor&&(actor.id===file.user_id||(actor.role==='admin'&&file.purpose==='verification'));
  assert(file.purpose==='public'||privileged||(file.purpose==='chat'&&validMediaSignature(id,q.expires,q.sig)),403,'FORBIDDEN','Private file access denied');
  return streamMedia(file,file.purpose!=='public',imagePreviewSize(q.preview));
@@ -78,4 +79,6 @@ async function streamMedia(file:Row,isPrivate:boolean,preview?:ImagePreviewSize)
  const object=await load();
  return {body:object.Body,mime:file.mime,private:isPrivate};
 }
-export async function sendMail(to:string,subject:string,text:string):Promise<void> { await mailTasks.add('mail',{to,subject,text},{attempts:4,backoff:{type:'exponential',delay:1500},removeOnComplete:100,removeOnFail:100}); }
+export async function sendMail(to:string,subject:string,text:string):Promise<void> {
+ await mailTasks.add('mail',{to,subject,text},{attempts:4,backoff:{type:'exponential',delay:1500},removeOnComplete:true,removeOnFail:true});
+}

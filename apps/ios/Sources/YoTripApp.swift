@@ -306,15 +306,154 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
 @MainActor struct OwnProfileView: View { @EnvironmentObject var s: WorldStore; var body: some View { if s.user == nil { AuthView() } else if s.profile.obj("user").str("id") != s.user?.str("id") { EarthLoading().frame(maxWidth: .infinity, maxHeight: .infinity).task { s.ownProfile() } } else { TravelOwnerProfileView() } } }
 @MainActor struct PublicProfileView: View { var body: some View { TravelPublicProfileView() } }
 
-@MainActor struct AuthView: View { @EnvironmentObject var s: WorldStore; @State private var email = ""; @State private var password = ""; @State private var name = ""; @State private var token = ""; @State private var mode = "login"; var body: some View { Page(s.t("欢迎来到 YoTrip", "Welcome to YoTrip")) {
-    if s.tab == 2 && s.user == nil {
-        Text(s.t("示例主页", "Example profiles")).font(ourFont(24, display: true))
-        Button(s.t("巴黎 · 演示当地人", "Paris · Demo local")) { s.openProfile("city-local-5898aa39e52faaa6a240dca8a91f336e-1") }
-        Button(s.t("东京 · 演示当地人", "Tokyo · Demo local")) { s.openProfile("city-local-cd934bdcf89a16b472f18f6bdd65af79-1") }
-        Divider()
+@MainActor struct AuthView: View {
+    @EnvironmentObject var s: WorldStore
+    @State private var email = ""
+    @State private var password = ""
+    @State private var name = ""
+    @State private var code = ""
+    @State private var mode = "login"
+
+    var body: some View {
+        Page(s.t("欢迎来到 YoTrip", "Welcome to YoTrip")) {
+            if s.tab == 2 && s.user == nil {
+                Text(s.t("示例主页", "Example profiles")).font(ourFont(24, display: true))
+                Button(s.t("巴黎 · 演示当地人", "Paris · Demo local")) { s.openProfile("city-local-5898aa39e52faaa6a240dca8a91f336e-1") }
+                Button(s.t("东京 · 演示当地人", "Tokyo · Demo local")) { s.openProfile("city-local-cd934bdcf89a16b472f18f6bdd65af79-1") }
+                Divider()
+            }
+            if let user = s.user, !user.flag("verified") {
+                Text(user.str("email"))
+                EmailCodeInput(code: $code) { _ = try await s.api.call("/me/email/code", method: "POST") }
+                Action(s.t("验证邮箱", "Verify email"), disabled: s.busy || code.count != 6) {
+                    s.run {
+                        _ = try await s.api.call("/me/email/verify", method: "POST", body: ["code": code])
+                        try await s.refreshVerification()
+                    }
+                }
+                Button(s.t("切换账号", "Use another account"), action: s.logout)
+            } else {
+                TextField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(.emailAddress)
+                    .textFieldStyle(.roundedBorder).onChange(of: email) { _ in code = "" }
+                if mode == "register" { Input(label: s.t("姓名", "Name"), value: $name) }
+                if mode != "login" {
+                    EmailCodeInput(code: $code, canSend: !email.isEmpty) {
+                        _ = try await s.api.call(mode == "register" ? "/auth/register/code" : "/auth/forgot",
+                            method: "POST", body: ["email": email])
+                    }
+                }
+                SecureField(mode == "reset" ? s.t("新密码", "New password") : s.t("密码", "Password"), text: $password)
+                    .textFieldStyle(.roundedBorder)
+                Action(mode == "register" ? s.t("创建账号", "Create account") : mode == "reset" ? s.t("更新密码", "Update password") : s.t("登录", "Sign in"),
+                       disabled: s.busy || (mode != "login" && code.count != 6)) {
+                    s.run {
+                        if mode == "register" {
+                            try await s.signedIn(s.api.call("/auth/register", method: "POST",
+                                body: ["email": email, "password": password, "name": name, "code": code]))
+                        } else if mode == "reset" {
+                            _ = try await s.api.call("/auth/reset", method: "POST", body: ["email": email, "password": password, "code": code])
+                            password = ""; code = ""; mode = "login"
+                            s.notice = s.t("密码已更新，请登录", "Password updated. Please sign in.")
+                        } else {
+                            code = ""
+                            try await s.signedIn(s.api.call("/auth/login", method: "POST", body: ["email": email, "password": password]))
+                        }
+                    }
+                }
+                HStack {
+                    Button(s.t("注册 / 登录", "Register / Sign in")) { mode = mode == "login" ? "register" : "login"; code = "" }
+                    Spacer()
+                    if mode == "login" {
+                        Button(s.t("忘记密码", "Forgot password")) { mode = "reset"; code = ""; password = "" }
+                    }
+                }.disabled(s.busy)
+            }
+        }
     }
-    if s.user != nil && s.user?.flag("verified") != true { Text(s.t("打开注册邮箱中的验证链接，完成后继续刚才的操作。", "Open the verification email, then continue your previous action.")); Action(s.t("我已完成验证", "I have verified my email")) { s.run { try await s.refreshVerification() } } }
-    TextField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(.emailAddress).textFieldStyle(.roundedBorder); SecureField(s.t("密码", "Password"), text: $password).textFieldStyle(.roundedBorder); if mode == "register" { Input(label: s.t("姓名", "Name"), value: $name) }; Action(mode == "register" ? s.t("注册", "Register") : mode == "forgot" ? s.t("发送重置邮件", "Send reset email") : s.t("登录", "Sign in"), disabled: s.busy) { s.run { if mode == "register" { _ = try await s.api.call("/auth/register", method: "POST", body: ["email": email, "password": password, "name": name]); s.notice = s.t("请查看验证邮件，本地邮件在 Mailpit 中", "Check verification email in Mailpit"); mode = "login" } else if mode == "forgot" { _ = try await s.api.call("/auth/forgot", method: "POST", body: ["email": email]); s.notice = s.t("重置邮件已发送", "Reset email sent") } else { try await s.signedIn(s.api.call("/auth/login", method: "POST", body: ["email": email, "password": password])) } } }; HStack { Button(s.t("注册 / 登录", "Register / Sign in")) { mode = mode == "register" ? "login" : "register" }; Spacer(); Button(s.t("忘记密码", "Forgot password")) { mode = "forgot" } }; Input(label: s.t("邮件验证或重置 Token", "Email verification or reset token"), value: $token); Button(s.t("验证邮箱", "Verify email")) { s.run { _ = try await s.api.call("/auth/verify", method: "POST", body: ["token": token]); if s.user != nil { try await s.refreshVerification() }; s.notice = s.t("邮箱已验证", "Email verified") } }; Button(s.t("设置新密码", "Set new password")) { s.run { _ = try await s.api.call("/auth/reset", method: "POST", body: ["token": token, "password": password]); s.notice = s.t("密码已重置", "Password reset") } } } } }
+}
+
+@MainActor private struct EmailCodeInput: View {
+    @EnvironmentObject var s: WorldStore
+    @Binding var code: String
+    var canSend = true
+    var send: () async throws -> Void
+
+    var body: some View {
+        TextField(s.t("邮箱验证码", "Email verification code"), text: $code)
+            .textContentType(.oneTimeCode).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+            .onChange(of: code) { value in
+                let digits = String(value.filter { "0123456789".contains($0) }.prefix(6))
+                if digits != value { code = digits }
+            }
+        Button(s.t("发送验证码", "Send code")) {
+            s.run {
+                try await send()
+                s.notice = s.t("请查收邮箱，验证码 10 分钟内有效。", "Check your email. Codes are valid for 10 minutes.")
+            }
+        }.disabled(!canSend || s.busy)
+    }
+}
+
+private enum AccountEmailAction: String, Identifiable {
+    case verify, password, close
+    var id: String { rawValue }
+}
+
+@MainActor private struct AccountEmailView: View {
+    @EnvironmentObject var s: WorldStore
+    @Environment(\.dismiss) var dismiss
+    let action: AccountEmailAction
+    let email: String
+    @State private var code = ""
+    @State private var password = ""
+    @State private var confirmed = false
+
+    private var title: String {
+        switch action {
+        case .verify: s.t("验证邮箱", "Verify email")
+        case .password: s.t("修改密码", "Change password")
+        case .close: s.t("注销账号", "Close account")
+        }
+    }
+
+    var body: some View {
+        Page(title) {
+            Text(email)
+            if action == .close {
+                Text(s.t("注销后无法恢复，公开内容将下线，历史聊天记录会保留。", "Closing is permanent. Public content will be taken down. Chat history is retained."))
+            }
+            EmailCodeInput(code: $code) {
+                switch action {
+                case .verify: _ = try await s.api.call("/me/email/code", method: "POST")
+                case .close: _ = try await s.api.call("/me/closure/code", method: "POST")
+                case .password: _ = try await s.api.call("/auth/forgot", method: "POST", body: ["email": email])
+                }
+            }
+            if action == .password {
+                SecureField(s.t("新密码", "New password"), text: $password).textContentType(.newPassword).textFieldStyle(.roundedBorder)
+            }
+            if action == .close { Toggle(s.t("我确认注销此账号", "I confirm account closure"), isOn: $confirmed) }
+            Action(action == .close ? s.t("确认注销", "Confirm closure") : title,
+                   disabled: s.busy || code.count != 6 || (action == .close && !confirmed) || (action == .password && password.count < 8)) {
+                s.run {
+                    switch action {
+                    case .verify:
+                        let result = try await s.api.call("/me/email/verify", method: "POST", body: ["code": code])
+                        s.user = result.obj("user")
+                    case .password:
+                        _ = try await s.api.call("/auth/reset", method: "POST", body: ["email": email, "code": code, "password": password])
+                        s.logout()
+                    case .close:
+                        _ = try await s.api.call("/me/closure", method: "POST", body: ["code": code])
+                        s.logout()
+                    }
+                    dismiss()
+                }
+            }
+            Button(s.t("取消", "Cancel")) { dismiss() }.disabled(s.busy)
+        }.interactiveDismissDisabled(s.busy)
+    }
+}
 
 @MainActor struct SettingsView: View {
     @EnvironmentObject var s: WorldStore
@@ -324,6 +463,7 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var school = ""
     @State private var educationLevel = ""
     @State private var citiesOpen = false
+    @State private var emailAction: AccountEmailAction?
     @State private var initialized = false
     @State private var gender = ""
     @State private var age = ""
@@ -388,7 +528,15 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
             }
             Action(s.t("切换中英文", "Switch language"), action: s.language)
             GlobeCreditsView()
+            if let user = s.user, !user.str("email").isEmpty {
+                if user.flag("emailVerified") { Text(s.t("邮箱已验证", "Email verified")) }
+                else { Button(s.t("验证邮箱", "Verify email")) { emailAction = .verify } }
+                Button(s.t("修改密码", "Change password")) { emailAction = .password }
+                Button(s.t("注销账号", "Close account"), role: .destructive) { emailAction = .close }
+            }
             Button(s.t("退出登录", "Sign out"), action: s.logout)
+        }.sheet(item: $emailAction) { action in
+            AccountEmailView(action: action, email: s.user?.str("email") ?? "").environmentObject(s)
         }.fullScreenCover(isPresented: $citiesOpen) { ServiceCitiesView(onClose: { citiesOpen = false }).environmentObject(s) }.onAppear {
             guard !initialized else { return }; initialized = true
             name = s.user?.str("name") ?? ""; bio = s.user?.str("bio") ?? ""

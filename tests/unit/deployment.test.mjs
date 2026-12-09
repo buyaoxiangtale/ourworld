@@ -31,6 +31,8 @@ async function fixture(t,failure=''){
  await writeFile(join(root,'compose.yaml'),'uncommitted compose');
  await writeFile(join(root,'api-image'),oldImage);
  const env={...process.env,PATH:bin+':'+process.env.PATH,TMPDIR:root,TEST_ROOT:root,TEST_FAILURE:failure,TEST_REVISION:revision,TEST_OLD:oldImage,TEST_NEW:newImage};
+ delete env.YOTRIP_COMPOSE_PROJECT;
+ delete env.YOTRIP_STATE_NAMESPACE;
  await writeFile(join(bin,'docker'),String.raw`#!/usr/bin/env bash
 set -eu
 log="$TEST_ROOT/events"

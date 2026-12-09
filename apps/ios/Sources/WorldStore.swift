@@ -122,7 +122,7 @@ import SwiftUI
     func advancePerson(_ id: String, generation: Int) { if generation == feedGeneration, people.indices.contains(personIndex), people[personIndex].str("id") == id { next() } }
     func ensureConnectAuth(_ person: JSON) -> Bool { if user?.flag("verified") == true { return true }; pendingConnect = person; pendingGeneration = feedGeneration; authReturnRoute = route; route = "auth"; return false }
     private func resumePendingConnect() { if let pending = pendingConnect, user?.flag("verified") == true, pendingGeneration == feedGeneration { pendingConnect = nil; if route == "people", people.indices.contains(personIndex), people[personIndex].str("id") == pending.str("id") { resumeConnectId = pending.str("id") } else { connect(pending) } } }
-    func refreshVerification() async throws { user = try await api.call("/me"); guard user?.flag("verified") == true else { throw APIError(message: t("邮箱尚未验证，请打开验证邮件。", "Open the verification email first.")) }; route = authReturnRoute; resumePendingConnect() }
+    func refreshVerification() async throws { user = try await api.call("/me"); guard user?.flag("verified") == true else { throw APIError(message: t("请先验证邮箱。", "Verify your email first.")) }; route = authReturnRoute; resumePendingConnect() }
     func connectForSwipe(_ person: JSON) async -> Bool {
         let id = person.str("id"), generation = feedGeneration
         guard ensureConnectAuth(person), !connecting.contains(id) else { return false }

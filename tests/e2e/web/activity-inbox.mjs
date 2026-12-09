@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {chromium,expect,request} from '@playwright/test';
+import {mailpitCode} from './support/mailpit-code.mjs';
 
 // This exercise creates accounts and content against a disposable local stack.
 const address=new URL(process.env.ACTIVITY_TEST_WEB_URL||'http://127.0.0.1:5192');
@@ -11,7 +12,11 @@ const cities=await http.get('/api/v1/places?kind=city&limit=1');
 expect(cities.ok()).toBe(true);
 const city=(await cities.json()).items[0];
 const register=async(name,index)=>{
- const response=await http.post('/api/v1/auth/register',{data:{name,email:`activity-${index}-${suffix}@example.test`,password:randomUUID()}});
+ const email=`activity-${index}-${suffix}@example.test`;
+ const delivery=await http.post('/api/v1/auth/register/code',{data:{email}});
+ expect(delivery.status()).toBe(200);
+ const code=await mailpitCode(email,'Registration');
+ const response=await http.post('/api/v1/auth/register',{data:{name,email,password:randomUUID(),code}});
  expect(response.status()).toBe(200);
  return response.json();
 };

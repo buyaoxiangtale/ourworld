@@ -33,4 +33,4 @@ uv run --directory apps/ios xcodebuild -project YoTrip.xcodeproj -scheme YoTrip 
 
 ## 验收范围
 
-Linux 上的 TypeScript、资源和网页检查不代表完成 Xcode、模拟器或真机验收。原生验收应覆盖登录、地球、人物卡、聊天、照片和主页编辑、服务城市、发布与冲突重试。当前检查范围见 [验收清单](../../docs/testing/validation.md)。
+原生验收在 Xcode、模拟器或真机执行。账号流程包括验证码注册、忘记密码、在设置中补验证和改密，以及确认后注销。改密或注销后应返回登录状态。设备上还应检查地球、人物卡、聊天、照片和主页编辑、服务城市、发布与冲突重试。当前检查范围见 [验收清单](../../docs/testing/validation.md)。

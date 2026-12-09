@@ -9,7 +9,7 @@ export function canOfferServices(row:Row):boolean {
 export function user(row:Row,privateFields=false,ownProfile=false):any {
  const showService=canOfferServices(row);
  return {
-  id:row.id,...(privateFields?{email:row.email}:{}),...demoDisplayCopy(row as {id:string;name:string;bio:string}),
+  id:row.id,...(privateFields?{email:row.email,emailVerified:!!row.email_verified_at}:{}),...demoDisplayCopy(row as {id:string;name:string;bio:string}),
   ...(row.bio_background?{bioBackground:{...row.bio_background,image:publicMediaUrl(row.bio_background.fileId)}}:{}),
   avatar:portraitFile(row.id)?upgradeSeedPhoto(row.avatar,{kind:'avatar',id:row.id}):row.avatar,
   signature:row.signature??'',verified:row.verified,providerStatus:row.provider_status,role:row.role,accountType:row.account_type||'individual',

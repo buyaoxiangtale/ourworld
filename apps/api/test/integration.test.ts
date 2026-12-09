@@ -406,20 +406,76 @@ test('random snapshots omit legacy test accounts and do not repeat people across
 test('an unconfigured model explicitly fails instead of generating a simulated layout',async()=>{
  if(config.llmKey)return;const d=(await request('GET','/profile/draft',tokenC)).json();const r=await request('POST','/profile/jobs',tokenC,{prompt:'Put photos first',baseRevision:d.revision});assert.equal(r.statusCode,503);assert.equal(r.json().code,'MODEL_NOT_CONFIGURED');
 });
-test('registration is immediately usable, refresh rotation and password reset work together',async()=>{
- const email=`${prefix}-registered@yotrip.test`,original='Original password 2026!',changed='Changed password 2026!';
- const registered=await request('POST','/auth/register',undefined,{email,password:original,name:'Email flow test'});assert.equal(registered.statusCode,200,registered.body);const account=registered.json();all.push(account.user.id);assert.equal(account.user.accountType,'individual');assert.equal(account.user.verified,true);
+async function emailedCode(email:string,purpose:string){
  const mails=await mailTasks.getJobs(['waiting','active','completed','delayed'],0,200);
- const verification=mails.find(j=>j.data.to===email&&j.data.subject.includes('Verify'));assert(!verification,'No verification email should be queued anymore');
+ const mail=mails.find(job=>job.data.to===email&&job.data.subject.includes(purpose));
+ const code=mail?.data.text.match(/Code: (\d{6})/)?.[1];
+ assert(code,'Expected a six-digit code in the test mail queue');
+ return code;
+}
+test('signup requires a single-use email code and password changes revoke all sessions',async()=>{
+ const email=`${prefix}-registered@yotrip.test`,original='Original password 2026!',changed='Changed password 2026!';
+ const fields={email,password:original,name:'Email flow test'};
+ assert.equal((await request('POST','/auth/register',undefined,fields)).statusCode,400);
+ assert.equal((await request('POST','/auth/register/code',undefined,{email})).statusCode,200);
+ const signupCode=await emailedCode(email,'Registration');
+ const wrongCode=signupCode==='000000'?'000001':'000000';
+ assert.equal((await request('POST','/auth/register',undefined,{...fields,code:wrongCode})).json().code,'INVALID_EMAIL_CODE');
+ assert.equal((await request('POST','/auth/register/code',undefined,{email})).statusCode,200);
+ const signup={...fields,code:signupCode};
+ const attempts=await Promise.all([request('POST','/auth/register',undefined,signup),request('POST','/auth/register',undefined,signup)]);
+ assert.deepEqual(attempts.map(result=>result.statusCode).sort(),[200,400]);
+ const account=attempts.find(result=>result.statusCode===200).json();
+ all.push(account.user.id);
+ assert.equal(account.user.accountType,'individual');assert.equal(account.user.verified,true);assert.equal(account.user.emailVerified,true);
+ assert.equal((await request('GET',`/users/${account.user.id}`)).json().user.emailVerified,undefined);
  assert.equal((await request('POST','/auth/verify',undefined,{token:'not-an-issued-token'})).statusCode,400);
- const refreshed=await instance.server.inject({method:'POST',url:'/api/v1/auth/refresh',headers:{authorization:'Bearer deliberately-expired'},payload:{refreshToken:account.refreshToken}});assert.equal(refreshed.statusCode,200,refreshed.body);
+ const refreshed=await instance.server.inject({method:'POST',url:'/api/v1/auth/refresh',headers:{authorization:'Bearer deliberately-expired'},payload:{refreshToken:account.refreshToken}});
+ assert.equal(refreshed.statusCode,200,refreshed.body);
  assert.equal((await request('POST','/auth/refresh',undefined,{refreshToken:account.refreshToken})).statusCode,401);
- assert.equal((await request('POST','/auth/forgot',undefined,{email})).statusCode,200);
- const resetMails=await mailTasks.getJobs(['waiting','active','completed','delayed'],0,200);const mail=resetMails.find(j=>j.data.to===email&&j.data.subject.includes('Reset'));assert(mail);
- const resetToken=mail.data.text.match(/Reset token: (\S+)/)[1];assert.equal((await request('POST','/auth/reset',undefined,{token:resetToken,password:changed})).statusCode,200);
+ const forgot=await request('POST','/auth/forgot',undefined,{email});
+ assert.deepEqual(forgot.json(),(await request('POST','/auth/forgot',undefined,{email:`${prefix}-missing@yotrip.test`})).json());
+ const resetCode=await emailedCode(email,'Password reset');
+ assert.equal((await request('POST','/me/email/verify',account.accessToken,{code:resetCode})).json().code,'INVALID_EMAIL_CODE');
+ assert.equal((await request('POST','/auth/reset',undefined,{email,code:resetCode,password:changed})).statusCode,200);
+ assert.equal((await request('POST','/auth/reset',undefined,{email,code:resetCode,password:original})).statusCode,400);
  assert.equal((await request('GET','/me',refreshed.json().accessToken)).statusCode,401);
+ assert.equal((await request('POST','/auth/refresh',undefined,{refreshToken:refreshed.json().refreshToken})).statusCode,401);
  assert.equal((await request('POST','/auth/login',undefined,{email,password:original})).statusCode,401);
  assert.equal((await request('POST','/auth/login',undefined,{email,password:changed})).statusCode,200);
+});
+test('old accounts can verify their email and close it without losing counterpart chat history',async()=>{
+ const email=`${prefix}-close@yotrip.test`,password='Fixture password 2026!',id=`${prefix}-close`;
+ all.push(id);
+ await query('INSERT INTO users(id,email,password_hash,name,verified) VALUES($1,$2,$3,$4,true)',[id,email,await hashPassword(password),'Closure test']);
+ const login=(await request('POST','/auth/login',undefined,{email,password})).json();
+ assert.equal(login.user.emailVerified,false);
+ assert.equal((await request('POST','/me/email/code',login.accessToken)).statusCode,200);
+ const verification=await emailedCode(email,'Email verification');
+ assert.equal((await request('POST','/me/email/verify',login.accessToken,{code:verification})).json().user.emailVerified,true);
+ const direct=(await request('POST','/conversations/direct',tokenA,{userId:id})).json();
+ const historyPath=`/conversations/${direct.id}/messages`;
+ assert.equal((await request('POST',historyPath,tokenA,{type:'text',clientMessageId:randomUUID(),body:'History sample'})).statusCode,200);
+ assert.equal((await request('POST','/me/closure',login.accessToken,{code:verification})).statusCode,400);
+ assert.equal((await request('POST','/me/closure/code',login.accessToken)).statusCode,200);
+ const closure=await emailedCode(email,'Account closure');
+ assert.equal((await request('POST','/me/closure',login.accessToken,{code:closure})).statusCode,200);
+ assert.equal((await request('GET','/me',login.accessToken)).statusCode,401);
+ assert.equal((await request('GET',`/users/${id}`)).statusCode,404);
+ assert.equal((await request('POST','/auth/login',undefined,{email,password})).statusCode,401);
+ assert.equal((await request('POST',`/admin/users/${id}/action`,tokenAdmin,{action:'restore',reason:'Retry closed account'})).statusCode,404);
+ assert.equal((await request('GET',historyPath,tokenA)).json().items[0].body,'History sample');
+});
+test('email challenges lock after five failed attempts',async()=>{
+ const email=`${prefix}-limited@yotrip.test`;
+ assert.equal((await request('POST','/auth/register/code',undefined,{email})).statusCode,200);
+ const code=await emailedCode(email,'Registration');
+ const fields={email,password:'Test fixture 2026!',name:'Code attempt test'};
+ for(let index=0;index<5;index++){
+  const wrong=code==='000000'?'000001':'000000';
+  assert.equal((await request('POST','/auth/register',undefined,{...fields,code:wrong})).statusCode,400);
+ }
+ assert.equal((await request('POST','/auth/register',undefined,{...fields,code})).statusCode,400);
 });
 test('guide documents require owner or reviewer access and approval controls the public badge',async()=>{
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSfcAAAAASUVORK5CYII=','base64');

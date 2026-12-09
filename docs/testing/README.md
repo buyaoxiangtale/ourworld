@@ -21,6 +21,7 @@ uv run yotrip check
 uv run yotrip browsers
 uv run yotrip test web auth-session
 uv run yotrip test web guest-onboarding
+uv run yotrip test web account-email
 uv run yotrip test web profile-owner
 uv run yotrip test web profile-public
 uv run yotrip test web profile-guide
@@ -49,9 +50,11 @@ uv run yotrip test web translations
 uv run yotrip test web locale
 ```
 
-`profile-*` 和 `slide-exit` 使用接口夹具；`globe-country-dialog` 使用两次触摸的桥接夹具，验证国家信息不会被后续兼容点击误关，并检查正常点击与键盘关闭。`country-cities` 验证国家弹窗到城市卡片的导航、触摸横滑、鼠标拖动、方向键切换、返回位置保留，以及空数据、单城市和失败重试。收藏城市回归覆盖列表项打开详情、返回收藏列表、在详情取消收藏后更新列表及右侧定位操作。`globe-recovery` 使用真实 WebGL 与接口夹具，模拟上下文丢失、返回页面、静止画面缩放和恢复超时。`globe` 使用真实地点 API；`globe-boundaries` 使用本地网页构建预览和真实地点 API。`frontend-updates`、`globe-boundaries` 和 `all` 会先自动构建当前源码，保证清理过产物后仍可执行。`people-cards`、`experience-ui`、`swipe-physics`、`nav-layout`、`email-links`、`frontend-updates` 保留独立回归入口。
+`profile-*` 和 `slide-exit` 使用接口夹具；`globe-country-dialog` 使用两次触摸的桥接夹具，验证国家信息不会被后续兼容点击误关，并检查正常点击与键盘关闭。`country-cities` 验证国家弹窗到城市卡片的导航、触摸横滑、鼠标拖动、方向键切换、返回位置保留，以及空数据、单城市和失败重试。收藏城市回归覆盖列表项打开详情、返回收藏列表、在详情取消收藏后更新列表及右侧定位操作。`globe-recovery` 使用真实 WebGL 与接口夹具，模拟上下文丢失、返回页面、静止画面缩放和恢复超时。`globe` 使用真实地点 API；`globe-boundaries` 使用本地网页构建预览和真实地点 API。`frontend-updates`、`globe-boundaries` 和 `all` 会先自动构建当前源码，保证清理过产物后仍可执行。`people-cards`、`experience-ui`、`swipe-physics`、`nav-layout`、`account-email`、`frontend-updates` 保留独立回归入口。
 
 `profile-items` 验证所在城市、性别、年龄和学校等标签的顺序、年龄范围校验、单项保存与取消，以及城市和语言的全页选择器。`profile-public` 检查旧账号、演示账号、账号类型的位置、空签名、有无手记及年龄的公开显示。
+
+`account-email` 使用隔离环境和真实 Mailpit 邮件验证注册、改密、找回密码和注销。运行时将 `YOTRIP_WEB_URL` 与 `TEST_MAILPIT_URL` 指向本地测试服务，并启动邮件 worker。
 
 `guest-onboarding` 使用接口夹具验证游客待联系上限及去重、刷新后恢复、账号间隔离、注册到原联系人、首条消息重试及资质申请。
 

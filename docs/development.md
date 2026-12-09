@@ -46,6 +46,10 @@ uv run yotrip dev web
 
 API 默认 3000，Vite 默认 5173，Vite 默认将 `/api` 和 `/media` 转发到 `http://127.0.0.1:8188`。直接连接本地 API 进程时，用 `API_PROXY_TARGET=http://127.0.0.1:3000` 启动 Vite。只有容器入口 Nginx 会提供完整的同源部署和生产构建。
 
+### 邮箱验证码投递
+
+本地 Compose 默认通过 Mailpit 收件。部署到需要发送到真实邮箱的环境时，为 Compose 配置 `YOTRIP_SMTP_HOST`、`YOTRIP_SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD` 和邮件服务商认可的发件地址 `SMTP_FROM`。直接运行 worker 时，主机和端口使用 `SMTP_HOST` 和 `SMTP_PORT`。启动 worker 后，用一个测试邮箱检查注册验证码是否送达。
+
 ### 腾讯云 MPS 文本翻译
 
 主账号开通腾讯云媒体处理（MPS）后，给程序子账号授予 `mps:TextTranslation` 权限，在本机 `.env` 或部署环境中设置 `MPS_SECRET_ID` 和 `MPS_SECRET_KEY`。API 和 worker 在启动时读取配置。手记由 worker 预生成译文。评论和回复由 YoTrip API 按需调用，成功结果在共享 Redis 中缓存 30 天。 [MPS 开通说明](https://cloud.tencent.com/document/faq/862/117336)
@@ -111,10 +115,10 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 
 ## 部署后验证与清理
 
-- 发布后检查 `/api/v1/ready`，并确认 `/frontend-version.json` 的 `revision` 与 API 和 worker 镜像的 Git 提交一致。地点搜索可用 `/api/v1/places?q=lon&limit=1` 检查；国家封面可查 `/api/v1/places/country-china` 返回的 `image` 和 `imageCredit`。
+- 发布后运行 `uv run yotrip test integration frontend-release`，核对就绪接口、前端资源及 API 和 worker 的 Git 提交。邮箱流程用独立测试账号验证。可在 [测试指南](testing/README.md) 中查看 `account-email` 的环境要求。
 - 容器、镜像和数据卷需在同一部署主机和 Compose 项目下清点。清理旧镜像时，按镜像 ID 核对运行中及已停止的容器引用，并保留需要用于回滚的版本。不要通过全局 prune 清理同机项目。
 - 当前 PostgreSQL 服务使用 `postgres-data` 卷。可在 PostgreSQL 内查询 `pg_database` 盘点用户数据库，并对照当前 API 实际连接的数据库和容器绑定的数据卷。默认业务库 `yotrip` 在改名前的环境中可能仍叫 `ourworld`，`postgres` 是默认管理库，模板库用于创建数据库。文件存储和 Redis 也各有持久卷。
-- 共享环境当前只有一个业务数据库 `yotrip`，使用 `yotrip_postgres-data`，按完整迁移链升级。迁移 `028` 为评论增加父评论关联，`029` 新建手动补录足迹城市的表。发布前应确认有可恢复的数据库备份。发布后可检查公开主页 `GET /users/:id` 的 `footprints.photoCityBinding`，并在已绑定照片的城市下查看缩略图。对象存储使用 `yotrip_storage-data`，历史 `ourworld_storage-data` 卷含历史文件，按对象存储备份保留。
+- 共享环境使用业务库 `yotrip` 和 `yotrip_postgres-data` 卷。执行迁移前，备份业务库并验证备份可读取。迁移 `030` 增加验证码和邮箱实际验证状态，并清理已过期或已使用的邮件链接记录。对象存储使用 `yotrip_storage-data`，历史 `ourworld_storage-data` 卷按对象存储备份保留。
 - 已下线的行程和评价数据留在业务库内供历史查阅和回滚。旧行程标题仍可从聊天历史查看。
 - 只有确认用途、消费者和备份的旧库或旧卷才适合删除。停服务命令保留这些卷。仓库的 `apps/api/migrations/` 是新库初始化和旧库升级所需的迁移链。
 
