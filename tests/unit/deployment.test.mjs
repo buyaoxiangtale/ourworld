@@ -129,7 +129,7 @@ else
  printf '{"version":"previous"}'
 fi
 `,{mode:0o755});
- const release=()=>execute('bash',['scripts/deploy/backend.sh','release'],{cwd:root,env});
+ const release=(target='release')=>execute('bash',['scripts/deploy/backend.sh',target],{cwd:root,env});
  const events=async()=>(await readFile(join(root,'events'),'utf8')).trim().split('\n');
  return {root,release,events,revision};
 }
@@ -159,7 +159,7 @@ test('a legacy installation uses its original data namespace with the renamed im
 
 test('a rebuild of the running revision accepts the existing image index',async t=>{
  const {release,revision}=await fixture(t,'existing-index');
- assert.match((await release()).stdout,new RegExp(revision));
+ assert.match((await release(revision)).stdout,new RegExp(revision));
 });
 
 test('a failed frontend build leaves the running release untouched',async t=>{

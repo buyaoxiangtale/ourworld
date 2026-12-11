@@ -9,7 +9,7 @@ const browser=await (process.env.YOTRIP_BROWSER==='webkit'?webkit.launch({execut
 const check=(value,label)=>{assert(value,label);checks.push(label);};
 try{
  for(const width of [390,1280]){
-  const user={id:'sheet-fixture',name:'页面位置测试',signature:'城市散步和摄影',avatar:'/api/v1/fixture/avatar.svg',bio:'喜欢散步、摄影和海边的日常。',bioBackground:{fileId:'background',image:'/api/v1/fixture/background.svg',opacity:65},verified:true,guideVerified:true,providerStatus:'approved',role:'user',accountType:'guide',experienceYears:4,rating:4.5,quote:'含交通',languages:['English'],tags:['摄影','咖啡','城市漫步'],cityIds:['city-paris'],priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
+  const user={id:'sheet-fixture',email:'sheet-fixture@example.test',emailVerified:true,name:'页面位置测试',signature:'城市散步和摄影',avatar:'/api/v1/fixture/avatar.svg',bio:'喜欢散步、摄影和海边的日常。',bioBackground:{fileId:'background',image:'/api/v1/fixture/background.svg',opacity:65},verified:true,guideVerified:true,providerStatus:'approved',role:'user',accountType:'guide',experienceYears:4,rating:4.5,quote:'含交通',languages:['English'],tags:['摄影','咖啡','城市漫步'],cityIds:['city-paris'],priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
   const layout={schemaVersion:1,theme:'nocturne',accent:'#DBB473',blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded',refs:Array.from({length:6},(_,i)=>`/api/v1/fixture/${i}.svg`)},{id:'photo-caption',type:'gallery',span:2,size:'expanded',title:'这张照片背后的故事',content:'一段已保存的故事。',refs:['/api/v1/fixture/0.svg']}]};
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:width===390,isMobile:width===390});
   await context.addInitScript(({user,mobile})=>{
@@ -340,8 +340,9 @@ try{
    await composer.waitFor({state:'hidden'});
    check(true,'the story composer opened from the profile remains still when switching text fields and dismissing the keyboard');
 
-   await page.goto(base+'/?reset=keyboard-layout-fixture');
-   const reset=page.getByRole('dialog',{name:'重置密码'});
+   await page.getByRole('button',{name:'设置',exact:true}).click();
+   await page.getByRole('dialog',{name:'设置',exact:true}).getByRole('button',{name:'修改密码',exact:true}).click();
+   const reset=page.getByRole('dialog',{name:'修改密码',exact:true});
    const password=reset.getByLabel('新密码');
    await password.waitFor();
    const top=await screenTop(reset);
@@ -350,7 +351,7 @@ try{
    await password.blur();
    assert.deepEqual(await frameOnEvent(reset,782,13,'scroll'),[top,true]);
    await resetKeyboardViewport();
-   check(true,'password reset keeps the dialog anchored throughout keyboard opening and dismissal');
+   check(true,'the password change form keeps the dialog anchored throughout keyboard opening and dismissal');
   }
   await context.close();
  }

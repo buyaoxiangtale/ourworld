@@ -92,9 +92,11 @@ Vite 在 5173 热更新。共享 Web 入口 8188 默认通过 Docker 发布卷�
 ./scripts/deploy/backend.sh yubs
 ```
 
-省略分支名时使用当前检出分支。脚本从该分支同一个 Git 提交构建两个镜像，停止旧的前端监听容器，再执行数据库迁移。两个 API 实例与 worker 使用新版镜像、且经网关验证 API 就绪后，脚本才原子切换前端目录。迁移失败时，原版本继续服务。API 就绪或前端切换失败时，脚本保留原前端并尝试恢复旧后端，已经完成的数据库迁移会保留。此入口适用于已有数据库和网关的共享环境，首次初始化使用上面的完整容器流程。
+参数支持分支、标签或提交号，省略时使用当前的 Git 提交。脚本从同一提交构建两个镜像，暂停前端监听容器，再执行数据库迁移。两个 API 实例与 worker 使用新版镜像并经网关验证就绪后，脚本才原子切换前端目录。迁移失败时，原版本继续服务。API 就绪或前端切换失败时，脚本保留原前端并尝试恢复旧后端，已完成的数据库迁移会保留。此入口适用于已有数据库和网关的共享环境，首次初始化使用上面的完整容器流程。
 
 当 npm 下载遇阻，且 BuildKit 缓存已经包含锁文件所需的依赖包时，可加 `YOTRIP_NPM_OFFLINE=true` 重试发布。缺少依赖时会在构建阶段退出，当前线上版本继续服务。
+
+从邮箱链接版升级时，先运行 `./scripts/deploy/backend.sh 2edde00`，确认 API 实例和 worker 已更新，再部署含迁移 `031` 的版本。这样删除旧表后仍可回滚到 `2edde00`。全新安装会按顺序完成这些迁移。
 
 ### YoTrip 改名后接续已有环境
 
@@ -118,7 +120,7 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 - 发布后运行 `uv run yotrip test integration frontend-release`，核对就绪接口、前端资源及 API 和 worker 的 Git 提交。邮箱流程用独立测试账号验证。可在 [测试指南](testing/README.md) 中查看 `account-email` 的环境要求。
 - 容器、镜像和数据卷需在同一部署主机和 Compose 项目下清点。清理旧镜像时，按镜像 ID 核对运行中及已停止的容器引用，并保留需要用于回滚的版本。不要通过全局 prune 清理同机项目。
 - 当前 PostgreSQL 服务使用 `postgres-data` 卷。可在 PostgreSQL 内查询 `pg_database` 盘点用户数据库，并对照当前 API 实际连接的数据库和容器绑定的数据卷。默认业务库 `yotrip` 在改名前的环境中可能仍叫 `ourworld`，`postgres` 是默认管理库，模板库用于创建数据库。文件存储和 Redis 也各有持久卷。
-- 共享环境使用业务库 `yotrip` 和 `yotrip_postgres-data` 卷。执行迁移前，备份业务库并验证备份可读取。迁移 `030` 增加验证码和邮箱实际验证状态，并清理已过期或已使用的邮件链接记录。对象存储使用 `yotrip_storage-data`，历史 `ourworld_storage-data` 卷按对象存储备份保留。
+- 共享环境使用业务库 `yotrip` 和 `yotrip_postgres-data` 卷。执行迁移前，备份业务库并验证备份可读取。对象存储使用 `yotrip_storage-data`，历史 `ourworld_storage-data` 卷按对象存储备份保留。
 - 已下线的行程和评价数据留在业务库内供历史查阅和回滚。旧行程标题仍可从聊天历史查看。
 - 只有确认用途、消费者和备份的旧库或旧卷才适合删除。停服务命令保留这些卷。仓库的 `apps/api/migrations/` 是新库初始化和旧库升级所需的迁移链。
 

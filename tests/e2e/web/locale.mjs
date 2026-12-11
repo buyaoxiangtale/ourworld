@@ -20,8 +20,8 @@ try{
  await page.route('**/api/v1/places/city-paris',route=>route.fulfill({json:city}));
  await page.goto(base);
  for(const copy of [
-  {locale:'zh',lang:'zh-CN',title:'YoTrip · 与世界相遇',mediaCredits:'素材与署名',credits:'地球影像来源',photoCredits:'摄影素材与来源',profile:'我的',settings:'设置',close:'关闭',explore:'地球',search:'搜索国家或城市',city:'巴黎',countryLine:'法国 · 城市',details:'法国',error:'操作未能完成，请稍后重试。',start:'开始我的主页',auth:'欢迎来到 YoTrip',reset:'忘记密码',password:'新密码',code:'邮箱验证码'},
-  {locale:'en',lang:'en',title:'YoTrip · Meet the world',mediaCredits:'Media credits',credits:'Earth imagery credits',photoCredits:'Photography credits',profile:'Profile',settings:'Settings',close:'Close',explore:'Explore',search:'Search countries or cities',city:'Paris',countryLine:'France · City',details:'France',error:'Something went wrong. Please try again later.',start:'Start my profile',auth:'Welcome to YoTrip',reset:'Forgot password',password:'New password',code:'Email verification code'},
+  {locale:'zh',lang:'zh-CN',title:'YoTrip · 与世界相遇',mediaCredits:'素材与署名',credits:'地球影像来源',photoCredits:'摄影素材与来源',profile:'我的',settings:'设置',close:'关闭',explore:'地球',search:'搜索国家或城市',city:'巴黎',countryLine:'法国 · 城市',details:'法国',backToGlobe:'返回地球',error:'操作未能完成，请稍后重试。',start:'开始我的主页',auth:'欢迎来到 YoTrip',reset:'忘记密码',password:'新密码',code:'邮箱验证码'},
+  {locale:'en',lang:'en',title:'YoTrip · Meet the world',mediaCredits:'Media credits',credits:'Earth imagery credits',photoCredits:'Photography credits',profile:'Profile',settings:'Settings',close:'Close',explore:'Explore',search:'Search countries or cities',city:'Paris',countryLine:'France · City',details:'France',backToGlobe:'Back to globe',error:'Something went wrong. Please try again later.',start:'Start my profile',auth:'Welcome to YoTrip',reset:'Forgot password',password:'New password',code:'Email verification code'},
  ]){
   const nav=page.getByRole('navigation');
   if(copy.locale==='en'){
@@ -119,6 +119,8 @@ try{
   const details=page.getByRole('dialog',{name:copy.city,exact:true});
   await details.getByText(copy.details,{exact:true}).waitFor();
   assert.equal(await details.locator('.place-secondary-name').count(),0);
+  await details.getByRole('button',{name:copy.backToGlobe,exact:true}).click();
+  await expect(details).toBeHidden();
   await nav.getByRole('button',{name:copy.profile,exact:true}).click();
   await page.getByRole('button',{name:copy.start,exact:true}).click();
   const auth=page.getByRole('dialog',{name:copy.auth,exact:true});

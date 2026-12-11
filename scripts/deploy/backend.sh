@@ -31,8 +31,8 @@ deploy_backend() {
 }
 
 # Build the committed release without copying uncommitted changes or local environment files.
-branch=${1:-$(git branch --show-current)}
-revision=$(git rev-parse --verify "refs/heads/$branch^{commit}")
+target=${1:-HEAD}
+revision=$(git rev-parse --verify --end-of-options "$target^{commit}")
 frontend_image="yotrip-frontend-release:$revision"
 work_dir=$(mktemp -d --tmpdir="${TMPDIR:-$project_dir}" .backend-release.XXXXXXXX)
 paused_hot_watcher=
