@@ -1,4 +1,4 @@
-import visual from '../../../packages/contracts/assets/visual.json' with {type:'json'};
+import visual from '../../../../../packages/contracts/assets/visual.json' with {type:'json'};
 export const swipeMotion=visual.motion;
 export function swipeDirection(x:number,y:number,width:number,velocity:number): -1|0|1 {
   if(width<=0||Math.abs(x)<=Math.abs(y)*1.2)return 0;

@@ -1,12 +1,12 @@
-import {SignOutButton} from './SignOutButton';
+import {SignOutButton} from '../account/SignOutButton';
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight, ClipboardList, ExternalLink, FileCheck2, Globe2, LayoutDashboard, LockKeyhole, MessageSquareWarning, Search, Users } from 'lucide-react';
-import { api, send, upload } from './api';
+import { api, send, upload } from '../../api';
 import type { Place } from '@yotrip/contracts';
-import { formatDate, type Translate } from './i18n';
-import { useApp } from './context';
-import { errorMessage, useLoad } from './hooks';
-import { Button, Empty, ErrorBox, Loading, Modal } from './ui';
+import { formatDate, type Translate } from '../../i18n';
+import { useApp } from '../../context';
+import { errorMessage, useLoad } from '../../hooks';
+import { Button, Empty, ErrorBox, Loading, Modal } from '../../ui';
 
 type Row=Record<string,unknown>;
 const recordValues:Record<string,[string,string]>={

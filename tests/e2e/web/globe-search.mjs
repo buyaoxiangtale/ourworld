@@ -23,6 +23,8 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
  await context.addInitScript(()=>{
   localStorage.setItem('ourworld.locale','zh');
+  // Older iOS WebKit has no way to combine signals with AbortSignal.any().
+  Object.defineProperty(AbortSignal,'any',{value:undefined});
   const viewport=new EventTarget();
   Object.assign(viewport,{height:innerHeight,offsetTop:0});
   Object.defineProperty(window,'visualViewport',{value:viewport});

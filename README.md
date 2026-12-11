@@ -49,8 +49,12 @@ uv run yotrip start
 apps/
   api/                  TypeScript API、worker、数据库迁移与种子素材
   web/src/
-    features/profile/   个人主页、照片、故事、爱好与独立编辑页面
-    features/chat/      互动通知、好友申请与挚友列表
+    features/account/   登录、注册、找回密码与邮箱验证码输入
+    features/admin/     审核与内容管理
+    features/chat/      会话、互动通知、好友申请与挚友列表
+    features/explore/   地球、地点目录、城市选择与当地人卡片
+    features/profile/   个人主页、照片、爱好与独立编辑页面
+    features/stories/   旅行手记、评论与回复
   android/              Kotlin / Compose 工程
   ios/                  SwiftUI / XcodeGen 工程
 packages/
@@ -119,6 +123,8 @@ uv run yotrip test integration api
 浏览器默认访问 `http://127.0.0.1:8188`，可通过 `YOTRIP_WEB_URL` 更改。不同测试的依赖、数据影响和完整命令见 [测试指南](docs/testing/README.md)。测试环境运行的集成用例会创建测试数据。
 
 Android 构建需要 JDK 17 和 Android SDK 35；iOS 构建需要 macOS、Xcode 和 XcodeGen。详见 [Android](apps/android/README.md) 与 [iOS](apps/ios/README.md)。
+
+iOS 正式包和 WebView 中的向导、旅行社资质提交需要可用的 YoTrip HTTPS 站点。共享测试入口 8188 当前使用 HTTP。
 
 ## 生成文件与清理
 

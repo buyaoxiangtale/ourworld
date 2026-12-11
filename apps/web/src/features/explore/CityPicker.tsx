@@ -2,24 +2,13 @@ import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowLeft,Check,MapPin,Search,X} from 'lucide-react';
 import type {Place} from '@yotrip/contracts';
-import {ApiError,api} from './api';
-import {useApp} from './context';
-import {errorMessage,useLoad} from './hooks';
-import {countryName} from './i18n';
-import {Button,Empty,ErrorBox,IconButton,Loading,ProfileEditorBackdrop,SaveClearButtons,type SaveClearAction} from './ui';
-import {useDialogFocus} from './useDialogFocus';
+import {loadPlaceCatalogue} from './place-catalogue';
+import {useApp} from '../../context';
+import {errorMessage,useLoad} from '../../hooks';
+import {countryName} from '../../i18n';
+import {Button,Empty,ErrorBox,IconButton,Loading,ProfileEditorBackdrop,SaveClearButtons,type SaveClearAction} from '../../ui';
+import {useDialogFocus} from '../../useDialogFocus';
 
-type CataloguePage={items:Place[];nextOffset?:number|null};
-export async function loadPlaceCatalogue(kind:'city'|'country'){
- const places:Place[]=[];let offset=0;
- while(true){
-  const page=await api<CataloguePage>(`/places?kind=${kind}&limit=250&offset=${offset}`);places.push(...page.items);
-  if(page.nextOffset==null)break;
-  if(!Number.isInteger(page.nextOffset)||page.nextOffset<=offset)throw new ApiError(502,'REQUEST_FAILED','Invalid catalogue pagination');
-  offset=page.nextOffset;
- }
- return [...new Map(places.filter(place=>place.kind===kind).map(place=>[place.id,place])).values()];
-}
 const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().trim();
 const maxCities=50;
 

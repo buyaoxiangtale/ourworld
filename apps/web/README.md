@@ -17,11 +17,13 @@ Vite 默认端口为 5173，请求默认代理到 8188。真实 API 与容器网
 ## 源码组织
 
 - `src/App.tsx`：导航、登录状态、语言和公共上下文。
-- `src/Explore.tsx`：地球桥接、地点搜索和当地人卡片。
-- `src/Stories.tsx`：社区和城市手记。
-- `src/Chat.tsx`：会话与消息。
+- `src/features/explore/`：地球桥接、地点搜索、城市选择器和当地人卡片。会话与主页也使用这里的地点目录。
+- `src/features/stories/`：社区、城市手记、评论与回复。
+- `src/features/chat/`：会话、消息、挚友与互动通知。
+- `src/features/account/`：登录、注册、找回密码与共用验证码输入。
+- `src/features/admin/`：账号、资质、内容审核及地点管理。
 - `src/NavEarth.tsx`、`src/NavPlanet.tsx` 提供底栏图标。首屏显示随网页打包的静态图。开屏后仅当前页图标播放动效：地球与社区球体自转，社区光环固定，聊天三点依次亮起，「我的」左右轻摆。系统开启减少动态效果时显示静态图。
-- `src/features/profile/` 包含个人主页、「我的足迹」、简介、爱好、城市和语言选择器。
+- `src/features/profile/` 包含个人主页、足迹、简介、爱好、语言选择器和账号设置。
 - `src/SlidePresence.tsx`、`src/useDialogFocus.ts`：弹层退出生命周期和焦点管理。
 - `src/visual-tokens.css`：从共享视觉配置生成的令牌。
 

@@ -1,6 +1,6 @@
 import type {Locale,Message,ServicePackage} from '@yotrip/contracts';
 import {api} from '../../api';
-import {loadPlaceCatalogue} from '../../CityPicker';
+import {loadPlaceCatalogue} from '../explore/place-catalogue';
 import {useLoad} from '../../hooks';
 
 export function usePublishedPackages(userId?:string,latestShareId?:string){

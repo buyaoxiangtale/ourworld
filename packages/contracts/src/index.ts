@@ -62,6 +62,5 @@ export const PROFILE_THEMES = ['ocean','forest','nocturne'] as const;
 export const CURRENCIES: Currency[] = ['USD','CNY','EUR','GBP','JPY'];
 export const PRICE_UNITS: PriceUnit[] = ['hour','half-day','day','experience'];
 export const DEFAULT_LAYOUT: ProfileLayout = { schemaVersion:1, theme:'nocturne', accent:'#d9a670', blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'prompts',type:'prompts',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded'},{id:'skills',type:'skills',span:1,size:'compact'},{id:'cities',type:'cities',span:1,size:'compact'},{id:'packages',type:'packages',span:2,size:'expanded'}] };
-export interface PaymentProvider { createPayment(input:unknown):Promise<unknown>; getStatus(id:string):Promise<unknown>; refund(input:unknown):Promise<unknown>; settle(input:unknown):Promise<unknown>; verifyWebhook(input:unknown):Promise<boolean> }
 
 export * from './translation.js';

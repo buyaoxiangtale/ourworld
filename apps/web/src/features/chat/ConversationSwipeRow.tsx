@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { useApp } from './context';
+import { useApp } from '../../context';
 
 type Gesture = { id: number; x: number; y: number; width: number; start: number; horizontal: boolean };
 

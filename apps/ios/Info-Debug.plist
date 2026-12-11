@@ -16,6 +16,6 @@
 <key>UIColorName</key><string>LaunchNight</string>
 </dict>
 <key>NSLocalNetworkUsageDescription</key><string>Connect to your local YoTrip server.</string>
-<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 </dict></plist>

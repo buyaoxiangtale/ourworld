@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
-import {useApp} from './context';
-import {errorMessage} from './hooks';
-import {Button,ErrorBox} from './ui';
+import {useApp} from '../../context';
+import {errorMessage} from '../../hooks';
+import {Button,ErrorBox} from '../../ui';
 
 export function EmailCodeField({code,onChange,onSend,disabled=false}:{
  code:string;onChange:(code:string)=>void;onSend:()=>Promise<void>;disabled?:boolean;

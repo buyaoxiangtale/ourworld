@@ -31,6 +31,23 @@ targets:
           INFOPLIST_FILE: Info-Debug.plist
           WEB_APP_URL: http://43.142.36.161:8188/
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+    preBuildScripts:
+      - name: Validate YoTrip website address
+        basedOnDependencyAnalysis: false
+        showEnvVars: false
+        script: |
+          if [ "$CONFIGURATION" = "Debug" ]; then
+            exit 0
+          fi
+          case " ${SWIFT_ACTIVE_COMPILATION_CONDITIONS:-} " in
+            *" YOTRIP_NATIVE_UI "*) exit 0 ;;
+          esac
+          origin=${WEB_APP_URL:-}
+          case "$origin" in *[[:space:]]*) origin= ;; esac
+          if ! printf '%s\n' "$origin" | LC_ALL=C grep -Eiq '^https://([[:alnum:].-]+|\[[[:xdigit:]:.]+\])(:[0-9]{1,5})?/?$'; then
+            printf '%s\n' 'error: Set WEB_APP_URL to the HTTPS origin of the YoTrip website in the target Build Settings.' >&2
+            exit 1
+          fi
 schemes:
   YoTrip:
     build:

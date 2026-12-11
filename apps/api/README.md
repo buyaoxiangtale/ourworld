@@ -49,7 +49,7 @@ npm run test -w @yotrip/api
 
 The API suite includes pure tests and integration tests. Run integration tests against a dedicated PostgreSQL database, Redis, S3-compatible storage and SMTP fixture. They create unique test accounts and disable them afterwards. Coverage includes password hashing/signatures, email and reset flows, refresh rotation, access control, concurrent unique conversations, idempotent messages, monotonic reads, blocks, public/draft isolation, stale layout conflicts, private media, random snapshots, and read access to historical trip messages.
 
-No payment, order, wallet or settlement persistence is created. The shared contracts only reserve a future payment provider interface.
+The API supports publishing and sharing service packages. It does not implement payment, orders, wallets or settlement.
 
 ## Place maintenance and multi-city discovery
 

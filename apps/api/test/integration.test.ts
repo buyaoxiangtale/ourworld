@@ -938,7 +938,7 @@ test('profile cities and languages are public throughout service review',async()
   return response.json();
  };
  await save({cityIds:settings.cityIds,languages:settings.languages,signature:'Walking notes'});
- await query('UPDATE users SET quote=$2,price_range=$3,experience_years=0 WHERE id=$1',[c,settings.quote,JSON.stringify(priceRange)]);
+ await query('UPDATE users SET quote=$2,price_range=$3 WHERE id=$1',[c,settings.quote,JSON.stringify(priceRange)]);
  for(const patch of [{priceRange}, {quote:'Changed'}, {priceRange:null,name:'Rejected batch'}]){
   const denied=await request('PATCH','/me',tokenC,patch);
   assert.equal(denied.statusCode,403,denied.body);
@@ -1040,7 +1040,7 @@ test('profile cities and languages are public throughout service review',async()
  await checkVisibility('approved','guide');
  const legacySave=await save({...settings,experienceYears:1});
  checkFields(legacySave,true);
- assert.equal((await one('SELECT experience_years FROM users WHERE id=$1',[c]))?.experience_years,0);
+ assert.equal(Object.hasOwn((await one('SELECT * FROM users WHERE id=$1',[c]))!,'experience_years'),false);
  const created=await request('POST','/packages',tokenC,service);
  assert.equal(created.statusCode,200,created.body);
  const draftId=created.json().id;

@@ -9,11 +9,11 @@ import '@fontsource/noto-sans-sc/400.css';
 import './styles.css';
 import './visual-tokens.css';
 import './mature.css';
-import './discovery.css';
+import './features/explore/discovery.css';
 import './features/profile/profile-owner.css';
 import './features/explore/country-cities.css';
 import './starlight.css';
-import './globe-entrance.css';
+import './features/explore/globe-entrance.css';
 import { App } from './App';
 import {startFrontendUpdates} from './frontend-updates';
 function WebRoot() {

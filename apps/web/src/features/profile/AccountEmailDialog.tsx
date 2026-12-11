@@ -1,7 +1,7 @@
 import {useRef,useState,type FormEvent} from 'react';
 import {getSession,send,setSession} from '../../api';
 import {useApp} from '../../context';
-import {EmailCodeField} from '../../EmailCodeField';
+import {EmailCodeField} from '../account/EmailCodeField';
 import {errorMessage} from '../../hooks';
 import {Button,ErrorBox,Modal} from '../../ui';
 import type {User} from '@yotrip/contracts';

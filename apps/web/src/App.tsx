@@ -5,23 +5,23 @@ import type { ActivityCounts, Locale, User } from '@yotrip/contracts';
 import { api, connectRealtime, getSession, setSession } from './api';
 import { AppContext, type ToastKind } from './context';
 import { readLocale, translator } from './i18n';
-import { Auth } from './Auth';
-import { Explore, type CityDestination } from './Explore';
+import { Auth } from './features/account/Auth';
+import { Explore, type CityDestination } from './features/explore/Explore';
 import { NavEarth } from './NavEarth';
 import { NavPlanet } from './NavPlanet';
 import { Loading } from './ui';
 import { useLoad, useRealtime } from './hooks';
 import { useKeyboardViewport } from './useKeyboardViewport';
-import { readConversationListState, saveConversationListState } from './conversation-list-state';
+import { readConversationListState, saveConversationListState } from './features/chat/conversation-list-state';
 import { claimGuestContacts, usePendingContacts } from './features/chat/pending-contacts';
 import { GuideVerificationDialog } from './features/profile/GuideVerificationDialog';
 import { AgencyVerificationDialog } from './features/profile/AgencyVerificationDialog';
 
-const Chat=lazy(()=>import('./Chat').then(module=>({default:module.Chat})));
-const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
+const Chat=lazy(()=>import('./features/chat/Chat').then(module=>({default:module.Chat})));
+const Stories=lazy(()=>import('./features/stories/Stories').then(module=>({default:module.Stories})));
 const Profile=lazy(()=>import('./features/profile/Profile').then(module=>({default:module.Profile})));
 const PublicProfile=lazy(()=>import('./features/profile/Profile').then(module=>({default:module.PublicProfile})));
-const Admin=lazy(()=>import('./Admin').then(module=>({default:module.Admin})));
+const Admin=lazy(()=>import('./features/admin/Admin').then(module=>({default:module.Admin})));
 
 export function App(){
  const appFrame=useRef<HTMLDivElement>(null);

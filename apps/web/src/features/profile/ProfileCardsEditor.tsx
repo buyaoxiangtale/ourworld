@@ -4,7 +4,7 @@ import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,ImagePlus,MapPin,RefreshCw,Search
 import type {Place,ProfileBlock,ProfileDraft,ProfileFootprints,ProfileLayout} from '@yotrip/contracts';
 import {api,send,upload} from '../../api';
 import {useApp} from '../../context';
-import {CityPicker} from '../../CityPicker';
+import {CityPicker} from '../explore/CityPicker';
 import {errorMessage,useLoad} from '../../hooks';
 import {Button,Cover,ErrorBox,IconButton,Loading} from '../../ui';
 import {useDialogFocus} from '../../useDialogFocus';

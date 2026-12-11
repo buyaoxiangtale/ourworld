@@ -1,23 +1,23 @@
-import {SlidePresence} from './SlidePresence';
+import {SlidePresence} from '../../SlidePresence';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useTransition, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
 import { ArrowLeft, ArrowRight, Bookmark, Check, Globe2, Info, List, MapPin, MessageCircle, RotateCcw, Search, Trophy, Users, X } from 'lucide-react';
 import type { GlobeCommand, GlobeEvent, CityMapLabel, PeopleFeed, Place, Conversation } from '@yotrip/contracts';
-import { ApiError, api, getSession, send } from './api';
-import { countryName, unitLabels } from './i18n';
-import { useApp } from './context';
-import { errorMessage, useLoad, useRealtime } from './hooks';
-import { Avatar, Button, Cover, EarthSpinner, ErrorBox, IconButton, Loading, Modal, PageHeader, Sheet } from './ui';
+import { ApiError, api, getSession, send } from '../../api';
+import { countryName, unitLabels } from '../../i18n';
+import { useApp } from '../../context';
+import { errorMessage, useLoad, useRealtime } from '../../hooks';
+import { Avatar, Button, Cover, EarthSpinner, ErrorBox, IconButton, Loading, Modal, PageHeader, Sheet } from '../../ui';
 import { useSwipeDeck } from './useSwipeDeck';
-import {CountryDialog} from './features/explore/CountryDialog';
-import {ExploreSearch} from './features/explore/ExploreSearch';
-import {CountryCities,type CountryTarget} from './features/explore/CountryCities';
-import {PlaceDetailsLoading} from './features/explore/PlaceDetailsLoading';
-import {useCountryDetails} from './features/explore/useCountryDetails';
-import {findCityAt,loadCityArea,type CityArea} from './features/explore/city-map';
-import {addGuestContact,MAX_GUEST_CONTACTS} from './features/chat/pending-contacts';
+import {CountryDialog} from './CountryDialog';
+import {ExploreSearch} from './ExploreSearch';
+import {CountryCities,type CountryTarget} from './CountryCities';
+import {PlaceDetailsLoading} from './PlaceDetailsLoading';
+import {useCountryDetails} from './useCountryDetails';
+import {findCityAt,loadCityArea,type CityArea} from './city-map';
+import {addGuestContact,MAX_GUEST_CONTACTS} from '../chat/pending-contacts';
 
-const Stories=lazy(()=>import('./Stories').then(module=>({default:module.Stories})));
+const Stories=lazy(()=>import('../stories/Stories').then(module=>({default:module.Stories})));
 type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean;cityLabel?:CityMapLabel};
 export type CityDestination={place:Place;view:'details'|'map'};
 

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Globe2, Mail, MapPin } from 'lucide-react';
 import type { Place, User } from '@yotrip/contracts';
-import { getSession, send, setSession, upload } from './api';
-import type { Session } from './session';
-import { CityPicker } from './CityPicker';
+import { getSession, send, setSession, upload } from '../../api';
+import type { Session } from '../../session';
+import { CityPicker } from '../explore/CityPicker';
 import { EmailCodeField } from './EmailCodeField';
-import { useApp } from './context';
-import { errorMessage } from './hooks';
+import { useApp } from '../../context';
+import { errorMessage } from '../../hooks';
 import { SignOutButton } from './SignOutButton';
-import { Button, ErrorBox, Modal } from './ui';
+import { Button, ErrorBox, Modal } from '../../ui';
 import './onboarding.css';
 
 type Mode = 'login' | 'register' | 'reset';

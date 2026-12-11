@@ -1,5 +1,5 @@
 import {AccountEmailDialog,type AccountEmailAction} from './AccountEmailDialog';
-import {SignOutButton} from '../../SignOutButton';
+import {SignOutButton} from '../account/SignOutButton';
 import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
 import {ProfileAbout,type ProfileAboutEditor} from './ProfileAbout';
 import {PuzzlePhotoViewer,usePuzzlePhotoPreview} from './PuzzlePhotoViewer';
@@ -10,13 +10,14 @@ import { type Conversation, type Page, type Place, type Post, type ProfileFootpr
 import { api, getSession, send, upload } from '../../api';
 import { countryName, unitLabels } from '../../i18n';
 import { useApp } from '../../context';
-import type { CityDestination } from '../../Explore';
+import type { CityDestination } from '../explore/Explore';
 import { errorMessage, useLoad, useRealtime } from '../../hooks';
 import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
-import { ProfileStoryReader, ReportDialog, Stories, StoryComposer } from '../../Stories';
+import { ProfileStoryReader, ReportDialog, Stories, StoryComposer } from '../stories/Stories';
 import {ProfileCardsEditor} from './ProfileCardsEditor';
 import {EducationDialog,ServiceCitiesPage,educationText} from './ProfileItems';
-import {CityPicker,loadPlaceCatalogue} from '../../CityPicker';
+import {CityPicker} from '../explore/CityPicker';
+import {loadPlaceCatalogue} from '../explore/place-catalogue';
 import {BiographyEditor} from './ProfileAboutEditor';
 import {canShowServiceDetails,profileGalleryPhotos} from './profile-content';
 import {ProfileAvatarEditor} from './ProfileAvatarEditor';

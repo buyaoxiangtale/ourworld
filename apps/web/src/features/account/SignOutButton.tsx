@@ -1,9 +1,9 @@
 import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowRight,LogOut} from 'lucide-react';
-import {signOut} from './api';
-import {useApp} from './context';
-import {Button,Modal} from './ui';
+import {signOut} from '../../api';
+import {useApp} from '../../context';
+import {Button,Modal} from '../../ui';
 
 export function SignOutButton({row=false,label,kind='secondary'}:{row?:boolean;label?:string;kind?:'secondary'|'ghost'}){
  const {t,appFrame}=useApp();const [confirm,setConfirm]=useState(false);

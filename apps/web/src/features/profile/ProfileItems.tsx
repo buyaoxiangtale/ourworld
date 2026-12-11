@@ -1,7 +1,7 @@
 import {useId,useState} from 'react';
 import {EDUCATION_LEVELS,type EducationLevel,type User} from '@yotrip/contracts';
 import {getSession,send,setSession} from '../../api';
-import {CityPicker} from '../../CityPicker';
+import {CityPicker} from '../explore/CityPicker';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
 import {ErrorBox,SaveCancelButtons} from '../../ui';

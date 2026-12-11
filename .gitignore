@@ -1,7 +1,6 @@
 node_modules/
 .npm-cache/
 .playwright-browsers/
-.taste-skill/
 dist/
 build/
 coverage/

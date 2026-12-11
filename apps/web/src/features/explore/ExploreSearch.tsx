@@ -76,27 +76,39 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
  useEffect(()=>{
   if(exiting)return;
   const controller=new AbortController();
+  let canceled=false;
+  let deadline:number|undefined;
   const timer=window.setTimeout(async()=>{
+   deadline=window.setTimeout(()=>{
+    controller.abort(new DOMException('Place search timed out','TimeoutError'));
+   },20000);
    try{
-    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]);
     const next:SearchOffsets={country:null,city:null};
     const pages=await Promise.all(searchKinds.map(async kind=>{
      const offset=offsets[kind];
      if(offset===null)return [];
      const params=new URLSearchParams({q:query,kind,limit:String(pageSize),offset:String(offset)});
-     const page=await api<DestinationPage>(`/places?${params}`,{signal});
+     const page=await api<DestinationPage>(`/places?${params}`,{signal:controller.signal});
      next[kind]=page.nextOffset!=null&&page.nextOffset>offset?page.nextOffset:null;
      return page.items.filter(place=>place.kind===kind);
     }));
-    if(controller.signal.aborted)return;
+    if(controller.signal.aborted)throw controller.signal.reason;
     setItems(previous=>[...new Map([...previous,...pages.flat()].map(place=>[place.id,place])).values()]);
     setNextOffsets(searchKinds.some(kind=>next[kind]!==null)?next:null);
     setResult({offsets,attempt,error:''});
    }catch(cause){
-    if(!controller.signal.aborted)setResult({offsets,attempt,error:errorMessage(cause)});
+    if(!canceled)setResult({offsets,attempt,error:errorMessage(controller.signal.reason??cause)});
+   }finally{
+    window.clearTimeout(deadline);
+    controller.abort();
    }
   },offsets===firstPage?250:0);
-  return()=>{controller.abort();window.clearTimeout(timer);};
+  return()=>{
+   canceled=true;
+   window.clearTimeout(timer);
+   window.clearTimeout(deadline);
+   controller.abort();
+  };
  },[query,offsets,attempt,exiting]);
  useEffect(()=>{
   const list=results.current;
