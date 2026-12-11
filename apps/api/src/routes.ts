@@ -35,13 +35,21 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  };
  add('GET','/health','none',()=>({ok:true,service:'yotrip-api'}));
  add('GET','/ready','none',async()=>{
-  try { await Promise.race([Promise.all([query('SELECT 1 FROM users LIMIT 1'),redis.ping(),s3.send(new HeadBucketCommand({Bucket:config.s3Bucket}))]),new Promise((_,reject)=>{const t=setTimeout(()=>reject(new Error('Dependency timeout')),3000);t.unref();})]);return {ok:true}; }
+  const cancel=new AbortController();
+  let timeout:NodeJS.Timeout|undefined;
+  try {
+   await Promise.race([
+    Promise.all([query('SELECT 1 FROM users LIMIT 1'),redis.ping(),s3.send(new HeadBucketCommand({Bucket:config.s3Bucket}),{abortSignal:cancel.signal})]),
+    new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Dependency timeout')),3000);timeout.unref();}),
+   ]);
+   return {ok:true};
+  }
   catch{throw new ApiError(503,'NOT_READY','One or more dependencies are unavailable');}
+  finally{clearTimeout(timeout);cancel.abort();}
  });
  add('POST','/auth/register/code','none',r=>s.requestRegistrationCode(body(r)),[20,3600]);
  add('POST','/auth/register','none',r=>s.register(body(r)),[10,3600]);
  add('POST','/auth/login','none',r=>s.login(body(r)),[Number(process.env.AUTH_LOGIN_LIMIT||60),60]);
- add('POST','/auth/verify','none',r=>s.verify(body(r)),[30,60]);
  add('POST','/auth/forgot','none',r=>s.forgot(body(r)),[10,3600]);
  add('POST','/auth/reset','none',r=>s.reset(body(r)),[20,3600]);
  add('POST','/auth/refresh','none',r=>s.refresh(body(r)),[120,60]);

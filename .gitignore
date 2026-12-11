@@ -13,6 +13,7 @@ artifacts/
 /.backend-release.*/
 /.hot-deploy.*/
 .gradle/
+.kotlin/
 .idea/
 local.properties
 key.properties

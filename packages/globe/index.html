@@ -14,10 +14,12 @@ for(const file of embedded?['earth-preview.jpg']:['earth-day.jpg?v=4k','earth-to
 <link rel="stylesheet" href="/starlight.css"><style>
 html{background:var(--ow-space)}
 html,body,#globe{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
-body{touch-action:none}
+body{touch-action:none;background:linear-gradient(var(--ow-space),var(--ow-nebula) 55%,var(--ow-space))}
 canvas{display:block}
-#stars{position:fixed;inset:0;z-index:0;pointer-events:none}
-#twinkle{position:fixed;inset:0;z-index:0;pointer-events:none}
+#starfield{position:fixed;top:0;left:0;z-index:0;pointer-events:none}
+#stars,#twinkle{position:absolute;inset:0;width:100%;height:100%}
+#twinkle>div{position:absolute;inset:0 50% 0 0}
+#twinkle>div+div{inset:0 0 0 50%}
 #twinkle i{position:absolute;width:2px;height:2px;border-radius:50%;background:var(--ow-starBright);box-shadow:0 0 6px color-mix(in srgb, var(--ow-starBright) 75%, transparent);animation:twinkle 4.5s ease-in-out infinite}
 #twinkle i:nth-child(3n){width:1px;height:1px;background:var(--ow-starSoft)}
 #twinkle i:nth-child(5n){width:3px;height:3px}
@@ -62,7 +64,7 @@ html.globe-idle #twinkle i{animation-play-state:paused}
 #boot.done .earth-spinner{animation:none}
 .globe-embedded #boot{display:none}
 @media (prefers-reduced-motion:reduce){#boot{transition:none}}
-</style></head><body><canvas id="stars" aria-hidden="true"></canvas><div id="twinkle" aria-hidden="true"></div><div id="globe"></div><div id="boot" role="status" aria-label="Loading globe"><i class="earth-spinner" aria-hidden="true"></i></div><div id="fallback" role="img" aria-label="Globe unavailable"></div>
+</style></head><body><div id="starfield" aria-hidden="true"><canvas id="stars"></canvas><div id="twinkle"></div></div><div id="globe"></div><div id="boot" role="status" aria-label="Loading globe"><i class="earth-spinner" aria-hidden="true"></i></div><div id="fallback" role="img" aria-label="Globe unavailable"></div>
 <div class="globe-map-credits"><div id="city-boundary-credit" hidden><a target="_blank" rel="noreferrer"></a> · <a target="_blank" rel="noreferrer"></a></div>
 <div id="city-detail-credits" hidden><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></div></div>
 <script type="module" src="/src/main.ts"></script></body></html>

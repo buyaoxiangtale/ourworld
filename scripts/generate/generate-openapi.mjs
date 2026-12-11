@@ -46,12 +46,8 @@ const bodies={
  'POST /auth/login':object({email:{type:'string',format:'email'},password:string},['email','password']),
  'POST /auth/refresh':object({refreshToken:string},['refreshToken']),
  'POST /auth/logout':object({refreshToken:string},['refreshToken']),
- 'POST /auth/verify':object({token:string},['token']),
  'POST /auth/forgot':object({email:{type:'string',format:'email'}},['email']),
- 'POST /auth/reset':{oneOf:[
-  object({email,code:emailCode,password:{type:'string',minLength:8}},['email','code','password']),
-  object({token:string,password:{type:'string',minLength:8}},['token','password']),
- ]},
+ 'POST /auth/reset':object({email,code:emailCode,password:{type:'string',minLength:8}},['email','code','password']),
  'POST /me/email/verify':object({code:emailCode},['code']),
  'POST /me/closure':object({code:emailCode},['code']),
  'PATCH /me':object({name:string,bio:string,signature:{type:'string',maxLength:100},gender:{enum:['male','female','other',null]},age:profileAge,tags:array({type:'string',maxLength:40}),cityIds:array(id),quote:{type:'string',maxLength:100},avatar:string,socialLinks:array(object({label:string,url:string},['label','url'])),priceRange:schemas.User.properties.priceRange,languages:array({type:'string',maxLength:30}),school:{type:['string','null'],maxLength:120},educationLevel:{enum:['high-school','vocational','associate','bachelor','master','doctorate','other',null]}}),

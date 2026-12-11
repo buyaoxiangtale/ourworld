@@ -1,4 +1,14 @@
+import java.net.URI
+
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose"); id("org.jetbrains.kotlin.kapt") }
+
+val useNativeUi = providers.gradleProperty("nativeUi").map { it.toBooleanStrict() }.getOrElse(false)
+val webAppUrl = providers.gradleProperty("webAppUrl").getOrElse("http://10.0.2.2:8188/")
+val webAppOrigin = URI(webAppUrl)
+require(webAppOrigin.scheme in setOf("http", "https") && webAppOrigin.host != null &&
+    webAppOrigin.userInfo == null && webAppOrigin.rawQuery == null && webAppOrigin.rawFragment == null &&
+    webAppOrigin.path in setOf("", "/")) { "webAppUrl must be the HTTP or HTTPS origin of the YoTrip site" }
+
 android {
     namespace = "app.yotrip"
     compileSdk = 35
@@ -9,8 +19,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        manifestPlaceholders["entryActivity"] = if (useNativeUi) ".MainActivity" else ".WebActivity"
+        buildConfigField("String", "WEB_APP_URL", "\"$webAppUrl\"")
         buildConfigField("String", "API_BASE", "\"${providers.gradleProperty("apiBase").getOrElse("http://10.0.2.2:8188/api/v1")}\"")
     }
+    if (!useNativeUi) sourceSets.getByName("main").assets.setSrcDirs(emptyList<String>())
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -20,7 +33,14 @@ android {
         keyAlias = "AndroidDebugKey"
         keyPassword = "android"
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    buildTypes {
+        getByName("debug") {
+            isMinifyEnabled = !useNativeUi
+            isShrinkResources = !useNativeUi
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+        release { isMinifyEnabled = false }
+    }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 dependencies {

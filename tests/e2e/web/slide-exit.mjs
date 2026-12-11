@@ -65,11 +65,11 @@ try{
   target=await openBio();await target.getByRole('textbox',{name:'个人简介',exact:true}).fill('更新后的个人简介');failBio=true;await target.getByRole('button',{name:'保存',exact:true}).click();await target.getByRole('alert').waitFor();
   check(await target.getAttribute('data-slide-exiting')===null&&user.bio==='原有个人简介',`${width}: failed saves keep the editor open`);
   await closeEditor(target,()=>target.getByRole('button',{name:'保存',exact:true}).click(),'bio save');check(user.bio==='更新后的个人简介',`${width}: saved bio survives the exit`);
-  for(const action of ['取消','保存爱好']){
+  for(const action of ['返回','保存爱好']){
    await page.locator('.owner-interest-card').first().click();target=dialog('我的爱好');
    await target.getByRole('button',{name:action,exact:true}).click();
    await target.waitFor({state:'hidden'});
-   check(await page.locator('[data-slide-exiting]').count()===0,`${width}: hobby modal closes after ${action} without a sliding overlay`);
+   check(await page.locator('[data-slide-exiting]').count()===0,`${width}: hobby editor closes after ${action} without a sliding overlay`);
   }
   for(const [trigger,title,save] of [['编辑 所在城市','所在城市','保存'],['编辑 语言','语言','保存']]){
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);

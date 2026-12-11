@@ -1,15 +1,18 @@
-export async function openLocatedResult(page,result,{lat,lng}){
- await page.evaluate(({lat,lng})=>{
+export async function openLocatedResult(page,result,{id,kind,lat,lng}){
+ await page.evaluate(({id,kind,lat,lng})=>{
   window.yotripTestLocationReady=false;
+  let countryLocked=false;
   const receive=event=>{
    const {event:name,data}=event.data??{};
-   if(name!=='cameraChanged'||!data||event.source!==document.querySelector('.globe-frame')?.contentWindow)return;
-   if(Math.abs(data.lat-lat)>.05||Math.abs(data.lng-lng)>.05)return;
+   if(!data||event.source!==document.querySelector('.globe-frame')?.contentWindow)return;
+   if(name==='countryLocked'&&data.place?.id===id)countryLocked=true;
+   if(name!=='cameraChanged')return;
+   if(kind==='country'?!countryLocked:Math.abs(data.lat-lat)>.05||Math.abs(data.lng-lng)>.05)return;
    window.removeEventListener('message',receive);
    window.yotripTestLocationReady=true;
   };
   window.addEventListener('message',receive);
- },{lat,lng});
+ },{id,kind,lat,lng});
  await result.click();
  await page.locator('.explore-search-sheet').waitFor({state:'detached'});
  await page.waitForFunction(()=>window.yotripTestLocationReady);

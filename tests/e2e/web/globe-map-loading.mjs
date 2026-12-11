@@ -421,11 +421,7 @@ try {
     assert.equal(await pixelCount(),overviewPixels,'zooming out restores the overview render budget');
     await placeCamera(.71);
     const catalogCity=globe.getByRole('button',{name:'Loading Test City',exact:true});
-    const tapCity=async label=>{
-      await label.waitFor();
-      const bounds=await label.boundingBox();
-      await phone.touchscreen.tap(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
-    };
+    const tapCity=label=>label.tap({force:true});
     await tapCity(catalogCity);
     await globe.locator('#city-boundary-credit').waitFor();
     await phone.waitForFunction(({lat,lng})=>window.lastGlobePose&&

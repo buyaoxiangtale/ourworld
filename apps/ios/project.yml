@@ -7,6 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     API_BASE_URL: http://127.0.0.1:8188/api/v1
+    WEB_APP_URL: ""
     DEVELOPMENT_TEAM: ""
 targets:
   YoTrip:
@@ -28,6 +29,8 @@ targets:
       configs:
         Debug:
           INFOPLIST_FILE: Info-Debug.plist
+          WEB_APP_URL: http://43.142.36.161:8188/
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
 schemes:
   YoTrip:
     build:

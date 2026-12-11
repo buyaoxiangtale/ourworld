@@ -18,11 +18,10 @@ try{
   return route.fulfill({json:{items:params.get('kind')==='country'?[country]:[city]}});
  });
  await page.route('**/api/v1/places/city-paris',route=>route.fulfill({json:city}));
- await page.route('**/api/v1/auth/verify',route=>route.fulfill({json:{}}));
  await page.goto(base);
  for(const copy of [
-  {locale:'zh',lang:'zh-CN',title:'YoTrip · 与世界相遇',mediaCredits:'素材与署名',credits:'地球影像来源',photoCredits:'摄影素材与来源',profile:'我的',settings:'设置',close:'关闭',explore:'地球',search:'搜索国家或城市',city:'巴黎',countryLine:'法国 · 城市',details:'法国',error:'操作未能完成，请稍后重试。',reset:'重置密码',password:'新密码',verify:'邮箱验证',verified:'验证完成'},
-  {locale:'en',lang:'en',title:'YoTrip · Meet the world',mediaCredits:'Media credits',credits:'Earth imagery credits',photoCredits:'Photography credits',profile:'Profile',settings:'Settings',close:'Close',explore:'Explore',search:'Search countries or cities',city:'Paris',countryLine:'France · City',details:'France',error:'Something went wrong. Please try again later.',reset:'Reset password',password:'New password',verify:'Verify email',verified:'Email verified'},
+  {locale:'zh',lang:'zh-CN',title:'YoTrip · 与世界相遇',mediaCredits:'素材与署名',credits:'地球影像来源',photoCredits:'摄影素材与来源',profile:'我的',settings:'设置',close:'关闭',explore:'地球',search:'搜索国家或城市',city:'巴黎',countryLine:'法国 · 城市',details:'法国',error:'操作未能完成，请稍后重试。',start:'开始我的主页',auth:'欢迎来到 YoTrip',reset:'忘记密码',password:'新密码',code:'邮箱验证码'},
+  {locale:'en',lang:'en',title:'YoTrip · Meet the world',mediaCredits:'Media credits',credits:'Earth imagery credits',photoCredits:'Photography credits',profile:'Profile',settings:'Settings',close:'Close',explore:'Explore',search:'Search countries or cities',city:'Paris',countryLine:'France · City',details:'France',error:'Something went wrong. Please try again later.',start:'Start my profile',auth:'Welcome to YoTrip',reset:'Forgot password',password:'New password',code:'Email verification code'},
  ]){
   const nav=page.getByRole('navigation');
   if(copy.locale==='en'){
@@ -120,12 +119,13 @@ try{
   const details=page.getByRole('dialog',{name:copy.city,exact:true});
   await details.getByText(copy.details,{exact:true}).waitFor();
   assert.equal(await details.locator('.place-secondary-name').count(),0);
-  await page.goto(base+'/?reset=fixture');
-  await page.getByRole('dialog',{name:copy.reset,exact:true}).getByLabel(copy.password,{exact:true}).waitFor();
-  await page.goto(base+'/?verify=fixture');
-  const verify=page.getByRole('dialog',{name:copy.verify,exact:true});
-  await verify.getByRole('heading',{name:copy.verified,exact:true}).waitFor();
-  await verify.getByRole('button',{name:copy.close,exact:true}).click();
+  await nav.getByRole('button',{name:copy.profile,exact:true}).click();
+  await page.getByRole('button',{name:copy.start,exact:true}).click();
+  const auth=page.getByRole('dialog',{name:copy.auth,exact:true});
+  await auth.getByRole('button',{name:copy.reset,exact:true}).click();
+  await auth.getByLabel(copy.password,{exact:true}).waitFor();
+  await auth.getByLabel(copy.code,{exact:true}).waitFor();
+  await auth.getByRole('button',{name:copy.close,exact:true}).click();
  }
 
  const ownerContext=await browser.newContext({viewport:{width:320,height:740},isMobile:engine===chromium,hasTouch:true,reducedMotion:'reduce'});

@@ -20,6 +20,7 @@ const accountKey = (userId: string) => `account:${userId}`;
 const listeners = new Set<() => void>();
 type ContactLists = Record<string, PendingContact[]>;
 const empty: PendingContact[] = [];
+const serverSnapshot: ContactLists = {};
 
 function validContact(value: unknown): value is PendingContact {
  if (!value || typeof value !== 'object') return false;
@@ -66,8 +67,7 @@ function publish(next: ContactLists) {
  listeners.forEach(listener => listener());
 }
 
-latest();
-window.addEventListener('storage', event => {
+if (typeof window !== 'undefined') window.addEventListener('storage', event => {
  if (event.key === key || event.key === null) {
   latest();
   listeners.forEach(listener => listener());
@@ -79,7 +79,7 @@ function subscribe(listener: () => void) {
 }
 
 export function usePendingContacts(userId?: string) {
- const snapshot = useSyncExternalStore(subscribe, latest);
+ const snapshot = useSyncExternalStore(subscribe, latest, () => serverSnapshot);
  return snapshot[userId ? accountKey(userId) : 'guest'] ?? empty;
 }
 

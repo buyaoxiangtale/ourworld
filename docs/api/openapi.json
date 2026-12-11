@@ -373,81 +373,6 @@
         }
       }
     },
-    "/auth/verify": {
-      "post": {
-        "operationId": "POST_auth_verify",
-        "tags": [
-          "auth"
-        ],
-        "summary": "POST /auth/verify",
-        "security": [
-          {},
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Resource or page; see docs/api/contract.md",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {}
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required"
-          },
-          "403": {
-            "description": "Not authorized"
-          },
-          "404": {
-            "description": "Unavailable resource"
-          },
-          "409": {
-            "description": "Version/state conflict"
-          },
-          "429": {
-            "description": "Rate limit exceeded"
-          },
-          "503": {
-            "description": "Dependency or model unavailable"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "token"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
     "/auth/forgot": {
       "post": {
         "operationId": "POST_auth_forgot",
@@ -584,46 +509,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "email": {
-                        "type": "string",
-                        "format": "email",
-                        "maxLength": 254
-                      },
-                      "code": {
-                        "type": "string",
-                        "pattern": "^[0-9]{6}$"
-                      },
-                      "password": {
-                        "type": "string",
-                        "minLength": 8
-                      }
-                    },
-                    "required": [
-                      "email",
-                      "code",
-                      "password"
-                    ]
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
                   },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "token": {
-                        "type": "string"
-                      },
-                      "password": {
-                        "type": "string",
-                        "minLength": 8
-                      }
-                    },
-                    "required": [
-                      "token",
-                      "password"
-                    ]
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8
                   }
+                },
+                "required": [
+                  "email",
+                  "code",
+                  "password"
                 ]
               }
             }

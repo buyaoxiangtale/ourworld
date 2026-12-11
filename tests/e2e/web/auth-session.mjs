@@ -7,10 +7,11 @@ const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--
 const checks=[],errors=[];const check=(value,label)=>{assert(value,label);checks.push(label);console.log('ok: '+label);};
 const user={id:'auth-fixture',name:'登录测试用户',avatar:'',bio:'保留登录测试',verified:true,providerStatus:'none',role:'admin',accountType:'individual',tags:['摄影'],cityIds:[],priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
 const saved=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('ourworld.session')||'null'));
-async function fixture(initial,withoutLocks=false){
+async function fixture(initial,withoutLocks=false,withRealtime=false){
  const context=await browser.newContext({viewport:{width:390,height:844},locale:'zh-CN'});
  await context.addInitScript(({initial,withoutLocks})=>{if(withoutLocks)Object.defineProperty(navigator,'locks',{value:undefined});localStorage.setItem('ourworld.locale','zh');if(initial&&!sessionStorage.getItem('fixture-initialized')){sessionStorage.setItem('fixture-initialized','1');if(initial==='invalid')localStorage.setItem('ourworld.session','{broken JSON');else sessionStorage.setItem('ourworld.session',JSON.stringify(initial));}},{initial,withoutLocks});
- await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html></html>'}));await context.route('**/frontend-version.json',route=>route.abort());await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
+ await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html></html>'}));await context.route('**/frontend-version.json',route=>route.abort());
+ if(!withRealtime)await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
  const state={access:'access-1',refresh:'refresh-1',logins:0,refreshes:0,logouts:[],expired:false,failRefresh:false,abortRefresh:false,invalidRefresh:false,failLogout:false,holdRefresh:null};
  await context.route('**/api/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname.replace('/api/v1',''),method=route.request().method(),token=route.request().headers().authorization;let json={items:[]};
@@ -71,5 +72,28 @@ try{
  const legacy=await fixture({user,accessToken:'access-1',refreshToken:'refresh-1'}),migrated=await legacy.open();await migrated.locator('.owner-name').waitFor();check((await saved(migrated)).user.id===user.id&&await migrated.evaluate(()=>sessionStorage.getItem('ourworld.session'))===null,'existing tab sessions migrate without asking users to log in again');await legacy.context.close();
  const fallback=await fixture(undefined,true),http=await fallback.open();await login(http);const http2=await fallback.open();await http2.locator('.owner-name').waitFor();fallback.state.expired=true;await Promise.all([http.reload(),http2.reload()]);await Promise.all([profile(http),profile(http2)]);await http.waitForFunction(()=>JSON.parse(localStorage.getItem('ourworld.session'))?.accessToken!=='access-1');check(fallback.state.refreshes===1,'HTTP deployments without Web Locks coordinate renewal across tabs');await fallback.context.close();
  const corrupt=await fixture('invalid'),invalid=await corrupt.open();await guest(invalid);await login(invalid);check((await saved(invalid)).user.id===user.id,'corrupt stored sessions do not prevent a fresh login');await corrupt.context.close();
+ const live=await fixture(undefined,false,true);
+ const sockets=[];
+ await live.context.addInitScript(()=>{
+  window.fixtureRealtimeCount=0;
+  window.addEventListener('yotrip:realtime',event=>{if(event.detail.event==='auth.ready')window.fixtureRealtimeCount++;});
+ });
+ await live.context.routeWebSocket('**/api/v1/ws**',socket=>socket.onMessage(raw=>{
+  const message=JSON.parse(raw);
+  assert.equal(message.data.token,live.state.access);
+  sockets.push(socket);
+  socket.send(JSON.stringify({event:'auth.ready',data:{userId:user.id}}));
+ }));
+ const connected=await live.open();await login(connected);
+ await connected.waitForFunction(()=>window.fixtureRealtimeCount===1);
+ live.state.expired=true;live.state.failRefresh=true;
+ await sockets[0].close({code:1008,reason:'Session renewal required'});
+ await connected.waitForFunction(()=>window.fixtureRealtimeCount===2);
+ check(live.state.refreshes===2&&sockets.length===2,'idle realtime sessions renew after a temporary failure and reconnect with the new credential');
+ live.state.invalidRefresh=true;
+ await sockets[1].close({code:1008,reason:'Session revoked'});
+ await guest(connected);
+ check(await saved(connected)===null&&sockets.length===2,'server revocation signs out a tab without repeatedly opening unauthenticated sockets');
+ await live.context.close();
  check(errors.length===0,`no browser errors: ${errors.join('; ')}`);await writeFile(resolve(out,'report.json'),JSON.stringify({passed:true,checks},null,2));console.log(`auth-session: ${checks.length} checks passed`);
 }catch(error){await writeFile(resolve(out,'report.json'),JSON.stringify({passed:false,error:error.message,checks,errors},null,2));throw error;}finally{await browser.close();}

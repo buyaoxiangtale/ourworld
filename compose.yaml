@@ -76,6 +76,7 @@ services:
     image: yotrip-api:local
     environment:
       <<: [*api-environment, *mps-environment]
+      TRUST_GATEWAY_PROXY: "true"
     init: true
     depends_on:
       seed: { condition: service_completed_successfully }

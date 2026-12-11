@@ -142,25 +142,9 @@ export class AppService {
    return this.tokens(current,c);
   });
  }
- private async useLegacyEmailToken(c:PoolClient,token:string,kind:'verify'|'reset'){
-  const hash=sha256(token);
-  const {rows:[actor]}=await c.query(`SELECT u.* FROM users u JOIN email_tokens t ON t.user_id=u.id
-   WHERE t.hash=$1 AND t.kind=$2 AND NOT t.consumed AND t.expires_at>now() AND u.active FOR UPDATE OF u`,[hash,kind]);
-  if(!actor)return null;
-  const result=await c.query("UPDATE email_tokens SET consumed=true WHERE hash=$1 AND NOT consumed AND expires_at>now()",[hash]);
-  return result.rowCount?actor:null;
- }
  private async verifyEmail(c:PoolClient,actor:Row){
   const {rows:[user]}=await c.query('UPDATE users SET verified=true,email_verified_at=COALESCE(email_verified_at,now()) WHERE id=$1 RETURNING *',[actor.id]);
   return {ok:true,user:shapes.user(user,true)};
- }
- async verify(input:unknown):Promise<any> {
-  const {token}=parse(z.object({token:text(200)}),input);
-  return transaction(async c=>{
-   const actor=await this.useLegacyEmailToken(c,token,'verify');
-   assert(actor,400,'INVALID_TOKEN','Verification link is invalid or expired');
-   return this.verifyEmail(c,actor);
-  });
  }
  async requestAccountCode(actor:Row,purpose:'verify'|'close'){
   const email=parse(accountEmail,actor.email);
@@ -190,22 +174,17 @@ export class AppService {
   await emit(c,[userId],'session.revoked',{all:true});
  }
  async reset(input:unknown):Promise<any> {
-  const b=parse(z.union([
-   z.object({email:accountEmail,code:emailCode,password:passwordSchema}).strict(),
-   z.object({token:text(200),password:passwordSchema}).strict(),
-  ]),input);
+  const b=parse(z.object({email:accountEmail,code:emailCode,password:passwordSchema}).strict(),input);
   const hash=await hashPassword(b.password);
   const updated=await transaction(async c=>{
-   const actor='token' in b?await this.useLegacyEmailToken(c,b.token,'reset'):
-    (await c.query('SELECT * FROM users WHERE email=$1 AND active FOR UPDATE',[b.email])).rows[0];
-   if(!actor||('code' in b&&!await consumeEmailCode(c,'reset',b.email,b.code,actor.id)))return false;
+   const {rows:[actor]}=await c.query('SELECT * FROM users WHERE email=$1 AND active FOR UPDATE',[b.email]);
+   if(!actor||!await consumeEmailCode(c,'reset',b.email,b.code,actor.id))return false;
    await c.query('UPDATE users SET password_hash=$2,verified=true,email_verified_at=COALESCE(email_verified_at,now()) WHERE id=$1',[actor.id,hash]);
-   await c.query('DELETE FROM email_tokens WHERE user_id=$1',[actor.id]);
    await invalidateAccountEmailCodes(c,actor.email.toLowerCase(),actor.id);
    await this.revokeAccountSessions(c,actor.id);
    return true;
   });
-  assert(updated,400,'token' in b?'INVALID_TOKEN':'INVALID_EMAIL_CODE','The password reset credential is invalid or expired');
+  assert(updated,400,'INVALID_EMAIL_CODE','The email code is invalid or expired');
   return {ok:true};
  }
  async closeAccount(actor:Row,input:unknown){
@@ -216,9 +195,10 @@ export class AppService {
    await c.query(`UPDATE users SET email='retired:'||id,password_hash='',name='已注销用户',avatar='',bio='',signature='',bio_background=NULL,
     tags='[]',social_links='[]',city_ids='{}',languages='{}',gender=NULL,age=NULL,school=NULL,education_level=NULL,price_range=NULL,quote='',
     verified=false,email_verified_at=NULL,provider_status='none',account_type='individual',active=false WHERE id=$1`,[user.id]);
-   await c.query('DELETE FROM email_tokens WHERE user_id=$1',[user.id]);
    await invalidateAccountEmailCodes(c,user.email.toLowerCase(),user.id);
    await c.query("UPDATE packages SET status='archived' WHERE user_id=$1 AND status<>'archived'",[user.id]);
+   await c.query("UPDATE verifications SET status='rejected',reason='Account closed',reviewed_at=now() WHERE user_id=$1 AND status='pending'",[user.id]);
+   await c.query("UPDATE layout_jobs SET status='cancelled',updated_at=now() WHERE user_id=$1 AND status IN ('queued','running','validating')",[user.id]);
    await c.query('DELETE FROM profile_publications WHERE user_id=$1',[user.id]);
    await this.revokeAccountSessions(c,user.id);
    return true;
@@ -242,7 +222,8 @@ export class AppService {
   const {experienceYears:_legacyExperienceYears,...b}=parse(z.object({name:text(80).optional(),bio:z.string().max(5000).optional(),signature:z.string().trim().max(100).optional(),gender:z.enum(GENDERS).nullable().optional(),age:z.number().int().min(1).max(MAX_PROFILE_AGE).nullable().optional(),bioBackground:bioBackground.nullable().optional(),tags:z.array(text(40)).max(20).optional(),cityIds:ids.optional(),quote:z.string().max(100).optional(),avatar:url.optional(),socialLinks:z.array(z.object({label:text(50),url:url.refine(Boolean)})).max(10).optional(),priceRange:priceRange.nullable().optional(),experienceYears:z.number().int().min(0).max(90).nullable().optional(),languages:z.array(text(30)).max(12).optional(),school:z.string().trim().max(120).nullable().optional(),educationLevel:z.enum(EDUCATION_LEVELS).nullable().optional()}).strict(),input);
   if(b.cityIds) await this.validCities(b.cityIds);
   const u=await transaction(async c=>{
-   const {rows:[saved]}=await c.query('SELECT * FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   const {rows:[saved]}=await c.query('SELECT * FROM users WHERE id=$1 AND active FOR UPDATE',[actor.id]);
+   assert(saved,401,'UNAUTHORIZED','Account is unavailable');
    if(b.tags&&b.tags.length>MAX_PROFILE_HOBBIES){
     // Older clients can resend an unchanged list while updating other profile fields.
     const previous=saved.tags as string[];
@@ -314,7 +295,7 @@ export class AppService {
  async favorites(actor:Row):Promise<any> {return {items:(await query('SELECT p.* FROM places p JOIN favorites f ON f.city_id=p.id WHERE f.user_id=$1 ORDER BY f.created_at DESC',[actor.id])).map(shapes.place)};}
  async favorite(actor:Row,id:string,add:boolean):Promise<any> { await this.validCities([id]);if(add)await query('INSERT INTO favorites(user_id,city_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]);else await query('DELETE FROM favorites WHERE user_id=$1 AND city_id=$2',[actor.id,id]);return {ok:true};}
  async feed(actor:Row|undefined,cityId:string,q:Record<string,any>):Promise<PeopleFeed> {
-  await this.validCities([cityId]);const owner=actor?.id||'anonymous';let feedId=typeof q.feedId==='string'?q.feedId:undefined;let list:string[];
+  const owner=actor?.id||'anonymous';let feedId=typeof q.feedId==='string'?q.feedId:undefined;let list:string[];
   const eligible=(viewer:string)=>`
    u.id NOT LIKE 'demo-%' AND u.id NOT LIKE 'load-%' AND u.id<>${viewer}
    AND ${noBlock(viewer,'u.id')}
@@ -330,7 +311,7 @@ export class AppService {
   assert(q.coverage===undefined||q.coverage==='all'||q.coverage==='any',400,'INVALID_COVERAGE','coverage must be all or any');
   let cityIds=q.cityIds===undefined?[cityId]:[...new Set<string>((q.cityIds as string).split(',').map(x=>x.trim()).filter(Boolean))].sort();
   assert(cityIds.length>0&&cityIds.length<=20,400,'INVALID_CITIES','Choose between one and twenty cities');
-  await this.validCities(cityIds);let coverage:'all'|'any'=q.coverage||'any';
+  await this.validCities([cityId,...cityIds]);let coverage:'all'|'any'=q.coverage||'any';
   if(feedId) {
    const raw=await redis.get(`feed:${owner}:${cityId}:${feedId}`);assert(raw,410,'FEED_EXPIRED','This round expired. Start a new round.');const snapshot=JSON.parse(raw);
    const stored=Array.isArray(snapshot)?{ids:snapshot,cityIds:[cityId],coverage:'any'}:snapshot;
@@ -414,25 +395,26 @@ export class AppService {
  async publicProfile(id:string,viewer?:Row):Promise<any> {
   const account=await one(`SELECT u.*, ${noBlock('$2','u.id')} AS footprint_photos_visible,
    v.id IS NOT NULL AS has_direct_conversation,
-   v.id IS NOT NULL AND (${conversationIsListed}) AS has_visible_direct_conversation
+   v.id IS NOT NULL AND (${conversationIsListed}) AS has_visible_direct_conversation,
+   publication.layout AS published_layout
    FROM users u
+   LEFT JOIN profile_publications publication ON publication.user_id=u.id
    LEFT JOIN conversations v ON $2::text IS NOT NULL AND v.kind='direct'
     AND v.user_a=LEAST(u.id,$2::text) AND v.user_b=GREATEST(u.id,$2::text)
    LEFT JOIN conversation_list_preferences l ON l.conversation_id=v.id AND l.user_id=$2
    WHERE u.id=$1 AND u.active=true`,[id,viewer?.id??null]);assert(account,404,'NOT_FOUND','User not found');
   const ownProfile=viewer?.id===id;
   const approved=shapes.canOfferServices(account);
-  const publicationRequest=one('SELECT layout FROM profile_publications WHERE user_id=$1',[id]);
-  const [publication,packages,posts,places,travel]=await Promise.all([
-   publicationRequest,
+  const publishedLayout=account.published_layout as ProfileLayout|null;
+  const photoCities=account.footprint_photos_visible?publishedLayout?.blocks.flatMap(block=>
+   (block.refs??[]).map(ref=>block.photoCityIds?.[profilePhotoKey(ref)]).filter((city):city is string=>typeof city==='string'))??[]:[];
+  const [packages,posts,places,travel]=await Promise.all([
    approved?this.packages(undefined,{userId:id}):{items:[]},
    this.posts(viewer,{userId:id}),
-   query('SELECT * FROM places WHERE id=ANY($1::text[])',[account.city_ids]),
-   publicationRequest.then(publication=>this.profileFootprints(id,viewer?.id||'',account.footprint_photos_visible
-    ?publication?.layout?.blocks.flatMap((block:ProfileLayout['blocks'][number])=>
-     (block.refs??[]).map(ref=>block.photoCityIds?.[profilePhotoKey(ref)]).filter((city):city is string=>typeof city==='string'))??[]:[])),
+   account.city_ids.length?query('SELECT * FROM places WHERE id=ANY($1::text[])',[account.city_ids]):[],
+   this.profileFootprints(id,viewer?.id||'',photoCities),
   ]);
-  const published=photographicLayout(publication?.layout??null,account.id) as ProfileLayout|null;
+  const published=photographicLayout(publishedLayout,account.id) as ProfileLayout|null;
   const layout=published?omitReviewBlocks(published):null;
   if(layout){
    const available={posts:new Set<string>(posts.items.map(item=>item.id)),packages:new Set<string>(packages.items.map((item:{id:string})=>item.id))};
@@ -494,8 +476,15 @@ export class AppService {
    return {ok:true};
   });
  }
- async verification(actor:Row):Promise<any>{const r=await one('SELECT * FROM verifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[actor.id]);return r?this.verificationShape(r):null;}
- async verificationShape(r:Row):Promise<any>{const files=await query('SELECT id,purpose FROM files WHERE id=ANY($1::text[])',[r.file_ids]);return {id:r.id,userId:r.user_id,kind:r.kind,name:r.name,description:r.description,fileIds:r.file_ids,files:files.map(f=>({id:f.id,url:mediaUrl(f.id,f.purpose)})),...(r.guide_documents?{guideDocuments:r.guide_documents}:{}),status:r.status,reason:r.reason,createdAt:r.created_at.toISOString()};}
+ async verification(actor:Row):Promise<any>{const r=await one('SELECT * FROM verifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[actor.id]);return r?(await this.verificationShapes([r]))[0]:null;}
+ private async verificationShapes(rows:Row[]){
+  const fileIds=[...new Set(rows.flatMap(r=>r.file_ids as string[]))];
+  const files=fileIds.length?await query<{id:string;purpose:string}>('SELECT id,purpose FROM files WHERE id=ANY($1::text[])',[fileIds]):[];
+  const fileById=new Map(files.map(f=>[f.id,{id:f.id,url:mediaUrl(f.id,f.purpose)}]));
+  return rows.map(r=>({id:r.id,userId:r.user_id,kind:r.kind,name:r.name,description:r.description,fileIds:r.file_ids,
+   files:[...new Set(r.file_ids as string[])].map(id=>fileById.get(id)).filter(file=>file!==undefined),
+   ...(r.guide_documents?{guideDocuments:r.guide_documents}:{}),status:r.status,reason:r.reason,createdAt:r.created_at.toISOString()}));
+ }
  async submitVerification(actor:Row,input:unknown):Promise<any>{
   const b=parse(z.object({kind:z.enum(['agency','guide']),name:text(100),description:text(10000),fileIds:ids.default([]),guideDocuments:z.object({licenseId:text(120),identityId:text(120).optional()}).optional(),consent:z.boolean().optional()}),input);
   const documents=b.kind==='guide'?b.guideDocuments:undefined;
@@ -507,7 +496,8 @@ export class AppService {
   const fileIds=documents?[documents.licenseId,...(documents.identityId?[documents.identityId]:[])]:[...new Set(b.fileIds)];
   assert(fileIds.length,400,'DOCUMENT_REQUIRED','Qualification verification needs a document');
   const row=await transaction(async c=>{
-   const {rows:[account]}=await c.query('SELECT account_type FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
+   const {rows:[account]}=await c.query('SELECT account_type FROM users WHERE id=$1 AND active FOR UPDATE',[actor.id]);
+   assert(account,401,'UNAUTHORIZED','Account is unavailable');
    assert(account.account_type!=='demo',403,'DEMO_CERTIFICATION_DISABLED','Demo accounts cannot apply for certification');
    if(fileIds.length){
     const files=await c.query("SELECT id FROM files WHERE id=ANY($1::text[]) AND user_id=$2 AND purpose='verification'",[fileIds,actor.id]);
@@ -518,7 +508,7 @@ export class AppService {
    const {rows:[saved]}=await c.query('INSERT INTO verifications(user_id,kind,name,description,file_ids,created_at,guide_documents) VALUES($1,$2,$3,$4,$5,clock_timestamp(),$6) RETURNING *',[actor.id,b.kind,b.name,b.description,fileIds,documents??null]);
    return saved;
   });
-  return this.verificationShape(row);
+  return (await this.verificationShapes([row]))[0];
  }
  async posts(actor:Row|undefined,q:Record<string,any>):Promise<{items:Post[];nextCursor:string|null}> {
   const terms=typeof q.q==='string'?q.q.slice(0,160).normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean):[];
@@ -1117,7 +1107,7 @@ export class AppService {
       AND ($3::timestamptz IS NULL OR (v.created_at,v.id)<($3::timestamptz,$4::text))
     ORDER BY v.created_at DESC,v.id DESC LIMIT $5`,[type??null,status??null,time,id,moderationPageSize+1]);
    const {page,nextCursor}=moderationPage(rows);
-   const items=await Promise.all(page.map(async r=>({...await this.verificationShape(r),email:r.email,userName:r.user_name})));
+   const items=(await this.verificationShapes(page)).map((item,index)=>({...item,email:page[index].email,userName:page[index].user_name}));
    return {items,nextCursor};
   }
   if(kind==='places')return {items:(await query('SELECT * FROM places ORDER BY kind,id LIMIT 500')).map(shapes.place)};
@@ -1168,7 +1158,8 @@ export class AppService {
    const {rows:[application]}=await c.query('SELECT user_id,kind,file_ids FROM verifications WHERE id=$1',[id]);
    assert(application,404,'NOT_FOUND','Application not found');
    // Serialize decisions and submissions for this account.
-   const {rows:[account]}=await c.query('SELECT account_type FROM users WHERE id=$1 FOR UPDATE',[application.user_id]);
+   const {rows:[account]}=await c.query('SELECT account_type,active FROM users WHERE id=$1 FOR UPDATE',[application.user_id]);
+   assert(account.active||b.status==='rejected',409,'ACCOUNT_UNAVAILABLE','The account is unavailable for approval');
    assert(account.account_type!=='demo'||b.status==='rejected',403,'DEMO_CERTIFICATION_DISABLED','Demo accounts cannot receive certification');
    const result=await c.query("UPDATE verifications SET status=$2,reason=$3,reviewed_at=now() WHERE id=$1 AND status='pending'",[id,b.status,b.reason]);
    assert(result.rowCount,409,'NOT_PENDING','Application is no longer pending');

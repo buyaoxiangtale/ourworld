@@ -7,7 +7,7 @@ const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const out=resolve('artifacts/photo-focus');await mkdir(out,{recursive:true});
 const checks=[],errors=[],textures=new Map(),external=[];
 const assert=(ok,label)=>{if(!ok)throw new Error(label);checks.push(label);};
-const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--disable-gpu','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({headless:true,args:['--no-proxy-server','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const context=await browser.newContext({viewport:{width:390,height:844},locale:'zh-CN',hasTouch:true});
 const page=await context.newPage();page.setDefaultTimeout(15000);
 page.on('pageerror',e=>errors.push(e.message));
@@ -17,7 +17,7 @@ page.on('request',r=>{if(/^https?:/.test(r.url())&&new URL(r.url()).origin!==new
 await page.addInitScript(()=>{window.__globeEvents=[];window.addEventListener('message',e=>{if(e.data?.bridgeVersion===1)window.__globeEvents.push(e.data);});});
 const command=async data=>{
  await page.waitForFunction(()=>typeof document.querySelector('.globe-frame')?.contentWindow?.YoTripGlobe?.receive==='function');
- return page.frameLocator('.globe-frame').locator('body').evaluate((_,message)=>window.YoTripGlobe.receive(message),{bridgeVersion:1,...data});
+ return page.evaluate(message=>document.querySelector('.globe-frame').contentWindow.YoTripGlobe.receive(message),{bridgeVersion:1,...data});
 };
 const pause=()=>command({event:'setActive',data:{active:false}});
 const resume=()=>command({event:'setActive',data:{active:true}});
@@ -47,6 +47,11 @@ try{
   // Canvas resizing clears its backing buffer. Resume for a fresh frame before freezing it.
   await resume();await page.setViewportSize({width,height});await page.waitForTimeout(650);await pause();
   const nav=await page.locator('.bottom-nav').boundingBox();
+  const starPixels=await page.evaluate(()=>{
+   const stars=document.querySelector('.globe-frame').contentDocument.getElementById('stars');
+   return stars.width*stars.height;
+  });
+  assert(starPixels>0&&starPixels<=2_000_000,`${name} starfield stays within its pixel budget`);
   assert(nav.y+nav.height<=height,`${name} bottom navigation stays inside viewport`);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} has no horizontal overflow`);
   for(const icon of await page.locator('.bottom-nav svg').all()){const box=await icon.boundingBox();if(box.y+box.height>height)throw new Error(`${name} navigation icon clipped`);}

@@ -1,6 +1,6 @@
 # YoTrip Android
 
-Kotlin / Jetpack Compose 原生应用，主地球和底栏微缩地球使用 WebView，其他页面使用原生 Compose。会话使用 Android Keystore，缓存使用 Room。
+Android 默认入口在应用内打开同一个 YoTrip 网页，复用地球、社区、聊天、主页与账号功能。网站更新后，联网打开应用即可使用新版。网页版和应用共用账号及服务端数据，首次在应用内打开需登录一次。
 
 ## 环境
 
@@ -13,19 +13,18 @@ Kotlin / Jetpack Compose 原生应用，主地球和底栏微缩地球使用 Web
 ```sh
 uv sync --locked
 uv run yotrip setup
-uv run yotrip prepare
-uv run --directory apps/android sh gradlew --no-daemon assembleDebug -PapiBase=http://10.0.2.2:8188/api/v1
+uv run --directory apps/android sh gradlew --no-daemon assembleDebug -PwebAppUrl=http://10.0.2.2:8188/
 ```
 
-Windows 使用 `uv run --directory apps/android .\gradlew.bat assembleDebug`。真机的 API 地址应改为电脑的局域网地址；Release 使用 HTTPS。
+Windows 使用 `uv run --directory apps/android .\gradlew.bat assembleDebug`。真机使用可直接访问的 YoTrip 网站地址。HTTP 仅供调试，正式包使用 HTTPS。网站要求安全连接的操作（例如上传资质）也需要配置 HTTPS。
 
 APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。调试包应该使用当前源码重新构建，并在目标设备验证。
 
 ## 资源和签名
 
-`app/src/main/assets/globe` 由 `uv run yotrip prepare` 生成。源地图纹理与脚本位于 `packages/globe`。字体和原始素材署名继续随应用打包。
+已有 Compose 界面可用 `-PnativeUi=true` 构建，API 地址使用 `-PapiBase`。这一入口的离线地球资源由 `uv run yotrip prepare` 生成，并复制到 `app/src/main/assets/globe`。
 
-debug 密钥位于 Gradle 用户目录的 `yotrip-debug.keystore`。既有 Docker 构建可复用 `yotrip-gradle-cache` 卷以保留签名。清理工具不删除密钥或该卷。
+调试签名使用 Gradle 用户目录中的 `ourworld-debug.keystore`。覆盖安装需要使用同一签名。
 
 可选构建容器：`uv run docker build -f infra/docker/android.Dockerfile -t yotrip-android-builder:local .`。
 
@@ -35,4 +34,4 @@ debug 密钥位于 Gradle 用户目录的 `yotrip-debug.keystore`。既有 Docke
 uv run --directory apps/android sh gradlew --no-daemon testDebugUnitTest
 ```
 
-编译、JVM 测试、模拟器和真机分别验收。账号流程包括验证码注册、忘记密码、在设置中补验证和改密，以及确认后注销。改密或注销后应返回登录状态。设备上还应检查地球选择、人物卡滑动、消息收发、照片与主页编辑、服务城市、审核上传及断网恢复。共享 WebGL 修复会随生成的地球资源进入原生应用。
+设备上检查地球和卡片滑动、会话、主页编辑、键盘避让、多图选择和断网重试。账号流程包括注册、补验证、改密和注销。测试构建时应核对 APK 的签名和内置网站地址。

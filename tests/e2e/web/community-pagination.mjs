@@ -83,7 +83,7 @@ try {
  console.log('PASS community auto-pagination, final page and filtered retry');
 
  const owner=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
- const user={id:'journal-owner',name:'手记作者',avatar:'',bio:'喜欢旅行',tags:['摄影'],cityIds:[],verified:true,role:'user',accountType:'individual',rating:4.8};
+ const user={id:'journal-owner',name:'手记作者',avatar:'',bio:'喜欢旅行',tags:['摄影'],cityIds:[],verified:true,role:'user',accountType:'individual'};
  const city={id:'city-beijing',kind:'city',country:'China',name:{zh:'北京',en:'Beijing'}};
  const stories=['我的新手记','我的旧手记'].map((title,i)=>({
   id:'my-story-'+i,userId:user.id,author:user,cityId:'city-beijing',title,body:'旅途中写下的内容。',
@@ -127,11 +127,11 @@ try {
  });
  await owner.goto(process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188');
  const stats=owner.locator('.profile-journey-stats');
- await expect(stats.locator('dd')).toHaveText(['1','2','4.8']);
+ await expect(stats.locator('dd')).toHaveText(['1','2']);
  assert.ok(await stats.evaluate(el=>el.nextElementSibling?.matches('.owner-about')));
  const latest=owner.getByRole('region',{name:'最新手记',exact:true});
  assert.equal(await latest.evaluate(el=>el.previousElementSibling?.querySelector('h2')?.textContent),'我的爱好');
- const latestCard=latest.getByRole('button');
+ const latestCard=latest.getByRole('link');
  await expect(latestCard).toContainText('北京');
  await expect(latestCard).toContainText(stories[0].title);
  const detail=owner.getByRole('dialog',{name:stories[0].title,exact:true});
@@ -163,7 +163,7 @@ try {
  await journal.getByRole('button',{name:'返回',exact:true}).click();
  await expect(journal).toBeHidden();
  await expect(openJournal).toBeFocused();
- await expect(stats.locator('dd')).toHaveText(['1','1','4.8']);
+ await expect(stats.locator('dd')).toHaveText(['1','1']);
  await expect(latestCard).toContainText(stories[1].title);
  assert.equal(await profilePanel.evaluate(panel=>panel.scrollTop),position,'the profile scroll position survives the separate journal page');
  published=[];
@@ -176,7 +176,7 @@ try {
  await expect(latest).toContainText('还没有发布手记');
  await owner.getByRole('button',{name:'完成编辑主页',exact:true}).click();
  await expect(latest).toHaveCount(0);
- await expect(stats.locator('dd')).toHaveText(['0','0','4.8']);
+ await expect(stats.locator('dd')).toHaveText(['0','0']);
  await owner.getByRole('button',{name:'编辑主页',exact:true}).click();
  const publish=latest.getByRole('button',{name:'去发布',exact:true});
  const composer=owner.getByRole('dialog',{name:'写手记',exact:true});
@@ -196,9 +196,9 @@ try {
  await composer.getByRole('button',{name:'发布手记',exact:true}).click();
  await expect(composer).toBeHidden();
  await expect(openJournal).toBeFocused();
- await expect(latest.getByRole('button',{name:/第一篇手记/})).toBeVisible();
+ await expect(latest.getByRole('link',{name:/第一篇手记/})).toBeVisible();
  await expect(publish).toHaveCount(0);
- await expect(stats.locator('dd')).toHaveText(['1','1','4.8']);
+ await expect(stats.locator('dd')).toHaveText(['1','1']);
  console.log('PASS personal profile totals and latest story, journal pagination, deletion, and first-story publishing');
 } finally {
  await browser.close();

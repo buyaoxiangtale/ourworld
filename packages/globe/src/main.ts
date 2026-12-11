@@ -46,20 +46,32 @@ const plateSide={
 };
 const selectedStroke=`rgba(${towardWhite(theme.focus,.55)},.70)`;
 
-// Starlight backdrop: a deterministic deep-space canvas plus a few CSS-twinkling
-// stars, painted before the globe mounts so the launch moment is already starlit.
+// A repeated star pattern can follow the camera around the globe without repainting each frame.
+const starfield=document.getElementById('starfield')!;
+const starCanvas=document.getElementById('stars') as HTMLCanvasElement;
+const twinkle=document.getElementById('twinkle')!;
+const starTurnsPerOrbit=3;
+const starOverscan=.24;
+const starHeightScale=1+2*starOverscan;
+const starPixelBudget=2_000_000;
+let starTransform='';
+const syncStars=(latitude:number,longitude:number)=>{
+  const turns=MathUtils.euclideanModulo(longitude/(2*Math.PI)*starTurnsPerOrbit,1);
+  const x=(-50*turns).toFixed(4);
+  const y=((latitude/(Math.PI/2)-1)*starOverscan/starHeightScale*100).toFixed(4);
+  const transform=`translate3d(${x}%,${y}%,0)`;
+  if(starTransform!==transform){starfield.style.transform=transform;starTransform=transform;}
+};
 const paintStars=()=>{
-  const canvas=document.getElementById('stars') as HTMLCanvasElement|null;
-  if(!canvas)return;
-  const dpr=Math.min(window.devicePixelRatio||1,2);
-  const width=window.innerWidth,height=window.innerHeight;
-  canvas.width=Math.floor(width*dpr);canvas.height=Math.floor(height*dpr);
-  canvas.style.width=`${width}px`;canvas.style.height=`${height}px`;
-  const context=canvas.getContext('2d');if(!context)return;
-  context.setTransform(dpr,0,0,dpr,0,0);
-  const sky=context.createLinearGradient(0,0,0,height);
-  sky.addColorStop(0,theme.space);sky.addColorStop(.55,theme.nebula);sky.addColorStop(1,theme.space);
-  context.fillStyle=sky;context.fillRect(0,0,width,height);
+  const width=window.innerWidth,height=window.innerHeight*starHeightScale;
+  if(width<=0||height<=0)return;
+  const dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(starPixelBudget/(width*height*2)));
+  const tileWidth=Math.max(1,Math.floor(width*dpr)),tileHeight=Math.max(1,Math.floor(height*dpr));
+  starfield.style.width=`${width*2}px`;starfield.style.height=`${height}px`;
+  starCanvas.width=tileWidth*2;starCanvas.height=tileHeight;
+  const context=starCanvas.getContext('2d');if(!context)return;
+  context.setTransform(tileWidth/width,0,0,tileHeight/height,0,0);
+  context.save();context.beginPath();context.rect(0,0,width,height);context.clip();
   let seed=20261106;
   const next=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
   const count=Math.max(90,Math.round(width*height/6500));
@@ -68,18 +80,27 @@ const paintStars=()=>{
   const bright=Math.round(count*.08);
   context.fillStyle=theme.starBright;
   for(let i=0;i<bright;i++){const x=next()*width,y=next()*height;context.globalAlpha=.85;context.beginPath();context.arc(x,y,1.7,0,7);context.fill();context.globalAlpha=.25;context.fillRect(x-4,y-.4,8,.8);context.fillRect(x-.4,y-4,.8,8);}
-  context.globalAlpha=1;
-  const twinkle=document.getElementById('twinkle');
-  if(twinkle&&!twinkle.childElementCount){for(let i=0;i<26;i++){const star=document.createElement('i');star.style.left=`${next()*100}%`;star.style.top=`${next()*100}%`;star.style.animationDelay=`${next()*5}s`;twinkle.appendChild(star);}}
+  context.restore();
+  context.resetTransform();
+  context.drawImage(starCanvas,0,0,tileWidth,tileHeight,tileWidth,0,tileWidth,tileHeight);
+  if(!twinkle.childElementCount){
+    const tile=document.createElement('div');
+    for(let i=0;i<26;i++){
+      const star=document.createElement('i');
+      star.style.left=`${next()*100}%`;star.style.top=`${next()*100}%`;star.style.animationDelay=`${next()*5}s`;
+      tile.appendChild(star);
+    }
+    twinkle.append(tile,tile.cloneNode(true));
+  }
 };
 // While the globe is inactive the twinkle layer is removed from composition
 // entirely so a frozen frame stays byte-identical.
-const setTwinkleVisible=(visible:boolean)=>{const twinkle=document.getElementById('twinkle');if(twinkle)twinkle.style.display=visible?'':'none';};
+const setTwinkleVisible=(visible:boolean)=>{twinkle.style.display=visible?'':'none';};
 paintStars();
+syncStars(0,0);
 
 async function mount(){
   document.documentElement.style.background=theme.space;
-  document.body.style.background=theme.space;
   document.getElementById('fallback')!.style.background=theme.space;
   const appearance=createEarthAppearance();
   let locatedPlace:Place|undefined;
@@ -401,7 +422,9 @@ async function mount(){
   let targetBorderOpacity=0;
   let lastBorderFrame=performance.now();
   // Ease opacity on the existing draw loop so it keeps settling after zoom stops.
-  globe.scene().onBeforeRender=()=>{
+  globe.scene().onBeforeRender=(_renderer,_scene,camera)=>{
+    const {x,y,z}=camera.position;
+    syncStars(Math.atan2(y,Math.hypot(x,z)),Math.atan2(x,z));
     const now=performance.now();
     const seconds=(now-lastBorderFrame)/1000;
     lastBorderFrame=now;

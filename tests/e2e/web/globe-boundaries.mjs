@@ -34,10 +34,7 @@ await context.addInitScript(()=>{
 });
 await context.route('**/api/v1/**',async route=>{
  assert.equal(route.request().method(),'GET','desktop reference check only reads public data');
- const url=new URL(route.request().url());
- url.port='8188';
- const response=await fetch(url);
- return route.fulfill({status:response.status,contentType:response.headers.get('content-type')||'application/json',body:Buffer.from(await response.arrayBuffer())});
+ await route.continue();
 });
 context.on('request',r=>{if(new URL(r.url()).hostname!=='127.0.0.1')external.push(r.url());});
 const page=await context.newPage();page.setDefaultTimeout(30000);

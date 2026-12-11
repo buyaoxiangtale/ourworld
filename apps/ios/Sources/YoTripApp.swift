@@ -22,9 +22,13 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
     return .system(size: size, design: .default)
 }
 @main @MainActor struct YoTripApp: App {
+#if YOTRIP_NATIVE_UI
     @StateObject private var store = WorldStore()
     init() { for name in ["Manrope", "Newsreader", "NotoSansSC"] { if let file = Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Resources/fonts") ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "fonts") { CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil) } } }
     var body: some Scene { WindowGroup { WorldRoot().environmentObject(store).tint(ink).font(ourFont(16)) } }
+#else
+    var body: some Scene { WindowGroup { WebAppView().preferredColorScheme(.dark) } }
+#endif
 }
 
 @MainActor struct WorldRoot: View {

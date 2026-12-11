@@ -20,7 +20,8 @@ class ApiModule {}
 
 export async function buildApp():Promise<any> {
  requireSecret();
- const adapter=new FastifyAdapter({logger:false,bodyLimit:1024*1024,requestTimeout:30000,genReqId:()=>randomUUID()});
+ const adapter=new FastifyAdapter({logger:false,bodyLimit:1024*1024,requestTimeout:30000,genReqId:()=>randomUUID(),
+  trustProxy:process.env.TRUST_GATEWAY_PROXY==='true'?1:false});
  const app=await NestFactory.create(ApiModule,adapter,{logger:['error','warn']});
  const server=adapter.getInstance() as unknown as FastifyInstance;
  await server.register(cors,{origin:process.env.NODE_ENV==='production'?(process.env.CORS_ORIGINS||config.publicBase).split(','):true,allowedHeaders:['Content-Type','Authorization'],methods:['GET','POST','PUT','PATCH','DELETE','OPTIONS']});

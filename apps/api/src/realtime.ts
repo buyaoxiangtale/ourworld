@@ -32,11 +32,14 @@ export function attachRealtime(server:Server,service:AppService):{close:()=>Prom
  });
  server.on('upgrade',(request,socket,head)=>{if(new URL(request.url||'/', 'http://localhost').pathname!=='/api/v1/ws'){socket.destroy();return;}wss.handleUpgrade(request,socket,head,ws=>wss.emit('connection',ws,request));});
  wss.on('connection',socket=>{
+  socket.on('error',()=>socket.terminate());
   const authDeadline=setTimeout(()=>{if(!clients.has(socket))socket.close(1008,'Authenticate first');},5000);
   socket.on('message',async raw=>{try{
    const frame=JSON.parse(raw.toString());
    if(frame.event==='auth'&&typeof frame.data?.token==='string'){
-    const actor=await service.authenticate(frame.data.token);if(!actor.verified){socket.close(1008,'Verify email first');return;}
+    const actor=await service.authenticate(frame.data.token);
+    if(socket.readyState!==WebSocket.OPEN)return;
+    if(!actor.verified){socket.close(1008,'Verify email first');return;}
     const old=clients.get(socket);if(old)clearTimeout(old.expires);const expires=setTimeout(()=>socket.close(1008,'Session renewal required'),Math.max(0,Number(actor.access_expires_at)*1000-Date.now()));
     clients.set(socket,{userId:actor.id,sessionId:actor.session_id,includeGroups:frame.data.includeGroups===true,alive:true,expires});clearTimeout(authDeadline);socket.send(JSON.stringify({event:'auth.ready',data:{userId:actor.id}}));
    }else if(!clients.has(socket))socket.close(1008,'Authenticate first');

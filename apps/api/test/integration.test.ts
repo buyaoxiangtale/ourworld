@@ -12,6 +12,7 @@ import { hashPassword } from '../src/security.js';
 import { DEFAULT_LAYOUT } from '@yotrip/contracts';
 import { config } from '../src/config.js';
 import { prepareNextTranslation } from '../src/content-translations.js';
+import { publishProfile } from '../src/profile-layout.js';
 
 let instance:any;let tokenA:string,tokenB:string,tokenC:string,tokenAdmin:string,tokenUnverified:string;
 const prefix=`test-${randomUUID()}`;const a=`${prefix}-a`,b=`${prefix}-b`,c=`${prefix}-c`,admin=`${prefix}-admin`,unverified=`${prefix}-unverified`;
@@ -364,6 +365,10 @@ test('gallery references cannot expose private verification files or foreign med
  assert.equal((await request('GET',`/media/${fileId}`)).statusCode,403);
  layout.blocks[0].refs=['https://attacker.example/image.jpg'];
  assert.equal((await request('PUT','/profile/draft',tokenA,{revision:d.revision,layout})).statusCode,400);
+ layout.blocks[0].refs=[`${config.publicBase}/api/v1/media/%broken`];
+ const malformed=await request('PUT','/profile/draft',tokenA,{revision:d.revision,layout});
+ assert.equal(malformed.statusCode,400);
+ assert.equal(malformed.json().code,'INVALID_REFERENCE');
 });
 test('retired trip routes cannot write while existing chat messages remain readable',async()=>{
  const path=`/conversations/${conversationId}/trips`;
@@ -429,7 +434,8 @@ test('signup requires a single-use email code and password changes revoke all se
  all.push(account.user.id);
  assert.equal(account.user.accountType,'individual');assert.equal(account.user.verified,true);assert.equal(account.user.emailVerified,true);
  assert.equal((await request('GET',`/users/${account.user.id}`)).json().user.emailVerified,undefined);
- assert.equal((await request('POST','/auth/verify',undefined,{token:'not-an-issued-token'})).statusCode,400);
+ assert.equal((await request('POST','/auth/verify',undefined,{token:'retired-link'})).statusCode,404);
+ assert.equal((await request('POST','/auth/reset',undefined,{token:'retired-link',password:changed})).statusCode,400);
  const refreshed=await instance.server.inject({method:'POST',url:'/api/v1/auth/refresh',headers:{authorization:'Bearer deliberately-expired'},payload:{refreshToken:account.refreshToken}});
  assert.equal(refreshed.statusCode,200,refreshed.body);
  assert.equal((await request('POST','/auth/refresh',undefined,{refreshToken:account.refreshToken})).statusCode,401);
@@ -453,6 +459,12 @@ test('old accounts can verify their email and close it without losing counterpar
  assert.equal((await request('POST','/me/email/code',login.accessToken)).statusCode,200);
  const verification=await emailedCode(email,'Email verification');
  assert.equal((await request('POST','/me/email/verify',login.accessToken,{code:verification})).json().user.emailVerified,true);
+ const credential=await uploadFile({id},Buffer.from('%PDF-qualification fixture'),'application/pdf','verification');
+ const application=await request('POST','/verification',login.accessToken,{kind:'agency',name:'Closure fixture',description:'Pending application',fileIds:[credential.id]});
+ assert.equal(application.statusCode,200);
+ const job=await one('INSERT INTO layout_jobs(user_id,base_revision,base_layout,prompt) VALUES($1,1,$2,$3) RETURNING id',[id,JSON.stringify(DEFAULT_LAYOUT),'Pending closure fixture']);
+ const publication=await request('POST','/profile/publish',login.accessToken,{revision:1});
+ assert.equal(publication.statusCode,200,publication.body);
  const direct=(await request('POST','/conversations/direct',tokenA,{userId:id})).json();
  const historyPath=`/conversations/${direct.id}/messages`;
  assert.equal((await request('POST',historyPath,tokenA,{type:'text',clientMessageId:randomUUID(),body:'History sample'})).statusCode,200);
@@ -462,8 +474,15 @@ test('old accounts can verify their email and close it without losing counterpar
  assert.equal((await request('POST','/me/closure',login.accessToken,{code:closure})).statusCode,200);
  assert.equal((await request('GET','/me',login.accessToken)).statusCode,401);
  assert.equal((await request('GET',`/users/${id}`)).statusCode,404);
+ assert.equal(await one('SELECT revision FROM profile_publications WHERE user_id=$1',[id]),undefined);
+ await assert.rejects(publishProfile(id,1),{status:401,code:'UNAUTHORIZED'});
+ assert.equal((await one('SELECT status FROM layout_jobs WHERE id=$1',[job?.id]))?.status,'cancelled');
  assert.equal((await request('POST','/auth/login',undefined,{email,password})).statusCode,401);
  assert.equal((await request('POST',`/admin/users/${id}/action`,tokenAdmin,{action:'restore',reason:'Retry closed account'})).statusCode,404);
+ const applicationState=await one('SELECT status,reviewed_at FROM verifications WHERE id=$1',[application.json().id]);
+ assert.equal(applicationState?.status,'rejected');
+ assert.ok(applicationState?.reviewed_at);
+ assert.equal((await request('POST',`/admin/verifications/${application.json().id}/decision`,tokenAdmin,{status:'approved'})).json().code,'ACCOUNT_UNAVAILABLE');
  assert.equal((await request('GET',historyPath,tokenA)).json().items[0].body,'History sample');
 });
 test('email challenges lock after five failed attempts',async()=>{

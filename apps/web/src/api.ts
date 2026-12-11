@@ -74,6 +74,45 @@ export async function upload(file:File,purpose='public',signal?:AbortSignal){
 }
 export async function signOut(){const token=getSession()?.refreshToken;setSession(null);if(token)await revoke(token);}
 export function connectRealtime(){
-  let socket:WebSocket|undefined;let stopped=false;let timer:number|undefined;let attempts=0;
-  const connect=()=>{const session=getSession();if(stopped||!session)return;const base=import.meta.env.VITE_WS_BASE||`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}`;socket=new WebSocket(`${base}${API_BASE.startsWith('http')?new URL(API_BASE).pathname:API_BASE}/ws`);socket.onopen=()=>{if(stopped||getSession()?.clientId!==session.clientId){socket?.close();return;}attempts=0;socket?.send(JSON.stringify({event:'auth',data:{token:getSession()?.accessToken,includeGroups:true}}));window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:{event:'reconnected',data:{}}}));};socket.onmessage=e=>{if(stopped||getSession()?.clientId!==session.clientId)return;try{const event=JSON.parse(e.data) as RealtimeEvent;window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail:event}));}catch{}};socket.onclose=()=>{if(!stopped&&getSession()?.clientId===session.clientId)timer=window.setTimeout(connect,Math.min(30000,1000*2**attempts++));};socket.onerror=()=>socket?.close();};connect();return()=>{stopped=true;clearTimeout(timer);socket?.close();};
+  let socket:WebSocket|undefined;
+  let stopped=false,timer:number|undefined,attempts=0;
+  const base=import.meta.env.VITE_WS_BASE||`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}`;
+  const url=`${base}${API_BASE.startsWith('http')?new URL(API_BASE).pathname:API_BASE}/ws`;
+  const isCurrent=(session:Session)=>!stopped&&getSession()?.clientId===session.clientId;
+  const retry=(action:()=>void)=>{timer=window.setTimeout(action,Math.min(30000,1000*2**attempts++));};
+  const renew=(session:NonNullable<ReturnType<typeof getSession>>)=>{
+    if(!isCurrent(session))return;
+    void refreshSession(session).then(()=>{if(isCurrent(session))connect();},()=>{
+      if(isCurrent(session))retry(()=>renew(session));
+    });
+  };
+  const connect=()=>{
+    const initial=getSession();
+    if(stopped||!initial?.user.verified)return;
+    let session=initial;
+    const connection=socket=new WebSocket(url);
+    connection.onopen=()=>{
+      const current=getSession();
+      if(stopped||current?.clientId!==session.clientId){connection.close();return;}
+      session=current;
+      connection.send(JSON.stringify({event:'auth',data:{token:session.accessToken,includeGroups:true}}));
+    };
+    connection.onmessage=event=>{
+      if(!isCurrent(session))return;
+      try{
+        const detail=JSON.parse(event.data) as RealtimeEvent;
+        if(detail.event==='auth.ready')attempts=0;
+        window.dispatchEvent(new CustomEvent('yotrip:realtime',{detail}));
+      }catch{/* Ignore malformed realtime frames. */}
+    };
+    connection.onclose=event=>{
+      if(!isCurrent(session))return;
+      if(event.code===1008&&event.reason==='Session renewal required')renew(session);
+      else if(event.code===1008&&['Session revoked','Invalid authentication or frame'].includes(event.reason))retry(()=>renew(session));
+      else retry(connect);
+    };
+    connection.onerror=()=>connection.close();
+  };
+  connect();
+  return()=>{stopped=true;clearTimeout(timer);socket?.close();};
 }
