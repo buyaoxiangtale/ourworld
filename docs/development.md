@@ -52,9 +52,9 @@ API 默认 3000，Vite 默认 5173，Vite 默认将 `/api` 和 `/media` 转发�
 
 ### 腾讯云 MPS 文本翻译
 
-主账号开通腾讯云媒体处理（MPS）后，给程序子账号授予 `mps:TextTranslation` 权限，在本机 `.env` 或部署环境中设置 `MPS_SECRET_ID` 和 `MPS_SECRET_KEY`。API 和 worker 在启动时读取配置。手记由 worker 预生成译文。评论和回复由 YoTrip API 按需调用，成功结果在共享 Redis 中缓存 30 天。 [MPS 开通说明](https://cloud.tencent.com/document/faq/862/117336)
+主账号开通腾讯云媒体处理（MPS）后，给程序子账号授予 `mps:TextTranslation` 权限，在本机 `.env` 或部署环境中设置 `MPS_SECRET_ID` 和 `MPS_SECRET_KEY`。API 和 worker 在启动时读取配置。Worker 预生成中英手记译文。繁体中文、西班牙语、法语和德语的手记，以及所有语种的评论和回复，由 YoTrip API 按需翻译。成功结果在共享 Redis 中缓存 30 天。 [MPS 开通说明](https://cloud.tencent.com/document/faq/862/117336)
 
-MPS 配置缺失时，worker 暂停生成新手记译文，评论翻译接口返回服务不可用，已有手记译文仍可阅读。演示当地人简介保留独立的后台翻译流程。 [腾讯云接口说明](https://cloud.tencent.com/document/api/862/126431)
+MPS 配置缺失时，worker 暂停生成新手记译文，按需翻译接口返回服务不可用，已有译文仍可阅读。演示当地人简介保留独立的后台翻译流程。 [腾讯云接口说明](https://cloud.tencent.com/document/api/862/126431)
 
 ## 共享资源
 
@@ -113,7 +113,7 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 ./scripts/deploy/frontend-hot-deploy.sh stop
 ```
 
-开启后，容器会监听本地工作区的 Web、地球和共享契约源码及素材。保存后自动构建，构建成功才切换 8188 的网页资源，失败时保留上个可用版本。工作区热部署版本在 `/frontend-version.json` 中带有 `-hot-` 标记。后端代码和数据库迁移走提交发布流程。修改依赖并提交后，用 `stop` 和 `start` 重建热部署容器，使运行镜像的依赖锁文件与工作区一致。前后端发布会暂停 YoTrip 热部署容器，发布结束后自动恢复。监听器比较已发布的源码指纹，工作区内容与发布内容相同时继续提供 Git 提交版。改名前的热部署容器只在发布失败且线上仍是旧版时恢复。
+开启后，容器会监听本地工作区的 Web、地球和共享契约源码及素材。保存后自动构建，构建成功才切换 8188 的网页资源，失败时保留上个可用版本。工作区热部署版本在 `/frontend-version.json` 中带有 `-hot-` 标记。后端代码和数据库迁移走提交发布流程。修改依赖并提交后，用 `stop` 和 `start` 重建热部署容器，使运行镜像的依赖锁文件与工作区一致。前后端发布会暂停 YoTrip 热部署容器，发布结束后自动恢复。翻译扩展和视频依赖后端能力，前端通过 `/api/v1/health` 判断当前部署可用的语种与视频大小上限。监听器比较已发布的源码指纹，工作区内容与发布内容相同时继续提供 Git 提交版。改名前的热部署容器只在发布失败且线上仍是旧版时恢复。
 
 ## 部署后验证与清理
 

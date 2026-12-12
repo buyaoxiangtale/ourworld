@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ChevronRight,Heart,MessagesSquare,UsersRound} from 'lucide-react';
 import {ACTIVITY_CATEGORIES,type ActivityCategory,type ActivityCounts,type ActivityItem,type Page} from '@yotrip/contracts';
-import {ApiError,api,send} from '../../api';
+import {API_BASE,ApiError,api,send} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage,useLoad,useRealtime} from '../../hooks';
 import {formatDate} from '../../i18n';
@@ -15,6 +15,17 @@ const categories={
 } as const;
 export type InboxSection=ActivityCategory|'friends';
 const sections=[...ACTIVITY_CATEGORIES,'friends'] as const;
+
+function activityCoverThumbnail(src:string){
+ try{
+  const api=new URL(API_BASE,location.href);
+  const image=new URL(src,location.href);
+  if(image.origin!==api.origin||image.search||image.hash||!image.pathname.startsWith(`${api.pathname}/`))return;
+  const path=image.pathname.slice(api.pathname.length);
+  if(/^\/(?:media|uploads)\/[a-f0-9-]{36}$/i.test(path))return `${image.href}?preview=cover`;
+ }catch{/* Legacy image links can be invalid. */}
+}
+
 export function ActivityCategories({current,counts,friendsEnabled,select}:{current:InboxSection|null;counts?:ActivityCounts;friendsEnabled:boolean;select:(category:InboxSection)=>void}){
  const {t}=useApp();
  return <div className="message-categories" data-friends={friendsEnabled||undefined} role="group" aria-label={t('消息分类','Message categories')}>
@@ -79,7 +90,7 @@ export function ActivityInbox({category,visible,onBack,onRead,onOpenStory}:{cate
    <ErrorBox message={feed.error} retry={feed.reload}/>
    <ErrorBox message={readError} retry={()=>setReadRetry(retry=>retry+1)}/>
    {feed.loading&&!feed.data?<Loading/>:feed.data?.items.length?<ul className="message-activity-list">
-    {feed.data.items.map(item=>{
+    {feed.data.items.map((item,index)=>{
      const action=item.kind==='like'?item.comment?t('赞了你的评论','Liked your comment'):t('赞了你的手记','Liked your story'):
       item.kind==='save'?t('收藏了你的手记','Saved your story'):
       item.comment?.parentId?t('回复了你的评论','Replied to your comment'):t('评论了你的手记','Commented on your story');
@@ -88,15 +99,14 @@ export function ActivityInbox({category,visible,onBack,onRead,onOpenStory}:{cate
        onClick={()=>openProfile(item.actor.id)}><Avatar src={item.actor.avatar} name={item.actor.name}/></button>
       <button type="button" className="message-activity-action" onClick={()=>item.post?onOpenStory(item):openProfile(item.actor.id)}>
        <span className="message-activity-copy"><strong>{item.actor.name}</strong><span>{action}</span>
-        {item.comment&&<span className="message-activity-comment">
-         <span className="message-activity-preview">{item.comment.body}</span>
-        </span>}
+        {item.comment&&<span className="message-activity-preview">{item.comment.body}</span>}
         <span className="message-activity-meta">
          {item.post&&<span className="message-activity-context">{item.post.title}</span>}
          <time dateTime={item.createdAt}>{formatDate(item.createdAt,locale)}</time>
         </span>
        </span>
-       {item.post?.image?<Cover src={item.post.image} alt=""/>:<ChevronRight size={17} aria-hidden="true"/>}
+       {item.post?.image?<Cover src={item.post.image} thumbnail={activityCoverThumbnail(item.post.image)} alt=""
+        loading={index<4?'eager':'lazy'}/>:<ChevronRight size={17} aria-hidden="true"/>}
       </button>
      </li>;
     })}

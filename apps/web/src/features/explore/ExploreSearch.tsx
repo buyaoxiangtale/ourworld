@@ -131,12 +131,12 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
   if(focused instanceof HTMLInputElement&&event.currentTarget.contains(focused)&&target instanceof Element&&
    (target.matches('.sheet-backdrop')||target.closest('.sheet-handle,.explore-search-close')))event.preventDefault();
  }}><Sheet className="explore-search-sheet" label={t('探索地点','Explore places')} onClose={onClose}>
-  <form className="search-sheet-input" onSubmit={event=>{
+  <form className="search-sheet-input" autoComplete="off" onSubmit={event=>{
    event.preventDefault();
    if(query.trim()&&!pending&&!error&&items[0])onChoose(items[0]);
   }}>
    <Search size={20} aria-hidden="true"/>
-   <input autoFocus type="search" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
+   <input autoFocus type="search" autoComplete="off" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
     onChange={event=>updateQuery(event.target.value)}/>
    <IconButton type="button" className="explore-search-close" label={t('关闭','Close')} onClick={onClose}><X size={18}/></IconButton>
   </form>

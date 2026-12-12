@@ -83,6 +83,8 @@ async function exercise(width,height,mobile){
   await page.locator('[data-tab="community"]').click();
   if(mobile){
    const input=page.getByRole('searchbox',{name:'搜索社区手记'});
+   const nav=page.getByRole('navigation',{name:'主导航'});
+   const restingNav=await nav.boundingBox();
    const position=()=>input.evaluate(el=>[el.closest('.mobile-app').getBoundingClientRect().top,
     el.getBoundingClientRect().top].map(top=>Math.round(top-visualViewport.offsetTop)));
    const resting=await position();
@@ -102,7 +104,8 @@ async function exercise(width,height,mobile){
      await expect(input).toBeInViewport();
      await expect(input).toBeFocused();
      await expect(input).toHaveCSS('outline-style','none');
-     await expect(page.getByRole('navigation',{name:'主导航'})).toBeHidden();
+     await expect(nav).toBeVisible();
+     assert.deepEqual(await nav.boundingBox(),restingNav,'the search keyboard leaves navigation at its original position');
     }
     if(round===0){
      await ime.send('Input.imeSetComposition',{text:'beijing',selectionStart:7,selectionEnd:7});
@@ -119,12 +122,42 @@ async function exercise(width,height,mobile){
    await input.fill('');await input.blur();await ime.detach();
   }
   const composer=page.locator('.story-composer-modal'),detail=page.locator('.story-detail-modal');
+  const nav=page.getByRole('navigation',{name:'主导航'});
   const editorButton=page.getByRole('button',{name:'写手记',exact:true});
   await expect(editorButton).toHaveText('');
   const openEditor=()=>editorButton.click();
-  const pickCity=async()=>{
+  const pickCity=async(switchTabs=false)=>{
    await composer.getByRole('button',{name:/关于哪个城市/}).click();
    const picker=page.getByRole('dialog',{name:'选择城市',exact:true});
+   if(switchTabs){
+    await expect(picker).toBeVisible();
+    const pickerBox=await picker.boundingBox(),navBox=await nav.boundingBox();
+    assert.ok(pickerBox.y+pickerBox.height<=navBox.y+1,'the story city picker fits above navigation');
+    await nav.getByRole('button',{name:'地球',exact:true}).click();
+    await expect(picker).toBeHidden();
+    await expect(composer).toBeHidden();
+    await nav.getByRole('button',{name:'社区',exact:true}).click();
+    await expect(picker).toBeVisible();
+    if(mobile){
+     const search=picker.getByRole('searchbox');
+     const visibleHeight=height-300,viewportTop=40;
+     const setViewport=(visibleHeight,top)=>page.evaluate(([visibleHeight,top])=>{
+      Object.defineProperties(visualViewport,{
+       height:{configurable:true,value:visibleHeight},offsetTop:{configurable:true,value:top},pageTop:{configurable:true,value:top},
+      });
+      visualViewport.dispatchEvent(new Event('resize'));
+     },[visibleHeight,top]);
+     await search.focus();
+     await setViewport(visibleHeight,viewportTop);
+     await expect.poll(async()=>{
+      const footer=await picker.locator('.service-cities-footer').boundingBox();
+      return footer.y+footer.height;
+     }).toBeLessThanOrEqual(visibleHeight+viewportTop+1);
+     assert.deepEqual(await nav.boundingBox(),navBox,'the city picker keyboard leaves navigation in place');
+     await search.blur();
+     await setViewport(height,0);
+    }
+   }
    await picker.getByRole('searchbox').fill('Shanghai');await picker.getByRole('button',{name:/上海/}).click();
    await picker.getByRole('button',{name:'确认选择'}).click();await expect(picker).toBeHidden();
   };
@@ -137,9 +170,23 @@ async function exercise(width,height,mobile){
   await openEditor();
   await page.keyboard.press('Escape');
   await expect(composer).toBeHidden();
-  await openEditor();await pickCity();
+  await openEditor();
   const titleField=composer.getByLabel('标题',{exact:true});
   const bodyField=composer.getByLabel('正文',{exact:true});
+  const navAtRest=await nav.boundingBox();
+  const composerBox=await composer.boundingBox();
+  assert.ok(composerBox.y+composerBox.height<=navAtRest.y+1,'the composer fits above navigation');
+  await expect(nav.getByRole('button')).toHaveCount(4);
+  await titleField.fill('切换时保留的草稿');
+  await bodyField.fill('还没写完的正文');
+  await nav.getByRole('button',{name:'地球',exact:true}).click();
+  await expect(composer).toBeHidden();
+  await nav.getByRole('button',{name:'社区',exact:true}).click();
+  await expect(titleField).toHaveValue('切换时保留的草稿');
+  await expect(bodyField).toHaveValue('还没写完的正文');
+  await pickCity(true);
+  await expect(titleField).toHaveValue('切换时保留的草稿');
+  await titleField.fill('');
   const publishLayout=await composer.evaluate(el=>{
    const bounds=el.getBoundingClientRect();
    const writing=el.querySelector('.story-writing').getBoundingClientRect();
@@ -209,8 +256,9 @@ async function exercise(width,height,mobile){
    const editorRestored=()=>composer.evaluate(el=>new Promise(resolve=>{
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
      const footer=el.querySelector('.modal-footer');
-     resolve(!footer.querySelector('[inert]')&&footer.getBoundingClientRect().top<el.getBoundingClientRect().bottom&&
-      el.clientHeight===visualViewport.height);
+     const navigation=el.closest('.mobile-app').querySelector('.bottom-nav').getBoundingClientRect();
+     resolve(!footer.querySelector('[inert]')&&Math.abs(footer.getBoundingClientRect().bottom-navigation.top)<=1&&
+      Math.abs(navigation.bottom-visualViewport.height)<=1);
     }));
    }));
    const tapNativeField=async(field,position)=>{
@@ -273,6 +321,7 @@ async function exercise(width,height,mobile){
      for(const [visibleHeight,offset] of opening){
       await resize(visibleHeight,offset,'resize');
       assert.deepEqual(await editorPositions(),restingPositions,'the keyboard cannot move the header, photos, or writing fields');
+      assert.deepEqual(await nav.boundingBox(),navAtRest,'the writing keyboard leaves navigation in place');
      }
      await expect(done).toBeVisible();
      await expect(field).toBeFocused();
@@ -407,21 +456,21 @@ async function exercise(width,height,mobile){
     await resize(height,40,'pending');
     await expect.poll(()=>composer.locator('.modal-header').evaluate(el=>Math.round(el.getBoundingClientRect().top))).toBe(0);
     let previousBodyHeight=await composer.locator('.story-writing-body').evaluate(el=>el.clientHeight);
-    let previousDock=await dockPixels();
+    const restingDock=await dockPixels();
     for(const overlap of [35,75,105,150]){
      await resize(height-overlap,40,'resize');
      const next=await composer.locator('.story-writing-body').evaluate(el=>el.clientHeight);
      const dock=await dockPixels();
      assert.ok(next<=previousBodyHeight+1,'the writing area does not expand when the keyboard crosses the dock');
-     assert.ok(dock<previousDock||dock===0,'the dock is clipped as the keyboard moves up');
+     assert.equal(dock,Math.max(0,restingDock-Math.max(0,overlap-navAtRest.height)),
+      'the keyboard covers navigation before cropping the publish dock');
      previousBodyHeight=next;
-     previousDock=dock;
-     assert.ok(await page.evaluate(()=>{
+     assert.ok(await page.evaluate(navTop=>{
       const layer=document.querySelector('.story-composer-layer');
       const frame=layer.querySelector('.story-composer-viewport').getBoundingClientRect();
       const color=getComputedStyle(layer).backgroundColor;
-      return document.elementFromPoint(frame.left+5,frame.bottom+1)===layer&&color!=='rgba(0, 0, 0, 0)'&&color!=='transparent';
-     }),'the opaque editor backdrop covers the area outside the resized frame');
+      return frame.bottom>=navTop-1||document.elementFromPoint(frame.left+5,frame.bottom+1)===layer&&color!=='rgba(0, 0, 0, 0)'&&color!=='transparent';
+     },navAtRest.y),'the opaque editor backdrop covers the area between the resized frame and navigation');
     }
     await resize(330,55,'resize');
     if(attempt===0){
@@ -450,7 +499,8 @@ async function exercise(width,height,mobile){
     const openDockHeight=await composer.locator('.modal-footer').evaluate(el=>Math.round(el.getBoundingClientRect().height));
     await resize(height-60,22,'resize');
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    assert.equal(await dockPixels(),openDockHeight-60,'losing focus does not make the dock snap through the last 60 pixels');
+    assert.equal(await dockPixels(),openDockHeight-Math.max(0,60-navAtRest.height),
+     'the publish dock returns when the closing keyboard moves below it');
     await resize(height,20,'resize');
     // Check both native focus behaviors and a missing final scroll event.
     await resize(height,0,'pending');

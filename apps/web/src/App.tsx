@@ -1,10 +1,11 @@
 import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { AlertCircle, Check } from 'lucide-react';
-import type { ActivityCounts, Locale, User } from '@yotrip/contracts';
+import type { ActivityCounts, Locale, Place, User } from '@yotrip/contracts';
+import { TRANSLATION_LOCALES } from '@yotrip/contracts/translation-locale';
 import { api, connectRealtime, getSession, setSession } from './api';
-import { AppContext, type ToastKind } from './context';
-import { readLocale, translator } from './i18n';
+import { AppContext, type AppState, type ToastKind } from './context';
+import { readLocale, readTranslationPreference, translationPreferenceKey, translator, type TranslationPreference } from './i18n';
 import { Auth } from './features/account/Auth';
 import { Explore, type CityDestination } from './features/explore/Explore';
 import { NavEarth } from './NavEarth';
@@ -34,11 +35,22 @@ export function App(){
  const [verification,setVerification]=useState<'guide'|'agency'|null>(null);
  const pendingContacts=usePendingContacts(user?.id);
  const [cityDestination,setCityDestination]=useState<CityDestination|null>(null);
+ const [communityEntry,setCommunityEntry]=useState<{city:Place;visit:number}|null>(null);
  const clearCityDestination=useCallback(()=>setCityDestination(null),[]);
  const [navigating,startNavigation]=useTransition();
- const activateTab=(next:typeof tab,destination:CityDestination|null=null)=>startNavigation(()=>{
+ const activateTab=(next:typeof tab,{destination=null,communityCity}:{
+  destination?:CityDestination|null;communityCity?:Place;
+ }={})=>startNavigation(()=>{
   setProfileId(null);
   setCityDestination(destination);
+  if(communityCity){
+   const url=new URL(location.href);
+   if(url.searchParams.has('story')){
+    url.searchParams.delete('story');
+    history.replaceState(history.state,'',url);
+   }
+   setCommunityEntry(previous=>({city:communityCity,visit:(previous?.visit??0)+1}));
+  }
   setTab(next);
  });
  useEffect(()=>{
@@ -47,6 +59,17 @@ export function App(){
  },[tab]);
  useEffect(()=>{sessionStorage.removeItem('ourworld.frontend.tab');},[]);
  const setLocale=(next:Locale)=>{setLanguage(next);localStorage.setItem('ourworld.locale',next);setNotification(null);};
+ const [translationPreference,setTranslationPreference]=useState(readTranslationPreference);
+ const {data:capabilities}=useLoad(()=>api<{translationLocales?:unknown}>('/health'),[user?.id]);
+ const advertised=capabilities?.translationLocales;
+ const translationLanguages=TRANSLATION_LOCALES.filter(target=>target==='zh'||target==='en'||(Array.isArray(advertised)&&advertised.includes(target)));
+ const effectivePreference=translationPreference!=='interface'&&translationLanguages.includes(translationPreference)?translationPreference:'interface';
+ const setTranslationLanguage=(next:TranslationPreference)=>{
+  setTranslationPreference(next);
+  localStorage.setItem(translationPreferenceKey,next);
+ };
+ const translation:AppState['translation']={locale:effectivePreference==='interface'?locale:effectivePreference,preference:effectivePreference,
+  available:translationLanguages,setPreference:setTranslationLanguage};
  useEffect(()=>{
   document.documentElement.lang=locale==='zh'?'zh-CN':'en';
   document.title=locale==='zh'?'YoTrip · 与世界相遇':'YoTrip · Meet the world';
@@ -103,21 +126,24 @@ export function App(){
  const VerificationDialog=verification==='guide'?GuideVerificationDialog:AgencyVerificationDialog;
  const overlays=<>
   <Suspense fallback={null}><SlidePresence>{profileId&&<PublicProfile userId={profileId} blocked={authOverlay} onClose={()=>setProfileId(null)}
-   onOpenCity={destination=>{setNotification(null);activateTab('earth',destination);}}/>}</SlidePresence></Suspense>
+   onOpenCity={destination=>{setNotification(null);activateTab('earth',{destination});}}/>}</SlidePresence></Suspense>
   {auth&&<Auth onClose={finishAuth} onSession={startSession} onRequestVerification={kind=>{setAuth(false);setVerification(kind);}}/>}
   {verification&&user?.verified&&<VerificationDialog user={user} onClose={finishAuth} onSubmitted={finishAuth}/>}
   {notification&&<div className="toast" role={notification.kind==='error'?'alert':'status'}>{notification.kind==='error'?<AlertCircle size={16} aria-hidden="true"/>:<Check size={16} aria-hidden="true"/>}{notification.message}</div>}
  </>;
- return <AppContext.Provider value={{appFrame,appViewport,user,locale,t,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);startNavigation(()=>setProfileId(id));},refreshUser,conversationAdded}}>{admin?<>
+ return <AppContext.Provider value={{appFrame,appViewport,user,locale,t,setLocale,translation,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);startNavigation(()=>setProfileId(id));},refreshUser,conversationAdded}}>{admin?<>
   <Suspense fallback={<Loading/>}><Admin key={account}/></Suspense>{overlays}
  </>:<div ref={appFrame} className="app-frame"><div className="app-shell starlight" inert={!!profileId||authOverlay}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
   <Suspense fallback={<div className="tab-panel"><Loading/></div>}>
-   <div className="tab-panel earth-panel" aria-hidden={tab!=='earth'||undefined} inert={tab!=='earth'}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav} cityDestination={cityDestination} onCityDestinationHandled={clearCityDestination} onReturnToSavedCities={()=>activateTab('profile')}/></div>
-   {(visited.community||tab==='community')&&<div className="tab-panel" style={{display:tab==='community'?'block':'none'}}><Stories key={account} active={tab==='community'}/></div>}
+   <div className="tab-panel earth-panel" aria-hidden={tab!=='earth'||undefined} inert={tab!=='earth'}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav} cityDestination={cityDestination} onCityDestinationHandled={clearCityDestination} onReturnToSavedCities={()=>activateTab('profile')}
+    onOpenCityStories={communityCity=>{setNotification(null);activateTab('community',{communityCity});}}/></div>
+   {(visited.community||tab==='community')&&<div key={communityEntry?.visit??0} className="tab-panel" style={{display:tab==='community'?'block':'none'}}>
+    <Stories key={account} active={tab==='community'} initialCity={communityEntry?.city}/>
+   </div>}
    {(visited.chat||tab==='chat')&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Chat key={account} active={tab==='chat'} covered={!!profileId||authOverlay}
     pendingContacts={pendingContacts} pendingPeerId={pendingPeerId} onPendingPeerChange={setPendingPeerId}
     activityCounts={activityCounts} onActivityRead={activity.reload} onListSeen={()=>setNewConversation(false)}/></div>}
-   {(visited.profile||tab==='profile')&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Profile key={account} active={tab==='profile'} onOpenCity={destination=>{setNotification(null);activateTab('earth',destination);}}/></div>}
+   {(visited.profile||tab==='profile')&&<div className="tab-panel" style={{display:tab==='profile'?'block':'none'}}><Profile key={account} active={tab==='profile'} onOpenCity={destination=>{setNotification(null);activateTab('earth',{destination});}}/></div>}
   </Suspense>
   <Loading active={navigating} className="navigation-loading"/>
   <nav className="bottom-nav" aria-label={t('主导航','Main navigation')}>

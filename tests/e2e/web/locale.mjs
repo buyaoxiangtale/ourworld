@@ -57,6 +57,8 @@ try{
   const creditsEntry=settings.getByRole('button',{name:copy.mediaCredits,exact:true});
   await settings.getByRole('button',{name:'English',exact:true}).focus();
   await page.keyboard.press('Tab');
+  await expect(settings.getByRole('combobox',{name:copy.locale==='zh'?'翻译语言':'Translation language',exact:true})).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(creditsEntry).toBeFocused();
   await page.keyboard.press('Space');
   const creditsList=page.getByRole('dialog',{name:copy.mediaCredits,exact:true});

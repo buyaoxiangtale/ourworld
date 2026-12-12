@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Languages } from 'lucide-react';
-import { TranslationError, type TranslationIssue } from '@yotrip/contracts';
+import { TranslationError, type TranslationIssue, type TranslationLocale } from '@yotrip/contracts';
 import { ApiError } from '../../api';
 import { useApp } from '../../context';
+import { translationNames } from '../../i18n';
 
 export class SourceChanged extends Error {}
 type Issue = TranslationIssue | 'pending' | 'changed';
@@ -16,8 +17,8 @@ export function sameText(left:string, right:string) {
   return normalize(left)===normalize(right);
 }
 
-export function useTranslation<T>(identity:unknown[], load:(signal:AbortSignal)=>Promise<T | undefined>, same:(value:T)=>boolean, prepared?:T) {
-  const {t,locale} = useApp();
+export function useTranslation<T>(locale:TranslationLocale, identity:unknown[], load:(signal:AbortSignal)=>Promise<T | undefined>, same:(value:T)=>boolean, prepared?:T) {
+  const {t} = useApp();
   const key = JSON.stringify([locale,...identity]);
   const [result, setResult] = useState<Result<T>>();
   const current = result?.key === key ? result : undefined;
@@ -58,8 +59,9 @@ export function useTranslation<T>(identity:unknown[], load:(signal:AbortSignal)=
     service:t('暂时无法读取译文，请稍后再试。','Translation is unavailable. Please try again later.'),
   };
   if (prepared!==undefined?same(prepared):current?.same) return {button:null,value:undefined,error:null};
+  const [zh,en]=translationNames[locale];
   const label=current?.busy?t('翻译中…','Translating…'):
-    current?.show?t('查看原文','Show original'):current?.issue?t('重新翻译','Retry translation'):t('翻译成中文','Translate to English');
+    current?.show?t('查看原文','Show original'):current?.issue?t('重新翻译','Retry translation'):t(`翻译成${zh}`,`Translate to ${en}`);
   const button=<button className="profile-translate" type="button" disabled={current?.busy} aria-pressed={!!current?.show} onClick={()=>void toggle()}>
     <Languages size={15} aria-hidden="true"/>{label}
   </button>;

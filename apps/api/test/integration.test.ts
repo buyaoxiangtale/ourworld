@@ -43,6 +43,51 @@ test('authentication and verification gates protect write operations',async()=>{
  assert.equal((await request('GET','/admin/users',tokenA)).statusCode,403);
  const me=await request('GET','/me',tokenA);assert.equal(me.statusCode,200);assert.equal(me.json().password_hash,undefined);
 });
+test('story video uploads and range playback enforce ownership and exclusive media',async()=>{
+ const video=await readFile(new URL('./fixtures/story-video.mp4',import.meta.url));
+ const boundary='yotrip-test-video';
+ const upload=async(purpose:string,bytes:Buffer)=>instance.server.inject({method:'POST',url:'/api/v1/uploads',
+  headers:{authorization:`Bearer ${tokenA}`,'content-type':`multipart/form-data; boundary=${boundary}`},
+  payload:Buffer.concat([
+   Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="purpose"\r\n\r\n${purpose}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="clip.mp4"\r\nContent-Type: video/mp4\r\n\r\n`),
+   bytes,Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]),
+ });
+ assert.equal((await upload('public',video)).statusCode,400);
+ assert.equal((await upload('story-video',video.subarray(0,24))).statusCode,400);
+ const uploaded=await upload('story-video',video);
+ assert.equal(uploaded.statusCode,200,uploaded.body);
+ const {id:videoFileId,url}=uploaded.json();
+ const media=new URL(url).pathname;
+ assert.equal((await instance.server.inject({url:media})).statusCode,404);
+ const story={cityId:'city-paris',title:'A short video',body:'From the train window.',videoFileId};
+ const images=['https://images.example.test/trip.jpg'];
+ assert.equal((await request('POST','/posts',tokenB,story)).statusCode,400);
+ assert.equal((await request('POST','/posts',tokenA,{...story,images})).json().code,'MIXED_STORY_MEDIA');
+ const created=await request('POST','/posts',tokenA,story);
+ assert.equal(created.statusCode,200,created.body);
+ const post=`/posts/${created.json().id}`;
+ assert.deepEqual((await request('GET',post)).json().video,{id:videoFileId,url});
+ assert.deepEqual(created.json().images,[]);
+ const range=await instance.server.inject({url:media,headers:{range:'bytes=0-1'}});
+ assert.equal(range.statusCode,206);
+ assert.equal(range.headers['content-type'],'video/mp4');
+ assert.equal(range.headers['content-range'],`bytes 0-1/${video.length}`);
+ assert.deepEqual(range.rawPayload,video.subarray(0,2));
+ const invalid=await instance.server.inject({url:media,headers:{range:`bytes=${video.length}-`}});
+ assert.equal(invalid.statusCode,416);
+ assert.equal(invalid.headers['content-range'],`bytes */${video.length}`);
+ assert.equal((await request('PATCH',post,tokenA,{images})).json().code,'MIXED_STORY_MEDIA');
+ const edited=await request('PATCH',post,tokenA,{images,videoFileId:null});
+ assert.equal(edited.statusCode,200,edited.body);
+ assert.deepEqual(edited.json().images,images);
+ assert.equal(edited.json().video,undefined);
+ assert.equal((await instance.server.inject({url:media})).statusCode,404);
+ assert.equal((await request('PATCH',post,tokenA,{videoFileId})).json().code,'MIXED_STORY_MEDIA');
+ assert.equal((await request('PATCH',post,tokenA,{images:[],videoFileId})).statusCode,200);
+ assert.equal((await request('DELETE',post,tokenA)).statusCode,200);
+ assert.equal((await instance.server.inject({url:media})).statusCode,404);
+});
 test('discovery cards use only the published puzzle photo and preserve the avatar',async()=>{
  const cityId=`${prefix}-card-city`;
  await query("INSERT INTO places(id,kind,country,name,lat,lng) VALUES($1,'city','France',$2,48.8,2.3)",
@@ -681,6 +726,14 @@ test('community author controls and block visibility agree across accounts',asyn
   assert.equal(result.statusCode,200);
   assert.ok(result.json().items.some((p:any)=>p.id===published.json().id),term);
  }
+ for(const filter of [{cityId:'city-paris'},{countryId:'country-france'}]){
+  const result=await request('GET','/posts?'+new URLSearchParams({...filter,q:'AUTHOR CONTROLS',userId:a}));
+  assert.equal(result.statusCode,200,result.body);
+  assert.ok(result.json().items.some((p:any)=>p.id===published.json().id));
+ }
+ const differentCountry=await request('GET','/posts?'+new URLSearchParams({countryId:'country-japan',q:'AUTHOR CONTROLS',userId:a}));
+ assert.equal(differentCountry.statusCode,200,differentCountry.body);
+ assert.deepEqual(differentCountry.json().items,[]);
  assert.ok(!(await search('Original story')).json().items.some((p:any)=>p.id===published.json().id));
  const comments=path+'/comments';
  const posted=await request('POST',comments,tokenB,{body:'Original comment'});
@@ -1229,6 +1282,55 @@ test('public comment and reply translations share successful MPS results and fol
  await request('DELETE',`/posts/${post.id}`,tokenA);
  assert.equal((await translate(reply.id,'zh')).statusCode,404);
  assert.equal(calls.length,5);
+});
+
+test('story and comment translations honor each selected locale and the current original',async t=>{
+ const savedConfig={...config.mps};
+ Object.assign(config.mps,{secretId:'test-id',secretKey:'test-key'});
+ t.after(()=>Object.assign(config.mps,savedConfig));
+ const calls:{text:string;target:string}[]=[];
+ let mismatch=false;
+ t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
+  assert.equal(url,'https://mps.tencentcloudapi.com/');
+  const {SourceText:text,Target:target}=JSON.parse(String(init.body));
+  calls.push({text,target});
+  // Tencent can detect a mixed-script source as Traditional. Keep its converted output.
+  const detected=target==='zh-TW'?'zh-TW':'zh';
+  return Response.json({Response:{Source:detected,Target:mismatch?'en':target,TargetText:`${target}: ${text}`}});
+ });
+ const source={title:'雨后的巴黎',body:'我们坐火车去旅行。'};
+ const {id}=(await request('POST','/posts',tokenA,{cityId:'city-paris',...source})).json();
+ const {id:commentId,body:original}=(await request('POST',`/posts/${id}/comments`,tokenB,{body:'这个地方很安静。'})).json();
+ const story=(locale:string,token?:string)=>request('POST',`/posts/${id}/translation`,token,{locale});
+ const comment=(locale:string,token?:string)=>request('POST',`/posts/${id}/comments/${commentId}/translation`,token,{locale});
+ assert.equal((await story('pt')).statusCode,400);
+ for(const locale of ['en','zh-TW','es','fr','de']){
+  const expected={source,title:`${locale}: ${source.title}`,body:`${locale}: ${source.body}`};
+  const [first,second]=await Promise.all([story(locale),story(locale,tokenA)]);
+  for(const result of [first,second]){
+   assert.equal(result.statusCode,200,result.body);
+   assert.equal(result.headers['cache-control'],'private, no-store');
+   assert.deepEqual(result.json(),expected);
+  }
+  assert.deepEqual((await comment(locale)).json(),{source:original,body:`${locale}: ${original}`});
+  assert.deepEqual((await comment(locale,tokenA)).json(),{source:original,body:`${locale}: ${original}`});
+  assert.equal(calls.filter(call=>call.target===locale).length,3);
+ }
+ const body='我們改走海邊。';
+ assert.equal((await request('PATCH',`/posts/${id}`,tokenA,{body})).statusCode,200);
+ mismatch=true;
+ assert.equal((await story('de')).statusCode,503);
+ mismatch=false;
+ assert.deepEqual((await story('de')).json(),{source:{...source,body},title:`de: ${source.title}`,body:`de: ${body}`});
+ assert.equal(calls.filter(call=>call.target==='de'&&call.text===source.title).length,1);
+ assert.equal((await request('DELETE',`/posts/${id}`,tokenA)).statusCode,200);
+ assert.equal((await story('es')).statusCode,404);
+ assert.equal((await comment('fr')).statusCode,404);
+ const demoId=`city-journal-${prefix}`;
+ const demoBody=`${source.body}\n\n演示手记 · 城市摄影: Photographer (CC BY-SA 3.0)`;
+ await query("INSERT INTO posts(id,user_id,city_id,title,body) VALUES($1,$2,'city-paris',$3,$4)",[demoId,a,source.title,demoBody]);
+ const demo=await request('POST',`/posts/${demoId}/translation`,tokenA,{locale:'fr'});
+ assert.deepEqual(demo.json(),{source:{...source,body:demoBody},title:`fr: ${source.title}`,body:`fr: ${source.body}`});
 });
 
 test('a story edit clears the prepared copy and stops an in-flight worker publishing old text',async t=>{

@@ -45,9 +45,9 @@ export function ProfileEditorBackdrop({children,onClose}:{children:ReactNode;onC
  const pointer=useDialogPointer(onClose);
  return createPortal(<div className="profile-editor-backdrop keyboard-form" {...pointer}>{children}</div>,appFrame.current??document.body);
 }
-export function Modal({title,heading,headerAction,children,onClose,wide=false,back=false,inert=false,hidden=false,keyboardForm=false,profileEditor=false,className='',footer}:{title:string;heading?:ReactNode;headerAction?:ReactNode;children:ReactNode;onClose:()=>void;wide?:boolean;back?:boolean;inert?:boolean;hidden?:boolean;keyboardForm?:boolean;profileEditor?:boolean;className?:string;footer?:ReactNode}){
- const {t,appFrame}=useApp();const focus=useDialogFocus(onClose,!hidden),pointer=useDialogPointer(onClose);
- const frame=<div className={`modal-backdrop${keyboardForm||profileEditor?' keyboard-form':''}${profileEditor?' profile-editor-backdrop':''}`} hidden={hidden} inert={inert} {...pointer}><section ref={focus} className={`modal ${wide?'wide':''} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
+export function Modal({title,heading,headerAction,children,onClose,wide=false,back=false,inert=false,hidden=false,keyboardForm=false,profileEditor=false,className='',footer,modal=true}:{title:string;heading?:ReactNode;headerAction?:ReactNode;children:ReactNode;onClose:()=>void;wide?:boolean;back?:boolean;inert?:boolean;hidden?:boolean;keyboardForm?:boolean;profileEditor?:boolean;className?:string;footer?:ReactNode;modal?:boolean}){
+ const {t,appFrame}=useApp();const focus=useDialogFocus(onClose,!hidden,modal),pointer=useDialogPointer(onClose);
+ const frame=<div className={`modal-backdrop${keyboardForm||profileEditor?' keyboard-form':''}${profileEditor?' profile-editor-backdrop':''}`} hidden={hidden} inert={inert} {...pointer}><section ref={focus} className={`modal ${wide?'wide':''} ${className}`} role="dialog" aria-modal={modal} aria-label={title}>
   <header className="modal-header">
    {back&&<IconButton label={t('返回','Back')} onClick={onClose}><ArrowLeft size={21}/></IconButton>}
    {heading??<h2>{title}</h2>}
@@ -57,7 +57,7 @@ export function Modal({title,heading,headerAction,children,onClose,wide=false,ba
  </section></div>;
  return profileEditor?createPortal(frame,appFrame.current??document.body):frame;
 }
-export function Sheet({children,onClose,label,className='',active=true}:{children:ReactNode;onClose:()=>void;label:string;className?:string;active?:boolean}){const {t}=useApp();const focus=useDialogFocus(onClose,active),pointer=useDialogPointer(onClose);return <div className="sheet-backdrop" {...pointer}><section ref={focus} className={`bottom-sheet ${className}`} role="dialog" aria-modal="true" aria-label={label}><button className="sheet-handle" onClick={onClose} aria-label={t('收起','Dismiss')}/><div className="sheet-body">{children}</div></section></div>;}
+export function Sheet({children,onClose,label,className='',active=true,modal=true}:{children:ReactNode;onClose:()=>void;label:string;className?:string;active?:boolean;modal?:boolean}){const {t}=useApp();const focus=useDialogFocus(onClose,active,modal),pointer=useDialogPointer(onClose);return <div className="sheet-backdrop" {...pointer}><section ref={focus} className={`bottom-sheet ${className}`} role="dialog" aria-modal={modal} aria-label={label}><button className="sheet-handle" onClick={onClose} aria-label={t('收起','Dismiss')}/><div className="sheet-body">{children}</div></section></div>;}
 export function ErrorBox({message,retry}:{message:string;retry?:()=>void}){const {t}=useApp();if(!message)return null;return <div className="error-box" role="alert"><AlertCircle size={18}/><span>{message}</span>{retry&&<button type="button" onClick={retry}>{t('重试','Retry')}</button>}</div>;}
 export function EarthSpinner({small=false}:{small?:boolean}){return <span className={small?'earth-spinner small':'earth-spinner'} aria-hidden="true"/>;}
 const loadingDelay=300;

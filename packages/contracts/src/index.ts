@@ -28,7 +28,8 @@ export interface ProfileStoryStats { storyCount: number; cityCount: number }
 export interface ProfileFootprintCity { city:Place; countryName:Localized; storyCount:number; cover?:string }
 export interface ProfileFootprints { cities:ProfileFootprintCity[]; manualCityIds?:string[]; photoCityBinding?:true }
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
-export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; imagePreviews?:{cover?:string;details:(string|null)[]}; likes:number; liked?:boolean; saved?:boolean; saves?:number; createdAt:string; editedAt?:string|null }
+export const STORY_VIDEO_MAX_BYTES=10*1024*1024;
+export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; video?:{id:string;url:string}; imagePreviews?:{cover?:string;details:(string|null)[]}; likes:number; liked?:boolean; saved?:boolean; saves?:number; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; parentId?:string; author?:User; createdAt:string; editedAt?:string|null; likes?:number; liked?:boolean }
 export interface PostCommentsPage extends Page<PostComment> { total?:number; repliesEnabled?:true }
 export interface PostCommentTranslation { source:string; body:string }
@@ -64,3 +65,4 @@ export const PRICE_UNITS: PriceUnit[] = ['hour','half-day','day','experience'];
 export const DEFAULT_LAYOUT: ProfileLayout = { schemaVersion:1, theme:'nocturne', accent:'#d9a670', blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'prompts',type:'prompts',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded'},{id:'skills',type:'skills',span:1,size:'compact'},{id:'cities',type:'cities',span:1,size:'compact'},{id:'packages',type:'packages',span:2,size:'expanded'}] };
 
 export * from './translation.js';
+export * from './translation-locale.js';

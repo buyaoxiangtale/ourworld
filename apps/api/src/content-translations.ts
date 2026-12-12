@@ -38,11 +38,11 @@ async function copyForJob(table: Table, job: Job, locale: Locale, signal: AbortS
   // network outage or worker restart without retranslating their first pages.
   const progress = new Map(Object.entries(job.translation_progress));
   const translateChunk = table === 'users' ? translateBioChunk : translateMpsChunk;
-  const part:typeof translateMpsChunk = async (text,target,abort) => {
-    const key = table === 'users' ? text : `mps:${target}:${text}`;
+  const part:typeof translateMpsChunk = async (text,_target,abort) => {
+    const key = table === 'users' ? text : `mps:${locale}:${text}`;
     const cached = progress.get(key);
     if (cached !== undefined) return cached;
-    const translated = await translateChunk(text,target,abort);
+    const translated = await translateChunk(text,locale,abort);
     const saved = await one(`UPDATE ${table} SET translation_progress=translation_progress || $3::jsonb
       WHERE id=$1 AND translate_after=$2::timestamptz RETURNING id`,[job.id,job.lease,JSON.stringify({[key]:translated})]);
     if (!saved) throw new Error('Translation revision changed');

@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import WebKit
 import PhotosUI
 import UniformTypeIdentifiers
@@ -33,7 +34,9 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
 
 @MainActor struct WorldRoot: View {
     @EnvironmentObject var s: WorldStore
+    @State private var keyboardVisible = false
     private var globePage: Bool { s.tab == 0 && ["", "city", "country", "people"].contains(s.route) }
+    private var showsNavigation: Bool { s.route != "conversation" && s.route != "public" }
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
@@ -55,15 +58,23 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
                 if s.busy && !globePage { EarthLoading().frame(maxWidth: .infinity).padding(5) }
                 if !s.error.isEmpty { banner(s.error, error: true) { s.error = "" } }
             }
-            if s.route != "conversation" && s.route != "public" {
-                HStack {
-                    nav(0, s.t("地球", "Earth"))
-                    nav(3, s.t("社区", "Community"))
-                    nav(1, s.t("聊天", "Chat"))
-                    nav(2, s.t("我的", "Profile"))
-                }.padding(.horizontal, OWVisual.spacing_gutter).background(OWVisual.space)
-            }
+            if showsNavigation && !keyboardVisible { Spacer(minLength: 0).frame(height: OWVisual.spacing_touch) }
         }.starlight().foregroundStyle(ink).preferredColorScheme(.dark)
+        .overlay {
+            if showsNavigation {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    HStack {
+                        nav(0, s.t("地球", "Earth"))
+                        nav(3, s.t("社区", "Community"))
+                        nav(1, s.t("聊天", "Chat"))
+                        nav(2, s.t("我的", "Profile"))
+                    }.padding(.horizontal, OWVisual.spacing_gutter).background(OWVisual.space)
+                }.ignoresSafeArea(.keyboard, edges: .bottom)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
         .overlay(alignment: .bottom) { if !s.notice.isEmpty { Text(s.notice).font(ourFont(14)).padding(16).background(nightSurface).foregroundStyle(moon).clipShape(RoundedRectangle(cornerRadius: 16)).padding(.horizontal, 16).padding(.bottom, s.route == "conversation" ? 80 : 64).allowsHitTesting(false) } }
         .task(id: s.notice) { let value = s.notice; if !value.isEmpty { try? await Task.sleep(nanoseconds: 3_200_000_000); if !Task.isCancelled && s.notice == value { s.notice = "" } } }
         .sheet(isPresented: Binding(get: { s.route == "city" || s.route == "country" }, set: { if !$0 && ["city", "country"].contains(s.route) { s.route = "" } })) {

@@ -75,14 +75,7 @@ body:has(.app-shell) .message-activity-heading .button { min-height: 44px; paddi
 .message-activity-copy time,.message-activity-context { display: block; margin-top: 4px; font-size: 11px; }
 .message-activity-preview { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 4px; color: var(--ow-ink); }
 .message-activity-context { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.message-activity-meta,.message-activity-comment { display: block; }
-.message-activity-comments .message-activity-comment {
- margin-top: 6px;
- padding: 6px 8px;
- border-radius: 8px;
- background: var(--ow-surface);
-}
-.message-activity-comments .message-activity-preview { margin: 0; }
+.message-activity-meta { display: block; }
 .message-activity-comments .message-activity-meta { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
 .message-activity-comments .message-activity-context { flex: 1; min-width: 0; }
 .message-activity-comments .message-activity-meta > time { flex: none; white-space: nowrap; }

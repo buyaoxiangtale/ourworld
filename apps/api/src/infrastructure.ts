@@ -1,4 +1,5 @@
 import { Redis } from 'ioredis';
+import { STORY_VIDEO_MAX_BYTES } from '@yotrip/contracts';
 import { Queue } from 'bullmq';
 import { S3Client, HeadBucketCommand, CreateBucketCommand, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
@@ -6,6 +7,7 @@ import { config, publicMediaUrl, requireSecret } from './config.js';
 import { assert } from './security.js';
 import { one, query, type Row } from './db.js';
 import {makeImagePreview, imagePreviewSize, type ImagePreviewSize} from './image-previews.js';
+import {isMp4Video,videoBytes} from './story-video.js';
 
 export const redis = new Redis(config.redisUrl,{lazyConnect:true,maxRetriesPerRequest:1,retryStrategy:times=>Math.min(times*250,3000)});
 redis.on('error',()=>{});
@@ -30,7 +32,7 @@ export async function limit(key:string,max:number,seconds:number):Promise<void> 
 
 export function mediaUrl(id:string,purpose='public'):string {
  const base=publicMediaUrl(id);
- if(purpose==='public'||purpose==='verification') return base;
+ if(purpose==='public'||purpose==='verification'||purpose==='story-video') return base;
  const expires=Math.floor(Date.now()/1000)+900;
  const sig=createHmac('sha256',requireSecret()).update(`${id}:${expires}`).digest('base64url');
  return `${base}?expires=${expires}&sig=${sig}`;
@@ -41,19 +43,34 @@ export function validMediaSignature(id:string,expires:unknown,sig:unknown):boole
  const actual=Buffer.from(sig);return actual.length===expected.length&&timingSafeEqual(actual,expected);
 }
 export async function uploadFile(actor:Row,bytes:Buffer,mime:string,purpose:string):Promise<{id:string;url:string}> {
- assert(['public','chat','verification'].includes(purpose),400,'INVALID_PURPOSE','Invalid upload purpose');
- assert(bytes.length>0&&bytes.length<=10*1024*1024,400,'INVALID_FILE','File must be between 1 byte and 10 MB');
- const detected=bytes[0]===0xff&&bytes[1]===0xd8?'image/jpeg':bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':bytes.toString('ascii',0,5)==='%PDF-'?'application/pdf':null;
- assert(detected&&detected===mime,400,'INVALID_FILE','Only verified JPEG, PNG, WebP and PDF files are accepted');
- assert(mime!=='application/pdf'||purpose==='verification',400,'INVALID_FILE','PDF is only accepted for verification');
+ assert(['public','chat','verification','story-video'].includes(purpose),400,'INVALID_PURPOSE','Invalid upload purpose');
+ assert(bytes.length>0&&bytes.length<=STORY_VIDEO_MAX_BYTES,400,'INVALID_FILE','File must be between 1 byte and 10 MB');
+ if(purpose==='story-video'){
+  assert(mime==='video/mp4'&&isMp4Video(bytes),400,'INVALID_VIDEO','Choose an MP4 video');
+ }else{
+  const detected=bytes[0]===0xff&&bytes[1]===0xd8?'image/jpeg':bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':bytes.toString('ascii',0,5)==='%PDF-'?'application/pdf':null;
+  assert(detected&&detected===mime,400,'INVALID_FILE','Only verified JPEG, PNG, WebP and PDF files are accepted');
+  assert(mime!=='application/pdf'||purpose==='verification',400,'INVALID_FILE','PDF is only accepted for verification');
+ }
  const id=randomUUID(),key=`${purpose}/${actor.id}/${id}`;
  await s3.send(new PutObjectCommand({Bucket:config.s3Bucket,Key:key,Body:bytes,ContentType:mime}));
  await query('INSERT INTO files(id,user_id,storage_key,mime,size,purpose) VALUES($1,$2,$3,$4,$5,$6)',[id,actor.id,key,mime,bytes.length,purpose]);
  return {id,url:mediaUrl(id,purpose)};
 }
-export async function readMedia(id:string,actor:Row|undefined,q:Record<string,unknown>):Promise<{body:any;mime:string;private:boolean;preview?:boolean}> {
+type MediaResponse={body:any;mime:string;private:boolean;preview?:boolean;video?:{status:200|206|416;length:number;range?:string}};
+export async function readMedia(id:string,actor:Row|undefined,q:Record<string,unknown>,range?:string):Promise<MediaResponse> {
  const file=await one(`SELECT f.* FROM files f JOIN users u ON u.id=f.user_id
-  WHERE f.id=$1 AND (f.purpose<>'public' OR u.email<>('retired:' || u.id))`,[id]);assert(file,404,'NOT_FOUND','File not found');
+  WHERE f.id=$1 AND (f.purpose<>'public' OR u.email<>('retired:' || u.id))
+  AND (f.purpose<>'story-video' OR (u.active AND EXISTS (
+   SELECT 1 FROM posts p WHERE p.video_file_id=f.id AND NOT p.hidden AND p.deleted_at IS NULL
+  )))`,[id]);assert(file,404,'NOT_FOUND','File not found');
+ if(file.purpose==='story-video'){
+  const bytes=videoBytes(range,file.size);
+  if(bytes===null)return {body:null,mime:file.mime,private:true,video:{status:416,length:0,range:`bytes */${file.size}`}};
+  const object=await s3.send(new GetObjectCommand({Bucket:config.s3Bucket,Key:file.storage_key,
+   ...(bytes&&{Range:`bytes=${bytes.start}-${bytes.end}`})}));
+  return {body:object.Body,mime:file.mime,private:true,video:{status:bytes?206:200,length:object.ContentLength??file.size,range:object.ContentRange}};
+ }
  const privileged=actor&&(actor.id===file.user_id||(actor.role==='admin'&&file.purpose==='verification'));
  assert(file.purpose==='public'||privileged||(file.purpose==='chat'&&validMediaSignature(id,q.expires,q.sig)),403,'FORBIDDEN','Private file access denied');
  return streamMedia(file,file.purpose!=='public',imagePreviewSize(q.preview));

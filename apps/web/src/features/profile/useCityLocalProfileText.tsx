@@ -8,7 +8,7 @@ export function useCityLocalProfileText(user:User) {
   const {locale}=useApp();
   const originalLanguage=cityLocalProfileLanguage(user);
   const original=cityLocalProfileBio(user.bio,originalLanguage);
-  const control=useTranslation([user.id,original],async signal=>{
+  const control=useTranslation(locale,[user.id,original],async signal=>{
     // Chat summaries can predate the latest publication or omit its translations.
     const fresh=(await api<{user:User}>('/users/'+encodeURIComponent(user.id),{signal})).user;
     if (cityLocalProfileBio(fresh.bio,originalLanguage) !== original) throw new SourceChanged();

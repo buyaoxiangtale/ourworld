@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -41,8 +40,11 @@ try {
   // Resolve the current API container addresses after an image update.
   run(docker, ['compose', 'restart', 'gateway']);
 
-  const env = readFileSync(resolve(root, '.env'), 'utf8');
-  const port = Number(env.match(/^WEB_PORT\s*=\s*(\d+)\s*$/m)?.[1] || 8188);
+  const binding = execFileSync(docker, ['compose', 'port', 'gateway', '80'], {
+    cwd: root, env: dockerEnv, encoding: 'utf8', windowsHide: true,
+  }).trim();
+  const port = binding.match(/:(\d+)$/)?.[1];
+  if (!port) throw new Error('The gateway has no published HTTP port.');
   const local = `http://127.0.0.1:${port}`;
   let ready = false;
   for (let i = 0; i < 45; i++) {

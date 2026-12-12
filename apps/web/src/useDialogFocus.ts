@@ -1,7 +1,7 @@
 import {useEffect,useRef} from 'react';
 import {useSlideExit} from './SlidePresence';
 
-export function useDialogFocus(onClose:()=>void,active=true){
+export function useDialogFocus(onClose:()=>void,active=true,modal=true){
  const root=useRef<HTMLElement|null>(null),close=useRef(onClose);close.current=onClose;
  useSlideExit(root);
  useEffect(()=>{
@@ -14,10 +14,10 @@ export function useDialogFocus(onClose:()=>void,active=true){
   const key=(event:KeyboardEvent)=>{
    // Candidate selection belongs to the input method, including Escape and Tab.
    if(event.isComposing||event.keyCode===229)return;
-   const top=Array.from(document.querySelectorAll('[aria-modal="true"]')).filter(element=>element.getClientRects().length>0&&!element.closest('[inert]')).at(-1);
+   const top=Array.from(document.querySelectorAll('[role="dialog"][aria-modal]')).filter(element=>element.getClientRects().length>0&&!element.closest('[inert]')).at(-1);
    if(top!==dialog)return;
    if(event.key==='Escape'){event.preventDefault();close.current();}
-   if(event.key==='Tab'){
+   if(modal&&event.key==='Tab'){
     const elements=controls(),first=elements[0],last=elements.at(-1);
     const active=document.activeElement;
     if(!first){event.preventDefault();return;}
@@ -28,5 +28,5 @@ export function useDialogFocus(onClose:()=>void,active=true){
    }
   };
   document.addEventListener('keydown',key);return()=>{document.removeEventListener('keydown',key);if(previous?.isConnected&&(document.activeElement===document.body||dialog.contains(document.activeElement)))previous.focus({preventScroll:true});};
- },[active]);return root;
+ },[active,modal]);return root;
 }

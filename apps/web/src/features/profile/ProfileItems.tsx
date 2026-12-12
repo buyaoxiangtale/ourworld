@@ -58,10 +58,10 @@ export function EducationDialog({onClose,onDone,initialUser}:{onClose:()=>void;o
  </ProfileFieldSheet>;
 }
 
-export function ServiceCitiesPage({onClose,onDone,initialUser}:{onClose:()=>void;onDone:()=>void;initialUser?:User}){
+export function ServiceCitiesPage({onClose,onDone,initialUser,active}:{onClose:()=>void;onDone:()=>void;initialUser?:User;active:boolean}){
  const {t,user}=useApp();
  const initial=initialUser||user;
- return <CityPicker allowClear title={t('所在城市','Base cities')} description={t('选择你所在的城市','Select the cities where you are based')}
+ return <CityPicker active={active} allowClear title={t('所在城市','Base cities')} description={t('选择你所在的城市','Select the cities where you are based')}
   initialCityIds={initial?.cityIds||[]} onClose={onClose} onConfirm={async cityIds=>{
   const session=getSession();
   if(!session||session.user.id!==initial?.id)return;

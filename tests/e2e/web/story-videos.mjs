@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium,expect} from '@playwright/test';
+
+const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
+const clip=await readFile(new URL('../../../apps/api/test/fixtures/story-video.mp4',import.meta.url));
+const browser=await chromium.launch({args:['--no-proxy-server','--disable-gpu']});
+const user={id:'video-author',name:'手记作者',verified:true,role:'user',avatar:''};
+const city={id:'city-paris',kind:'city',country:'France',name:{zh:'巴黎',en:'Paris'}};
+const video={id:'00000000-0000-4000-8000-000000000001',url:'/api/v1/media/video-fixture'};
+const photo='/api/v1/media/photo-fixture';
+try{
+ const page=await browser.newPage({viewport:{width:320,height:680},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ await page.addInitScript(user=>{
+  sessionStorage.setItem('ourworld.session',JSON.stringify({user,accessToken:'fixture',refreshToken:'fixture'}));
+  sessionStorage.setItem('ourworld.frontend.tab','community');
+  localStorage.setItem('ourworld.locale','zh');
+ },user);
+ await page.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
+ await page.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+ let post;
+ const changes=[];
+ await page.route('**/api/v1/**',route=>{
+  const request=route.request(),url=new URL(request.url()),path=url.pathname.slice('/api/v1'.length);
+  const method=request.method();
+  let json={items:[]};
+  if(path==='/me')json=user;
+  if(path==='/health')json={ok:true,storyVideoMaxBytes:10*1024*1024};
+  if(path==='/places')json={items:url.searchParams.get('kind')==='city'?[city]:[]};
+  if(path==='/places/'+city.id)json=city;
+  if(path==='/uploads')json=request.postData().includes('story-video')?video:{id:'photo',url:photo};
+  if(path==='/media/video-fixture'){
+   const range=request.headers().range?.match(/^bytes=(\d+)-(\d*)$/);
+   const start=Number(range?.[1]||0),end=range?.[2]?Math.min(clip.length-1,Number(range[2])):clip.length-1;
+   return route.fulfill({status:range?206:200,contentType:'video/mp4',body:clip.subarray(start,end+1),
+    headers:{'accept-ranges':'bytes',...(range&&{'content-range':`bytes ${start}-${end}/${clip.length}`})}});
+  }
+  if(path==='/media/photo-fixture')return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"/>'});
+  if(path==='/posts'&&method==='POST'){
+   const {videoFileId,requestId,...data}=request.postDataJSON();
+   changes.push({videoFileId,images:data.images});
+   post={...data,id:'video-story',video,userId:user.id,author:user,likes:0,createdAt:'2026-12-12T00:00:00Z',editedAt:null};
+   json=post;
+  }else if(path==='/posts')json={items:post?[post]:[],nextCursor:null};
+  if(path==='/posts/video-story'){
+   if(method==='PATCH'){
+    const {videoFileId,...data}=request.postDataJSON();
+    changes.push({videoFileId,images:data.images});
+    post={...post,...data,video:videoFileId?video:undefined};
+   }
+   json=post;
+  }
+  return route.fulfill({json});
+ });
+ await page.goto(base);
+ await page.getByRole('button',{name:'写手记',exact:true}).click();
+ const editor=page.locator('.story-composer-modal');
+ const addVideo=editor.getByRole('button',{name:/添加视频/});
+ const photos=editor.locator('input[type=file][multiple]');
+ const videoInput=editor.locator('input[type=file][accept^="video/mp4"]');
+ await expect(addVideo).toBeVisible();
+ await expect(addVideo).toBeInViewport();
+ const photoFile={name:'trip.png',mimeType:'image/png',buffer:Buffer.from('fixture')};
+ await photos.setInputFiles(photoFile);
+ await expect(addVideo).toHaveCount(0);
+ await expect(videoInput).toBeDisabled();
+ await editor.getByRole('button',{name:'移除照片 1'}).click();
+ await videoInput.setInputFiles({name:'clip.mov',mimeType:'video/quicktime',buffer:clip});
+ await expect(editor.getByRole('alert')).toContainText('请选择 MP4 视频');
+ await videoInput.setInputFiles({name:'clip.mp4',mimeType:'video/mp4',buffer:clip});
+ await expect(editor.getByText('已添加视频')).toBeVisible();
+ await expect(photos).toBeDisabled();
+ await expect(editor.locator('.story-editor-video video')).toHaveAttribute('src',/^blob:/);
+ await editor.getByLabel('标题',{exact:true}).fill('火车窗外');
+ await editor.getByLabel('正文',{exact:true}).fill('一段旅途视频。');
+ await editor.getByRole('button',{name:/选择城市/}).click();
+ const cityPicker=page.getByRole('dialog',{name:'选择城市',exact:true});
+ await cityPicker.getByRole('button',{name:/巴黎/}).click();
+ await cityPicker.getByRole('button',{name:'确认选择'}).click();
+ await editor.getByRole('button',{name:'发布手记'}).click();
+ const story=page.getByRole('button',{name:'火车窗外',exact:true});
+ await expect(story).toHaveAccessibleDescription('含视频');
+ await story.click();
+ const reader=page.locator('.story-detail-modal');
+ const player=reader.locator('video');
+ await expect(player).toHaveAttribute('controls','');
+ await expect.poll(()=>player.evaluate(el=>el.videoWidth)).toBe(160);
+ assert.equal(await player.evaluate(el=>el.paused),true);
+ await player.evaluate(el=>{el.muted=true;return el.play();});
+ await expect.poll(()=>player.evaluate(el=>el.currentTime)).toBeGreaterThan(0);
+ await reader.getByRole('button',{name:'编辑手记',exact:true}).click();
+ await editor.getByRole('button',{name:'移除视频',exact:true}).click();
+ await photos.setInputFiles(photoFile);
+ await editor.getByRole('button',{name:'保存修改',exact:true}).click();
+ await expect(player).toHaveCount(0);
+ await expect(reader.locator('.story-photo-slide img')).toHaveAttribute('src',photo);
+ assert.deepEqual(changes,[{videoFileId:video.id,images:[]},{videoFileId:null,images:[photo]}]);
+ console.log('PASS story video publishing, playback, exclusive media and edit replacement');
+}finally{await browser.close();}

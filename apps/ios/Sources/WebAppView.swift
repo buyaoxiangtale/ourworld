@@ -21,6 +21,7 @@ import WebKit
         ZStack {
             if let endpoint {
                 WebAppSurface(endpoint: endpoint, failed: $failed, retry: retry)
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
                 if failed {
                     status(t("暂时无法连接 YoTrip", "Could not connect to YoTrip.")) {
                         Button(t("重试", "Retry")) { failed = false; retry += 1 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {storyNeedsTranslation, translateStory, TranslationError} from '@yotrip/contracts';
+import {storyNeedsTranslation, textNeedsTranslation, translateStory, translateText, TranslationError} from '@yotrip/contracts';
 
 test('new stories skip same-language translation before calling the provider', async () => {
   const signal = AbortSignal.timeout(1000);
@@ -55,6 +55,17 @@ test('long UTF-8 paragraphs fit the provider limit without losing characters or 
   assert.deepEqual(await translateStory(story, 'en', new AbortController().signal, false, translate), story);
   assert.ok(parts.length > 3);
   assert.ok(!parts.includes(story.title));
+});
+
+test('translation preserves spacing across chunk boundaries for each target script', async () => {
+  const signal=new AbortController().signal;
+  const source='我们去巴黎';
+  assert.equal(textNeedsTranslation(source,'zh-TW'),true);
+  assert.equal(textNeedsTranslation('👋','zh-TW'),false);
+  for(const [locale,word] of [['en','part'],['es','parte'],['fr','partie'],['de','Teil']]){
+    assert.equal(await translateText(source,locale,signal,async()=>word,6),`${word} ${word} ${word}`);
+  }
+  assert.equal(await translateText(source,'zh-TW',signal,async()=> '段',6),'段段段');
 });
 
 test('current and legacy demo journals show only the original or translated prose offline', async () => {

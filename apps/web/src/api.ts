@@ -70,7 +70,7 @@ export const send=<T=unknown>(path:string,body?:unknown,method='POST')=>api<T>(p
 export async function upload(file:File,purpose='public',signal?:AbortSignal){
  const form=new FormData();form.append('file',file);form.append('purpose',purpose);
  return api<{id:string;url:string}>('/uploads',{method:'POST',body:form,
-  signal:signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,AbortSignal.timeout(60_000)]):undefined});
+  signal:signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,AbortSignal.timeout(60_000)]):signal});
 }
 export async function signOut(){const token=getSession()?.refreshToken;setSession(null);if(token)await revoke(token);}
 export function connectRealtime(){

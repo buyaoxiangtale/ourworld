@@ -1,8 +1,11 @@
 import { detectAll } from 'tinyld/light';
 import type { Locale } from './index.js';
+import type { TranslationLocale } from './translation-locale.js';
 
 type StoryText = { title: string; body: string };
 const encoder = new TextEncoder();
+
+export type StoryTranslation = StoryText & {source: StoryText};
 
 export type TranslationIssue = 'network' | 'quota' | 'timeout' | 'service';
 export class TranslationError extends Error {
@@ -10,12 +13,15 @@ export class TranslationError extends Error {
   constructor(issue: TranslationIssue) { super(issue); this.issue = issue; }
 }
 
-export function textNeedsTranslation(source: string, locale: Locale) {
+export function textNeedsTranslation(source: string, locale: TranslationLocale) {
   const text = source.replace(/(?:https?:\/\/|www\.)\S+/gi, '')
     .replace(/[\p{Variation_Selector}\u20E3]/gu, '')
     .replace(/[^\p{L}\p{M}'’]+/gu, ' ').trim();
   const letters = text.replace(/[^\p{L}]/gu, '');
   if (!letters) return false;
+
+  // The detector identifies Chinese without distinguishing its writing systems.
+  if (locale === 'zh-TW') return true;
 
   if (locale === 'zh' && /^[\p{Script=Han}\p{Script=Latin}]+$/u.test(letters)) {
     const han = text.replace(/[^\p{Script=Han}]+/gu, ' ').trim();
@@ -35,11 +41,11 @@ export function textNeedsTranslation(source: string, locale: Locale) {
   return best?.lang !== locale || best.accuracy <= (next?.accuracy ?? 0) * 1.2;
 }
 
-export function storyNeedsTranslation(story: StoryText, locale: Locale) {
+export function storyNeedsTranslation(story: StoryText, locale: TranslationLocale) {
   return textNeedsTranslation(story.title + '\n' + story.body, locale);
 }
 
-function journalProse(body: string) {
+export function journalProse(body: string) {
   return body.replace(/\n\n(?:Demo journal · City photograph|演示手记 · 城市摄影): [^\r\n]+(?:\r?\nderivative work: [^\r\n]+)?$/u, '');
 }
 
@@ -61,10 +67,11 @@ function* chunks(line: string, maxBytes: number) {
   }
 }
 
-type TranslatePart = (text: string, locale: Locale, signal: AbortSignal) => Promise<string>;
+type TranslatePart = (text: string, locale: TranslationLocale, signal: AbortSignal) => Promise<string>;
 
-export async function translateText(text: string, locale: Locale, signal: AbortSignal, part: TranslatePart, maxBytes = 1999) {
+export async function translateText(text: string, locale: TranslationLocale, signal: AbortSignal, part: TranslatePart, maxBytes = 1999) {
   const output: string[] = [];
+  const spaceBetweenWords = locale !== 'zh' && locale !== 'zh-TW';
   for (const line of text.split(/(\r\n|[\r\n])/u)) {
     let previous = '';
     let previousChanged = false;
@@ -74,7 +81,7 @@ export async function translateText(text: string, locale: Locale, signal: AbortS
       const translated = /\p{L}/u.test(core) ? await part(core, locale, signal) : core;
       const offset = chunk.indexOf(core);
       const piece = chunk.slice(0, offset) + translated + chunk.slice(offset + core.length);
-      if (locale === 'en' && (previousChanged || translated !== core) && previous && !/\s$/u.test(previous) && /^\p{L}/u.test(piece)) output.push(' ');
+      if (spaceBetweenWords && (previousChanged || translated !== core) && previous && !/\s$/u.test(previous) && /^\p{L}/u.test(piece)) output.push(' ');
       output.push(piece);
       previous = piece;
       previousChanged = translated !== core;
@@ -83,7 +90,7 @@ export async function translateText(text: string, locale: Locale, signal: AbortS
   return output.join('');
 }
 
-export async function translateStory(story: StoryText, locale: Locale, signal: AbortSignal, seeded: boolean, part: TranslatePart): Promise<StoryText> {
+export async function translateStory(story: StoryText, locale: TranslationLocale, signal: AbortSignal, seeded: boolean, part: TranslatePart): Promise<StoryText> {
   if (!seeded && !storyNeedsTranslation(story, locale)) return { title: story.title, body: story.body };
   const body = seeded ? journalProse(story.body) : story.body;
   const title = await translateText(story.title, locale, signal, part);

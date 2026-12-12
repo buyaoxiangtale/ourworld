@@ -9,7 +9,8 @@ import { ApiError, assert, parse, passwordSchema, hashPassword, verifyPassword, 
 import { randomToken, config } from './config.js';
 import { redis, mediaUrl } from './infrastructure.js';
 import * as shapes from './shapes.js';
-import { translateCommentText } from './comment-translations.js';
+import { translateCommentText, translatePostText } from './on-demand-translations.js';
+import { TRANSLATION_LOCALES, type StoryTranslation } from '@yotrip/contracts';
 import { omitReviewBlocks } from './profile-layout.js';
 import type { PoolClient } from 'pg';
 import { decodeJwt } from 'jose';
@@ -21,8 +22,23 @@ const ids=z.array(text(100)).max(50);
 const url=z.string().max(2000).refine(x=>!x||/^https?:\/\//.test(x),'Use an HTTP(S) URL');
 const bioBackground=z.object({fileId:z.string().uuid(),opacity:z.number().int().min(0).max(100).default(DEFAULT_BIO_BACKGROUND_OPACITY)}).strict();
 const priceRange=z.object({min:z.number().min(0).max(1000000),max:z.number().min(0).max(1000000),currency:z.enum(['USD','CNY','EUR','GBP','JPY']),unit:z.enum(['hour','half-day','day','experience'])}).strict().refine(v=>v.max>=v.min,'The upper rate cannot be below the lower rate');
-const storyFields=z.object({cityId:text(100),title:text(160),body:text(15000),images:z.array(url).max(9)});
+const storyFields=z.object({cityId:text(100),title:text(160),body:text(15000),images:z.array(url).max(9),videoFileId:z.string().uuid().nullable().optional()});
+async function validateStoryMedia(c:PoolClient,userId:string,images:string[],videoFileId:string|null|undefined){
+ if(!videoFileId)return;
+ assert(images.length===0,400,'MIXED_STORY_MEDIA','A story can have photos or one video');
+ const video=await c.query("SELECT id FROM files WHERE id=$1 AND user_id=$2 AND purpose='story-video' AND mime='video/mp4'",[videoFileId,userId]);
+ assert(video.rowCount,400,'INVALID_FILE','Choose a video you uploaded for this story');
+}
 const commentFields=z.object({body:text(4000)});
+const translationFields=z.object({locale:z.enum(TRANSLATION_LOCALES)}).strict();
+async function translationResult<T>(translate:()=>Promise<T>):Promise<T>{
+ try{return await translate();}
+ catch(error){
+  if(!(error instanceof TranslationError))throw error;
+  const status=error.issue==='quota'?429:error.issue==='timeout'?504:503;
+  throw new ApiError(status,`TRANSLATION_${error.issue.toUpperCase()}`,'Translation is unavailable. Please try again.');
+ }
+}
 const visiblePost=(viewer:string)=>`NOT p.hidden AND p.deleted_at IS NULL AND u.active AND ${noBlock(viewer,'p.user_id')}`;
 const visibleComment=(viewer:string)=>`c.deleted_at IS NULL AND a.active AND ${noBlock(viewer,'c.user_id')}`;
 const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
@@ -34,6 +50,7 @@ function storyPost(r:Row):Post {
  const images:string[]=/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images;
  return {id:r.id,userId:r.user_id,author:shapes.user(r.author),cityId:r.city_id,title:r.title,body:r.body,
   images,imagePreviews:storyImagePreviews(images,config.publicBase),
+  ...(r.video_file_id&&{video:{id:r.video_file_id,url:mediaUrl(r.video_file_id,'story-video')}}),
   likes:r.likes,liked:r.liked,saved:r.saved,saves:r.saves,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
 }
 const commentReactions=(viewer:string)=>`
@@ -512,10 +529,11 @@ export class AppService {
  }
  async posts(actor:Row|undefined,q:Record<string,any>):Promise<{items:Post[];nextCursor:string|null}> {
   const terms=typeof q.q==='string'?q.q.slice(0,160).normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean):[];
-  const args:unknown[]=[typeof q.cityId==='string'?q.cityId:null,typeof q.userId==='string'?q.userId:null,typeof q.cursor==='string'?q.cursor:null,actor?.id||''];
+  const args:unknown[]=[typeof q.cityId==='string'?q.cityId:null,typeof q.userId==='string'?q.userId:null,
+   typeof q.cursor==='string'?q.cursor:null,actor?.id||'',typeof q.countryId==='string'?q.countryId:null];
   const joins=terms.length?'LEFT JOIN places city ON city.id=p.city_id LEFT JOIN places country ON country.id=city.parent_id':'';
   const filter=terms.length?`AND NOT EXISTS (
-    SELECT 1 FROM unnest($5::text[]) AS keywords(term)
+    SELECT 1 FROM unnest($6::text[]) AS keywords(term)
     WHERE strpos(lower(normalize(concat_ws(' ',p.title,u.name,
      city.name->>'zh',city.name->>'en',array_to_string(city.aliases,' '),city.country,
      country.name->>'zh',country.name->>'en',array_to_string(country.aliases,' ')),NFKC)),term)=0
@@ -524,6 +542,11 @@ export class AppService {
   const rows=await query(`SELECT ${postColumns('$4')} FROM posts p JOIN users u ON u.id=p.user_id ${joins}
    WHERE ${visiblePost('$4')} AND ($1::text IS NULL OR p.city_id=$1) AND ($2::text IS NULL OR p.user_id=$2)
    AND ($3::text IS NULL OR (p.created_at,p.id)<(SELECT created_at,id FROM posts WHERE id=$3))
+   AND ($5::text IS NULL OR p.city_id IN (
+    SELECT city.id FROM places city
+    JOIN places country ON country.id=$5 AND country.kind='country'
+    WHERE city.kind='city' AND (city.parent_id=country.id OR (city.parent_id IS NULL AND city.country=country.country))
+   ))
    ${filter} ORDER BY p.created_at DESC,p.id DESC LIMIT 21`,args);
   const page=rows.slice(0,20);
   return {items:page.map(storyPost),nextCursor:rows.length>20?page.at(-1)!.id:null};
@@ -554,8 +577,9 @@ export class AppService {
    const {id,created}=await reserveCreation(c,actor,'post',requestId,b);
    if(created){
     await this.validCities([b.cityId],c);
-    await c.query('INSERT INTO posts(id,user_id,city_id,title,body,images) VALUES($1,$2,$3,$4,$5,$6)',
-     [id,actor.id,b.cityId,b.title,b.body,JSON.stringify(b.images)]);
+    await validateStoryMedia(c,actor.id,b.images,b.videoFileId);
+    await c.query('INSERT INTO posts(id,user_id,city_id,title,body,images,video_file_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+     [id,actor.id,b.cityId,b.title,b.body,JSON.stringify(b.images),b.videoFileId??null]);
    }
    return this.post(actor,id,c);
   });
@@ -565,11 +589,16 @@ export class AppService {
   const b=parse(storyFields.extend({images}).partial().strict().refine(value=>Object.keys(value).length>0,'Provide a field to edit'),input);
   if(b.cityId)await this.validCities([b.cityId]);
   return transaction(async c=>{
-   const result=await c.query(`UPDATE posts SET city_id=COALESCE($3,city_id),title=COALESCE($4,title),
-    body=COALESCE($5,body),images=COALESCE($6,images),edited_at=now()
+   const {rows:[current]}=await c.query<{images:string[];video_file_id:string|null}>(`SELECT images,video_file_id FROM posts
+    WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND NOT hidden FOR UPDATE`,[id,actor.id]);
+   assert(current,404,'NOT_FOUND','Post not found');
+   const nextImages=b.images??current.images;
+   const nextVideo=b.videoFileId===undefined?current.video_file_id:b.videoFileId;
+   await validateStoryMedia(c,actor.id,nextImages,nextVideo);
+   await c.query(`UPDATE posts SET city_id=COALESCE($3,city_id),title=COALESCE($4,title),
+    body=COALESCE($5,body),images=$6,video_file_id=$7,edited_at=now()
     WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND NOT hidden`,
-    [id,actor.id,b.cityId,b.title,b.body,b.images===undefined?null:JSON.stringify(b.images)]);
-   assert(result.rowCount,404,'NOT_FOUND','Post not found');
+    [id,actor.id,b.cityId,b.title,b.body,JSON.stringify(nextImages),nextVideo]);
    return this.post(actor,id,c);
   });
  }
@@ -633,18 +662,20 @@ export class AppService {
    ...(before===undefined?{total:rows[0].total}:{}),...(repliesRequested?{repliesEnabled:true}:{})};
  }
  async translateComment(actor:Row|undefined,id:string,commentId:string,input:unknown):Promise<PostCommentTranslation> {
-  const {locale}=parse(z.object({locale:z.enum(['zh','en'])}).strict(),input);
+  const {locale}=parse(translationFields,input);
   const row=await one<{body:string}>(`SELECT c.body FROM comments c JOIN posts p ON p.id=c.post_id
    JOIN users u ON u.id=p.user_id JOIN users a ON a.id=c.user_id
    WHERE p.id=$1 AND c.id=$2 AND ${visiblePost('$3')} AND ${visibleComment('$3')}`,[id,commentId,actor?.id||'']);
   assert(row,404,'NOT_FOUND','Comment not found');
-  try {
-   return {source:row.body,body:await translateCommentText(commentId,row.body,locale)};
-  } catch (error) {
-   if (!(error instanceof TranslationError)) throw error;
-   const status=error.issue==='quota'?429:error.issue==='timeout'?504:503;
-   throw new ApiError(status,`TRANSLATION_${error.issue.toUpperCase()}`,'Translation is unavailable. Please try again.');
-  }
+  const body=await translationResult(()=>translateCommentText(commentId,row.body,locale));
+  return {source:row.body,body};
+ }
+ async translatePost(actor:Row|undefined,id:string,input:unknown):Promise<StoryTranslation>{
+  const {locale}=parse(translationFields,input);
+  const post=await this.post(actor,id);
+  const source={title:post.title,body:post.body};
+  const prepared=locale==='zh'||locale==='en'?post.translations?.[locale]:undefined;
+  return prepared?{source,...prepared}:translationResult(()=>translatePostText(id,source,locale));
  }
  async comment(actor:Row,id:string,input:unknown,parentId?:string):Promise<PostComment> {
   const b=parse(commentFields.extend({requestId:creationRequestId}),input);

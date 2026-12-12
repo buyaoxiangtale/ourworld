@@ -74,13 +74,16 @@ export function useKeyboardViewport(){
    const widthChanged=layoutWidth!==window.innerWidth;
    // Keep the resting size through the last frames of dismissal, even if
    // the browser blurs the input before expanding the visual viewport.
-   if(widthChanged||(!editing&&!formMode&&!root.hasAttribute('data-soft-keyboard'))){
+   const wasResizing=root.hasAttribute('data-keyboard-resizing');
+   if(widthChanged||(!editing&&!formMode&&!wasResizing)){
     restingHeight=height;
     layoutWidth=window.innerWidth;
    }
    const reduced=Math.max(restingHeight,window.innerHeight)-height>90;
    const keyboard=touch&&reduced&&!!(editing||root.hasAttribute('data-soft-keyboard'));
+   const resizing=touch&&height<restingHeight-1&&!!(editing||wasResizing)&&(!settled||keyboard);
    root.toggleAttribute('data-soft-keyboard',keyboard);
+   root.toggleAttribute('data-keyboard-resizing',resizing);
    if(touch&&field)formMode='overlay';
    else if(editing||widthChanged||(!keyboard&&(height>=restingHeight-2||settled)))formMode=undefined;
    if(settled&&!formMode&&!keyboard)restingHeight=height;
@@ -103,7 +106,7 @@ export function useKeyboardViewport(){
     keyboardOpenedInForm=false;
    }
    clearTimeout(settleTimer);
-   if(!field&&formMode&&!keyboard)settleTimer=window.setTimeout(()=>update(true),220);
+   if(!keyboard&&(resizing||(!field&&formMode)))settleTimer=window.setTimeout(()=>update(true),220);
   };
   const followViewport=()=>{
    if(!viewport||!navigator.maxTouchPoints)return;
@@ -123,12 +126,12 @@ export function useKeyboardViewport(){
   };
   const onInputFocus=(event:FocusEvent)=>{
    if(!(event.target instanceof HTMLElement))return;
-   if(isEditorField(event.target)){
+   if(isEditorField(event.target)||event.target.matches('input[type="search"]')){
     // On focusout, the next active field is resolved after the event.
     if(event.type==='focusin')update();
     else queueMicrotask(()=>update());
     followViewport();
-   }else if(event.target.matches('.message-composer textarea,.conversation-search input'))followViewport();
+   }else if(event.target.matches('.message-composer textarea'))followViewport();
   };
   const onEditorTap=(event:MouseEvent)=>{
    if(event.button!==0||event.defaultPrevented||!navigator.maxTouchPoints||!CSS.supports('-webkit-touch-callout','none'))return;
@@ -150,6 +153,7 @@ export function useKeyboardViewport(){
   document.addEventListener('mousedown',onEditorTap);
   return()=>{
    root.removeAttribute('data-soft-keyboard');
+   root.removeAttribute('data-keyboard-resizing');
    root.removeAttribute('data-profile-input');
    viewport?.removeEventListener('resize',onViewportChange);
    viewport?.removeEventListener('scroll',onViewportChange);

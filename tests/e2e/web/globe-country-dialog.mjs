@@ -72,12 +72,15 @@ try{
   check(countryAttempts===1,`${width}: slow country details reuse the pending request and clear the indicator when it finishes`);
   const close=dialog.getByRole('button',{name:'关闭',exact:true});
   const browse=dialog.getByRole('button',{name:'浏览城市',exact:true});
+  const nav=page.getByRole('navigation',{name:'主导航'});
   check(await dialog.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle==='none'),`${width}: opening by touch focuses the dialog without an outline`);
   check(await close.evaluate(el=>getComputedStyle(el).outlineStyle==='none'),`${width}: close button has no initial ring`);
-  await page.keyboard.press('Shift+Tab');
-  check(await browse.evaluate(el=>el===document.activeElement),`${width}: reverse Tab from dialog reaches the last action`);
   await page.keyboard.press('Tab');
-  check(await close.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle==='solid'&&getComputedStyle(el).outlineColor==='rgb(188, 185, 173)'),`${width}: Tab wraps to close with a neutral keyboard indicator`);
+  check(await close.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle==='solid'&&getComputedStyle(el).outlineColor==='rgb(188, 185, 173)'),`${width}: Tab reaches close with a neutral keyboard indicator`);
+  await page.keyboard.press('Tab');
+  check(await browse.evaluate(el=>el===document.activeElement),`${width}: Tab reaches the browse button`);
+  await page.keyboard.press('Tab');
+  check(await nav.getByRole('button',{name:'地球',exact:true}).evaluate(el=>el===document.activeElement),`${width}: Tab can move from the country dialog to the bottom navigation`);
   // Safari can deliver a compatibility click after pointerup has opened a sheet.
   // It has no corresponding pointerdown inside that newly mounted overlay.
   await page.locator('.modal-backdrop').dispatchEvent('click',{detail:1,bubbles:true});
@@ -105,6 +108,12 @@ try{
   await tap();dialog=page.getByRole('dialog',{name:'西班牙',exact:true});
   await dialog.getByText('西班牙的详情已加载。').waitFor();
   check(!await page.evaluate(()=>window.__countryLoaderMounted),`${width}: a fully prefetched country opens with details and no loading flash`);
+  const community=nav.getByRole('button',{name:'社区',exact:true});
+  await community.click();
+  await page.getByRole('heading',{name:'社区',exact:true}).waitFor();
+  check(await dialog.isHidden()&&await community.getAttribute('aria-current')==='page',`${width}: the country dialog leaves the Community tab available`);
+  await nav.getByRole('button',{name:'地球',exact:true}).click();
+  await dialog.waitFor();
   await dialog.getByRole('button',{name:'关闭',exact:true}).click();await dialog.waitFor({state:'hidden'});
   await frame.locator('body').evaluate((_,place)=>{window.__target=place;},lyon);
   await tap();await tap();

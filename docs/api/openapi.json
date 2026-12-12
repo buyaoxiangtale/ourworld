@@ -32,7 +32,37 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "service": {
+                      "const": "yotrip-api"
+                    },
+                    "storyVideoMaxBytes": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "translationLocales": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "zh",
+                          "en",
+                          "zh-TW",
+                          "es",
+                          "fr",
+                          "de"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "service",
+                    "storyVideoMaxBytes",
+                    "translationLocales"
+                  ]
                 }
               }
             }
@@ -3664,7 +3694,8 @@
                     "enum": [
                       "public",
                       "chat",
-                      "verification"
+                      "verification",
+                      "story-video"
                     ]
                   }
                 },
@@ -3830,6 +3861,14 @@
             }
           },
           {
+            "name": "countryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "userId",
             "in": "query",
             "required": false,
@@ -3931,8 +3970,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {}
+                  "$ref": "#/components/schemas/Post"
                 }
               }
             }
@@ -3987,7 +4025,16 @@
                     "type": "array",
                     "items": {
                       "type": "string"
-                    }
+                    },
+                    "maxItems": 9
+                  },
+                  "videoFileId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "ID of a story-video upload. Use null to remove the video. Videos and photos are mutually exclusive."
                   },
                   "requestId": {
                     "type": "string",
@@ -4097,8 +4144,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {}
+                  "$ref": "#/components/schemas/Post"
                 }
               }
             }
@@ -4157,6 +4203,14 @@
                       "type": "string"
                     },
                     "maxItems": 9
+                  },
+                  "videoFileId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "ID of a story-video upload. Use null to remove the video. Videos and photos are mutually exclusive."
                   }
                 },
                 "minProperties": 1,
@@ -4226,6 +4280,135 @@
           },
           "503": {
             "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/posts/{id}/translation": {
+      "post": {
+        "operationId": "POST_posts_id_translation",
+        "tags": [
+          "posts"
+        ],
+        "summary": "POST /posts/:id/translation",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "body": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "body"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "title",
+                    "body"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          },
+          "504": {
+            "description": "Translation timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "locale": {
+                    "enum": [
+                      "zh",
+                      "en",
+                      "zh-TW",
+                      "es",
+                      "fr",
+                      "de"
+                    ]
+                  }
+                },
+                "required": [
+                  "locale"
+                ],
+                "additionalProperties": false
+              }
+            }
           }
         }
       }
@@ -4932,7 +5115,11 @@
                   "locale": {
                     "enum": [
                       "zh",
-                      "en"
+                      "en",
+                      "zh-TW",
+                      "es",
+                      "fr",
+                      "de"
                     ]
                   }
                 },
@@ -7996,6 +8183,22 @@
             "items": {
               "type": "string"
             }
+          },
+          "video": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Opaque resource identifier"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "url"
+            ]
           },
           "likes": {
             "type": "integer",

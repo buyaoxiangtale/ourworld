@@ -38,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.viewinterop.AndroidView
@@ -99,6 +101,9 @@ class MainActivity:ComponentActivity(){
     val globePage=vm.tab==0 && vm.route in listOf("","city","country","people")
     val activity=LocalContext.current as? ComponentActivity
     val view=LocalView.current
+    val density=LocalDensity.current
+    val keyboardHeight=WindowInsets.ime.getBottom(density)
+    val layoutDirection=LocalLayoutDirection.current
     SideEffect {
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window,view).apply {
@@ -112,39 +117,54 @@ class MainActivity:ComponentActivity(){
         }
     }
     BackHandler(enabled=vm.route.isNotEmpty()){vm.back()}
-    Scaffold(modifier=Modifier.starlight(),containerColor=Color.Transparent,bottomBar={
-        if(vm.route!="conversation" && vm.route!="public")NavigationBar(containerColor=if(globePage)Night else Paper,tonalElevation=0.dp) {
-            listOf(0 to t("地球","Earth"),3 to t("社区","Community"),1 to t("聊天","Chat"),2 to t("我的","Profile")).forEach { (index,label) ->
-                NavigationBarItem(
-                    selected=vm.tab==index,
-                    onClick={vm.notice="";vm.tab=index;vm.route="";if(index==1){vm.newConversation=false;if(vm.requireLogin())vm.run{vm.refreshConversations()}};if(index==2)vm.ownProfile()},
-                    icon={BadgedBox(badge={if(index==1 && vm.newConversation)Badge()}){PlanetIcon(index,vm.tab==index)}},
-                    modifier=Modifier.semantics { contentDescription=label },
-                    colors=NavigationBarItemDefaults.colors(indicatorColor=Color.Transparent)
-                )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val frameHeight=constraints.maxHeight
+        var restingHeight by remember(constraints.maxWidth){mutableIntStateOf(frameHeight)}
+        SideEffect { if(keyboardHeight==0) restingHeight=frameHeight }
+        val frameResize=(restingHeight-frameHeight).coerceAtLeast(0)
+        Scaffold(modifier=Modifier.starlight(),containerColor=Color.Transparent,bottomBar={
+            if(vm.route!="conversation" && vm.route!="public")NavigationBar(
+                modifier=Modifier.offset { IntOffset(0,frameResize) },
+                containerColor=if(globePage)Night else Paper,tonalElevation=0.dp
+            ) {
+                listOf(0 to t("地球","Earth"),3 to t("社区","Community"),1 to t("聊天","Chat"),2 to t("我的","Profile")).forEach { (index,label) ->
+                    NavigationBarItem(
+                        selected=vm.tab==index,
+                        onClick={vm.notice="";vm.tab=index;vm.route="";if(index==1){vm.newConversation=false;if(vm.requireLogin())vm.run{vm.refreshConversations()}};if(index==2)vm.ownProfile()},
+                        icon={BadgedBox(badge={if(index==1 && vm.newConversation)Badge()}){PlanetIcon(index,vm.tab==index)}},
+                        modifier=Modifier.semantics { contentDescription=label },
+                        colors=NavigationBarItemDefaults.colors(indicatorColor=Color.Transparent)
+                    )
+                }
             }
-        }
-    }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            // One persistent globe across destinations; hidden surfaces are paused, never rebuilt.
-            Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(globePage)1f else 0f}){Explore(vm)}
-            when(vm.route){
-                "auth" -> Auth(vm)
-                "people" -> People(vm)
-                "public" -> PublicProfile(vm)
-                "conversation" -> ConversationView(vm)
-                "profile-gallery" -> NativeProfileCardEditor(vm,"gallery")
-                "profile-prompts" -> NativeProfileCardEditor(vm,"prompts")
-                "profile-cities" -> NativeServiceCities(vm)
-                "settings" -> Settings(vm)
-                "packages" -> PackageForm(vm)
-                "verification" -> VerificationForm(vm)
-                "posts" -> Community(vm)
-                else -> when(vm.tab){1->ConversationList(vm);2->OwnProfile(vm);3->Community(vm,global=true)}
+        }) { padding ->
+            val contentPadding=if(keyboardHeight>0) PaddingValues(
+                start=padding.calculateStartPadding(layoutDirection),
+                top=padding.calculateTopPadding(),
+                end=padding.calculateEndPadding(layoutDirection),
+                bottom=with(density){(keyboardHeight-frameResize).coerceAtLeast(0).toDp()}
+            ) else padding
+            Box(Modifier.fillMaxSize().padding(contentPadding)) {
+                // One persistent globe across destinations; hidden surfaces are paused, never rebuilt.
+                Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(globePage)1f else 0f}){Explore(vm)}
+                when(vm.route){
+                    "auth" -> Auth(vm)
+                    "people" -> People(vm)
+                    "public" -> PublicProfile(vm)
+                    "conversation" -> ConversationView(vm)
+                    "profile-gallery" -> NativeProfileCardEditor(vm,"gallery")
+                    "profile-prompts" -> NativeProfileCardEditor(vm,"prompts")
+                    "profile-cities" -> NativeServiceCities(vm)
+                    "settings" -> Settings(vm)
+                    "packages" -> PackageForm(vm)
+                    "verification" -> VerificationForm(vm)
+                    "posts" -> Community(vm)
+                    else -> when(vm.tab){1->ConversationList(vm);2->OwnProfile(vm);3->Community(vm,global=true)}
+                }
+                if(vm.busy && !globePage)EarthLoading(Modifier.align(Alignment.TopCenter))
+                if(vm.error.isNotEmpty())Box(Modifier.align(Alignment.TopCenter)){Status(vm.error,true){vm.error=""}}
+                if(vm.notice.isNotEmpty())Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)){Surface(shape=RoundedCornerShape(16.dp),color=OWVisual.surface){Text(vm.notice,color=OWVisual.ink,fontSize=14.sp,modifier=Modifier.padding(16.dp))}}
             }
-            if(vm.busy && !globePage)EarthLoading(Modifier.align(Alignment.TopCenter))
-            if(vm.error.isNotEmpty())Box(Modifier.align(Alignment.TopCenter)){Status(vm.error,true){vm.error=""}}
-            if(vm.notice.isNotEmpty())Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)){Surface(shape=RoundedCornerShape(16.dp),color=OWVisual.surface){Text(vm.notice,color=OWVisual.ink,fontSize=14.sp,modifier=Modifier.padding(16.dp))}}
         }
     }
     LaunchedEffect(vm.notice){val current=vm.notice;if(current.isNotEmpty()){delay(3200);if(vm.notice==current)vm.notice=""}}

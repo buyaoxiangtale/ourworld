@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {chromium,expect} from '@playwright/test';
-const browser=await chromium.launch({args:['--no-proxy-server','--disable-gpu']});
+import {chromium,expect,webkit} from '@playwright/test';
+const engine=process.env.YOTRIP_BROWSER==='webkit'?webkit:chromium;
+const browser=await engine.launch(engine===chromium?{args:['--no-proxy-server','--disable-gpu']}:{executablePath:process.env.YOTRIP_WEBKIT_BINARY});
 try {
  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  const user={id:'walking-author',name:'Robin',avatar:'',role:'user',verified:true,bio:'I draw bridges.',bioTranslations:{zh:'我喜欢画桥。',en:'I draw bridges.'},cityIds:[],tags:[]};
@@ -10,6 +11,14 @@ try {
  const reply={...comment,id:'first-reply',parentId:comment.id,body:'That was a wonderful walk.'};
  const extraComments=['你好👋','好看！','風景很美！','Nice! 👋✌️','景色がきれいです。','日本語','Très beau !','1️⃣ 👩‍👩‍👧‍👦 🇨🇳','Beautiful view!','Looks amazing!'].map((body,index)=>
    ({...comment,id:'comment-'+index,body}));
+ const languageOptions={
+  'zh-TW':{name:'繁体中文',title:'河畔',body:'沿著河畔散步。',comment:'我喜歡這裡的風景。'},
+  es:{name:'西班牙语',title:'Junto al río',body:'Un paseo junto al río.',comment:'Me gustó la vista.'},
+  fr:{name:'法语',title:'Au bord de la rivière',body:'Une promenade au bord de la rivière.',comment:'J’ai aimé la vue.'},
+  de:{name:'德语',title:'Am Flussufer',body:'Ein Spaziergang am Flussufer.',comment:'Mir hat die Aussicht gefallen.'},
+ };
+ let advertiseLocales=true;
+ const extendedRequests=[];
  let external=0, commentRequests=0, replyRequests=0;
  let commentTranslation='我很喜欢这里的风景。';
  const commentResponse=Promise.withResolvers();
@@ -23,8 +32,17 @@ try {
  });
  await ctx.route('**/api/v1/**',async r=>{
    const path=new URL(r.request().url()).pathname;
+   if(path.endsWith('/health'))return r.fulfill({json:{ok:true,...(advertiseLocales&&{translationLocales:['zh','en',...Object.keys(languageOptions)]})}});
    if(path.endsWith('/translation')){
     assert.equal(r.request().method(),'POST');
+    const {locale}=r.request().postDataJSON();
+    if(Object.hasOwn(languageOptions,locale)){
+     const copy=languageOptions[locale];
+     extendedRequests.push({locale,path});
+     if(path.endsWith(`/posts/${post.id}/translation`))return r.fulfill({json:{source:{title:post.title,body:post.body},title:copy.title,body:copy.body}});
+     assert.equal(path,`/api/v1/posts/${post.id}/comments/${comment.id}/translation`);
+     return r.fulfill({json:{source:comment.body,body:copy.comment}});
+    }
     if(path.endsWith(`/${extraComments[0].id}/translation`)){
      assert.deepEqual(r.request().postDataJSON(),{locale:'en'});
      return r.fulfill({json:{source:extraComments[0].body,body:'Hello 👋'}});
@@ -146,6 +164,50 @@ try {
  await expect(reader.locator('h2')).toHaveText(englishCopy.title);
  await expect(reader.locator('.story-body')).toHaveText(englishCopy.body);
  assert.equal(commentRequests,2);
+ await pg.evaluate(()=>localStorage.setItem('ourworld.locale','zh'));
+ await pg.reload();
+ const openSettings=async()=>{
+   await pg.getByRole('button',{name:'我的',exact:true}).click();
+   await pg.getByRole('button',{name:'设置',exact:true}).click();
+   return pg.getByRole('combobox',{name:'翻译语言',exact:true});
+ };
+ await (await openSettings()).selectOption('en');
+ await pg.getByRole('dialog',{name:'设置',exact:true}).getByRole('button',{name:'关闭'}).click();
+ await pg.getByRole('button',{name:'社区',exact:true}).click();
+ await pg.getByRole('button',{name:post.title,exact:true}).click();
+ await reader.locator('.story-detail-copy').getByRole('button',{name:'翻译成英语',exact:true}).click();
+ await expect(reader.locator('.story-body')).toHaveText(englishCopy.body);
+ await reader.getByRole('button',{name:'返回',exact:true}).click();
+ for(const [locale,copy] of Object.entries(languageOptions)){
+   const preference=await openSettings();
+   await expect(preference.locator('option')).toHaveText(['跟随界面语言','简体中文','英语','繁体中文','西班牙语','法语','德语']);
+   await preference.selectOption(locale);
+   await pg.getByRole('dialog',{name:'设置',exact:true}).getByRole('button',{name:'关闭'}).click();
+   await pg.getByRole('button',{name:'社区',exact:true}).click();
+   await pg.getByRole('button',{name:post.title,exact:true}).click();
+   const storyAction=reader.locator('.story-detail-copy .story-translation button');
+   await expect(reader.locator('.story-body')).toHaveText(post.body);
+   await expect(storyAction).toHaveText(`翻译成${copy.name}`);
+   await storyAction.click();
+   await expect(reader.locator('.story-body')).toHaveText(copy.body);
+   await expect(reader.locator('.story-body')).toHaveAttribute('lang',locale);
+   await storyAction.click();
+   await expect(reader.locator('.story-body')).toHaveText(post.body);
+   await storyAction.click();
+   await expect(reader.locator('.story-body')).toHaveText(copy.body);
+   await commentRow(comment.body).getByRole('button',{name:`翻译成${copy.name}`}).click();
+   await expect(commentRow(copy.comment)).toBeVisible();
+   await reader.getByRole('button',{name:'返回',exact:true}).click();
+ }
+ assert.deepEqual(extendedRequests.map(request=>request.locale),Object.keys(languageOptions).flatMap(locale=>[locale,locale]));
+ await pg.reload();
+ await expect(await openSettings()).toHaveValue('de');
+ await expect(pg.getByRole('group',{name:'界面语言'}).getByRole('button',{name:'简体中文'})).toHaveAttribute('aria-pressed','true');
+ advertiseLocales=false;
+ await pg.reload();
+ const fallback=await openSettings();
+ await expect(fallback).toHaveValue('interface');
+ await expect(fallback.locator('option')).toHaveText(['跟随界面语言','简体中文','英语']);
  assert.equal(external,0);
- console.log('PASS story, comment and reply translations respect the interface language and use the YoTrip API');
+ console.log('PASS story, comment and reply translations, saved language preference, legacy fallback and YoTrip API routing');
 } finally {await browser.close()}

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply, HTTPMethods } from 'fastify';
+import { STORY_VIDEO_MAX_BYTES, TRANSLATION_LOCALES } from '@yotrip/contracts';
 import { z } from 'zod';
 import { AppService } from './service.js';
 import {activityCounts,activityPage,readActivity} from './activity.js';
@@ -33,7 +34,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
    return handler(r,reply);
   }});
  };
- add('GET','/health','none',()=>({ok:true,service:'yotrip-api'}));
+ add('GET','/health','none',()=>({ok:true,service:'yotrip-api',storyVideoMaxBytes:STORY_VIDEO_MAX_BYTES,translationLocales:TRANSLATION_LOCALES}));
  add('GET','/ready','none',async()=>{
   const cancel=new AbortController();
   let timeout:NodeJS.Timeout|undefined;
@@ -108,13 +109,25 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/verification','user',r=>s.verification(actor(r)));
  add('POST','/verification','verified',r=>s.submitVerification(actor(r),body(r)),[10,3600]);
  add('POST','/uploads','verified',async r=>{const part=await r.file();assert(part,400,'FILE_REQUIRED','Choose a file');const bytes=await part.toBuffer();const purpose=(part.fields.purpose as any)?.value||'public';return uploadFile(actor(r),bytes,part.mimetype,purpose);},[60,3600]);
- const sendMedia=(file:Awaited<ReturnType<typeof readMedia>>,reply:FastifyReply)=>{reply.header('Content-Type',file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control',file.private?'private, no-store':file.preview?'public, max-age=86400':'public, max-age=3600');if(file.mime==='application/pdf')reply.header('Content-Disposition','attachment');return reply.send(file.body);};
- const media=async(r:Request,reply:FastifyReply)=>sendMedia(await readMedia(params(r).id,r.actor,qs(r)),reply);
+ const sendMedia=(file:Awaited<ReturnType<typeof readMedia>>,reply:FastifyReply)=>{
+  reply.type(file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control',file.private?'private, no-store':file.preview?'public, max-age=86400':'public, max-age=3600');
+  if(file.mime==='application/pdf')reply.header('Content-Disposition','attachment');
+  if(file.video){
+   reply.code(file.video.status).header('Accept-Ranges','bytes').header('Content-Length',file.video.length);
+   if(file.video.range)reply.header('Content-Range',file.video.range);
+  }
+  return reply.send(file.body);
+ };
+ const media=async(r:Request,reply:FastifyReply)=>sendMedia(await readMedia(params(r).id,r.actor,qs(r),r.headers.range),reply);
  add('GET','/media/:id','optional',media);
  add('GET','/uploads/:id','optional',media);
  add('GET','/posts','optional',r=>s.posts(r.actor,qs(r)));
  add('POST','/posts','verified',r=>s.createPost(actor(r),body(r)),[30,3600]);
  add('GET','/posts/:id','optional',r=>s.post(r.actor,params(r).id));
+ add('POST','/posts/:id/translation','optional',(r,reply)=>{
+  reply.header('Cache-Control','private, no-store');
+  return s.translatePost(r.actor,params(r).id,body(r));
+ },[20,60]);
  add('PATCH','/posts/:id','verified',r=>s.editPost(actor(r),params(r).id,body(r)));
  add('DELETE','/posts/:id','verified',r=>s.deletePost(actor(r),params(r).id));
  add('PUT','/posts/:id/like','verified',r=>s.like(actor(r),params(r).id,true));

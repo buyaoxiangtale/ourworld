@@ -1,4 +1,6 @@
 .pure-earth:has(.modal-backdrop:not([hidden])>.country-info-modal) > .home-search{visibility:hidden}
+.pure-earth>.modal-backdrop:has(>.country-info-modal){position:absolute;inset:0}
+.pure-earth>.modal-backdrop>.country-info-modal{max-height:100%}
 .country-cities-page[hidden],.city-detail-layer[hidden]{display:none}
 .country-info-modal .modal-body{min-height:0}
 .country-detail-heading,.city-details-page .place-detail-toolbar{display:flex;align-items:center;gap:12px}
@@ -42,12 +44,11 @@ body:has(.app-shell) .country-city-actions>.button{min-height:44px;gap:7px;justi
 .country-city-controls>.icon-button:disabled{background:var(--ow-surface);color:var(--ow-inkFaint);opacity:1}
 .country-city-controls span{font-size:14px;font-variant-numeric:tabular-nums}
 body:has(.app-shell) .country-city-controls p{font-size:12px;line-height:1.5;margin:4px 0 0;color:var(--ow-inkMuted)}
-.city-detail-layer{position:absolute;inset:0;z-index:60}
-.mobile-app:has(>.city-detail-layer:not([hidden]))>.bottom-nav{display:none}
+.city-detail-layer{position:absolute;inset:0 0 var(--nav-height);z-index:60}
 .city-detail-layer>.sheet-backdrop{position:absolute;inset:0;padding:0;background:var(--ow-bg);backdrop-filter:none}
 body:has(.app-shell) .city-detail-layer .city-details-page{height:100%;max-height:100%;min-height:0;max-width:none;border-radius:0;box-shadow:none;background:var(--ow-bg)}
 .city-details-page>.sheet-handle{display:none}
-.city-details-page>.sheet-body{display:flex;flex:1;min-height:0;overflow:hidden;padding:calc(14px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}
+.city-details-page>.sheet-body{display:flex;flex:1;min-height:0;overflow:hidden;padding:calc(14px + env(safe-area-inset-top,0px)) 20px 24px}
 .city-details-page .place-details{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
 .city-details-page .place-detail-content{flex:1;min-height:0;overflow-y:auto}
 .city-details-page .city-actions{flex:none;margin-top:12px}
@@ -56,7 +57,7 @@ body:has(.app-shell) .city-detail-layer .city-details-page{height:100%;max-heigh
 .city-details-page .place-detail-cover{height:clamp(240px,42dvh,480px)}
 .city-details-page .place-detail-description>p{font-size:15px;line-height:1.85;color:var(--ow-inkMuted)}
 @media (max-width:800px){
-  .compact-city-details>.sheet-body{padding-block-end:calc(14px + env(safe-area-inset-bottom,0px))}
+  .compact-city-details>.sheet-body{padding-block-end:14px}
   .compact-city-details .place-detail-content{display:flex;flex-direction:column}
   .compact-city-details .place-detail-toolbar{margin-bottom:8px}
   .compact-city-details .place-detail-cover{flex:none;height:clamp(84px,23dvh,184px);margin-bottom:12px}
@@ -164,18 +165,34 @@ body:has(.app-shell) .explore-search-sheet .search-sheet-input > input:focus {
 
 @media (max-width: 800px) {
   html:has(body > .explore-search-layer) {
+    --search-page-height: max(100dvh, var(--app-resting-height, 100dvh));
     overflow: hidden;
     overscroll-behavior: none;
   }
-  body:has(> .explore-search-layer) .mobile-app {
-    height: 100dvh;
+  /* WebKit also samples the page background beyond the visible search content. */
+  html:has(body > .explore-search-layer),
+  html:has(body > .explore-search-layer) > body {
+    background-color: var(--ow-raised);
+  }
+  html:has(body > .explore-search-layer) > body {
+    min-height: var(--search-page-height);
+  }
+  body:has(> .explore-search-layer) .app-shell {
+    --nav-container-top: 0px;
+    top: 0;
+    height: var(--search-page-height);
   }
   .explore-search-layer {
-    inset: 0;
-    height: auto;
+    /* Paint into the document when the browser shortens its fixed-position viewport. */
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--search-page-height, 100dvh);
   }
   .explore-search-layer > .sheet-backdrop {
     background: transparent;
+  }
+  :root[data-keyboard-resizing] .explore-search-layer > .sheet-backdrop {
+    background: var(--ow-raised);
   }
   .explore-search-layer > .sheet-backdrop:has(> .explore-search-sheet[data-slide-exiting]) {
     overflow: clip;
@@ -191,7 +208,7 @@ body:has(.app-shell) .explore-search-sheet .search-sheet-input > input:focus {
   }
   .explore-search-sheet .explore-search-results {
     /* Keep results painted behind translucent system controls, with room to scroll clear of them. */
-    --search-keyboard-inset: max(0px, calc(100dvh - var(--search-nav-inset) - var(--search-viewport-top, 0px) - var(--search-viewport-height, 100dvh)));
+    --search-keyboard-inset: max(0px, calc(var(--search-page-height, 100dvh) - var(--search-nav-inset) - var(--search-viewport-top, 0px) - var(--search-viewport-height, 100dvh)));
     padding-block-end: var(--search-keyboard-inset);
     scroll-padding-block-end: var(--search-keyboard-inset);
   }

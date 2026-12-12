@@ -53,6 +53,15 @@ try{
   const openCountry=async()=>{await chooseOnGlobe(country);await page.getByRole('dialog',{name:'法国',exact:true}).waitFor();};
   const cards=()=>page.getByRole('dialog',{name:'浏览城市',exact:true});
   const activeCard=()=>cards().locator('.country-city-card.is-active');
+  const nav=page.getByRole('navigation',{name:'主导航'});
+  const navigationBelow=async dialog=>{
+   const panel=await dialog.boundingBox(),bar=await nav.boundingBox();
+   return !!panel&&!!bar&&panel.y+panel.height<=bar.y+1&&await nav.getByRole('button').evaluateAll(buttons=>
+    buttons.length===4&&buttons.every(button=>{
+     const {x,y,width,height}=button.getBoundingClientRect();
+     return button.contains(document.elementFromPoint(x+width/2,y+height/2));
+    }));
+  };
   const position=async index=>page.waitForFunction(value=>{
    const track=document.querySelector('.country-city-track'),card=track?.children[value-1];if(!track||!card)return false;
    const bounds=track.getBoundingClientRect(),city=card.getBoundingClientRect();
@@ -61,6 +70,7 @@ try{
   const closeCards=async()=>{await cards().getByRole('button',{name:'返回国家信息',exact:true}).click();await page.locator('.country-cities-page').waitFor({state:'hidden'});await page.getByRole('dialog',{name:'法国',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();};
   await openCountry();const modal=page.getByRole('dialog',{name:'法国',exact:true}),modalBox=await modal.boundingBox();
   check(await modal.evaluate(el=>el.classList.contains('modal'))&&modalBox.y>0,`${width}: country information is a centered modal`);
+  check(await navigationBelow(modal),`${width}: the country dialog leaves all four bottom tabs accessible`);
   check(await page.locator('.home-search').isHidden(),`${width}: the home search outline is hidden behind country information`);
   check(await modal.locator('.modal-footer').getByRole('button').count()===1,`${width}: country information has one footer action`);
   check(await modal.getByRole('button',{name:'切换语言'}).count()===0,`${width}: country information uses the interface language`);
@@ -69,6 +79,7 @@ try{
   check(await modal.locator('.place-detail-description>p').count()===2&&await modal.locator('.place-result').count()===0,`${width}: modal shows country paragraphs without a city list`);
   check(cityRequests===0,`${width}: cities load only after entering the browser`);
   await modal.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().waitFor();await cards().locator('.country-city-card').first().waitFor();
+  check(await navigationBelow(cards())&&await cards().getAttribute('aria-modal')==='false',`${width}: the city browser stays above the usable bottom tabs`);
   check(await cards().locator('.country-city-card').count()===3,`${width}: cities are displayed as cards`);
   check(await cards().getByRole('button',{name:'上一座城市',exact:true}).isDisabled(),`${width}: previous control is disabled at the beginning`);
   check(await frame.locator('body').evaluate(()=>window.__commands.filter(command=>command.event==='setActive').at(-1)?.data.active===false),`${width}: globe is paused behind the country browser`);
@@ -101,14 +112,13 @@ try{
   });
   await activeCard().getByRole('button',{name:'城市手记',exact:true}).click();
   await storiesRequest;
-  const stories=page.locator('.stories-page');
-  const heading=stories.getByRole('heading',{name:'城市手记',exact:true});
-  check(await heading.isVisible(),`${width}: stories use the shared title and load for the active city`);
-  const location=stories.locator('.story-location');
-  const headingBox=await heading.boundingBox(),locationBox=await location.boundingBox();
-  check(await location.textContent()==='里昂'&&await location.locator('svg.lucide-map-pin').isVisible()&&locationBox.y>=headingBox.y+headingBox.height,
-   `${width}: the active city and its location pin appear below the title`);
-  await stories.getByRole('button',{name:'返回',exact:true}).click();await position(2);
+  const stories=page.locator('.community-feed');
+  const communityTab=page.getByRole('button',{name:'社区',exact:true});
+  const earthTab=page.getByRole('button',{name:'地球',exact:true});
+  await stories.getByRole('heading',{name:'社区',exact:true}).waitFor();
+  check(await communityTab.getAttribute('aria-current')==='page',`${width}: city stories open the Community tab`);
+  check(await stories.getByRole('button',{name:'筛选地点：里昂',exact:true}).isVisible(),`${width}: Community starts with the active city selected`);
+  await earthTab.click();await position(2);
   await tools.getByRole('button',{name:'取消收藏',pressed:true}).click();
   await tools.getByRole('button',{name:'收藏城市',pressed:false}).waitFor();
   check(!savedIds.has('city-lyon')&&savedIds.has('city-paris'),`${width}: removing one favorite leaves the current card and other favorites intact`);
@@ -127,7 +137,7 @@ try{
   check(await city.getByRole('button',{name:'切换语言'}).count()===0,`${width}: city information uses the interface language`);
   await page.screenshot({path:resolve(out,`city-details-${width}.png`),animations:'disabled'});
   const cityBounds=await city.boundingBox(),appBounds=await page.locator('.mobile-app').boundingBox();
-  check(Math.abs(cityBounds.y-appBounds.y)<3&&cityBounds.height>=appBounds.height-4,`${width}: city details fill the complete app viewport`);
+  check(Math.abs(cityBounds.y-appBounds.y)<3&&await navigationBelow(city),`${width}: city details fill the area above the usable bottom tabs`);
   check(await city.evaluate(el=>el.closest('.city-detail-layer').parentElement.classList.contains('mobile-app')),`${width}: city details are outside the carousel clipping container`);
   if(width===390){
    const description=city.locator('.place-detail-description');
@@ -144,7 +154,22 @@ try{
    await description.evaluate(el=>{el.scrollTop=el.scrollHeight;});
    assert.deepEqual(await city.locator('.city-actions').boundingBox(),actions,`${width}: scrolling the description leaves actions in place`);
   }
-  check(await page.locator('.bottom-nav').isHidden(),`${width}: city details use the navigation area too`);
+  await communityTab.click();
+  await city.waitFor({state:'hidden'});
+  check(await city.isHidden()&&await communityTab.getAttribute('aria-current')==='page',`${width}: the bottom tabs switch sections while city details are open`);
+  await earthTab.click();
+  await city.waitFor();
+  const detailStoriesRequest=page.waitForRequest(request=>{
+   const url=new URL(request.url());
+   return url.pathname==='/api/v1/posts'&&url.searchParams.get('cityId')==='city-lyon';
+  });
+  await city.getByRole('button',{name:'城市手记',exact:true}).click();
+  await detailStoriesRequest;
+  await stories.getByRole('button',{name:'筛选地点：里昂',exact:true}).waitFor();
+  check(await communityTab.getAttribute('aria-current')==='page'&&await city.isHidden(),
+   `${width}: city details open the same filtered Community tab`);
+  await earthTab.click();
+  await city.waitFor();
   await city.getByRole('button',{name:'返回地球',exact:true}).click();await city.waitFor({state:'hidden'});
   check(await page.locator('.bottom-nav').isVisible(),`${width}: returning from full-screen details restores navigation`);
   await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await position(1);

@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
-import { TranslationError, type Locale, type TranslationIssue } from '@yotrip/contracts';
+import { TranslationError, type TranslationLocale, type TranslationIssue } from '@yotrip/contracts';
 import { config } from './config.js';
 
 const service = 'mps';
@@ -31,7 +31,7 @@ function providerError(code: string) {
   return new MpsError(code);
 }
 
-export async function translateMpsChunk(text: string, target: Locale, parentSignal: AbortSignal): Promise<string> {
+export async function translateMpsChunk(text: string, target: TranslationLocale, parentSignal: AbortSignal): Promise<string> {
   if (!mpsConfigured()) throw new MpsError('MPS_NOT_CONFIGURED', 'service', 3600);
   const {secretId, secretKey} = config.mps;
   const body = JSON.stringify({SourceText:text, Source:'auto', Target:target});
@@ -61,13 +61,15 @@ export async function translateMpsChunk(text: string, target: Locale, parentSign
   if (!response.ok) throw new MpsError(`HTTP_${response.status}`);
   const payload = await response.json().catch(() => {
     throw new TranslationError(signal.aborted ? 'timeout' : 'service');
-  }) as {Response?: {Error?: {Code?: unknown}; Source?: string; TargetText?: unknown}};
+  }) as {Response?: {Error?: {Code?: unknown}; Source?: string; Target?: string; TargetText?: unknown}};
   const result = payload?.Response;
   if (result?.Error) {
     const code = result.Error.Code;
     throw providerError(typeof code === 'string' && /^[\w.]{1,100}$/.test(code) ? code : 'INVALID_RESPONSE');
   }
-  if (result?.Source === target || (target === 'zh' && result?.Source === 'zh-TW')) return text;
+  if (result?.Target && result.Target !== target) throw new MpsError('INVALID_RESPONSE');
+  if (target !== 'zh-TW' && (result?.Source === target || (target === 'zh' && result?.Source === 'zh-TW'))) return text;
+  if (target === 'zh-TW' && result?.Source === target && !result.TargetText) return text;
   if (typeof result?.TargetText !== 'string' || !result.TargetText.trim()) throw new MpsError('INVALID_RESPONSE');
   return result.TargetText.trim();
 }

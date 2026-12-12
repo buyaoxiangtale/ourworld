@@ -6,14 +6,17 @@ import {PuzzlePhotoViewer,usePuzzlePhotoPreview} from './PuzzlePhotoViewer';
 import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, Compass, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trash2, Trophy, UserRound, Wallet } from 'lucide-react';
-import { type Conversation, type Page, type Place, type Post, type ProfileFootprints, type ProfileLayout, type ProfileStoryStats, type ServicePackage, type User } from '@yotrip/contracts';
+import type { Conversation, Page, Place, Post, ProfileFootprints, ProfileLayout, ProfileStoryStats, ServicePackage, User } from '@yotrip/contracts';
+import { isTranslationLocale } from '@yotrip/contracts/translation-locale';
 import { api, getSession, send, upload } from '../../api';
-import { countryName, unitLabels } from '../../i18n';
+import { countryName, translationNames, unitLabels } from '../../i18n';
 import { useApp } from '../../context';
 import type { CityDestination } from '../explore/Explore';
 import { errorMessage, useLoad, useRealtime } from '../../hooks';
 import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
-import { ProfileStoryReader, ReportDialog, Stories, StoryComposer } from '../stories/Stories';
+import { ReportDialog } from '../moderation/ReportDialog';
+import { ProfileStoryReader, Stories } from '../stories/Stories';
+import { StoryComposer } from '../stories/StoryComposer';
 import {ProfileCardsEditor} from './ProfileCardsEditor';
 import {EducationDialog,ServiceCitiesPage,educationText} from './ProfileItems';
 import {CityPicker} from '../explore/CityPicker';
@@ -36,7 +39,7 @@ export interface ProfileResource {user:User;layout:ProfileLayout|null;photoPrevi
 const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
- const {t,locale,setLocale,user}=useApp();
+ const {t,locale,setLocale,translation,user}=useApp();
  const languageLabel=useId();
  const [emailAction,setEmailAction]=useState<AccountEmailAction|null>(null);
  const [creditsView,setCreditsView]=useState<'index'|'earth'|'photos'|null>(null);
@@ -78,6 +81,16 @@ function ProfileSettings({onClose}:{onClose:()=>void}){
       </button>
      </div>
     </div>
+    <label className="settings-language">
+     <span>{t('翻译语言','Translation language')}</span>
+     <select value={translation.preference} onChange={event=>{
+      const value=event.target.value;
+      if(value==='interface'||isTranslationLocale(value))translation.setPreference(value);
+     }}>
+      <option value="interface">{t('跟随界面语言','Match interface language')}</option>
+      {translation.available.map(target=><option key={target} value={target}>{target==='zh'?t('简体中文','Simplified Chinese'):t(...translationNames[target])}</option>)}
+     </select>
+    </label>
     <button ref={creditsEntry} type="button" className="profile-settings-row" aria-haspopup="dialog" onClick={()=>setCreditsView('index')}>
      <span className="profile-settings-row-icon"><BookOpen size={19} aria-hidden="true"/></span>
      <span className="profile-settings-row-title">{creditsTitle}</span>
@@ -215,19 +228,19 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
    {canOfferServices&&<button type="button" aria-haspopup="dialog" onClick={event=>openPackages(event.currentTarget)}><span><LayoutGrid size={19}/>{t('我的服务套餐','My experiences')}</span><ArrowRight size={17}/></button>}<button onClick={()=>setSaved(true)}><span><Bookmark size={19}/>{t('收藏的城市','Saved cities')}</span><ArrowRight size={17}/></button><SignOutButton row/></div></>}
   </div>
   {active&&puzzle&&<PuzzlePhotoViewer album={puzzle.album} initialIndex={puzzle.index} onClose={closePuzzle}/>}
-  {myStories==='compose'?<StoryComposer onClose={closeMyStories} onDone={()=>{
+  {myStories==='compose'?<StoryComposer active={active} onClose={closeMyStories} onDone={()=>{
    myStoriesTrigger.current=journalButton.current;
    closeMyStories();
-  }}/>:myStories&&<ProfileStories userId={user.id} city={journalCity} savedJournal={myStories==='saved'}
+  }}/>:myStories&&<ProfileStories active={active} userId={user.id} city={journalCity} savedJournal={myStories==='saved'}
    initialStory={typeof myStories==='object'?myStories:undefined} onClose={closeMyStories}/>}
   {bioEditor&&resource.data&&<BiographyEditor initialUser={resource.data.user} onClose={()=>setBioEditor(false)} onDone={resource.reload}/>} {profileField&&(canOfferServices||profileField==='name'||profileField==='signature'||profileField==='gender'||profileField==='age')&&<BasicProfileEditor key={profileField} field={profileField} user={resource.data?.user??user}
    onClose={()=>setProfileField(null)} onSaved={()=>{setProfileField(null);resource.reload();}}/>}
   {guide&&<GuideVerificationDialog user={resource.data?.user??user}
    onClose={()=>setGuide(false)} onSubmitted={resource.reload}/>}
   {cardEditor&&<ProfileCardsEditor photoWallEditTarget={cardEditor.target} footprints={resource.data?.footprints} onClose={closeEditor} onPublished={resource.reload}/>}
-  {cityPicker&&<ServiceCitiesPage initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>}
+  {cityPicker&&<ServiceCitiesPage active={active} initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>}
   {canOfferServices&&packages&&<PackagesDialog onClose={closePackages} onChanged={resource.reload}/>}
-  {footprintTrigger&&<CityPicker initialCityIds={resource.data?.footprints?.manualCityIds??[]}
+  {footprintTrigger&&<CityPicker active={active} initialCityIds={resource.data?.footprints?.manualCityIds??[]}
    title={t('管理足迹城市','Manage footprint cities')}
    description={t('补录去过的城市。保存后会在个人主页公开展示。','Add cities you’ve visited. They’ll appear on your public profile when you save.')}
    onClose={closeFootprintCities} onConfirm={async cityIds=>{
@@ -245,12 +258,12 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
  </section>;
 }
 
-function ProfileStories({userId,city,initialStory,savedJournal,onClose}:{userId:string;city?:Place;initialStory?:Post;savedJournal:boolean;onClose:()=>void}){
+function ProfileStories({active,userId,city,initialStory,savedJournal,onClose}:{active:boolean;userId:string;city?:Place;initialStory?:Post;savedJournal:boolean;onClose:()=>void}){
  const {t,locale}=useApp();
- const focus=useDialogFocus(onClose);
+ const focus=useDialogFocus(onClose,active);
  return <section ref={focus} className="full-overlay profile-stories" role="dialog" aria-modal="true"
   aria-label={city?t(`${city.name[locale]}的手记`,`Stories in ${city.name[locale]}`):savedJournal?t('我收藏的手记','My saved stories'):t('我发布的手记','My published stories')}>
-  <Stories userId={savedJournal?undefined:userId} profileCity={city} savedJournal={savedJournal} initialStory={initialStory} onClose={onClose}/>
+  <Stories active={active} userId={savedJournal?undefined:userId} profileCity={city} savedJournal={savedJournal} initialStory={initialStory} onClose={onClose}/>
  </section>;
 }
 

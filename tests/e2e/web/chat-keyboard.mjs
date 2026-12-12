@@ -13,6 +13,13 @@ const groupMessage={id:'group-message',conversationId:group.id,sequence:1,sender
  clientMessageId:'group-message',type:'text',body:group.lastMessage,createdAt:group.updatedAt};
 const groupHistory=Array.from({length:40},(_,i)=>({...groupMessage,id:'group-'+i,clientMessageId:'group-'+i,sequence:i+1}));
 const newGroupMessage={...groupMessage,id:'group-new',clientMessageId:'group-new',sequence:41};
+const activityImage='/api/v1/media/00000000-0000-4000-8000-000000000001';
+const fallbackImage='/api/v1/media/00000000-0000-4000-8000-000000000002';
+const activities=[['有照片的手记',activityImage],['需要原图的手记',fallbackImage],['只有文字的手记']].map(([title,image],index)=>({
+ id:String(index+1),kind:'like',actor:peer,createdAt:item.updatedAt,unread:false,post:{id:`story-${index}`,title,image},
+ comment:{id:`comment-${index}`,body:'好！'},
+}));
+const replyActivity={...activities[0],id:'4',kind:'comment',comment:{id:'reply',parentId:'parent',body:'fine'}};
 
 try{
  for(const width of [320,390,1280]){
@@ -35,7 +42,7 @@ try{
     visualViewport.dispatchEvent(new Event(event));
    };
   },{user:viewer,mobile});
-  const history=[];
+  const history=[],imageRequests=[];
   let blockedByMe=false;
   let listedGroup=group;
   let listedDirect=item;
@@ -47,9 +54,16 @@ try{
   await context.routeWebSocket('**/api/v1/ws**',ws=>ws.close());
   await context.route('**/globe/**',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}));
   await context.route('**/api/v1/**',async r=>{
-   const path=new URL(r.request().url()).pathname;
+   const {pathname:path,searchParams}=new URL(r.request().url());
+   if(path===activityImage||path===fallbackImage){
+    const preview=searchParams.get('preview');
+    imageRequests.push({path,preview});
+    if(path===fallbackImage&&preview)return r.fulfill({status:404});
+    return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"/>'});
+   }
    let json={items:[]};
    if(path.endsWith('/me'))json=viewer;
+   if(path.endsWith('/activity'))json={items:[...activities,replyActivity],nextCursor:null};
    if(path.endsWith('/conversations')){
     const params=new URL(r.request().url()).searchParams;
     assert.equal(params.has('includeRemoved'),false,'search uses the visible list endpoint on every page');
@@ -98,6 +112,7 @@ try{
   await page.goto(base);
   const search=page.getByRole('searchbox',{name:'搜索联系人或群聊'});
   const openSearch=page.getByRole('button',{name:'搜索会话',exact:true});
+  const nav=page.locator('.bottom-nav');
   await expect(page.locator('.conversation-row')).toHaveCount(1);
   await expect(search).toHaveCount(0);
   if(mobile)await openSearch.tap();else await openSearch.click();
@@ -110,10 +125,12 @@ try{
   await expect(search).toHaveCSS('outline-style','none');
   await expect(search).toHaveCSS('border-top-width','0px');
   assert.notEqual(await searchBorder(),restingSearchBorder,'the search container shows the single focus border');
+  const restingNav=await nav.boundingBox();
   if(mobile){
    const before=(await search.boundingBox()).y;
    await page.evaluate(()=>window.setKeyboardViewport(404,0,'resize'));
-   await expect(page.locator('.bottom-nav')).toBeHidden();
+   await expect(nav).toBeVisible();
+   assert.deepEqual(await nav.boundingBox(),restingNav);
    assert.equal((await search.boundingBox()).y,before,'the search bar stays in place when the keyboard opens');
   }
   await search.dispatchEvent('compositionstart');
@@ -130,7 +147,12 @@ try{
   await expect(page.locator('.conversation-row')).toHaveText(/YoTrip 测试群聊/);
   await search.press('Enter');
   await expect(search).not.toBeFocused();
+  if(mobile){
+   await page.evaluate(()=>window.setKeyboardViewport(805,0,'resize'));
+   assert.deepEqual(await nav.boundingBox(),restingNav,'bottom navigation does not move during keyboard dismissal');
+  }
   await page.evaluate(()=>window.setKeyboardViewport(844,0,'resize'));
+  assert.deepEqual(await nav.boundingBox(),restingNav);
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await expect(search).toHaveCount(0);
   await expect(openSearch).toBeFocused();
@@ -139,11 +161,33 @@ try{
   await search.press('Escape');
   await expect(page.locator('.message-categories')).toBeVisible();
   await page.getByRole('button',{name:'赞和收藏',exact:true}).click();
-  await expect(page.getByRole('region',{name:'赞和收藏',exact:true})).toBeVisible();
+  const reactions=page.getByRole('region',{name:'赞和收藏',exact:true});
+  const activityRow=title=>reactions.locator('.message-activity-action').filter({hasText:title});
+  const cover=activityRow('有照片的手记').locator('img.cover');
+  await expect(cover).toHaveAttribute('src',/\?preview=cover$/);
+  await expect.poll(()=>cover.evaluate(img=>img.naturalWidth)).toBe(48);
+  assert.ok(!imageRequests.some(request=>request.path===activityImage&&!request.preview),'a successful preview avoids loading the original');
+  const originalCover=activityRow('需要原图的手记').locator('img.cover');
+  await expect(originalCover).toHaveAttribute('src',fallbackImage);
+  await expect.poll(()=>originalCover.evaluate(img=>img.naturalWidth)).toBe(48);
+  await expect(activityRow('只有文字的手记').locator('.lucide-chevron-right')).toBeVisible();
   await openSearch.click();
   await expect(search).toBeFocused();
   await search.press('Escape');
   await expect(page.getByRole('region',{name:'赞和收藏',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'返回会话',exact:true}).click();
+  await page.getByRole('button',{name:'互动评论',exact:true}).click();
+  const replyRow=page.getByRole('region',{name:'互动评论',exact:true}).locator('.message-activity-action').filter({hasText:'fine'});
+  const replyPreview=replyRow.getByText('fine',{exact:true});
+  await expect(replyRow).toContainText('回复了你的评论');
+  assert.ok(await replyPreview.evaluate(el=>{
+   const copy=el.closest('.message-activity-copy');
+   for(let node=el;node!==copy;node=node.parentElement){
+    if(getComputedStyle(node).backgroundColor!=='rgba(0, 0, 0, 0)')return false;
+   }
+   return el.getBoundingClientRect().left===copy.getBoundingClientRect().left;
+  }),'short replies align with the notification text without a background box');
+  await expect.poll(()=>replyRow.locator('img.cover').evaluate(img=>img.naturalWidth)).toBe(48);
   await page.getByRole('button',{name:'返回会话',exact:true}).click();
   const messageMore=page.getByRole('button',{name:'更多操作',exact:true});
   const messageActions=page.getByRole('group',{name:'消息操作',exact:true});

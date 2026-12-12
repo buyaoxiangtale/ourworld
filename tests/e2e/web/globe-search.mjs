@@ -20,13 +20,13 @@ const desktopCities=Array.from({length:13},(_,index)=>({
 }));
 const requests=[];
 try{
- const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'});
  await context.addInitScript(()=>{
   localStorage.setItem('ourworld.locale','zh');
   // Older iOS WebKit has no way to combine signals with AbortSignal.any().
   Object.defineProperty(AbortSignal,'any',{value:undefined});
   const viewport=new EventTarget();
-  Object.assign(viewport,{height:innerHeight,offsetTop:0});
+  Object.assign(viewport,{height:innerHeight,offsetTop:0,scale:1});
   Object.defineProperty(window,'visualViewport',{value:viewport});
   window.setSearchViewport=(height,offsetTop,event)=>{
    Object.assign(viewport,{height,offsetTop});
@@ -84,7 +84,9 @@ try{
  const rows=search.locator('.place-result strong');
  const close=()=>search.getByRole('button',{name:'关闭',exact:true}).click();
  const homepage=()=>page.locator('.mobile-app').boundingBox();
+ const pageBackground=()=>page.evaluate(()=>[document.documentElement,document.body].map(element=>getComputedStyle(element).backgroundColor));
  const restingPage=await homepage();
+ const restingBackground=await pageBackground();
  await open();
  await rows.first().waitFor();
  assert.deepEqual(await rows.allTextContents(),firstResults);
@@ -95,7 +97,9 @@ try{
   for(const box of [field,button]){
    assert(box.y>=top-1&&box.y+box.height<=top+height+1,'search controls fit above the simulated keyboard');
   }
-  assert.deepEqual(await search.boundingBox(),restingSheet,'the overlay keeps its frame above navigation');
+  assert(await nav.isVisible(),'bottom navigation stays rendered behind the keyboard');
+  assert.deepEqual(await nav.boundingBox(),navBox,'the keyboard does not move bottom navigation');
+  assert.deepEqual(await search.boundingBox(),restingSheet);
   assert.deepEqual(await homepage(),restingPage,'the underlying homepage stays in place');
   const surfaces=await search.evaluate(sheet=>{
    const body=sheet.querySelector('.sheet-body');
@@ -107,13 +111,14 @@ try{
    };
   });
   assert.equal(surfaces.panel,'rgba(0, 0, 0, 0)');
-  assert.equal(surfaces.backdrop,'rgba(0, 0, 0, 0)');
   assert.equal(surfaces.content,'rgb(37, 34, 37)');
-  assert.equal(surfaces.contentBottom,restingSheet.height,'the search surface stays above the app navigation');
+  assert.equal(surfaces.backdrop,height<restingPage.height?surfaces.content:'rgba(0, 0, 0, 0)');
+  assert.deepEqual(await pageBackground(),[surfaces.content,surfaces.content],'the viewport background matches the search surface during keyboard changes');
+  assert.equal(surfaces.contentBottom,navBox.y);
   return field;
  };
  const restingSheet=await search.boundingBox();
- const nav=page.getByRole('navigation',{name:'主导航'});
+ const nav=page.locator('.bottom-nav');
  const navBox=await nav.boundingBox();
  assert.deepEqual(restingSheet,{x:0,y:0,width:390,height:navBox.y});
  const navButtons=nav.getByRole('button');
@@ -150,6 +155,18 @@ try{
  assert.equal(requests.filter(request=>request.term===''&&request.kind==='city'&&request.offset===12).length,1,'repeated scroll events share one page request');
  assert(!requests.some(request=>request.term===''&&request.kind==='country'&&request.offset>0),'a finished result type is not fetched again');
 
+ await page.setViewportSize({width:390,height:365});
+ await expectControlsInViewport(365,0,'resize');
+ const pageSurface=await page.locator('.explore-search-layer').evaluate(layer=>({
+  position:getComputedStyle(layer).position,
+  height:layer.getBoundingClientRect().height,
+  bodyHeight:document.body.getBoundingClientRect().height,
+ }));
+ assert.deepEqual(pageSurface,{position:'absolute',height:restingPage.height,bodyHeight:restingPage.height},
+  'the document and search surface keep painting below the shortened viewport');
+ await page.setViewportSize({width:390,height:844});
+ await expectControlsInViewport(844,0,'resize');
+
  await input.fill('Paris');
  await search.getByText('巴黎',{exact:true}).waitFor();
  await input.fill('Tokyo');
@@ -165,6 +182,7 @@ try{
  assert.equal(await fieldActions.count(),1);
  await close();
  await search.waitFor({state:'detached'});
+ assert.deepEqual(await pageBackground(),restingBackground);
  await open();
  assert.equal(await input.inputValue(),'');
  assert.equal(await rows.count(),0,'reopening does not show the previous query');

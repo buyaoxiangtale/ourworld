@@ -27,7 +27,7 @@ interface CountryCitiesProps {
 }
 
 export function CountryCities({country,hidden,active,initialIndex=0,backLabel,favoriteIds,saving,onIndexChange,onClose,onFavorite,onPeople,onStories,onMap,onSearch}:CountryCitiesProps){
- const {locale,t}=useApp(),focus=useDialogFocus(onClose,active);
+ const {locale,t}=useApp(),focus=useDialogFocus(onClose,active,false);
  const cities=useLoad(async()=>country.id?(await api<{items:Place[]}>(`/places?kind=city&parentId=${encodeURIComponent(country.id)}`)).items:[],[country.id]);
  const items=cities.data||[],track=useRef<HTMLDivElement>(null),current=useRef(initialIndex);
  const [index,setIndex]=useState(initialIndex),[dragging,setDragging]=useState(false);
@@ -49,7 +49,7 @@ export function CountryCities({country,hidden,active,initialIndex=0,backLabel,fa
   const observer=new ResizeObserver(()=>go(current.current,false));observer.observe(element);return()=>observer.disconnect();
  },[active,cities.data]);
  const finish=()=>{const active=gesture.current;if(!active)return;gesture.current=null;setDragging(false);if(active.dragging)go(nearest());};
- return <section ref={focus} className="country-cities-page" hidden={hidden} inert={!active} role="dialog" aria-modal="true" aria-label={t('浏览城市','Browse cities')} onKeyDown={event=>{
+ return <section ref={focus} className="country-cities-page" hidden={hidden} inert={!active} role="dialog" aria-modal="false" aria-label={t('浏览城市','Browse cities')} onKeyDown={event=>{
   if((event.target as HTMLElement).closest('[role="dialog"]')!==event.currentTarget)return;
   if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();go(index+(event.key==='ArrowLeft'?-1:1));}
  }}>

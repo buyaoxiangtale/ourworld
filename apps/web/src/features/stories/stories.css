@@ -2,8 +2,6 @@
 .stories-page > .page-header { padding: 16px 18px 8px; }
 .stories-page .page-header .button { min-height: 42px; padding: 8px 15px; }
 .stories-page .page-header .story-compose-button { width: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
-.story-location { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--ow-inkMuted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-.story-location svg { flex: none; }
 .story-feed { margin: 9px var(--story-gutter) 0; padding-bottom: 20px; }
 .story-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 9px; align-items: start; }
 .story-grid.story-masonry { grid-auto-rows: 4px; row-gap: 0; }
@@ -31,6 +29,15 @@
   object-fit: cover;
 }
 .story-card-cover .no-image { display: grid; place-items: center; }
+.story-card-video {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  background: var(--ow-surface);
+  color: var(--ow-accent);
+  font-size: 12px;
+}
 .story-album-count, .story-photo-count, .story-cover-label, .story-set-cover {
   display: inline-flex;
   align-items: center;
@@ -129,6 +136,8 @@ body:has(.app-shell) .story-reader-layer .story-detail-modal, body:has(.app-shel
 .story-share-dialog { max-width: 380px; }
 .story-detail-modal > .modal-body { flex: 1; min-height: 0; padding: 0; }
 .story-photo { position: relative; background: var(--ow-space); }
+.story-video > video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 55dvh; background: var(--ow-space); }
+.story-video > .error-box { margin: 10px 14px; }
 .story-photo-track {
   display: flex;
   width: 100%;
@@ -392,6 +401,14 @@ body:has(.app-shell) .story-writing textarea::placeholder { color: var(--ow-inkF
   scrollbar-color: var(--ow-line) transparent;
 }
 .story-photo-strip > * { flex: 0 0 clamp(70px, 25%, 96px); scroll-snap-align: start; }
+.story-attachment-choices { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
+.story-add-video { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 8px; border-radius: 10px; background: var(--ow-raised); font-size: 12px; text-align: start; }
+.story-add-video > svg { flex: none; color: var(--ow-accent); }
+.story-add-video small { display: block; font-size: 10px; color: var(--ow-inkMuted); }
+.story-editor-video { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+.story-editor-video > .story-photo-thumb { flex: none; width: 68px; background: var(--ow-space); }
+.story-editor-video video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.story-editor-video > .icon-button { flex: none; margin-inline-start: auto; }
 .story-photo-strip :focus-visible { outline-offset: -3px; }
 .story-photo-thumb, .story-add-photo { position: relative; aspect-ratio: 1; min-width: 0; border-radius: 12px; }
 .story-photo-thumb { overflow: hidden; }
@@ -489,6 +506,18 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
 .profile-story-window > .modal-backdrop:has(> .story-detail-modal) { animation: none; }
 .story-window > .modal-backdrop, .story-composer-viewport > .modal-backdrop { position: absolute; }
 .story-composer-viewport { position: absolute; inset: 0; }
+.mobile-app > .story-composer-layer {
+  bottom: var(--nav-height);
+  overflow: clip;
+}
+.mobile-app:has(> .story-composer-layer) > .tab-panel { visibility: hidden; }
+@media (max-width: 800px), (pointer: coarse) and (max-height: 540px) {
+  :root[data-soft-keyboard] .mobile-app:has(> .story-composer-layer) > .city-picker-page {
+    top: var(--app-viewport-page-top, 0px);
+    bottom: auto;
+    height: var(--app-height, 100dvh);
+  }
+}
 .mobile-app:has(> .story-window) > .tab-panel { overflow: hidden; overscroll-behavior: none; }
 
 @media (max-width: 800px), (pointer: coarse) and (max-height: 540px) {
@@ -536,10 +565,11 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
   html:has(.story-composer-layer), body:has(.story-composer-layer) { overflow: clip; overscroll-behavior: none; }
   .app-shell:has(> .mobile-app > .story-composer-layer) {
     /* Keep native text controls outside fixed-position ancestors on iOS. */
+    --nav-container-top: 0px;
     position: relative;
     inset: auto;
     width: 100%;
-    height: 100lvh;
+    height: var(--app-resting-height, 100dvh);
     min-height: 0;
     padding: 0;
   }
@@ -558,12 +588,19 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
     width: var(--story-viewport-width,100%);
     height: var(--story-viewport-height,100dvh);
   }
+  .mobile-app > .story-composer-layer > .story-composer-viewport {
+    max-height: calc(100% - var(--story-viewport-top,0px));
+  }
   .story-composer-modal { overflow: clip; }
   .story-editor-photos:has(.story-add-photo:only-child) { padding-block: 5px; }
   .story-add-photo:only-child { min-height: 44px; }
   /* Let the keyboard crop the dock without removing it from the flex layout. */
   body:has(.app-shell) .story-composer-modal > .modal-footer {
-    margin-block-end: calc(-1 * min(var(--story-composer-overlap,0px),var(--story-publish-height,0px)));
+    --story-dock-overlap: var(--story-composer-overlap,0px);
+    margin-block-end: calc(-1 * min(var(--story-dock-overlap),var(--story-publish-height,0px)));
+  }
+  .mobile-app > .story-composer-layer .story-composer-modal > .modal-footer {
+    --story-dock-overlap: max(0px,calc(var(--story-composer-overlap,0px) - var(--nav-height) - var(--story-viewport-top,0px)));
   }
 }
 
@@ -625,6 +662,23 @@ body:has(.app-shell) .story-publish-actions > .button:disabled { background: var
   position: relative;
   margin: 4px var(--story-gutter) 14px;
 }
+.community-feed > .page-header .header-actions { gap: 8px; }
+.community-place-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: min(46vw, 160px);
+  padding: 0 10px;
+  border: 1px solid var(--ow-line);
+  border-radius: 22px;
+  background: var(--ow-surface);
+  color: var(--ow-accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.community-place-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.community-place-group > h3 { margin: 14px 2px 4px; font-size: 12px; color: var(--ow-inkMuted); }
 body:has(.app-shell) .community-search input {
   min-height: 44px;
   border-radius: 16px;
@@ -644,8 +698,4 @@ body:has(.app-shell) .community-search input:focus-visible {
   border-color: var(--ow-focus);
   outline: none;
   box-shadow: none;
-}
-@media (max-width: 800px), (pointer: coarse) and (max-height: 540px) {
-  :root[data-soft-keyboard] .mobile-app:has(> .tab-panel > .community-feed):not(:has(> .story-window)) > .bottom-nav { display: none; }
-  :root[data-soft-keyboard] .mobile-app:not(:has(> .story-window)) > .tab-panel:has(> .community-feed) { height: 100%; }
 }

@@ -12,7 +12,8 @@ import { Avatar, Button, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader
 import { formatDate, formatMessageTime } from '../../i18n';
 import { CityPicker } from '../explore/CityPicker';
 import { SlidePresence } from '../../SlidePresence';
-import { ActivityStoryReader, ReportDialog } from '../stories/Stories';
+import { ReportDialog } from '../moderation/ReportDialog';
+import { ActivityStoryReader } from '../stories/Stories';
 import { ActivityCategories, ActivityInbox, type InboxSection } from './ActivityInbox';
 import { FriendRequestCard, FriendsList } from './Friends';
 import { BlockList } from './BlockList';
@@ -612,7 +613,8 @@ function ChatThread({conversation,active,friendsEnabled,onBack,initialMessage}:{
   ...(initialMessage?[initialMessage]:[]),
   ...[...outbox.values()].filter(m=>m.conversationId===conversation.id&&m.senderId===user?.id),
  ]);
- const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[report,setReport]=useState<{type:string;id:string}|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
+ const [text,setText]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[hasOlder,setHasOlder]=useState(false),[attachment,setAttachment]=useState(false),[share,setShare]=useState<'place'|'package'|null>(null),[uploading,setUploading]=useState(false),[newMessages,setNewMessages]=useState(false);
+ const [report,setReport]=useState<{type:'user'|'message';id:string}|null>(null);
  const [packageMessage,setPackageMessage]=useState<Message|null>(null);
  const packageTrigger=useRef<HTMLButtonElement>(null);
  const group=isGroup(conversation), direct=isGroup(conversation)?null:conversation;
@@ -944,7 +946,7 @@ function ChatThread({conversation,active,friendsEnabled,onBack,initialMessage}:{
     {canOfferServices&&<Button kind="secondary" onClick={()=>{setAttachment(false);setShare('package');}}><LayoutGrid size={20} aria-hidden="true"/>{t('服务套餐','Experiences')}</Button>}
    </div>
   </Modal>}
-  <SlidePresence>{share==='place'&&<CityPicker mode="single" initialCityId="" title={t('分享地点','Share a place')}
+  <SlidePresence>{share==='place'&&<CityPicker modal mode="single" initialCityId="" title={t('分享地点','Share a place')}
    confirmText={city=>city?t(`发送「${city.name.zh}」`,`Send ${city.name.en}`):t('发送地点','Send place')}
    onClose={()=>setShare(null)} onConfirm={city=>{setShare(null);void deliver('place',city.name[locale],{placeId:city.id});}}/>}</SlidePresence>
   {canOfferServices&&user&&share==='package'&&<SharePackageDialog key={user.id} userId={user.id} onClose={()=>setShare(null)}

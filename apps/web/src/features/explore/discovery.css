@@ -430,18 +430,16 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
  .app-shell>.mobile-app:has(>.tab-panel:not([style*="none"]) :is(.chat-thread,.group-picker)){height:100%;min-height:0}
  .mobile-app>.tab-panel:has(:is(.chat-thread,.group-picker)){overflow:clip}
  :is(html,body):has(.app-shell>.mobile-app>.tab-panel:not([style*="none"]) :is(.chat-thread,.group-picker,.conversation-search:focus-within)){overflow:clip;overscroll-behavior:none}
- :root[data-soft-keyboard] .mobile-app:has(>.tab-panel:not([style*="none"]) .conversation-search:focus-within)>.bottom-nav{display:none}
- :root[data-soft-keyboard] .mobile-app>.tab-panel:has(.conversation-search:focus-within){height:100%}
 }
 @media (max-width:800px), (pointer:coarse) and (max-height:540px){
- :is(html,body):has(.keyboard-form:not([hidden]),.service-cities-page){
+ :is(html,body):has(.keyboard-form:not([hidden]),.service-cities-page:not([hidden])){
   overflow:clip;
   overscroll-behavior:none;
  }
  /* A document-positioned frame avoids WebKit moving a fixed or composited
     ancestor separately from the keyboard. Layout containment keeps in-app
     dialogs attached to this frame without applying a transform. */
- :root:has(.keyboard-form:not([hidden]),.service-cities-page):not(:has(.story-composer-layer)) .app-shell{
+ :root:has(.keyboard-form:not([hidden]),.service-cities-page:not([hidden])):not(:has(.story-composer-layer)) .app-shell{
   position:absolute;
   top:var(--app-viewport-page-top,0px);
   height:var(--app-editor-frame-height,var(--app-height,100dvh));
@@ -449,7 +447,7 @@ body:has(.app-shell) .toast{background:var(--ow-raised);color:var(--ow-ink);bord
  :root:has(.profile-editor-backdrop:not([hidden]),.profile-edit-page) .app-shell{
   --app-editor-frame-height:var(--app-resting-height,100dvh);
  }
- :root:has(.keyboard-form:not([hidden]),.service-cities-page):not(:has(.story-composer-layer)) .mobile-app{
+ :root:has(.keyboard-form:not([hidden]),.service-cities-page:not([hidden])):not(:has(.story-composer-layer)) .mobile-app{
   transform:none;
   contain:layout;
   overflow:clip;

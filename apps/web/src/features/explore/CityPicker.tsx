@@ -1,27 +1,25 @@
 import {useState} from 'react';
-import {createPortal} from 'react-dom';
-import {ArrowLeft,Check,MapPin,Search,X} from 'lucide-react';
+import {X} from 'lucide-react';
 import type {Place} from '@yotrip/contracts';
 import {loadPlaceCatalogue} from './place-catalogue';
+import {PlacePickerPage,PlacePickerRow} from './PlacePickerPage';
 import {useApp} from '../../context';
 import {errorMessage,useLoad} from '../../hooks';
 import {countryName} from '../../i18n';
-import {Button,Empty,ErrorBox,IconButton,Loading,ProfileEditorBackdrop,SaveClearButtons,type SaveClearAction} from '../../ui';
-import {useDialogFocus} from '../../useDialogFocus';
+import {Button,Empty,ErrorBox,Loading,SaveClearButtons,type SaveClearAction} from '../../ui';
 
 const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().trim();
 const maxCities=50;
 
-type CityPickerProps={onClose:()=>void;title?:string;description?:string;centered?:boolean} & (
+type CityPickerProps={onClose:()=>void;title?:string;description?:string;centered?:boolean;modal?:boolean;active?:boolean} & (
  {mode:'single';initialCityId:string;confirmText?:(city?:Place)=>string;onConfirm:(city:Place)=>void} |
  {mode?:'multiple';initialCityIds:string[];onConfirm:(cityIds:string[])=>void|Promise<void>;
   minSelection?:number;confirmText?:(count:number)=>string;allowClear?:boolean}
 );
 
 export function CityPicker(props:CityPickerProps){
- const {t,locale,appViewport}=useApp();
+ const {t,locale}=useApp();
  const single=props.mode==='single';
- const {centered}=props;
  const title=props.title??(single?t('选择城市','Choose a city'):t('服务城市','Service cities'));
  const description=props.description??(single?undefined:t('选择你熟悉、可以提供服务的城市','Choose the cities where you offer your services'));
  const [query,setQuery]=useState('');
@@ -30,7 +28,6 @@ export function CityPicker(props:CityPickerProps){
  const busy=pending!==null;
  const [error,setError]=useState('');
  const close=()=>{if(!busy)props.onClose();};
- const focus=useDialogFocus(close);
  const catalogue=useLoad(async()=>{
   const [cities,countries]=await Promise.all([loadPlaceCatalogue('city'),loadPlaceCatalogue('country')]);
   return {cities,countries};
@@ -69,16 +66,10 @@ export function CityPicker(props:CityPickerProps){
   finally{setPending(null);}
  };
 
- const dialog=<section ref={focus} className={`service-cities-page${centered?' profile-editor-picker':''}`} role="dialog" aria-modal="true" aria-label={title}>
-  <header className="service-cities-header">
-   <IconButton label={t('返回','Back')} disabled={busy} onClick={close}><ArrowLeft size={22}/></IconButton>
-   <div><h2>{title}</h2>{description&&<span>{description}</span>}</div>
-  </header>
-  <div className="service-cities-search">
-   <Search size={19}/><input type="search" aria-label={t('搜索已收录的城市','Search the city catalogue')}
-    placeholder={t('搜索城市、国家或地区','Search cities or countries')} value={query} disabled={busy} onChange={event=>setQuery(event.target.value)}/>
-   {query&&<IconButton label={t('清空搜索','Clear search')} disabled={busy} onClick={()=>setQuery('')}><X size={17}/></IconButton>}
-  </div>
+ return <PlacePickerPage title={title} description={description} onClose={close}
+  centered={props.centered} modal={props.modal} active={props.active} busy={busy}
+  search={{label:t('搜索已收录的城市','Search the city catalogue'),placeholder:t('搜索城市、国家或地区','Search cities or countries'),
+   value:query,onChange:setQuery}}>
   {!single&&selected.size>0&&<div className="service-cities-selected" aria-label={t('已选城市','Selected cities')}>
    {[...selected].map(id=>{
     const name=byId.get(id)?.name[locale];
@@ -96,13 +87,8 @@ export function CityPicker(props:CityPickerProps){
    {catalogue.loading?<Loading/>:!catalogue.error&&(filtered.length?filtered.map(city=>{
     const country=countryName(city,catalogue.data?.countries,locale);
     const checked=selected.has(city.id);
-    return <button type="button" key={city.id} className="service-city-row" role={single?undefined:'checkbox'}
-     aria-checked={single?undefined:checked} aria-pressed={single?checked:undefined} aria-label={`${city.name[locale]}${country?` · ${country}`:''}`}
-     disabled={busy||!single&&!checked&&selected.size>=maxCities} onClick={()=>toggle(city.id)}>
-     <span className="service-city-mark"><MapPin size={19}/></span>
-     <span className="service-city-copy"><strong>{city.name[locale]}</strong><small>{country}</small></span>
-     <span className={`service-city-check ${checked?'is-selected':''}`}>{checked&&<Check size={16}/>}</span>
-    </button>;
+    return <PlacePickerRow key={city.id} label={city.name[locale]} description={country} selected={checked} multiple={!single}
+     disabled={busy||!single&&!checked&&selected.size>=maxCities} onClick={()=>toggle(city.id)}/>;
    }):<Empty title={t('未找到城市','No cities found')} description={t('试试城市的中文名、英文名或国家名称。','Try a city name, alias or country.')}/>)}
   </div>
   <footer className="service-cities-footer">
@@ -110,6 +96,5 @@ export function CityPicker(props:CityPickerProps){
     onSave={()=>void save()} onClear={()=>void save('clear')} clearLabel={t('清空','Clear')}/>:
     <Button busy={busy} disabled={catalogue.loading||!!catalogue.error||!canSave} onClick={()=>void save()}>{confirmLabel}</Button>}
   </footer>
- </section>;
- return centered?<ProfileEditorBackdrop onClose={close}>{dialog}</ProfileEditorBackdrop>:createPortal(dialog,appViewport.current??document.body);
+ </PlacePickerPage>;
 }

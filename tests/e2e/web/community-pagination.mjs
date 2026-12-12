@@ -4,6 +4,7 @@ import { chromium, expect } from '@playwright/test';
 const browser = await chromium.launch();
 try {
  const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'zh-CN'});
+ await page.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}));
  const requests = [];
  const held = Promise.withResolvers();
  const firstPhoto = Promise.withResolvers();
@@ -11,6 +12,10 @@ try {
  const photo = (kind,index)=>`/fixture/story-previews/${kind}-${index}.svg`;
  const images = [1,2,3,4].map(index=>photo('original',index));
  const imagePreviews={cover:photo('cover',1),details:images.map((_,index)=>photo('detail',index+1))};
+ const france = {id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'}};
+ const japan = {id:'country-japan',kind:'country',country:'Japan',name:{zh:'日本',en:'Japan'}};
+ const paris = {id:'city-paris',kind:'city',parentId:france.id,country:'France',name:{zh:'巴黎',en:'Paris'}};
+ const lyons = {id:'city-lyon',kind:'city',parentId:france.id,country:'France',name:{zh:'里昂',en:'Lyon'}};
  const items = (prefix,count) => Array.from({length:count},(_,i) => ({
   id:prefix+i,title:prefix+i,body:'',images:[],userId:'author',author:{id:'author',name:'作者'},likes:0,liked:false,
   ...(prefix==='手记'&&i===0?{images,imagePreviews}:{})
@@ -22,9 +27,21 @@ try {
   return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="480" height="280"><rect width="480" height="280" fill="navy"/></svg>'});
  });
  await page.route('**/api/v1/posts/'+encodeURIComponent('手记0'),route=>route.fulfill({json:items('手记',1)[0]}));
+ await page.route('**/api/v1/places?*',route=>{
+  const params = new URL(route.request().url()).searchParams;
+  return route.fulfill({json:{items:params.get('kind')==='country'?[france,japan]:[paris,lyons]}});
+ });
+ const placeRequests = [];
  await page.route('**/api/v1/posts?*',async route => {
   const params = new URL(route.request().url()).searchParams;
   const cursor = params.get('cursor'), query = params.get('q');
+  const cityId = params.get('cityId'), countryId = params.get('countryId');
+  if (cityId || countryId) {
+   placeRequests.push(Object.fromEntries(params));
+   if (countryId===japan.id) return route.fulfill({json:{items:[],nextCursor:null}});
+   const prefix=cityId?'巴黎手记':cursor?'里昂手记':'法国手记';
+   return route.fulfill({json:{items:items(prefix,24),nextCursor:countryId&&!cursor?'country-next':null}});
+  }
   if (!cursor) return route.fulfill({json:{items:items(query||'手记',24),nextCursor:'second'}});
   requests.push([query,cursor]);
   if (!query && cursor==='second') await held.promise;
@@ -37,6 +54,8 @@ try {
  const cards = feed.locator('.story-tile');
  const scroll = y => feed.evaluate((el,top)=>{el.scrollTop=top??el.scrollHeight;},y);
  await expect(cards).toHaveCount(24);
+ const nav = page.locator('.bottom-nav');
+ const search = feed.getByRole('searchbox');
  await expect(cards.first().locator('.story-card-cover img')).toHaveAttribute('src',imagePreviews.cover);
  await expect(cards.first().locator('.story-card-cover img')).toHaveAttribute('fetchpriority','high');
  await cards.first().getByRole('button',{name:'手记0',exact:true}).click();
@@ -68,7 +87,6 @@ try {
  assert.deepEqual(requests,[[null,'second'],[null,'last']]);
  await expect(feed.locator('.story-feed-end')).toHaveCount(0);
 
- const search = feed.getByRole('searchbox');
  await search.fill('上海');
  await search.press('Enter');
  await expect(cards).toHaveCount(24);
@@ -82,7 +100,80 @@ try {
  assert.deepEqual(requests.slice(2),[['上海','second'],['上海','second']]);
  console.log('PASS community auto-pagination, final page and filtered retry');
 
+ const placePicker = page.getByRole('dialog',{name:'筛选手记地点'});
+ const filter = feed.getByRole('button',{name:/筛选地点/});
+ const restingNav=await nav.boundingBox();
+ await filter.click();
+ await expect(placePicker.getByRole('button',{name:'全部地点'})).toHaveAttribute('aria-pressed','true');
+ await expect.poll(async()=>{
+  const box=await placePicker.boundingBox();
+  return Math.round(box.y+box.height);
+ }).toBe(restingNav.y);
+ const pickerSearch=placePicker.getByRole('searchbox');
+ await pickerSearch.fill('无匹配地点');
+ await expect(placePicker.getByText('没有找到相关地点')).toBeVisible();
+ await placePicker.getByRole('button',{name:'清空搜索'}).click();
+ await expect(pickerSearch).toHaveValue('');
+ await placePicker.getByRole('button',{name:'返回',exact:true}).click();
+ await expect(filter).toBeFocused();
+ await filter.click();
+ await pickerSearch.fill('Paris');
+ const setVisualHeight = height=>page.evaluate(height=>{
+  Object.defineProperty(visualViewport,'height',{configurable:true,value:height});
+  visualViewport.dispatchEvent(new Event('resize'));
+ },height);
+ await setVisualHeight(410);
+ await expect(nav).toBeVisible();
+ assert.deepEqual(await nav.boundingBox(),restingNav);
+ await expect.poll(async()=>{
+  const box=await placePicker.boundingBox();
+  return box.y+box.height;
+ },{message:'the place search stays above the keyboard'}).toBeLessThanOrEqual(410);
+ await setVisualHeight(844);
+ await expect(nav).toBeVisible();
+ await placePicker.getByRole('button',{name:/巴黎/}).click();
+ await expect(filter).toHaveAccessibleName('筛选地点：巴黎');
+ await expect(filter).toBeFocused();
+ await expect(cards.first().locator('.story-title')).toHaveText('巴黎手记0');
+ assert.deepEqual(placeRequests.at(-1),{cityId:paris.id,q:'上海'});
+ await filter.click();
+ await placePicker.getByRole('button',{name:'法国',exact:true}).click();
+ await expect(cards.first().locator('.story-title')).toHaveText('法国手记0');
+ await scroll(null);
+ await expect(cards).toHaveCount(48);
+ await expect(cards.last().locator('.story-title')).toHaveText('里昂手记23');
+ assert.deepEqual(placeRequests.slice(-2),[
+  {countryId:france.id,q:'上海'},{countryId:france.id,q:'上海',cursor:'country-next'},
+ ]);
+ await search.fill('');
+ await filter.click();
+ await placePicker.getByRole('button',{name:'日本',exact:true}).click();
+ await expect(feed.getByText('这个地点还没有手记')).toBeVisible();
+ await filter.click();
+ await placePicker.getByRole('button',{name:'全部地点',exact:true}).click();
+ await expect(filter).toHaveAccessibleName('筛选地点：全部地点');
+ await expect(cards.first().locator('.story-title')).toHaveText('手记0');
+ console.log('PASS community city and country filters, search, pagination, and clearing');
+
+ await search.focus();
+ await expect(nav).toBeVisible();
+ await page.evaluate(()=>{delete visualViewport.height;});
+ // The Android WebView resizes both the layout and visual viewports for the keyboard.
+ await page.setViewportSize({width:390,height:805});
+ assert.deepEqual(await nav.boundingBox(),restingNav,'bottom navigation stays in place as the keyboard starts opening');
+ await page.setViewportSize({width:390,height:460});
+ await expect(nav).toBeVisible();
+ assert.deepEqual(await nav.boundingBox(),restingNav);
+ const app = page.locator('.mobile-app');
+ assert.equal((await feed.boundingBox()).height,(await app.boundingBox()).height);
+ await search.blur();
+ assert.deepEqual(await nav.boundingBox(),restingNav);
+ await page.setViewportSize({width:390,height:844});
+ assert.deepEqual(await nav.boundingBox(),restingNav);
+ console.log('PASS community navigation stays in place as the keyboard opens and closes');
+
  const owner=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ await owner.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}));
  const user={id:'journal-owner',name:'手记作者',avatar:'',bio:'喜欢旅行',tags:['摄影'],cityIds:[],verified:true,role:'user',accountType:'individual'};
  const city={id:'city-beijing',kind:'city',country:'China',name:{zh:'北京',en:'Beijing'}};
  const stories=['我的新手记','我的旧手记'].map((title,i)=>({
@@ -188,6 +279,14 @@ try {
  await publish.click();
  await composer.getByRole('textbox',{name:'标题',exact:true}).fill('第一篇手记');
  await composer.getByRole('textbox',{name:'正文',exact:true}).fill('在北京散步的见闻。');
+ const ownerNav=owner.getByRole('navigation',{name:'主导航'});
+ const [composerBox,navBox]=await Promise.all([composer.boundingBox(),ownerNav.boundingBox()]);
+ assert.ok(composerBox.y+composerBox.height<=navBox.y+1,'the profile composer stops above navigation');
+ await ownerNav.getByRole('button',{name:'地球',exact:true}).click();
+ await expect(composer).toBeHidden();
+ await ownerNav.getByRole('button',{name:'我的',exact:true}).click();
+ await expect(composer.getByRole('textbox',{name:'标题',exact:true})).toHaveValue('第一篇手记');
+ await expect(composer.getByRole('textbox',{name:'正文',exact:true})).toHaveValue('在北京散步的见闻。');
  await composer.getByRole('button',{name:/选择城市/}).click();
  const picker=owner.getByRole('dialog',{name:'选择城市',exact:true});
  await picker.getByRole('button',{name:/北京/}).click();

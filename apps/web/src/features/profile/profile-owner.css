@@ -130,6 +130,7 @@ body:has(.app-shell) .profile-credits-dialog>.modal-header{
 body:has(.app-shell) .profile-latest-story-publish.button{flex:none;min-height:44px;padding:6px 12px;gap:6px;font-size:13px;white-space:nowrap}
 body:has(.app-shell) .profile-latest-story-browse.button{flex:none;min-height:44px;padding:4px 0 4px 6px;gap:5px;font-size:13px;white-space:nowrap}
 .settings-language{display:grid;gap:8px;font-size:14px}
+.settings-language>select{width:100%;min-height:44px}
 .settings-language-options{
  display:grid;
  grid-template-columns:repeat(2,minmax(0,1fr));
@@ -424,7 +425,11 @@ body:has(.app-shell) .footprint-editor-album-header h3{margin:0;color:var(--ow-i
 .profile-detail-items small{display:block;margin-top:5px;font-size:12px;line-height:1.5;color:var(--ow-inkMuted);overflow-wrap:anywhere}
 .profile-detail-items svg{flex:none;color:var(--ow-inkMuted)}
 .service-cities-page{position:fixed;inset:0;z-index:160;display:flex;flex-direction:column;min-height:0;background:var(--ow-bg);color:var(--ow-ink)}
+.service-cities-page[hidden]{display:none}
 .mobile-app>.service-cities-page{position:absolute}
+.mobile-app>.city-picker-page{bottom:var(--nav-height)}
+:root[data-soft-keyboard] .mobile-app>.city-picker-page{bottom:0}
+.mobile-app>.city-picker-page>.service-cities-footer{padding-block-end:12px}
 .service-cities-header{display:flex;align-items:center;gap:8px;flex:none;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 14px}
 body:has(.app-shell) .service-cities-header h2{margin:0 0 4px;font-size:22px;line-height:1.3}
 .service-cities-header>div>span{font-size:12px;line-height:1.5;color:var(--ow-inkMuted)}

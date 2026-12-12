@@ -1,4 +1,5 @@
 import type { Locale, Place, PriceUnit } from '@yotrip/contracts';
+import { isTranslationLocale, type TranslationLocale } from '@yotrip/contracts/translation-locale';
 export type Translate=(zh:string,en:string)=>string;
 export const translator=(locale:Locale):Translate=>(zh,en)=>locale==='zh'?zh:en;
 
@@ -33,6 +34,17 @@ export function formatMessageTime(value:string,locale:Locale,now=new Date()){
 }
 
 export const readLocale=():Locale=>localStorage.getItem('ourworld.locale')==='en'?'en':'zh';
+
+export type TranslationPreference = 'interface' | TranslationLocale;
+export const translationPreferenceKey='ourworld.translation-language';
+export function readTranslationPreference():TranslationPreference{
+ const saved=localStorage.getItem(translationPreferenceKey);
+ return isTranslationLocale(saved)?saved:'interface';
+}
+export const translationNames:Record<TranslationLocale,[string,string]>={
+ zh:['中文','Simplified Chinese'],en:['英语','English'],'zh-TW':['繁体中文','Traditional Chinese'],
+ es:['西班牙语','Spanish'],fr:['法语','French'],de:['德语','German'],
+};
 
 export function countryName(place:Place,catalogue:Place[]|undefined,locale:Locale){
  const country=catalogue?.find(candidate=>candidate.kind==='country'&&
