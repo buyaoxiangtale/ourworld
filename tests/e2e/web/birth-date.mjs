@@ -5,6 +5,21 @@ const browser=await (process.env.YOTRIP_BROWSER==='webkit'?webkit:chromium).laun
 const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const user={id:'birth-fixture',name:'旅人',role:'user',accountType:'individual',verified:true,age:null,computedAge:null,birthDateRequired:true,tags:[],cityIds:[],bio:''};
 const writes=[];
+async function checkDateLayout(field){
+ const layout=await field.evaluate(input=>{
+  const body=input.closest('.modal-body');
+  const style=getComputedStyle(body);
+  const date=input.getBoundingClientRect();
+  const submit=body.querySelector('button[type=submit]').getBoundingClientRect();
+  return {overflowX:style.overflowX,overflowY:style.overflowY,extra:body.scrollWidth-body.clientWidth,
+   left:date.left-submit.left,right:date.right-submit.right,font:parseFloat(getComputedStyle(input).fontSize)};
+ });
+ assert.equal(layout.overflowX,'hidden');
+ assert.equal(layout.overflowY,'auto');
+ assert.equal(layout.extra,0,'age confirmation must not scroll horizontally');
+ assert.ok(Math.abs(layout.left)<1&&Math.abs(layout.right)<1,'date field aligns with the submit button');
+ assert.ok(layout.font>=16,'date entry avoids automatic zoom on mobile');
+}
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},locale:'zh-CN',reducedMotion:'reduce'});
  page.setDefaultTimeout(8000);
@@ -33,10 +48,15 @@ try{
  const button=name=>page.getByRole('button',{name,exact:true});
  const field=page.locator('input[type=date]');
  await expect(field).toBeVisible();
+ await checkDateLayout(field);
+ await page.setViewportSize({width:320,height:460});
+ await checkDateLayout(field);
  await expect(button('确认并继续')).toBeDisabled();
  await field.fill('2020-01-02');
  await expect(button('确认并继续')).toBeDisabled();
  await expect(page.getByText(/须年满 18/)).toBeVisible();
+ await checkDateLayout(field);
+ await page.setViewportSize({width:390,height:844});
  await field.blur();
  await snapshot('blocked');
  await field.fill('1998-02-14');
@@ -71,6 +91,7 @@ try{
  await guest.getByRole('button',{name:'开始我的主页',exact:true}).click();
  await guest.getByRole('button',{name:'还没有账号？注册'}).click();
  const date=guest.locator('input[type=date]');
+ await checkDateLayout(date);
  await date.fill('1998-02-14');
  await date.blur();
  await expect(guest.locator('input[type=email]')).toHaveCount(0);

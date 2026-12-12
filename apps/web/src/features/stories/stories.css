@@ -29,6 +29,14 @@
   object-fit: cover;
 }
 .story-card-cover .no-image { display: grid; place-items: center; }
+.story-video-thumbnail { position: relative; overflow: hidden; background: var(--ow-upload); }
+.story-card-cover.story-video-thumbnail { aspect-ratio: 4/3; }
+.story-video-thumbnail img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.story-video-thumbnail svg {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  box-sizing: content-box; padding: 7px; border-radius: 50%; color: white;
+  background: rgb(0 0 0 / 48%);
+}
 .story-card-video {
   display: grid;
   place-content: center;
@@ -397,6 +405,13 @@ body:has(.app-shell) .story-writing textarea::placeholder { color: var(--ow-inkF
   min-width: 0;
   padding: calc(10px + var(--story-dock-spacing) / 4) 12px calc(8px + var(--story-dock-spacing) / 4);
 }
+.story-review-note {
+  display: block;
+  margin: 7px 2px 0;
+  color: var(--ow-inkMuted);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .story-photo-strip {
   display: flex;
   gap: 7px;
@@ -450,10 +465,21 @@ body:has(.app-shell) .story-writing textarea::placeholder { color: var(--ow-inkF
   .story-media-choice { font-size: 14px; padding-inline: 8px; gap: 6px; }
   .story-media-art { width: 28px; }
 }
+@container (max-width: 280px) {
+  .story-media-choice { padding-inline: 6px; gap: 4px; }
+}
+.story-cover-decoder { position: fixed; inset: 0 auto auto 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .story-editor-video { display: flex; gap: 12px; align-items: center; font-size: 14px; font-weight: 600; }
 .story-editor-video small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ow-inkMuted); }
-.story-editor-video > .story-photo-thumb { flex: none; width: 88px; aspect-ratio: 3 / 2; background: var(--ow-space); }
-.story-editor-video video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.story-editor-video > .story-photo-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 88px;
+  aspect-ratio: 3 / 2;
+  --media-tint: var(--ow-starSoft);
+  background: color-mix(in srgb, var(--media-tint) 8%, var(--ow-surface));
+}
 .story-editor-video > .icon-button { flex: none; margin-inline-start: auto; color: var(--ow-inkMuted); }
 .story-photo-strip :focus-visible { outline-offset: -3px; }
 .story-photo-thumb, .story-photo-strip > .story-add-photo { position: relative; aspect-ratio: 1; min-width: 0; border-radius: 12px; }

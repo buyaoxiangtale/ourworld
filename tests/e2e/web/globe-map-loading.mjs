@@ -162,14 +162,27 @@ try {
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('[data-entrance="settled"]').waitFor({timeout:40000});
     assert.equal(await mapLabels.count(),0,'the overview stays free of default labels after reloading');
+    await setLocale('zh');
+    // Load the renderer chunk, then disconnect while its optional tile source is pending.
+    const preparing=page.waitForRequest('https://tiles.openfreemap.org/backup_planet');
+    await setAltitude(.60);
+    await preparing;
+    await context.setOffline(true);
+    await page.waitForFunction(()=>!document.querySelector('.globe-frame').contentWindow.navigator.onLine);
     await setAltitude(pose.altitude);
     await frame.getByText('测试城市',{exact:true}).waitFor();
     await credits.waitFor();
     assert.equal(requests.length,9,'a reload retrieves previously seen tiles before the tile source responds');
-    allowReloadManifest.resolve();
     await setLocale('en');
     await setAltitude(.17);
+    await page.waitForTimeout(500);
+    assert.equal(manifestRequests,2,'no new source request while offline');
+    assert.equal(requests.length,9,'uncached tiles do not trigger requests while offline');
+    assert.equal(centerRetries,0);
+    allowReloadManifest.resolve();
+    await context.setOffline(false);
     await frame.getByText('Retry Test City',{exact:true}).waitFor();
+    assert.equal(manifestRequests,3,'reconnection restarts the interrupted source without a camera change');
     assert.equal(centerRetries,2,'a failed central tile retries while the camera is stationary');
     await setLocale('zh');
     console.log('globe-map-loading: progressive textures, early source prep, center-first rendering and decoded tile reuse passed');

@@ -821,11 +821,12 @@ private enum AccountEmailAction: String, Identifiable {
             Input(label: s.t("分享你的故事", "Share your story"), value: $bodyText)
             ForEach(images, id: \.self) { Photo(url: $0) }
             PhotosPicker(selection: $photo, matching: .images) { Text(s.t("添加照片", "Add photo")) }
-            Action(s.t("发布故事", "Publish story")) {
+            Action(s.t("提交审核", "Submit for review")) {
                 guard cityScoped || !cityId.isEmpty else { s.error = s.t("请选择城市", "Choose a city"); return }
                 guard s.requireLogin() else { return }
                 s.run {
-                    _ = try await s.api.call("/posts", method: "POST", body: ["title": title, "body": bodyText, "cityId": cityScoped ? s.city?.str("id") ?? "" : cityId, "images": images])
+                    let submission = try await s.api.call("/posts", method: "POST", body: ["title": title, "body": bodyText, "cityId": cityScoped ? s.city?.str("id") ?? "" : cityId, "images": images])
+                    if submission.str("reviewStatus") == "pending" { s.notice = s.t("手记已提交审核，通过后自动发布。", "Story submitted. It will be published once approved.") }
                     title = ""; bodyText = ""; images = []; try await refresh()
                 }
             }

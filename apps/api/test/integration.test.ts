@@ -43,6 +43,14 @@ test('authentication and verification gates protect write operations',async()=>{
  assert.equal((await request('GET','/admin/users',tokenA)).statusCode,403);
  const me=await request('GET','/me',tokenA);assert.equal(me.statusCode,200);assert.equal(me.json().password_hash,undefined);
 });
+async function approveStory(submission:Awaited<ReturnType<typeof request>>){
+ assert.equal(submission.statusCode,200,submission.body);
+ const {id,reviewId,reviewStatus}=submission.json();
+ assert.equal(reviewStatus,'pending');
+ const decision=await request('POST','/admin/safety/'+reviewId+'/decision',tokenAdmin,{status:'pending',approve:true,reason:'Reviewed entire story'});
+ assert.equal(decision.statusCode,200,decision.body);
+ return request('GET','/posts/'+id);
+}
 async function approveMedia(fileId:string){
  const review=await one("SELECT id FROM moderation_cases WHERE kind='media' AND target_id=$1 AND status='pending'",[fileId]);
  assert(review,'public media must be queued');
@@ -66,12 +74,12 @@ test('story video uploads and range playback enforce ownership and exclusive med
  const {id:videoFileId,url}=uploaded.json();
  const media=new URL(url).pathname;
  assert.equal((await instance.server.inject({url:media})).statusCode,404);
- await approveMedia(videoFileId);
+
  const story={cityId:'city-paris',title:'A short video',body:'From the train window.',videoFileId};
  const images=[(await uploadFile({id:a},await sharp({create:{width:8,height:8,channels:3,background:'white'}}).png().toBuffer(),'image/png','public')).url];
  assert.equal((await request('POST','/posts',tokenB,story)).statusCode,400);
  assert.equal((await request('POST','/posts',tokenA,{...story,images})).json().code,'MIXED_STORY_MEDIA');
- const created=await request('POST','/posts',tokenA,story);
+ const created=await approveStory(await request('POST','/posts',tokenA,story));
  assert.equal(created.statusCode,200,created.body);
  const post=`/posts/${created.json().id}`;
  assert.deepEqual((await request('GET',post)).json().video,{id:videoFileId,url});
@@ -85,13 +93,13 @@ test('story video uploads and range playback enforce ownership and exclusive med
  assert.equal(invalid.statusCode,416);
  assert.equal(invalid.headers['content-range'],`bytes */${video.length}`);
  assert.equal((await request('PATCH',post,tokenA,{images})).json().code,'MIXED_STORY_MEDIA');
- const edited=await request('PATCH',post,tokenA,{images,videoFileId:null});
+ const edited=await approveStory(await request('PATCH',post,tokenA,{images,videoFileId:null}));
  assert.equal(edited.statusCode,200,edited.body);
  assert.deepEqual(edited.json().images,images);
  assert.equal(edited.json().video,undefined);
  assert.equal((await instance.server.inject({url:media})).statusCode,404);
  assert.equal((await request('PATCH',post,tokenA,{videoFileId})).json().code,'MIXED_STORY_MEDIA');
- assert.equal((await request('PATCH',post,tokenA,{images:[],videoFileId})).statusCode,200);
+ assert.equal((await approveStory(await request('PATCH',post,tokenA,{images:[],videoFileId}))).statusCode,200);
  assert.equal((await request('DELETE',post,tokenA)).statusCode,200);
  assert.equal((await instance.server.inject({url:media})).statusCode,404);
 });
@@ -259,7 +267,7 @@ test('expanded cities support aliases, profile selection and country-filtered st
  const saved=await request('PATCH','/me',tokenC,{cityIds:[cityId]});
  assert.deepEqual(saved.json().cityIds,[cityId]);
  try{
-  const created=await request('POST','/posts',tokenC,{cityId,title:'Penang walk',body:'Along the waterfront.'});
+  const created=await approveStory(await request('POST','/posts',tokenC,{cityId,title:'Penang walk',body:'Along the waterfront.'}));
   assert.equal(created.statusCode,200,created.body);
   const id=created.json().id;
   try{
@@ -687,7 +695,7 @@ test('story covers and detail previews reduce photo transfers and retain the ori
  const external='https://images.example.test/trip.jpg';
  const denied=await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Photo previews',body:'Original travel photo',images:[file.url,external]});
  assert.equal(denied.json().code,'INVALID_UPLOAD');
- const created=await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Photo previews',body:'Original travel photo',images:[file.url]});
+ const created=await approveStory(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Photo previews',body:'Original travel photo',images:[file.url]}));
  assert.equal(created.statusCode,200,created.body);
  const post=created.json();
  assert.deepEqual(post.images,[file.url]);
@@ -820,7 +828,7 @@ test('multi-city coverage remains random and fixed for the whole feed round',asy
 
 test('community author controls and block visibility agree across accounts',async()=>{
  const draft={cityId:'city-paris',title:'Community author controls',body:'Original story',images:[]};
- const published=await request('POST','/posts',tokenA,draft);
+ const published=await approveStory(await request('POST','/posts',tokenA,draft));
  assert.equal(published.statusCode,200);
  const path='/posts/'+published.json().id;
  const search=(q:string,viewer?:string)=>request('GET','/posts?'+new URLSearchParams({q,userId:a}),viewer);
@@ -845,7 +853,7 @@ test('community author controls and block visibility agree across accounts',asyn
  assert.equal((await request('PATCH',path,tokenC,{title:'Another author'})).statusCode,404);
  assert.equal((await request('DELETE',comment,tokenC)).statusCode,404);
  assert.equal((await request('PUT',path+'/like',tokenB)).statusCode,200);
- assert.equal((await request('PATCH',path,tokenA,{body:'Edited story'})).statusCode,200);
+ assert.equal((await approveStory(await request('PATCH',path,tokenA,{body:'Edited story'}))).statusCode,200);
  assert.equal((await request('PATCH',comment,tokenB,{body:'Edited comment'})).statusCode,404);
  for(const viewer of [tokenA,tokenB,tokenC,undefined]){
   const story=(await request('GET',path,viewer)).json();
@@ -922,7 +930,7 @@ test('profile footprints combine all visible story pages with manually selected 
  }finally{await request('DELETE','/blocks/'+owner,tokenB);}
  const post='/posts/'+owner+'-story-1';
  const cover='/api/v1/seed/city/sydney.jpg';
- const moved=await request('PATCH',post,ownToken,{cityId:'city-sydney',images:[cover]});
+ const moved=await approveStory(await request('PATCH',post,ownToken,{cityId:'city-sydney',images:[cover]}));
  assert.equal(moved.statusCode,200,moved.body);
  const movedProfile=(await request('GET',path)).json();
  assert.deepEqual(summary(movedProfile)[0],['city-sydney',1]);
@@ -1259,7 +1267,7 @@ test('the retired follow table and profile actions are absent',async()=>{
 });
 
 test('comments store @ as text and only notify the story author',async()=>{
- const post=(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Comment activity',body:'Walking the river'})).json();
+ const post=(await approveStory(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Comment activity',body:'Walking the river'}))).json();
  const path=`/posts/${post.id}/comments`;
  const body=`See you there @${c}`;
  const requestId=randomUUID().replaceAll('-','');
@@ -1286,7 +1294,7 @@ test('comments store @ as text and only notify the story author',async()=>{
 
 test('story comment replies are threaded, idempotent and notify the comment author',async()=>{
  const createStory=async()=>{
-  const result=await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Reply fixture',body:'Walking the river'});
+  const result=await approveStory(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Reply fixture',body:'Walking the river'}));
   assert.equal(result.statusCode,200,result.body);
   return `/posts/${result.json().id}/comments`;
  };
@@ -1348,7 +1356,7 @@ test('public comment and reply translations share successful MPS results and fol
   await sleep(200);
   return Response.json({Response:{TargetText:`${target}: ${text}`}});
  });
- const post=(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Morning light',body:'We went out for a walk.'})).json();
+ const post=(await approveStory(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Morning light',body:'We went out for a walk.'}))).json();
  const path=`/posts/${post.id}/comments`;
  const comment=(await request('POST',path,tokenB,{body:'The trail was quiet.'})).json();
  const reply=(await request('POST',`${path}/${comment.id}/replies`,tokenC,{body:replyBody})).json();
@@ -1397,7 +1405,7 @@ test('story and comment translations honor each selected locale and the current 
   return Response.json({Response:{Source:detected,Target:mismatch?'en':target,TargetText:`${target}: ${text}`}});
  });
  const source={title:'雨后的巴黎',body:'我们坐火车去旅行。'};
- const {id}=(await request('POST','/posts',tokenA,{cityId:'city-paris',...source})).json();
+ const {id}=(await approveStory(await request('POST','/posts',tokenA,{cityId:'city-paris',...source}))).json();
  const {id:commentId,body:original}=(await request('POST',`/posts/${id}/comments`,tokenB,{body:'这个地方很安静。'})).json();
  const story=(locale:string,token?:string)=>request('POST',`/posts/${id}/translation`,token,{locale});
  const comment=(locale:string,token?:string)=>request('POST',`/posts/${id}/comments/${commentId}/translation`,token,{locale});
@@ -1415,7 +1423,7 @@ test('story and comment translations honor each selected locale and the current 
   assert.equal(calls.filter(call=>call.target===locale).length,3);
  }
  const body='我們改走海邊。';
- assert.equal((await request('PATCH',`/posts/${id}`,tokenA,{body})).statusCode,200);
+ assert.equal((await approveStory(await request('PATCH',`/posts/${id}`,tokenA,{body}))).statusCode,200);
  mismatch=true;
  assert.equal((await story('de')).statusCode,503);
  mismatch=false;
@@ -1445,7 +1453,7 @@ test('a story edit clears the prepared copy and stops an in-flight worker publis
   }
   return Response.json({Response:{TargetText:`译文 ${text}`}});
  });
- const post=(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'First title',body:'The path was quiet.'})).json();
+ const post=(await approveStory(await request('POST','/posts',tokenA,{cityId:'city-paris',title:'First title',body:'The path was quiet.'}))).json();
  const path=`/posts/${post.id}`;
  const takeNext=async()=>{
   await query("UPDATE posts SET translate_after='1900-01-01' WHERE id=$1",[post.id]);
@@ -1453,11 +1461,11 @@ test('a story edit clears the prepared copy and stops an in-flight worker publis
  };
  assert.equal(await takeNext(),'done');
  assert.deepEqual((await request('GET',path)).json().translations.zh,{title:'译文 First title',body:'译文 The path was quiet.'});
- assert.deepEqual((await request('PATCH',path,tokenA,{title:'Original title'})).json().translations,{});
+ assert.deepEqual((await approveStory(await request('PATCH',path,tokenA,{title:'Original title'}))).json().translations,{});
  const oldJob=assert.rejects(takeNext(),/Translation revision changed/);
  await Promise.race([started.promise,oldJob.then(()=>{throw new Error('Worker finished before calling MPS');})]);
  try {
-  const updated=await request('PATCH',path,tokenA,{title:'New title',body:'The path was busy.'});
+  const updated=await approveStory(await request('PATCH',path,tokenA,{title:'New title',body:'The path was busy.'}));
   assert.deepEqual(updated.json().translations,{});
  } finally { resume.resolve(); }
  await oldJob;

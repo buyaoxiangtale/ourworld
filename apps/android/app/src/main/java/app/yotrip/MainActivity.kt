@@ -760,11 +760,12 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
         Field(body,vm.t("分享你的经历","Share your story")){body=it}
         images.forEach{Picture(it)}
         OutlinedButton(onClick={photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}){Text(vm.t("添加照片","Add photo"))}
-        Action(vm.t("发布故事","Publish story")){
+        Action(vm.t("提交审核","Submit for review")){
             if(global && cityId.isBlank()){
                 vm.notice=vm.t("请选择城市","Choose a city")
             }else if(vm.requireLogin())vm.run{
-                vm.api.call("/posts","POST",json("cityId" to cityId,"title" to title,"body" to body,"images" to JSONArray(images)))
+                val submission=vm.api.call("/posts","POST",json("cityId" to cityId,"title" to title,"body" to body,"images" to JSONArray(images)))
+                if(submission.s("reviewStatus")=="pending")vm.notice=vm.t("手记已提交审核，通过后自动发布。","Story submitted. It will be published once approved.")
                 title="";body="";images=emptyList()
                 if(global)refreshCommunity() else vm.posts=vm.api.call("/posts?cityId=$cityId").a("items").objects()
             }

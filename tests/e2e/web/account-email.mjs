@@ -46,6 +46,7 @@ try{
  const password=dialog('修改密码');
  await code(password,'Password reset');
  await password.getByLabel('新密码',{exact:true}).fill(changed);
+ await password.getByLabel('确认新密码',{exact:true}).fill(changed);
  await password.getByRole('button',{name:'更新密码',exact:true}).click();
  await expect(page.getByRole('button',{name:'开始我的主页',exact:true})).toBeVisible();
 

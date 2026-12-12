@@ -8,7 +8,7 @@ const topology=mergeTerritories(source);
 export const detailCountries=atlasCountries(topology);
 
 export function createMapDetail(radius:number) {
-  return {outlines:createMapOutlines(topology,radius),countries:detailCountries};
+  return {outlines:createMapOutlines(topology,radius,true),countries:detailCountries};
 }
 
 export function createLandMask(countries:ReturnType<typeof atlasCountries>){

@@ -62,7 +62,7 @@ async function checkTimezone({timezoneId,olderDate}){
   await reader(scenarios.at(-1).title).getByRole('button',{name:'返回',exact:true}).click();
   await page.getByRole('navigation').getByRole('button',{name:'我的',exact:true}).click();
   await page.getByRole('button',{name:'设置',exact:true}).click();
-  await page.getByRole('group',{name:'界面语言'}).getByRole('button',{name:'English',exact:true}).click();
+  await page.getByRole('combobox',{name:'界面语言'}).selectOption('en');
   await page.getByRole('dialog',{name:'Settings',exact:true}).getByRole('button',{name:'Close',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('lang','en');
   await page.clock.setFixedTime(new Date(scenarios[0].now));

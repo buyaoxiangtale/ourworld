@@ -109,12 +109,15 @@ export async function readMedia(id:string,actor:Row|undefined,q:Record<string,un
  assert(file.purpose==='public'||privileged||(file.purpose==='chat'&&validMediaSignature(id,q.expires,q.sig)),403,'FORBIDDEN','Private file access denied');
  return streamMedia(file,file.purpose!=='public',imagePreviewSize(q.preview));
 }
-export async function reviewFile(id:string,actor:Row){
- const file=await one(`SELECT f.* FROM moderation_cases mc JOIN files f ON f.id=mc.target_id AND f.user_id=mc.owner_id
-  WHERE mc.id=$1 AND mc.kind='media' AND mc.status IN ('pending','appealed')
-  AND mc.owner_id<>$2 AND mc.reviewer_id IS DISTINCT FROM $2 AND f.purpose IN ('public','credential','story-video')`,[id,actor.id]);
+export async function reviewFile(id:string,actor:Row,fileId?:unknown){
+ assert(fileId===undefined||typeof fileId==='string',400,'INVALID_FILE','Invalid attachment');
+ const file=await one(`SELECT f.* FROM moderation_cases mc JOIN files f ON f.user_id=mc.owner_id
+  AND f.id=coalesce($3::text,mc.target_id)
+  WHERE mc.id=$1 AND mc.status IN ('pending','appealed') AND mc.owner_id<>$2 AND mc.reviewer_id IS DISTINCT FROM $2
+  AND ((mc.kind='media' AND $3 IS NULL AND f.purpose IN ('public','credential','story-video'))
+    OR (mc.kind='post' AND mc.evidence->'uploadIds' ? f.id AND f.purpose IN ('public','story-video')))`,[id,actor.id,fileId]);
  assert(file,404,'NOT_FOUND','Review media unavailable');
- await audit(pool,actor,'safety.view',id,'Review media accessed');
+ await audit(pool,actor,'safety.view',id,'Review media accessed: '+file.id);
  return streamMedia(file,true);
 }
 export async function readReportedMedia(reportId:string){

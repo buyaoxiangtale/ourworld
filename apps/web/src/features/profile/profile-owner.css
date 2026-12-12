@@ -129,32 +129,6 @@ body:has(.app-shell) .profile-credits-dialog>.modal-header{
 }
 body:has(.app-shell) .profile-latest-story-publish.button{flex:none;min-height:44px;padding:6px 12px;gap:6px;font-size:13px;white-space:nowrap}
 body:has(.app-shell) .profile-latest-story-browse.button{flex:none;min-height:44px;padding:4px 0 4px 6px;gap:5px;font-size:13px;white-space:nowrap}
-.settings-language{display:grid;gap:8px;font-size:14px}
-.settings-language-options{
- display:grid;
- grid-template-columns:repeat(2,minmax(0,1fr));
- gap:4px;
- padding:4px;
- border-radius:14px;
- background:var(--ow-bg)
-}
-.settings-language-options>button{
- position:relative;
- min-height:44px;
- padding:8px 24px;
- border:0;
- border-radius:10px;
- color:var(--ow-inkMuted);
- font-weight:600;
- overflow-wrap:anywhere
-}
-.settings-language-options>button:hover{background:var(--ow-surface);color:var(--ow-ink)}
-.settings-language-options>button[aria-pressed="true"]{
- background:color-mix(in srgb,var(--ow-accent) 15%,var(--ow-raised));
- color:var(--ow-accent)
-}
-.settings-language-options>button>svg{position:absolute;inset-inline-end:7px;top:50%;transform:translateY(-50%)}
-body:has(.app-shell) .settings-language-options>button:focus-visible{outline-offset:-3px}
 body:has(.app-shell) .owner-profile-page{padding:0 16px 24px;background:var(--ow-bg);color:var(--ow-ink)}
 .owner-overview{position:relative;padding-top:10px}
 body:has(.app-shell) .owner-overview>.profile-content{padding:0}
@@ -600,7 +574,7 @@ body:has(.app-shell) .profile-about-editor-body .error-box{background:color-mix(
  .profile-about-editor-body{overflow-anchor:none}
  .profile-hobby-intro-field textarea{max-height:max(56px,calc(var(--app-height,100dvh) - 140px))}
  /* Keep the profile behind an editor at its resting height. */
- :root[data-profile-input="overlay"] .mobile-app>.tab-panel:has(>.owner-profile-page){
+ :root[data-profile-input="overlay"] .app-shell>.mobile-app>.tab-panel:has(>.owner-profile-page){
   height:calc(var(--app-resting-height,100%) - var(--nav-height));
   overflow-anchor:none
  }

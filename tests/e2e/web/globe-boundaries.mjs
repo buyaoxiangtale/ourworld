@@ -3,7 +3,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {countries as atlasCountries} from '../../../packages/globe/src/atlas.ts';
-import {countryCenter} from '../../../packages/globe/src/country-center.ts';
+import {countryFrame} from '../../../packages/globe/src/country-framing.ts';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
 process.env.PLAYWRIGHT_BROWSERS_PATH=resolve(root,'.playwright-browsers');
 const {chromium}=await import('playwright');
@@ -16,6 +16,8 @@ const output=resolve(root,'artifacts/deep-sea');await mkdir(output,{recursive:tr
 const errors=[],external=[],countries=[];
 const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
 await context.addInitScript(()=>{
+ // Keep the bundled globe and local API available, but report no Internet connection.
+ Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
  window.__events=[];window.AndroidGlobe={postMessage:json=>window.__events.push(JSON.parse(json))};
  window.addEventListener('message',e=>{if(e.data?.bridgeVersion===1)window.__events.push(e.data);});
  window.__borderOpacity=[];
@@ -160,11 +162,14 @@ try{
  await page.evaluate(()=>window.__events=[]);
  await tapGlobe(195,422,firstFocus);
  await waitForCountryZoom();
- await page.waitForFunction(()=>window.__borderOpacity.at(-1)>=.969);
+ // New Zealand has no visible international land borders. Hidden batches
+ // don't issue opacity uniforms, so wait for the fitted pose and label.
+ const lockedAltitude=focusAltitude('New Zealand');
+ await waitForAltitude(lockedAltitude);
+ await page.locator('[data-kind="locked-country"]',{hasText:'新西兰'}).waitFor();
  const locked=await canvas.screenshot();
  await page.waitForTimeout(500);
  assert(locked.equals(await canvas.screenshot()),'the first country tap stops rotation after focusing');
- const lockedAltitude=countries.find(country=>country.name==='New Zealand').focusedAltitude;
  await page.evaluate(()=>window.__events=[]);
  await page.mouse.move(195,422);await page.mouse.down();await page.mouse.move(260,440,{steps:5});await page.mouse.up();
  await waitForAltitude(lockedAltitude);
@@ -188,6 +193,13 @@ try{
  await page.emulateMedia({reducedMotion:'reduce'});
  const reducedFocus=await tapCountryTwice('New Zealand',-38.4,176.0);
  await page.evaluate(()=>window.__events=[]);
+ await label.waitFor();
+ const islandName=await label.boundingBox();
+ const islandX=islandName.x+islandName.width/2,islandY=islandName.y+islandName.height/2;
+ assert.ok(Math.hypot(islandX-195,islandY-422)>5,'the island label moves off the open-water midpoint');
+ await tapGlobe(islandX,islandY);
+ assert.equal(await page.evaluate(()=>window.__events.find(e=>e.event==='placeSelected')?.data.geoName),'New Zealand',
+  'tapping the visible inland label opens the locked country');
  await command('clearCountryFocus',{});
  await waitForAltitude(reducedFocus.focusedAltitude);
  const reducedOverview=await canvas.screenshot();
@@ -200,8 +212,16 @@ try{
   // The catalog point is far to the east. Search should frame the mainland center.
   await page.waitForFunction(()=>window.__events.some(e=>e.event==='cameraChanged'));
   const settled=await page.evaluate(()=>window.__events.filter(e=>e.event==='cameraChanged').at(-1).data);
-  const [centerLng,centerLat]=countryCenter(atlasCountries.features.find(feature=>feature.properties.name===name).geometry);
-  assert.ok(Math.abs(settled.lat-centerLat)<.01&&Math.abs(settled.lng-centerLng)<.01,`${name} focus settles on the country's center`);
+  const geometry=atlasCountries.features.find(feature=>feature.properties.name===name).geometry;
+  const expected=countryFrame(geometry,{...page.viewportSize(),fov:50,surfaceAltitude:.0012});
+  for(const key of ['lat','lng','altitude'])assert.ok(Math.abs(settled[key]-expected[key])<.01,
+    `${name} settles on its fitted ${key} regardless of the search coordinates`);
+  for(const viewport of [{width:844,height:390},{width:390,height:844}]){
+   await page.evaluate(()=>window.__events=[]);
+   await page.setViewportSize(viewport);
+   const resized=countryFrame(geometry,{...viewport,fov:50,surfaceAltitude:.0012});
+   await waitForAltitude(resized.altitude);
+  }
   countries.push({name,lat,lng,selected:true,focus:true});
  }
  // Taiwan is merged into China in packages/globe/src/atlas.ts, so the same tap must
@@ -211,14 +231,12 @@ try{
  assert.equal(String(taiwan.geoId),'156');
  countries.push({name:'Taiwan',lat:23.7,lng:121,geoId:taiwan.geoId,selected:true,mergedInto:'China'});
  await page.emulateMedia({reducedMotion:'reduce'});
- // At regional zoom the optional city layer would use live tiles. Exercise the
- // local atlas with that source unavailable. All other external calls still fail.
- await context.route('https://tiles.openfreemap.org/backup_planet',route=>route.fulfill({json:{tiles:[]}}));
  await command('setMarkers',{places:[],cityDetail:true});
  await page.evaluate(()=>window.__events=[]);
  await tapGlobe(195,422,{lat:50.7,lng:4.6,altitude:initialAltitude});
  const fittedBelgium=await page.evaluate(()=>window.__events.findLast(e=>e.event==='cameraChanged').data);
  assert(fittedBelgium.altitude<.34,'small countries can be framed at regional zoom');
+ await page.waitForFunction(()=>performance.getEntriesByType('resource').some(entry=>entry.name.includes('/city-detail-')));
  await tapGlobe(195,422);
  assert.equal(await page.evaluate(()=>window.__events.find(e=>e.event==='placeSelected')?.data.geoName),'Belgium',
   'a second tap still opens the country at its fitted zoom');

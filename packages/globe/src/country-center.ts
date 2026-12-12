@@ -1,4 +1,4 @@
-import {geoArea, geoAzimuthalEquidistant, geoCentroid, geoContains} from 'd3-geo';
+import {geoArea, geoAzimuthalEquidistant, geoCentroid, geoContains, geoInterpolate} from 'd3-geo';
 import {ShapeUtils, Vector2} from 'three';
 import type {Geometry, Polygon} from 'geojson';
 
@@ -53,4 +53,20 @@ function interiorNearCentroid(polygon: Polygon, [lng, lat]: Coordinates): Coordi
   }
  }
  return closest;
+}
+
+// Keep the label near the visual midpoint without placing it in another
+// country or at sea. Step slightly inland when the coastline allows it.
+export function countryLabelPosition(geometry:Geometry,midpoint:Coordinates):Coordinates {
+ if (geoContains(geometry,midpoint)) return midpoint;
+ const inland=countryCenter(geometry);
+ if (!inland) return midpoint;
+ const towardLand=geoInterpolate(midpoint,inland);
+ for (const fraction of [.25,.5,.75]) {
+  const candidate=towardLand(fraction);
+  if (!geoContains(geometry,candidate)) continue;
+  const inset=towardLand(fraction+.125);
+  return geoContains(geometry,inset)?inset:candidate;
+ }
+ return inland;
 }

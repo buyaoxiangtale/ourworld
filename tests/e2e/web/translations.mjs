@@ -171,12 +171,12 @@ try {
    await pg.getByRole('button',{name:/^(设置|設定|Ajustes|Paramètres|Einstellungen)$/}).click();
    const settings=pg.locator('.profile-settings-dialog');
    await expect(settings).toBeVisible();
-   await expect(settings.locator('select')).toHaveCount(0);
+   await expect(settings.getByRole('combobox')).toHaveCount(1);
    return settings;
  };
  for(const [locale,copy] of Object.entries(languageOptions)){
    const settings=await openSettings();
-   await settings.getByRole('button',{name:copy.name,exact:true}).click();
+   await settings.getByRole('combobox').selectOption(locale);
    await expect(pg.locator('html')).toHaveAttribute('lang',locale);
    await pg.keyboard.press('Escape');
    await pg.locator('[data-tab=community]').click();
@@ -197,7 +197,7 @@ try {
  }
  assert.deepEqual(extendedRequests.map(request=>request.locale),Object.keys(languageOptions).flatMap(locale=>[locale,locale]));
  await pg.reload();
- await expect((await openSettings()).getByRole('button',{name:'Deutsch'})).toHaveAttribute('aria-pressed','true');
+ await expect((await openSettings()).getByRole('combobox')).toHaveValue('de');
  assert.equal(external,0);
  console.log('PASS story, comment and reply translations follow interface language, ignoring old translation preferences');
 } finally {await browser.close()}

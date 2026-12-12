@@ -6,7 +6,7 @@ import { theme } from './theme';
  * Photographic blue-marble appearance. The NASA day imagery carries the colour,
  * the GEBCO grayscale (loaded through globe.gl's bumpImageUrl) adds relief depth,
  * and a viewer-following key light keeps the whole disc evenly readable with no
- * sun-dependent terminator. Country plates stay on globe.gl's polygon layer.
+ * sun-dependent terminator. Land tint and selected areas use separate surface meshes.
  */
 export interface EarthAppearance {
   lights: (AmbientLight|DirectionalLight)[];

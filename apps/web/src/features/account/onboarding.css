@@ -122,18 +122,32 @@
 .email-code-entry .button { flex: none; }
 .email-code-field > p { margin: 8px 0 0; font-size: 13px; }
 
+.app-auth-layer .modal-body:has(.birth-date) {
+ overflow-x: hidden;
+ overscroll-behavior-x: none;
+ touch-action: pan-y pinch-zoom;
+ overflow-wrap: anywhere;
+}
 .auth-form .birth-date {
  display: grid;
+ grid-template-columns: minmax(0, 1fr);
  gap: 7px;
  min-width: 0;
  text-align: start;
 }
-.birth-date input[type=date] {
- display: block;
+.birth-date label {
  min-width: 0;
- width: 100%;
+}
+.birth-date input[type=date] {
+ /* Stretch inside the label so WebKit includes the native date control's padding. */
+ display: block;
+ align-self: stretch;
+ width: auto;
+ min-width: 0;
+ max-width: 100%;
  box-sizing: border-box;
  min-height: 48px;
+ font-size: 16px;
  color-scheme: dark;
 }
 .birth-date small {

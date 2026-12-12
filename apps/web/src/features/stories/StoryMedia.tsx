@@ -1,7 +1,30 @@
 import {useEffect,useRef,useState} from 'react';
-import {ChevronLeft,ChevronRight} from 'lucide-react';
+import {ChevronLeft,ChevronRight,Play} from 'lucide-react';
 import {useApp} from '../../context';
 import {Cover,ErrorBox,IconButton} from '../../ui';
+import {readVideoCover} from './video-cover';
+
+export function VideoThumbnail({src,className}:{src:string;className:string}){
+ const {t}=useApp();
+ const frame=useRef<HTMLSpanElement>(null);
+ const [cover,setCover]=useState<string>();
+ useEffect(()=>{
+  const element=frame.current;
+  if(!element||cover)return;
+  // An entire country feed can contain many rows of offscreen videos.
+  let cancel:(()=>void)|undefined;
+  const observer=new IntersectionObserver(([entry])=>{
+   cancel?.();
+   cancel=entry.isIntersecting?readVideoCover(src,setCover):undefined;
+  });
+  observer.observe(element);
+  return ()=>{observer.disconnect();cancel?.();};
+ },[src,cover]);
+ return <span ref={frame} className={className+' story-video-thumbnail'} role="img" aria-label={t('视频','Video')}>
+  {cover&&<img src={cover} alt=""/>}
+  <Play size={24} aria-hidden="true"/>
+ </span>;
+}
 
 export function StoryVideo({src,paused}:{src:string;paused:boolean}){
  const {t}=useApp();
@@ -9,7 +32,7 @@ export function StoryVideo({src,paused}:{src:string;paused:boolean}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>{if(paused)player.current?.pause();},[paused]);
  return <div className="story-video">
-  <video ref={player} src={src} controls playsInline preload="metadata" aria-label={t('手记视频','Story video')} onError={()=>setFailed(true)}/>
+  <video ref={player} src={src} controls playsInline preload="auto" aria-label={t('手记视频','Story video')} onError={()=>setFailed(true)}/>
   {failed&&<ErrorBox message={t('暂时无法播放视频。','The video cannot be played right now.')} retry={()=>{setFailed(false);player.current?.load();}}/>}
  </div>;
 }

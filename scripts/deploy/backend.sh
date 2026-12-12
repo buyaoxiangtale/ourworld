@@ -36,12 +36,22 @@ revision=$(git rev-parse --verify --end-of-options "$target^{commit}")
 frontend_image="yotrip-frontend-release:$revision"
 work_dir=$(mktemp -d --tmpdir="${TMPDIR:-$project_dir}" .backend-release.XXXXXXXX)
 paused_hot_watcher=
+writers_stopped=false
 cleanup() {
+    local failed=false
+    if [[ $writers_stopped == true ]]; then
+        if ! "${compose[@]}" start --wait --wait-timeout 150 api worker ||
+           ! "${compose[@]}" exec -T gateway nginx -s reload; then
+            printf '%s\n' '原后端恢复失败，请检查 API、worker 和网关。' >&2
+            failed=true
+        fi
+    fi
     rm -rf -- "$work_dir"
     if [[ -n $paused_hot_watcher ]] && ! printf '%s\n' "$paused_hot_watcher" | xargs -r docker start >/dev/null; then
         printf '%s\n' '前端热部署容器恢复失败，请检查 Docker。' >&2
-        exit 1
+        failed=true
     fi
+    if [[ $failed == true ]]; then exit 1; fi
 }
 trap cleanup EXIT
 mkdir -- "$work_dir/source"
@@ -87,14 +97,20 @@ if [[ -n $hot_watcher ]]; then
     paused_hot_watcher=$hot_watcher
 fi
 
+# Keep old writers offline during a backfill, retaining the containers for recovery.
+if [[ ${YOTRIP_PAUSE_WRITERS:-false} == true && -n $previous_image ]]; then
+    writers_stopped=true
+    "${compose[@]}" stop api worker
+fi
 docker image tag "$candidate" "$image"
 if ! "${compose[@]}" run --rm --no-deps migrate; then
-    printf '%s\n' '数据库迁移失败，当前运行的 API 和 worker 保持在线。' >&2
+    printf '%s\n' '数据库迁移失败，保留原版 API 和 worker。' >&2
     if [[ -n $previous_image ]]; then
         docker image tag "$rollback_image" "$image"
     fi
     exit 1
 fi
+writers_stopped=false
 if deploy_backend "$candidate" "$revision"; then
     previous_frontend=$(curl --fail --silent --max-time 5 "$base_url/frontend-version.json") || previous_frontend=
     if YOTRIP_FRONTEND_RELEASE_IMAGE="$frontend_image" "${compose[@]}" run --rm --no-deps -T frontend-release "$revision"; then

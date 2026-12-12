@@ -1,5 +1,6 @@
 import {placeText} from '@yotrip/contracts';
-import {ArrowRight,BookOpen,Play} from 'lucide-react';
+import {ArrowRight,BookOpen} from 'lucide-react';
+import {VideoThumbnail} from '../stories/StoryMedia';
 import type {Place,Post,ProfileStoryStats} from '@yotrip/contracts';
 import {api} from '../../api';
 import {useApp} from '../../context';
@@ -34,8 +35,9 @@ export function LatestProfileStory({post,places,headingId='owner-latest-story-ti
  const metadata=[placeText(city?.name,locale),date].filter(Boolean).join(' · ');
  if(!post&&!onWrite)return null;
  const card=post&&<>
-   {post.images[0]?<Cover className="profile-latest-story-image" src={post.images[0]} thumbnail={post.imagePreviews?.cover} alt=""/>:
-    <span className="profile-latest-story-image profile-latest-story-placeholder">{post.video?<Play size={24} aria-label={t('视频','Video')}/>:<BookOpen size={24} aria-hidden="true"/>}</span>}
+   {!post.mediaHeld&&post.images[0]?<Cover className="profile-latest-story-image" src={post.images[0]} thumbnail={post.imagePreviews?.cover} alt=""/>:
+    !post.mediaHeld&&post.video?<VideoThumbnail key={post.video.url} src={post.video.url} className="profile-latest-story-image"/>:
+    <span className="profile-latest-story-image profile-latest-story-placeholder"><BookOpen size={24} aria-hidden="true"/></span>}
    <span className="profile-latest-story-copy"><strong>{post.title?.trim()||post.body?.trim()||t('手记','Story')}</strong>{metadata&&<small>{metadata}</small>}</span>
    <ArrowRight size={17} aria-hidden="true"/>
  </>;

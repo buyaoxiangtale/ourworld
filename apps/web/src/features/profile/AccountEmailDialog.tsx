@@ -1,4 +1,4 @@
-import {useRef,useState,type FormEvent} from 'react';
+import {useId,useRef,useState,type FormEvent} from 'react';
 import {getSession,send,setSession} from '../../api';
 import {useApp} from '../../context';
 import {EmailCodeField} from '../account/EmailCodeField';
@@ -14,18 +14,24 @@ export function AccountEmailDialog({action,email,onClose}:{
  const {t,toast}=useApp();
  const [code,setCode]=useState('');
  const [password,setPassword]=useState('');
+ const [repeatPassword,setRepeatPassword]=useState('');
+ const [repeatBlurred,setRepeatBlurred]=useState(false);
+ const mismatchId=useId();
  const [confirmed,setConfirmed]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const submitting=useRef(false);
  const closing=action==='close';
  const changing=action==='password';
+ const invalidPassword=changing&&(password.length<8||password!==repeatPassword);
+ const mismatch=changing&&repeatPassword.length>0&&password!==repeatPassword&&
+  (repeatBlurred||repeatPassword.length>=password.length);
  const title=closing?t('注销账号','Close account'):changing?t('修改密码','Change password'):t('验证邮箱','Verify email');
 
  const submit=async(event:FormEvent)=>{
   event.preventDefault();
   const before=getSession();
-  if(!before||submitting.current||(closing&&!confirmed))return;
+  if(!before||submitting.current||invalidPassword||(closing&&!confirmed))return;
   submitting.current=true;setBusy(true);setError('');
   try{
    if(action==='verify'){
@@ -46,7 +52,7 @@ export function AccountEmailDialog({action,email,onClose}:{
   }catch(cause){setError(errorMessage(cause));}
   finally{submitting.current=false;setBusy(false);}
  };
- return <Modal keyboardForm title={title} onClose={()=>{if(!submitting.current)onClose();}}>
+ return <Modal keyboardForm profileEditor={!closing} title={title} onClose={()=>{if(!submitting.current)onClose();}}>
   <form className="form-stack" onSubmit={event=>void submit(event)}>
    <p className="muted">{email}</p>
    {closing&&<p>{t('注销后无法恢复，你的主页和公开内容将下线，历史聊天记录会保留。','Closing is permanent. Your profile and public content will be taken down. Chat history is retained.')}</p>}
@@ -55,10 +61,16 @@ export function AccountEmailDialog({action,email,onClose}:{
     onSend={()=>changing?send('/auth/forgot',{email}):send(closing?'/me/closure/code':'/me/email/code')}/>
    {changing&&<label>{t('新密码','New password')}<input type="password" autoComplete="new-password" minLength={8} maxLength={128}
     disabled={busy} required value={password} onChange={event=>setPassword(event.target.value)}/></label>}
+   {changing&&<label>{t('确认新密码','Confirm new password')}
+    <input type="password" autoComplete="new-password" minLength={8} maxLength={128} required
+     disabled={busy} value={repeatPassword} aria-invalid={mismatch} aria-describedby={mismatch?mismatchId:undefined}
+     onBlur={()=>setRepeatBlurred(true)} onChange={event=>setRepeatPassword(event.target.value)}/>
+   </label>}
+   {mismatch&&<div id={mismatchId}><ErrorBox message={t('两次输入的密码不一致','Passwords do not match')}/></div>}
    {closing&&<label className="account-closure-confirmation"><input type="checkbox" checked={confirmed} disabled={busy}
     onChange={event=>setConfirmed(event.target.checked)}/><span>{t('我确认注销此账号','I confirm that I want to close this account')}</span></label>}
    <ErrorBox message={error}/>
-   <Button type="submit" kind={closing?'danger':'primary'} busy={busy} disabled={code.length!==6||(closing&&!confirmed)}>
+   <Button type="submit" kind={closing?'danger':'primary'} busy={busy} disabled={code.length!==6||invalidPassword||(closing&&!confirmed)}>
     {closing?t('确认注销','Confirm closure'):changing?t('更新密码','Update password'):title}
    </Button>
   </form>

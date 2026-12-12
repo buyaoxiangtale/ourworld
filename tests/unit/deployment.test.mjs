@@ -32,6 +32,7 @@ async function fixture(t,failure=''){
  await writeFile(join(root,'api-image'),oldImage);
  const env={...process.env,PATH:bin+':'+process.env.PATH,TMPDIR:root,TEST_ROOT:root,TEST_FAILURE:failure,TEST_REVISION:revision,TEST_OLD:oldImage,TEST_NEW:newImage};
  delete env.YOTRIP_COMPOSE_PROJECT;
+ env.YOTRIP_PAUSE_WRITERS=String(failure.startsWith('pause-'));
  delete env.YOTRIP_STATE_NAMESPACE;
  await writeFile(join(bin,'docker'),String.raw`#!/usr/bin/env bash
 set -eu
@@ -91,6 +92,8 @@ case "$1" in
     shift 7
     case "$1" in
       ps) printf 'api-1\napi-2\nworker-1\n' ;;
+      stop) [[ "$*" == 'stop api worker' ]] && echo stop-writers >> "$log" ;;
+      start) [[ "$*" == 'start --wait --wait-timeout 150 api worker' ]] && echo start-writers >> "$log" ;;
       up)
         candidate=$(cat "$TEST_ROOT/tagged")
         echo "up-$candidate" >> "$log"
@@ -103,7 +106,7 @@ case "$1" in
       run)
         if [[ "$*" == *migrate ]]; then
           echo migrate >> "$log"
-          [[ "$TEST_FAILURE" != migrate ]]
+          [[ "$TEST_FAILURE" != migrate && "$TEST_FAILURE" != pause-migrate ]]
         else
           echo publish >> "$log"
           if [[ "$TEST_FAILURE" != publish ]]; then touch "$TEST_ROOT/activated"; fi
@@ -149,6 +152,23 @@ test('a committed release pauses the hot publisher and resumes it after verifica
  assert.deepEqual(await events(),[
   'build-api','build-frontend-release','pause-hot-deploy','migrate','up-'+newImage,
   'reload-gateway','ready','publish','verify-frontend','resume-hot-deploy',
+ ]);
+});
+
+test('exclusive migration stops old writers after builds and starts only the new release',async t=>{
+ const {release,events}=await fixture(t,'pause-success');
+ await release();
+ assert.deepEqual(await events(),[
+  'build-api','build-frontend-release','stop-writers','migrate','up-'+newImage,
+  'reload-gateway','ready','publish','verify-frontend',
+ ]);
+});
+
+test('a failed exclusive migration restarts the original writers and refreshes gateway routes',async t=>{
+ const {release,events}=await fixture(t,'pause-migrate');
+ await assert.rejects(release());
+ assert.deepEqual(await events(),[
+  'build-api','build-frontend-release','stop-writers','migrate','start-writers','reload-gateway',
  ]);
 });
 

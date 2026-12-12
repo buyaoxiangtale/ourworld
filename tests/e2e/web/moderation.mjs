@@ -5,6 +5,7 @@ const base=process.env.YOTRIP_WEB_URL||'http://127.0.0.1:8188';
 const browser=process.env.YOTRIP_BROWSER==='webkit'?await webkit.launch():await chromium.launch({args:['--no-proxy-server','--disable-gpu']});
 const user={id:'moderation-fixture',name:'Review',role:'admin',verified:true,cityIds:[],tags:[],bio:''};
 const item={id:'test-case',ownerId:'author',kind:'post',category:'fraud',sample:'test',reason:'Review',status:'rejected',priority:1,updatedAt:new Date().toISOString()};
+const submission={story:{title:'夜游巴黎',body:'塞纳河边的夜景',images:['/api/v1/media/photo-a','/api/v1/media/photo-b']},cityName:{zh:'巴黎'}};
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},locale:'zh-CN',reducedMotion:'reduce'});
  page.setDefaultTimeout(10000);
@@ -23,7 +24,7 @@ try{
    if(path.endsWith('decision'))item.status='approved';
   }
   const json=path.startsWith('/users/')?{user,layout:null,places:[],posts:[],packages:[],reviews:[]}:path==='/health'?{contentSafety:true}:path==='/me'?user:
-   path==='/safety'?{items:[item],reports:[]}:path==='/admin/safety'?{items:item.status==='approved'?[]:[item]}:
+   path==='/safety'?{items:[item],reports:[]}:path==='/admin/safety'?{items:item.status==='approved'?[]:[{...item,evidence:submission}]}:
    path==='/admin/overview'?{users:1}:{items:[]};
   return route.fulfill({json});
  });
@@ -40,6 +41,10 @@ try{
  await page.goto(base+'/admin');
  await button('内容审核').click();
  await button('审核').click();
+ await expect(page.getByText('夜游巴黎',{exact:true})).toBeVisible();
+ await expect(page.getByText('塞纳河边的夜景',{exact:true})).toBeVisible();
+ await expect(page.getByText('手记 · 巴黎',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:/查看待审媒体/})).toHaveCount(2);
  await button('通过').click();
  await page.getByRole('dialog').locator('textarea').fill('复核通过');
  await button('确认并保存').click();

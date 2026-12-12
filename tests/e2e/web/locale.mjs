@@ -27,13 +27,14 @@ try{
   await nav.getByRole('button',{name:profile,exact:true}).click();
   await first.getByRole('button',{name:settings,exact:true}).click();
   const dialog=first.getByRole('dialog',{name:settings,exact:true});
-  const options=dialog.getByRole('group').getByRole('button');
+  const language=dialog.getByRole('combobox');
+  const options=language.locator('option');
   await expect(options).toHaveText(['简体中文','English','繁體中文','Español','Français','Deutsch']);
-  await expect(dialog.locator('[aria-pressed=true]')).toHaveAttribute('lang',lang);
-  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await expect(language.locator('option:checked')).toHaveAttribute('lang',lang);
+  await expect(dialog.getByRole('combobox')).toHaveCount(1);
   assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   if(locale==='fr-CA'){
-   await first.getByRole('button',{name:'简体中文',exact:true}).click();
+   await language.selectOption('zh');
    await expect(first.locator('html')).toHaveAttribute('lang','zh-CN');
    await first.reload();
    await expect(nav.getByRole('button',{name:'我的',exact:true})).toBeVisible();
@@ -61,24 +62,18 @@ try{
   if(copy.locale==='en'){
    await nav.getByRole('button',{name:'我的',exact:true}).click();
    await page.getByRole('button',{name:'设置',exact:true}).click();
-   const options=page.getByRole('group',{name:/^(界面语言|Interface language)$/});
-   const chinese=options.getByRole('button',{name:'简体中文',pressed:true});
-   const english=options.getByRole('button',{name:'English'});
-   await chinese.focus();
-   await page.keyboard.press('Tab');
-   assert.equal(await english.evaluate(el=>el===document.activeElement),true);
-   await page.keyboard.press('Space');
-   const focus=await english.evaluate(button=>{
-    const style=getComputedStyle(button);
-    return {border:style.borderTopWidth,outline:style.outlineStyle,shadow:style.boxShadow};
-   });
-   assert.deepEqual(focus,{border:'0px',outline:'solid',shadow:'none'});
-   assert.equal(await english.getAttribute('aria-pressed'),'true');
+   const options=page.getByRole('combobox',{name:/^(界面语言|Interface language)$/});
+   await expect(options).toHaveValue('zh');
+   await options.focus();
+   await page.keyboard.press('ArrowDown');
+   await page.keyboard.press('Enter');
+   await expect(options).toHaveValue('en');
+   await expect(options).toBeFocused();
    await page.getByRole('dialog',{name:copy.settings}).getByRole('button',{name:copy.close,exact:true}).click();
    await page.reload();
    await nav.getByRole('button',{name:copy.profile,exact:true}).click();
    await page.getByRole('button',{name:copy.settings,exact:true}).click();
-   await page.getByRole('group',{name:'Interface language'}).getByRole('button',{name:'English',pressed:true}).waitFor();
+   await expect(page.getByRole('combobox',{name:'Interface language'})).toHaveValue('en');
    await page.getByRole('dialog',{name:copy.settings}).getByRole('button',{name:copy.close,exact:true}).click();
   }
   await nav.getByRole('button',{name:copy.profile,exact:true}).click();
@@ -89,7 +84,7 @@ try{
   await page.getByRole('button',{name:copy.settings,exact:true}).click();
   const settings=page.getByRole('dialog',{name:copy.settings,exact:true});
   const creditsEntry=settings.getByRole('button',{name:copy.mediaCredits,exact:true});
-  await settings.getByRole('button',{name:'Deutsch',exact:true}).focus();
+  await settings.getByRole('combobox').focus();
   await page.keyboard.press('Tab');
   await expect(creditsEntry).toBeFocused();
   await page.keyboard.press('Space');

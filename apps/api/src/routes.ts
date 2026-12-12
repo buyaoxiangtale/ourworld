@@ -43,7 +43,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
    return withMarket(r.raw.socket.remoteAddress,r.headers['x-yotrip-market'],()=>handler(r,reply));
   }});
  };
- add('GET','/health','none',()=>({ok:true,service:'yotrip-api',birthDateRequired:true,contentSafety:true,credentialPhotos:true,storyVideoMaxBytes:STORY_VIDEO_MAX_BYTES,translationLocales:TRANSLATION_LOCALES}));
+ add('GET','/health','none',()=>({ok:true,service:'yotrip-api',birthDateRequired:true,contentSafety:true,storyReview:true,credentialPhotos:true,storyVideoMaxBytes:STORY_VIDEO_MAX_BYTES,translationLocales:TRANSLATION_LOCALES}));
  add('GET','/ready','none',async()=>{
   const cancel=new AbortController();
   let timeout:NodeJS.Timeout|undefined;
@@ -72,7 +72,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('POST','/me/closure','user',r=>s.closeAccount(actor(r),body(r)),[20,3600]);
  add('GET','/me/saved-posts','user',(r,reply)=>{
   reply.header('Cache-Control','private, no-store');
-  return s.savedPosts(actor(r),qs(r).cursor);
+  return s.stories.savedPosts(actor(r),qs(r).cursor);
  },[180,60]);
  add('GET','/activity','user',(r,reply)=>{
   reply.header('Cache-Control','private, no-store');
@@ -131,29 +131,29 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  const media=async(r:Request,reply:FastifyReply)=>sendMedia(await readMedia(params(r).id,r.actor,qs(r),r.headers.range),reply);
  add('GET','/media/:id','optional',media);
  add('GET','/uploads/:id','optional',media);
- add('GET','/posts','optional',r=>s.posts(r.actor,qs(r)));
- add('POST','/posts','verified',r=>s.createPost(actor(r),body(r)),[30,3600]);
- add('GET','/posts/:id','optional',r=>s.post(r.actor,params(r).id));
+ add('GET','/posts','optional',r=>s.stories.posts(r.actor,qs(r)));
+ add('POST','/posts','verified',r=>s.stories.createPost(actor(r),body(r)),[30,3600]);
+ add('GET','/posts/:id','optional',r=>s.stories.post(r.actor,params(r).id));
  add('POST','/posts/:id/translation','optional',(r,reply)=>{
   reply.header('Cache-Control','private, no-store');
-  return s.translatePost(r.actor,params(r).id,body(r));
+  return s.stories.translatePost(r.actor,params(r).id,body(r));
  },[20,60]);
- add('PATCH','/posts/:id','verified',r=>s.editPost(actor(r),params(r).id,body(r)));
- add('DELETE','/posts/:id','verified',r=>s.deletePost(actor(r),params(r).id));
- add('PUT','/posts/:id/like','verified',r=>s.like(actor(r),params(r).id,true));
- add('DELETE','/posts/:id/like','verified',r=>s.like(actor(r),params(r).id,false));
- add('PUT','/posts/:id/save','verified',r=>s.savePost(actor(r),params(r).id,true),[120,60]);
- add('DELETE','/posts/:id/save','verified',r=>s.savePost(actor(r),params(r).id,false),[120,60]);
- add('GET','/posts/:id/comments','optional',r=>s.comments(r.actor,params(r).id,qs(r).before,qs(r).replies==='1'));
- add('POST','/posts/:id/comments','verified',r=>s.comment(actor(r),params(r).id,body(r)),[60,3600]);
- add('POST','/posts/:id/comments/:commentId/replies','verified',r=>s.comment(actor(r),params(r).id,body(r),params(r).commentId),[60,3600]);
+ add('PATCH','/posts/:id','verified',r=>s.stories.editPost(actor(r),params(r).id,body(r)));
+ add('DELETE','/posts/:id','verified',r=>s.stories.deletePost(actor(r),params(r).id));
+ add('PUT','/posts/:id/like','verified',r=>s.stories.like(actor(r),params(r).id,true));
+ add('DELETE','/posts/:id/like','verified',r=>s.stories.like(actor(r),params(r).id,false));
+ add('PUT','/posts/:id/save','verified',r=>s.stories.savePost(actor(r),params(r).id,true),[120,60]);
+ add('DELETE','/posts/:id/save','verified',r=>s.stories.savePost(actor(r),params(r).id,false),[120,60]);
+ add('GET','/posts/:id/comments','optional',r=>s.stories.comments(r.actor,params(r).id,qs(r).before,qs(r).replies==='1'));
+ add('POST','/posts/:id/comments','verified',r=>s.stories.comment(actor(r),params(r).id,body(r)),[60,3600]);
+ add('POST','/posts/:id/comments/:commentId/replies','verified',r=>s.stories.comment(actor(r),params(r).id,body(r),params(r).commentId),[60,3600]);
  add('POST','/posts/:id/comments/:commentId/translation','optional',(r,reply)=>{
   reply.header('Cache-Control','private, no-store');
-  return s.translateComment(r.actor,params(r).id,params(r).commentId,body(r));
+  return s.stories.translateComment(r.actor,params(r).id,params(r).commentId,body(r));
  },[60,60]);
- add('PUT','/posts/:id/comments/:commentId/like','verified',r=>s.likeComment(actor(r),params(r).id,params(r).commentId,true));
- add('DELETE','/posts/:id/comments/:commentId/like','verified',r=>s.likeComment(actor(r),params(r).id,params(r).commentId,false));
- add('DELETE','/posts/:id/comments/:commentId','verified',r=>s.deleteComment(actor(r),params(r).id,params(r).commentId));
+ add('PUT','/posts/:id/comments/:commentId/like','verified',r=>s.stories.likeComment(actor(r),params(r).id,params(r).commentId,true));
+ add('DELETE','/posts/:id/comments/:commentId/like','verified',r=>s.stories.likeComment(actor(r),params(r).id,params(r).commentId,false));
+ add('DELETE','/posts/:id/comments/:commentId','verified',r=>s.stories.deleteComment(actor(r),params(r).id,params(r).commentId));
  add('POST','/conversations/direct','verified',r=>s.direct(actor(r),body(r)),[60,60]);
  add('GET','/conversations','user',r=>{
   const {includeGroups,cursor}=qs(r);
@@ -177,7 +177,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/safety','user',r=>safetyHistory(actor(r)));
  add('POST','/safety/:id/appeal','user',r=>appeal(actor(r),params(r).id,body(r)),[10,3600]);
  add('GET','/admin/safety','admin',r=>reviewQueue(actor(r),qs(r).cursor));
- add('GET','/admin/safety/:id/file','admin',async(r,reply)=>sendMedia(await reviewFile(params(r).id,actor(r)),reply));
+ add('GET','/admin/safety/:id/file','admin',async(r,reply)=>sendMedia(await reviewFile(params(r).id,actor(r),qs(r).fileId),reply));
  add('POST','/admin/safety/:id/decision','admin',r=>decide(actor(r),params(r).id,body(r)));
  add('POST','/admin/posts/:id/regions','admin',r=>restrictRegions(actor(r),params(r).id,body(r)));
  add('POST','/notices','none',r=>s.publicNotice(body(r)),[10,3600]);

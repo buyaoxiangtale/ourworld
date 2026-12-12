@@ -8,7 +8,7 @@ import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, Compass, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trash2, Trophy, UserRound, Wallet } from 'lucide-react';
 import type { Conversation, Page, Place, Post, ProfileFootprints, ProfileLayout, ProfileStoryStats, ServicePackage, User } from '@yotrip/contracts';
-import { contentLocale, TRANSLATION_LOCALES } from '@yotrip/contracts/translation-locale';
+import { contentLocale, isTranslationLocale, TRANSLATION_LOCALES } from '@yotrip/contracts/translation-locale';
 import { api, getSession, send, upload } from '../../api';
 import { countryName, interfaceNames, languageTags, unitLabels, type Translate } from '../../i18n';
 import { useApp } from '../../context';
@@ -42,7 +42,6 @@ const formatPrice=(range:NonNullable<User['priceRange']>,t:Translate)=>`${range.
 function ProfileSettings({onClose}:{onClose:()=>void}){
  const {t,locale,setLocale,user,safetyEnabled}=useApp();
  const [safety,setSafety]=useState(false);
- const languageLabel=useId();
  const [emailAction,setEmailAction]=useState<AccountEmailAction|null>(null);
  const [creditsView,setCreditsView]=useState<'index'|'earth'|'photos'|null>(null);
  const creditsEntry=useRef<HTMLButtonElement>(null);
@@ -72,15 +71,16 @@ function ProfileSettings({onClose}:{onClose:()=>void}){
  return <>
   <Modal title={t('设置','Settings')} onClose={onClose} hidden={safety||creditsView!==null||emailAction!==null} className="profile-settings-dialog">
    <div className="settings-list">
-    <div className="settings-language">
-     <span id={languageLabel}>{t('界面语言','Interface language')}</span>
-     <div className="settings-language-options" role="group" aria-labelledby={languageLabel}>
+    <label>
+     {t('界面语言','Interface language')}
+     <select value={locale} onChange={event=>{
+      const language=event.currentTarget.value;
+      if(isTranslationLocale(language))setLocale(language);
+     }}>
       {TRANSLATION_LOCALES.map(language=>
-       <button key={language} type="button" lang={languageTags[language]} aria-pressed={locale===language} onClick={()=>setLocale(language)}>
-        {interfaceNames[language]}{locale===language&&<Check size={15} aria-hidden="true"/>}
-       </button>)}
-     </div>
-    </div>
+       <option key={language} value={language} lang={languageTags[language]}>{interfaceNames[language]}</option>)}
+     </select>
+    </label>
     {user&&safetyEnabled&&<button type="button" className="profile-settings-row" aria-haspopup="dialog" onClick={()=>setSafety(true)}>
      <span className="profile-settings-row-icon"><ShieldCheck size={19}/></span>
      <span className="profile-settings-row-title">{t('安全与申诉','Safety and appeals')}</span><ChevronRight size={18}/>

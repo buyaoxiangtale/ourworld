@@ -1,3 +1,4 @@
+import {publishStory} from './story-review.js';
 import {audit} from './audit.js';
 import {createHash} from 'node:crypto';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -18,11 +19,13 @@ export function regionalVisibility(){
  return region?`NOT ('${region}'=ANY(p.restricted_regions))`:'cardinality(p.restricted_regions)=0';
 }
 
-export const heldMedia=`EXISTS(SELECT 1 FROM moderation_cases media
- WHERE media.kind='media' AND media.status<>'approved' AND media.target_id=ANY(p.upload_ids))`;
+export const heldMedia=`(EXISTS(SELECT 1 FROM moderation_cases media
+ WHERE media.kind='media' AND media.status<>'approved' AND media.target_id=ANY(p.upload_ids))
+ OR EXISTS(SELECT 1 FROM moderation_cases legacy WHERE legacy.kind='post' AND legacy.owner_id=p.user_id
+  AND legacy.target_id=p.id AND legacy.status NOT IN ('approved','superseded') AND legacy.evidence ? 'legacy'))`;
 
 export const categories=z.enum(['child_safety','threat','privacy','fraud','harassment','sexual','copyright','spam','other']);
-type Kind='post'|'comment'|'profile'|'package'|'layout';
+type Kind='comment'|'profile'|'package'|'layout';
 const patterns:[string,number,RegExp][]=[
  ['child_safety',0,/(?:未成年|儿童|兒童|minor|child|menor|mineur|minderjährig).{0,25}(?:裸照|裸聊|nudes?|desnud|nu[e]?s?\b|nackt)/iu],
  ['threat',0,/杀了你|殺了你|弄死你|i(?:'ll| will) kill you|te voy a matar|je vais te tuer|ich (?:werde dich töten|bringe dich um)/iu],
@@ -72,10 +75,19 @@ export async function restriction(c:PoolClient,actor:Row,kind:'post_hide'|'comme
   VALUES($1,$2,$3,'policy','rejected',$4,$5)`,[kind,target,owner,reason,actor.id]);
 }
 
+// Files attached to a submission are reviewed in context, not a second time
+// in the standalone uploads queue. Scope by owner even for shared filenames.
+const standaloneCase=`(mc.kind<>'media' OR mc.status NOT IN ('pending','approved') OR NOT EXISTS (
+ SELECT 1 FROM moderation_cases submission WHERE submission.owner_id=mc.owner_id
+ AND submission.kind='post' AND submission.status<>'superseded'
+ AND submission.evidence->'uploadIds' ? mc.target_id))`;
+
 export async function safetyHistory(actor:Row){
  const items=await query(`SELECT id,kind,category,status,reason,updated_at AS "updatedAt",
   CASE WHEN kind IN ('post_hide','comment_hide','package_hide','region','media') THEN target_id END AS "targetId",
-  left(evidence->>'text',100) AS sample FROM moderation_cases WHERE owner_id=$1 AND status<>'superseded'
+  left(coalesce(evidence->'story'->>'title',evidence->>'text'),100) AS sample,
+  evidence ? 'story' AS "storySubmission" FROM moderation_cases mc
+  WHERE owner_id=$1 AND status<>'superseded' AND ${standaloneCase}
   ORDER BY updated_at DESC,id LIMIT 100`,[actor.id]);
  const reports=await query(`SELECT id,target_type AS kind,target_id AS "targetId",category,status,decision,created_at AS "updatedAt"
   FROM reports WHERE reporter_id=$1 ORDER BY created_at DESC LIMIT 100`,[actor.id]);
@@ -101,7 +113,7 @@ export async function reviewQueue(actor:Row,cursor?:unknown){
  );
  const rows=await query(`SELECT id,kind,target_id AS "targetId",owner_id AS "ownerId",category,priority,evidence,status,reason,appeal,
    to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
-   FROM moderation_cases WHERE status IN ('pending','appealed') AND owner_id<>$1 AND reviewer_id IS DISTINCT FROM $1
+   FROM moderation_cases mc WHERE status IN ('pending','appealed') AND ${standaloneCase} AND owner_id<>$1 AND reviewer_id IS DISTINCT FROM $1
    AND ($2::smallint IS NULL OR (priority,created_at,id)>($2::smallint,$3::timestamptz,$4::text))
    ORDER BY priority,created_at,id LIMIT 51`,[actor.id,...(position??[null,null,null])]);
  const items=rows.slice(0,50),last=items.at(-1);
@@ -110,14 +122,21 @@ export async function reviewQueue(actor:Row,cursor?:unknown){
 export async function decide(actor:Row,id:string,input:unknown){
  const b=parse(z.object({status:z.enum(['pending','appealed']),approve:z.boolean(),reason:explanation}).strict(),input);
  return transaction(async c=>{
-  const {rows:[initial]}=await c.query('SELECT kind,target_id FROM moderation_cases WHERE id=$1',[id]);
+  const {rows:[initial]}=await c.query('SELECT kind,target_id,evidence FROM moderation_cases WHERE id=$1',[id]);
   assert(initial,404,'NOT_FOUND','Case not found');
   // Lock the content before its decision, in the same order as hide/restore.
   const table=initial.kind==='comment_hide'?'comments':['post_hide','region'].includes(initial.kind)?'posts':null;
+  if(initial.kind==='post'&&initial.evidence.story&&initial.evidence.edit)
+   await c.query('SELECT id FROM posts WHERE id=$1 FOR UPDATE',[initial.target_id]);
   if(table)await c.query(`SELECT id FROM ${table} WHERE id=$1 FOR UPDATE`,[initial.target_id]);
   const {rows:[row]}=await c.query('SELECT * FROM moderation_cases WHERE id=$1 FOR UPDATE',[id]);
   assert(row&&row.status===b.status,409,'STALE_REVIEW','Decision has changed');
   assert(actor.id!==row.owner_id&&actor.id!==row.reviewer_id,403,'INDEPENDENT_REVIEW','A different moderator must decide this case');
+  if(row.kind==='media'){
+   const available=await c.query(`SELECT 1 FROM moderation_cases mc WHERE id=$1 AND ${standaloneCase}`,[id]);
+   assert(available.rowCount,409,'STALE_REVIEW','Review this file with its story');
+  }
+  if(b.approve&&row.kind==='post'&&row.evidence.story)await publishStory(c,row,actor.id,b.reason);
   if(b.approve&&table){
    const field=row.kind==='region'?"restricted_regions='{}'":'hidden=false';
    await c.query(`UPDATE ${table} SET ${field} WHERE id=$1 AND deleted_at IS NULL`,[row.target_id]);

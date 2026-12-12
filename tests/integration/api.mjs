@@ -29,6 +29,9 @@ await test('public profile never exposes draft and conflict is detected',async()
 await test('draft generation ownership and honest model state',async()=>{const draft=await request('/profile/draft',{token:traveler.accessToken});const response=await fetch(base+'/profile/jobs',{method:'POST',headers:{Authorization:`Bearer ${traveler.accessToken}`,'Content-Type':'application/json'},body:JSON.stringify({prompt:'照片放最上面，使用奶油白主题',baseRevision:draft.revision})});const job=await response.json();if(!response.ok){assert.ok([400,422,503].includes(response.status));assert.match(JSON.stringify(job),/model|llm|config|配置|模型/i);return;}assert.ok(job.id);await request('/profile/jobs/'+job.id,{token:local.accessToken,expected:404});if(!process.env.LLM_API_KEY){for(let i=0;i<15;i++){const current=await request('/profile/jobs/'+job.id,{token:traveler.accessToken});if(current.status==='failed'){assert.ok(current.error);return;}assert.notEqual(current.status,'ready','No key must not produce fake generation');await new Promise(r=>setTimeout(r,500))}throw new Error('Unconfigured model job did not fail within 7.5 seconds');}});
 await test('community writes and likes are idempotent',async()=>{
  const post=await request('/posts',{method:'POST',token:traveler.accessToken,body:{cityId:city.id,title:'Integration city story',body:'A real persistent story',images:[]}});
+ assert.equal(post.reviewStatus,'pending');
+ await request(`/posts/${post.id}`,{expected:404});
+ await request(`/admin/safety/${post.reviewId}/decision`,{method:'POST',token:admin.accessToken,body:{status:'pending',approve:true,reason:'Reviewed test story'}});
  const path=`/posts/${post.id}/comments`;
  for(let i=0;i<2;i++)await request(`/posts/${post.id}/like`,{method:'PUT',token:local.accessToken});
  const comment=await request(path,{method:'POST',token:local.accessToken,body:{body:'Hello city'}});

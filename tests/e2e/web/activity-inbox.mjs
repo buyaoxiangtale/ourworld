@@ -45,6 +45,10 @@ try{
  const created=await authed(author,'/posts','POST',{cityId:city.id,title,body:'在桥边看日落。'});
  expect(created.status()).toBe(200);
  const post=await created.json();
+ expect(post.reviewStatus).toBe('pending');
+ const decision=await authed({accessToken:process.env.ACTIVITY_TEST_REVIEWER_TOKEN},`/admin/safety/${post.reviewId}/decision`,'POST',
+  {status:'pending',approve:true,reason:'Reviewed activity fixture'});
+ expect(decision.status(),'Use an independent reviewer on the disposable test stack').toBe(200);
  const receiver=await setup(author,'/');
  const other=await setup(otherReader,'/');
  await openInbox(receiver);

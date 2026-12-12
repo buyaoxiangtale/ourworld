@@ -1,6 +1,6 @@
 import {placeText} from '@yotrip/contracts';
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowRight,ChevronDown,Heart,Layers2,MapPin,PenLine,Play,Search} from 'lucide-react';
+import {ArrowRight,ChevronDown,Heart,Layers2,MapPin,PenLine,Search} from 'lucide-react';
 import type {Page,Place,Post} from '@yotrip/contracts';
 import {api,send} from '../../api';
 import {useApp} from '../../context';
@@ -10,6 +10,7 @@ import {CommunityPlacePicker} from './CommunityPlacePicker';
 import {CountryStories,loadCountryStories,type CountryPosition,type StoryPage} from './CountryStories';
 import {StoryComposer} from './StoryComposer';
 import {StoryDetail} from './StoryDetail';
+import {VideoThumbnail} from './StoryMedia';
 import {postPath} from './story-path';
 import './stories.css';
 
@@ -270,7 +271,8 @@ function StoryFeed({city,countryId,onCity,restore,userId,community,ownJournal,sa
     detailTrigger.current=event.currentTarget;
     setDetail({id:post.id,post});
    }}>
-    {post.mediaHeld?<span className="story-card-cover story-card-video">{t('媒体暂未公开','Media is private')}</span>:post.video?<span className="story-card-cover story-card-video" aria-hidden="true"><Play size={28}/><span>{t('视频','Video')}</span></span>:post.images[0]&&<span className="story-card-cover"><Cover src={post.images[0]} thumbnail={post.imagePreviews?.cover} alt=""
+    {post.mediaHeld?<span className="story-card-cover story-card-video">{t('媒体暂未公开','Media is private')}</span>:post.video?
+     <VideoThumbnail key={post.video.url} src={post.video.url} className="story-card-cover"/>:post.images[0]&&<span className="story-card-cover"><Cover src={post.images[0]} thumbnail={post.imagePreviews?.cover} alt=""
      loading={priority?'eager':'lazy'} fetchPriority={priority?'high':undefined}/>
      {post.images.length>1&&<span className="story-album-count" aria-hidden="true"><Layers2 size={13}/>{post.images.length}</span>}
     </span>}

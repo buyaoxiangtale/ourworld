@@ -9,7 +9,7 @@ const browser=await (process.env.YOTRIP_BROWSER==='webkit'?webkit.launch({execut
 const check=(value,label)=>{assert(value,label);checks.push(label);};
 try{
  for(const width of [390,1280]){
-  const user={id:'sheet-fixture',email:'sheet-fixture@example.test',emailVerified:true,name:'页面位置测试',signature:'城市散步和摄影',avatar:'/api/v1/fixture/avatar.svg',bio:'喜欢散步、摄影和海边的日常。',bioBackground:{fileId:'background',image:'/api/v1/fixture/background.svg',opacity:65},verified:true,guideVerified:true,providerStatus:'approved',role:'user',accountType:'guide',experienceYears:4,rating:4.5,quote:'含交通',languages:['English'],tags:['摄影','咖啡','城市漫步'],cityIds:['city-paris'],priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
+  const user={id:'sheet-fixture',email:'sheet-fixture@example.test',emailVerified:false,name:'页面位置测试',signature:'城市散步和摄影',avatar:'/api/v1/fixture/avatar.svg',bio:'喜欢散步、摄影和海边的日常。',bioBackground:{fileId:'background',image:'/api/v1/fixture/background.svg',opacity:65},verified:true,guideVerified:true,providerStatus:'approved',role:'user',accountType:'guide',experienceYears:4,rating:4.5,quote:'含交通',languages:['English'],tags:['摄影','咖啡','城市漫步'],cityIds:['city-paris'],priceRange:{min:80,max:120,currency:'CNY',unit:'day'}};
   const layout={schemaVersion:1,theme:'nocturne',accent:'#DBB473',blocks:[{id:'intro',type:'intro',span:2,size:'compact'},{id:'gallery',type:'gallery',span:2,size:'expanded',refs:Array.from({length:6},(_,i)=>`/api/v1/fixture/${i}.svg`)},{id:'photo-caption',type:'gallery',span:2,size:'expanded',title:'这张照片背后的故事',content:'一段已保存的故事。',refs:['/api/v1/fixture/0.svg']}]};
   const context=await browser.newContext({viewport:{width,height:844},hasTouch:width===390,isMobile:width===390});
   await context.addInitScript(({user,mobile})=>{
@@ -23,9 +23,14 @@ try{
    }
   },{user,mobile:width===390});
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html></html>'}));await context.routeWebSocket('**/api/v1/ws**',socket=>socket.close());
+  const resetRequests=[];
   const patches=[];let failSave=false;
   await context.route('**/api/v1/**',route=>{
    const path=new URL(route.request().url()).pathname.replace('/api/v1','');
+   if(path==='/auth/reset'){
+    resetRequests.push(Object.keys(route.request().postDataJSON()).sort());
+    return route.fulfill({json:{ok:true}});
+   }
    if(path==='/health')return route.fulfill({json:{credentialPhotos:true}});
    if(path.startsWith('/fixture/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="navy"/></svg>'});
    if(path==='/me'&&route.request().method()==='PATCH'){
@@ -68,9 +73,8 @@ try{
    await expect(overview.locator(`button[data-profile-chip="${field}"]`)).toHaveCSS('border-top-style','none');
   }
   await expect(overview.locator('.profile-reviews')).toHaveCount(0);
-  const editable='textarea,input:not([type]),input[type=text],input[type=number],input[type=url],input[type=search]';
+  const editable='textarea,input:not([type]),input[type=text],input[type=number],input[type=url],input[type=search],input[type=password]';
   const ownerPanel=page.locator('.tab-panel:has(>.owner-profile-page)');
-  const screenTop=dialog=>dialog.evaluate(element=>Math.round(element.getBoundingClientRect().top-visualViewport.offsetTop));
   const setKeyboardViewport=(height,top,event)=>page.evaluate(([height,offsetTop,event])=>{
    Object.defineProperties(visualViewport,{height:{configurable:true,value:height},offsetTop:{configurable:true,value:offsetTop},pageTop:{configurable:true,value:scrollY+offsetTop}});
    if(event)visualViewport.dispatchEvent(new Event(event));
@@ -345,19 +349,41 @@ try{
    await composer.waitFor({state:'hidden'});
    check(true,'the story composer opened from the profile remains still when switching text fields and dismissing the keyboard');
 
-   await page.getByRole('button',{name:'设置',exact:true}).click();
-   await page.getByRole('dialog',{name:'设置',exact:true}).getByRole('button',{name:'修改密码',exact:true}).click();
-   const reset=page.getByRole('dialog',{name:'修改密码',exact:true});
-   const password=reset.getByLabel('新密码');
-   await password.waitFor();
-   const top=await screenTop(reset);
-   await password.tap();
-   assert.deepEqual(await frameOnEvent(reset,365,54,'resize'),[top,true]);
-   await password.blur();
-   assert.deepEqual(await frameOnEvent(reset,782,13,'scroll'),[top,true]);
-   await resetKeyboardViewport();
-   check(true,'the password change form keeps the dialog anchored throughout keyboard opening and dismissal');
   }
+  await page.getByRole('button',{name:'设置',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'设置',exact:true});
+  for(const name of ['验证邮箱','修改密码']){
+   await settings.getByRole('button',{name,exact:true}).click();
+   const dialog=page.getByRole('dialog',{name,exact:true});
+   await dialog.waitFor();
+   await checkCentered(dialog);
+   if(width===390)await checkKeyboard(dialog);
+   if(name==='验证邮箱'){
+    await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+    continue;
+   }
+   const update=dialog.getByRole('button',{name:'更新密码'});
+   const password=dialog.getByLabel('新密码',{exact:true});
+   const confirm=dialog.getByLabel('确认新密码',{exact:true});
+   const sample=crypto.randomUUID();
+   await dialog.locator('input[autocomplete="one-time-code"]').fill('123456');
+   await password.fill(sample);
+   await expect(update).toBeDisabled();
+   await confirm.fill(sample+'x');
+   await expect(dialog.getByRole('alert')).toContainText('两次输入的密码不一致');
+   await expect(update).toBeDisabled();
+   await dialog.locator('form').evaluate(form=>form.requestSubmit());
+   await confirm.fill(sample);
+   await expect(dialog.getByRole('alert')).toHaveCount(0);
+   await expect(update).toBeEnabled();
+   await password.fill(sample+'y');
+   await expect(update).toBeDisabled();
+   await password.fill(sample);
+   assert.deepEqual(resetRequests,[]);
+   await update.click();
+   await expect.poll(()=>resetRequests).toEqual([['code','email','password']]);
+  }
+  check(true,`${width}: account dialogs center and password confirmation stays local`);
   await context.close();
  }
  await writeFile(resolve(out,'report.json'),JSON.stringify({passed:true,checks,reports},null,2));console.log(`profile-sheet-position: ${checks.length} checks passed`);

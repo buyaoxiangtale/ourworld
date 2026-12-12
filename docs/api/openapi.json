@@ -45,6 +45,9 @@
                     "contentSafety": {
                       "type": "boolean"
                     },
+                    "storyReview": {
+                      "type": "boolean"
+                    },
                     "credentialPhotos": {
                       "type": "boolean"
                     },
@@ -4031,7 +4034,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Post"
+                  "$ref": "#/components/schemas/StorySubmission"
                 }
               }
             }
@@ -4205,7 +4208,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Post"
+                  "$ref": "#/components/schemas/StorySubmission"
                 }
               }
             }
@@ -6887,6 +6890,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "fileId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8852,6 +8863,34 @@
           "accountType",
           "tags",
           "cityIds"
+        ]
+      },
+      "StorySubmission": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "reviewId": {
+            "type": "string",
+            "description": "Opaque resource identifier"
+          },
+          "reviewStatus": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "appealed",
+              "upheld",
+              "superseded"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reviewId",
+          "reviewStatus"
         ]
       },
       "Post": {

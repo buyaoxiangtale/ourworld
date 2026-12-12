@@ -10,6 +10,7 @@ import {Button,Cover,ErrorBox,IconButton,Modal} from '../../ui';
 import {SlidePresence} from '../../SlidePresence';
 import {CityPicker} from '../explore/CityPicker';
 import {postPath} from './story-path';
+import {readVideoCover} from './video-cover';
 import {storyWritingFields,useStoryKeyboard} from './useStoryKeyboard';
 
 const photoLimit=9;
@@ -37,12 +38,11 @@ function MediaArtwork({kind}:{kind:'photos'|'video'}){
 function AttachedVideo({src}:{src:string}){
  const {t}=useApp();
  const [seconds,setSeconds]=useState(0);
+ const [cover,setCover]=useState<string>();
+ useEffect(()=>readVideoCover(src,setCover,setSeconds),[src]);
  return <>
-  <div className="story-photo-thumb">
-   <video src={src} preload="metadata" muted playsInline onLoadedMetadata={event=>{
-    const duration=event.currentTarget.duration;
-    if(Number.isFinite(duration))setSeconds(Math.ceil(duration));
-   }}/>
+  <div className="story-photo-thumb" aria-hidden="true">
+   {cover?<img className="cover" src={cover} alt=""/>:<MediaArtwork kind="video"/>}
   </div>
   <div><span>{t('已添加视频','Video attached')}</span>
    <small>MP4{seconds>0&&` · ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`}</small>
@@ -51,7 +51,7 @@ function AttachedVideo({src}:{src:string}){
 }
 
 export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=true}:{city?:Place;post?:Post;onClose:()=>void;onDone:(saved:Post)=>void;inProfile?:boolean;active?:boolean}){
- const {t,locale,appViewport}=useApp();
+ const {t,locale,appViewport,toast}=useApp();
  const composerLayer=useRef<HTMLDivElement>(null),publishDock=useRef<HTMLDivElement>(null);
  const {keyboardOpen,onFinishTyping}=useStoryKeyboard(active,{composerLayer});
  useLayoutEffect(()=>{
@@ -77,7 +77,8 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
  const [title,setTitle]=useState(post?.title??''),[body,setBody]=useState(post?.body??'');
  const [images,setImages]=useState<string[]>(post?.images??[]);
  const [video,setVideo]=useState(post?.video);
- const {data:videoLimit}=useLoad(async()=>(await api<{storyVideoMaxBytes?:number}>('/health')).storyVideoMaxBytes,[]);
+ const {data:health}=useLoad(()=>api<{storyVideoMaxBytes?:number;storyReview?:boolean}>('/health'),[]);
+ const videoLimit=health?.storyVideoMaxBytes;
  const videoLimitLabel=videoLimit?`${videoLimit/(1024*1024)} MB`:'';
  const [busy,setBusy]=useState(false),[uploadKind,setUploadKind]=useState<'photos'|'video'|null>(null),[error,setError]=useState('');
  const uploading=uploadKind!==null;
@@ -122,8 +123,14 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
     ...(videoChanged?{videoFileId:video?.id??null}:{}),
    }:null;
    if(post&&changed&&Object.keys(changed).length===0){onClose();return;}
-   const saved=await send<Post>(post?postPath(post.id):'/posts',changed??{...data,requestId:requests.idFor(data)},post?'PATCH':'POST');
+   const saved=await send<Post|{reviewId:string;reviewStatus:string}>(post?postPath(post.id):'/posts',changed??{...data,requestId:requests.idFor(data)},post?'PATCH':'POST');
    if(!post)requests.complete(data);
+   if('reviewStatus' in saved){
+    onClose();
+    toast(saved.reviewStatus==='pending'?t('手记已提交审核，通过后自动发布。','Story submitted. It will be published once approved.'):
+     t('请在「安全与申诉」中查看审核结果。','Check Safety and appeals for the review status.'));
+    return;
+   }
    onDone(saved);
   }catch(e){setError(errorMessage(e));}
   finally{submitting.current=false;setBusy(false);}
@@ -202,7 +209,7 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
      <small>MP4 · ≤ {videoLimitLabel}</small></span>
    </button>}
   </div>:video?<div className="story-editor-video">
-   <AttachedVideo src={videoPreview.current??video.url}/>
+   <AttachedVideo key={video.id} src={videoPreview.current??video.url}/>
    <IconButton type="button" label={t('移除视频','Remove video')} disabled={busy} onClick={removeVideo}><X size={18}/></IconButton>
   </div>:<>
    <div className="story-editor-photo-heading"><span>{t('手记照片','Story photos')}</span><span>{images.length} / {photoLimit}</span></div>
@@ -217,14 +224,17 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
     </button>}
    </div>
   </>}
-   {(images.some(src=>localPhotos.current.has(src))||video&&'reviewPending' in video&&video.reviewPending===true)&&
+   {health?.storyReview?<small className="story-review-note">{post?
+    t('修改通过审核后才会替换原手记。','Changes will replace the original story only after approval.'):
+    t('整篇手记审核通过后才会发布。','Your entire story must be approved before publication.')}</small>:
+    (images.some(src=>localPhotos.current.has(src))||video&&'reviewPending' in video&&video.reviewPending===true)&&
     <small>{t('媒体通过审核后，其他人才能看到这篇手记。','Others can see this story after its media is approved.')}</small>}
    <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy||uploading||!!video||images.length>=photoLimit} onChange={addPhotos}/>
    {!!videoLimit&&<input ref={videoInput} type="file" accept="video/mp4,.mp4" hidden disabled={busy||uploading||!!video||images.length>0} onChange={addVideo}/>}
  </section>;
  const footer=<div className="story-publish-dock" ref={publishDock} inert={keyboardOpen}>
   <div className="story-publish-actions">{cityControl}<Button type="button" busy={busy} disabled={uploading||!cityId||!title.trim()||!body.trim()} onClick={()=>void submit()}>
-   {post?t('保存修改','Save changes'):t('发布手记','Publish')}<ArrowRight size={16} aria-hidden="true"/>
+   {health?.storyReview?t('提交审核','Submit for review'):post?t('保存修改','Save changes'):t('发布手记','Publish')}<ArrowRight size={16} aria-hidden="true"/>
   </Button></div>
  </div>;
  const editorTitle=post?t('编辑手记','Edit story'):t('写手记','Write a story');

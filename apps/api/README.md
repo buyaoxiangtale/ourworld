@@ -10,7 +10,7 @@ Public image previews are available for supported uploads and bundled photograph
 
 Registration code requests and signup require a valid `birthDate` and a minimum age of 18 at the UTC cutoff. Existing accounts use `POST /me/birth-date` once. Do not derive a birth date from the old editable age. Only the computed age can be made public via `showAge`.
 
-Text held for moderation must be resubmitted after approval. Stories containing pending media remain visible only to the author. See the [API contract](../../docs/api/contract.md) and [review procedures](../../docs/product/content-safety.md).
+New stories and edits enter whole-story review. Approval publishes the reviewed revision atomically. Other text held by screening still requires resubmission after approval. See the [API contract](../../docs/api/contract.md) and [review procedures](../../docs/product/content-safety.md).
 
 ## Run
 

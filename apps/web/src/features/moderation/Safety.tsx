@@ -22,7 +22,7 @@ const labels:Record<string,[string,string]>={
 };
 export function safetyLabel(key:string,t:Translate){return Object.hasOwn(labels,key)?t(...labels[key]):key;}
 
-type Case={id:string;kind:string;targetId?:string;category:string;status:string;decision?:string;reason?:string;sample?:string;updatedAt:string};
+type Case={id:string;kind:string;targetId?:string;category:string;status:string;decision?:string;reason?:string;sample?:string;storySubmission?:boolean;updatedAt:string};
 export function SafetyDialog({onClose}:{onClose:()=>void}){
  const {t,locale,user}=useApp();
  const feed=useLoad(()=>api<{items:Case[];reports:Case[]}>('/safety'),[user?.id]);
@@ -42,7 +42,7 @@ export function SafetyDialog({onClose}:{onClose:()=>void}){
   {item.targetId&&<small>{item.targetId}</small>}
   {item.sample&&<p>{item.sample}</p>}
   {item.reason&&<p>{item.reason}</p>}
-  {item.status==='approved'&&item.sample&&<p>{t('审核已通过，请重新提交原文。','Approved. Submit the original text again.')}</p>}
+  {item.status==='approved'&&!item.storySubmission&&item.sample&&<p>{t('审核已通过，请重新提交原文。','Approved. Submit the original text again.')}</p>}
   {!report&&item.status==='rejected'&&(selected===item.id?
    <form className="form-stack" onSubmit={e=>{e.preventDefault();void submit();}}>
     <label>{t('申诉理由','Appeal reason')}<textarea rows={3} required maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)}/></label>

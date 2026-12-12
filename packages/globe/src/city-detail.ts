@@ -65,6 +65,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  const retries=new Map<string,{attempts:number;at:number}>();
  let retryTimer:number|undefined;
  let template:Promise<string>|undefined;
+ let templateRequest:AbortController|undefined;
  let templateRetryAfter=0;
  let view:{key:string;tiles:Tile[];keys:Set<string>;visible:Set<string>;pose:Pose;blendAfter?:number}|undefined;
  let debounce:number|undefined;
@@ -90,13 +91,22 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   previousLayers=[];
  };
  const tileTemplate=()=>{
-  if(Date.now()<templateRetryAfter)return Promise.reject(new Error('Map source unavailable'));
-  template??=fetch(tileJson,{signal:AbortSignal.timeout?.(5000)}).then(async response=>{
+  if(!navigator.onLine||Date.now()<templateRetryAfter)return Promise.reject(new Error('Map source unavailable'));
+  if(template)return template;
+  const request=templateRequest=new AbortController();
+  const timer=window.setTimeout(()=>request.abort(),5000);
+  template=fetch(tileJson,{signal:request.signal}).then(async response=>{
    if(!response.ok)throw new Error('Map source unavailable');
    const source=await response.json() as {tiles:string[]};
    if(!source.tiles[0]?.startsWith('https://tiles.openfreemap.org/'))throw new Error('Map source unavailable');
    return source.tiles[0];
-  }).catch(error=>{template=undefined;templateRetryAfter=Date.now()+5000;throw error;});
+  }).catch(error=>{
+   if(templateRequest===request){template=undefined;templateRetryAfter=Date.now()+5000;}
+   throw error;
+  }).finally(()=>{
+   window.clearTimeout(timer);
+   if(templateRequest===request)templateRequest=undefined;
+  });
   return template;
  };
  const fetchTile=async(tile:Tile,signal:AbortSignal,priority:'high'|'low')=>{
@@ -112,6 +122,7 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   }
   const url=(await tileTemplate()).replace('{z}',String(tile.z)).replace('{x}',String(tile.x)).replace('{y}',String(tile.y));
   if(signal.aborted)throw new DOMException('Tile request aborted','AbortError');
+  if(!navigator.onLine)throw new Error('Map tile unavailable');
   const timeout=AbortSignal.timeout?.(5000);
   const requestSignal=timeout&&AbortSignal.any?AbortSignal.any([signal,timeout]):signal;
   const response=await fetch(url,{signal:requestSignal,priority});
@@ -270,7 +281,8 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
     if(controller.signal.aborted)return;
     const attempts=(retries.get(tile.key)?.attempts??0)+1;
     const delay=retryDelays[attempts-1]??visibleTileRetryDelay;
-    retries.set(tile.key,{attempts,at:Date.now()+delay});
+    // An offline cache miss must not block painting other cached tiles or start a retry timer.
+    retries.set(tile.key,navigator.onLine?{attempts,at:Date.now()+delay}:{attempts:Infinity,at:Infinity});
     schedulePaint();
    }).finally(()=>{
     if(pending.get(tile.key)===controller)pending.delete(tile.key);
@@ -279,6 +291,22 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
   }
   if(Number.isFinite(nextRetry))retryTimer=window.setTimeout(dispatch,Math.max(0,nextRetry-Date.now()));
  };
+ window.addEventListener('offline',()=>{
+  if(templateRequest){
+   templateRequest.abort();
+   templateRequest=undefined;
+   template=undefined;
+  }
+  for(const request of pending.values())request.abort();
+  pending.clear();
+  retries.clear();
+  dispatch();
+ });
+ window.addEventListener('online',()=>{
+  templateRetryAfter=0;
+  retries.clear();
+  dispatch();
+ });
  // Separate major features from the denser detail at city scale. Tile updates
  // fade in after decoding, independently of the camera's zoom-based fade.
  const updatePaint=(pose:Pose,now:number)=>{
@@ -413,5 +441,5 @@ export function createCityDetail(radius:number,detailScale:number,onLabels:(labe
  };
  group.name='city-detail';
  return {group,update,labelOpacity:(kind:CityLabel['kind'],altitude:number)=>labelOpacity(kind,altitude/detailScale,altitude),
-  prepare:()=>{void storedTiles.prepare();void tileTemplate().catch(()=>{});}};
+  prepare:()=>{void storedTiles.prepare();if(navigator.onLine)void tileTemplate().catch(()=>{});}};
 }
