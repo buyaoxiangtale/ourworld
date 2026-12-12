@@ -9,7 +9,7 @@ import { AppService } from '../src/service.js';
 import { pool,query,one } from '../src/db.js';
 import { redis,mailTasks,layoutTasks,queueConnection,initStorage,mediaUrl,uploadFile } from '../src/infrastructure.js';
 import { hashPassword } from '../src/security.js';
-import { DEFAULT_LAYOUT } from '@yotrip/contracts';
+import { ageAt, DEFAULT_LAYOUT } from '@yotrip/contracts';
 import { config } from '../src/config.js';
 import { prepareNextTranslation } from '../src/content-translations.js';
 import { publishProfile } from '../src/profile-layout.js';
@@ -27,7 +27,7 @@ async function groupContactIds(token:string):Promise<string[]>{
 before(async()=>{
  await redis.connect().catch((e:any)=>{if(!e.message.includes('already'))throw e;});await initStorage();
  instance=await buildApp();const service=new AppService();const hash=await hashPassword('Integration password 2026!');const tokens=[];
- for(const id of all){const row=(await query('INSERT INTO users(id,email,password_hash,name,verified,role,provider_status,account_type,city_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',[id,`${id}@yotrip.test`,hash,id,id!==unverified,id===admin?'admin':'user',id===b?'approved':'none',id===b?'guide':'individual',['city-paris']]))[0];tokens.push((await service.tokens(row)).accessToken);await query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[id,JSON.stringify(DEFAULT_LAYOUT)]);}
+ for(const id of all){const row=(await query('INSERT INTO users(id,email,password_hash,name,verified,role,provider_status,account_type,city_ids,birth_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,\'1998-02-14\') RETURNING *',[id,`${id}@yotrip.test`,hash,id,id!==unverified,id===admin?'admin':'user',id===b?'approved':'none',id===b?'guide':'individual',['city-paris']]))[0];tokens.push((await service.tokens(row)).accessToken);await query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[id,JSON.stringify(DEFAULT_LAYOUT)]);}
  [tokenA,tokenB,tokenC,tokenAdmin,tokenUnverified]=tokens;
  await query('INSERT INTO profile_publications(user_id,revision,layout) VALUES($1,1,$2)',[a,JSON.stringify(DEFAULT_LAYOUT)]);
 });
@@ -43,6 +43,12 @@ test('authentication and verification gates protect write operations',async()=>{
  assert.equal((await request('GET','/admin/users',tokenA)).statusCode,403);
  const me=await request('GET','/me',tokenA);assert.equal(me.statusCode,200);assert.equal(me.json().password_hash,undefined);
 });
+async function approveMedia(fileId:string){
+ const review=await one("SELECT id FROM moderation_cases WHERE kind='media' AND target_id=$1 AND status='pending'",[fileId]);
+ assert(review,'public media must be queued');
+ const result=await request('POST','/admin/safety/'+review.id+'/decision',tokenAdmin,{status:'pending',approve:true,reason:'Reviewed fixture'});
+ assert.equal(result.statusCode,200,result.body);
+}
 test('story video uploads and range playback enforce ownership and exclusive media',async()=>{
  const video=await readFile(new URL('./fixtures/story-video.mp4',import.meta.url));
  const boundary='yotrip-test-video';
@@ -60,8 +66,9 @@ test('story video uploads and range playback enforce ownership and exclusive med
  const {id:videoFileId,url}=uploaded.json();
  const media=new URL(url).pathname;
  assert.equal((await instance.server.inject({url:media})).statusCode,404);
+ await approveMedia(videoFileId);
  const story={cityId:'city-paris',title:'A short video',body:'From the train window.',videoFileId};
- const images=['https://images.example.test/trip.jpg'];
+ const images=[(await uploadFile({id:a},await sharp({create:{width:8,height:8,channels:3,background:'white'}}).png().toBuffer(),'image/png','public')).url];
  assert.equal((await request('POST','/posts',tokenB,story)).statusCode,400);
  assert.equal((await request('POST','/posts',tokenA,{...story,images})).json().code,'MIXED_STORY_MEDIA');
  const created=await request('POST','/posts',tokenA,story);
@@ -182,28 +189,44 @@ test('gender is optional, public when set, and can be cleared independently',asy
  assert.equal((await profile()).json().user.gender,undefined);
 });
 
-test('age is optional, public when set, and only accepts whole years',async()=>{
+test('age is derived, private by default and cannot be overwritten by profile edits',async()=>{
  const profile=()=>request('GET',`/users/${b}`);
- assert.equal((await request('GET','/me',tokenB)).json().age,null);
- assert.equal((await profile()).json().user.age,undefined);
-
- const saved=await request('PATCH','/me',tokenB,{age:28});
- assert.equal(saved.statusCode,200,saved.body);
- assert.equal(saved.json().age,28);
- assert.equal((await profile()).json().user.age,28);
- for(const age of [0,121,28.5,'28']){
-  assert.equal((await request('PATCH','/me',tokenB,{age})).statusCode,400);
+ const me=(await request('GET','/me',tokenB)).json();
+ const years=ageAt('1998-02-14');
+ assert.equal(me.age,null);
+ assert.equal(me.computedAge,years);
+ assert.equal(me.birthDateRequired,false);
+ assert(!JSON.stringify(me).includes('1998-02-14'));
+ const guest=(await profile()).json().user;
+ assert.equal(guest.age,undefined);
+ assert.equal(guest.computedAge,undefined);
+ assert.equal(guest.birthDateRequired,undefined);
+ for(const patch of [{age:28},{age:null},{birthDate:'1990-01-01'},{showAge:'yes'}]){
+  assert.equal((await request('PATCH','/me',tokenB,patch)).statusCode,400);
  }
+ const saved=await request('PATCH','/me',tokenB,{showAge:true});
+ assert.equal(saved.json().age,years);
+ assert.equal((await profile()).json().user.age,years);
  const otherField=await request('PATCH','/me',tokenB,{signature:'A walk by the river'});
- assert.equal(otherField.json().age,28);
-
- const cleared=await request('PATCH','/me',tokenB,{age:null});
- assert.equal(cleared.statusCode,200,cleared.body);
+ assert.equal(otherField.json().age,years);
+ const cleared=await request('PATCH','/me',tokenB,{showAge:false});
  assert.equal(cleared.json().age,null);
- assert.equal(cleared.json().signature,'A walk by the river');
+ assert.equal(cleared.json().computedAge,years);
  assert.equal((await profile()).json().user.age,undefined);
 });
 
+test('registration enforces a valid birth date before issuing or consuming codes',async()=>{
+ const email=`${prefix}-age@yotrip.test`;
+ const remoteAddress=`198.19.${randomInt(256)}.${randomInt(256)}`;
+ for(const birthDate of [undefined,'2024-02-30','2099-01-01','2000-1-1','0000-01-01',null,'2021-01-01']){
+  for(const url of ['/auth/register/code','/auth/register']){
+   const body={email,birthDate,...(url.endsWith('code')?{}:{code:'000000',name:'Guest',password:randomUUID()})};
+   const result=await instance.server.inject({method:'POST',url:'/api/v1'+url,remoteAddress,payload:body});
+   assert.equal(result.json().code,birthDate==='2021-01-01'?'AGE_RESTRICTED':'INVALID_BIRTH_DATE');
+  }
+ }
+ assert.equal(await one('SELECT id FROM users WHERE email=$1',[email]),undefined);
+});
 test('country browsing ranks cities before applying pagination without changing search',async()=>{
  const first=(await request('GET','/places?kind=city&parentId=country-france&limit=2')).json();
  assert.deepEqual(first.items.map((place:any)=>place.id),['city-paris','city-nice']);
@@ -497,13 +520,13 @@ async function emailedCode(email:string,purpose:string){
 }
 test('signup requires a single-use email code and password changes revoke all sessions',async()=>{
  const email=`${prefix}-registered@yotrip.test`,original='Original password 2026!',changed='Changed password 2026!';
- const fields={email,password:original,name:'Email flow test'};
+ const fields={email,birthDate:'1998-02-14',password:original,name:'Email flow test'};
  assert.equal((await request('POST','/auth/register',undefined,fields)).statusCode,400);
- assert.equal((await request('POST','/auth/register/code',undefined,{email})).statusCode,200);
+ assert.equal((await request('POST','/auth/register/code',undefined,{email,birthDate:'1998-02-14'})).statusCode,200);
  const signupCode=await emailedCode(email,'Registration');
  const wrongCode=signupCode==='000000'?'000001':'000000';
  assert.equal((await request('POST','/auth/register',undefined,{...fields,code:wrongCode})).json().code,'INVALID_EMAIL_CODE');
- assert.equal((await request('POST','/auth/register/code',undefined,{email})).statusCode,200);
+ assert.equal((await request('POST','/auth/register/code',undefined,{email,birthDate:'1998-02-14'})).statusCode,200);
  const signup={...fields,code:signupCode};
  const attempts=await Promise.all([request('POST','/auth/register',undefined,signup),request('POST','/auth/register',undefined,signup)]);
  assert.deepEqual(attempts.map(result=>result.statusCode).sort(),[200,400]);
@@ -533,6 +556,13 @@ test('old accounts can verify their email and close it without losing counterpar
  await query('INSERT INTO users(id,email,password_hash,name,verified) VALUES($1,$2,$3,$4,true)',[id,email,await hashPassword(password),'Closure test']);
  const login=(await request('POST','/auth/login',undefined,{email,password})).json();
  assert.equal(login.user.emailVerified,false);
+ assert.equal(login.user.birthDateRequired,true);
+ assert.equal((await request('GET','/conversations',login.accessToken)).json().code,'BIRTH_DATE_REQUIRED');
+ const declare=(birthDate:string)=>request('POST','/me/birth-date',login.accessToken,{birthDate});
+ assert.equal((await declare('2020-12-31')).json().code,'AGE_RESTRICTED');
+ const attempts=await Promise.all([declare('1990-12-31'),declare('1991-01-01')]);
+ assert.deepEqual(attempts.map(r=>r.statusCode).sort(),[200,409]);
+ assert.equal((await request('GET','/me',login.accessToken)).json().birthDateRequired,false);
  assert.equal((await request('POST','/me/email/code',login.accessToken)).statusCode,200);
  const verification=await emailedCode(email,'Email verification');
  assert.equal((await request('POST','/me/email/verify',login.accessToken,{code:verification})).json().user.emailVerified,true);
@@ -552,6 +582,7 @@ test('old accounts can verify their email and close it without losing counterpar
  const closure=await emailedCode(email,'Account closure');
  assert.equal((await request('POST','/me/closure',login.accessToken,{code:closure})).statusCode,200);
  assert.equal((await request('GET','/me',login.accessToken)).statusCode,401);
+ assert.equal((await one('SELECT birth_date FROM users WHERE id=$1',[id]))?.birth_date,null);
  assert.equal((await request('GET',`/users/${id}`)).statusCode,404);
  assert.equal(await one('SELECT revision FROM profile_publications WHERE user_id=$1',[id]),undefined);
  await assert.rejects(publishProfile(id,1),{status:401,code:'UNAUTHORIZED'});
@@ -567,9 +598,9 @@ test('old accounts can verify their email and close it without losing counterpar
 });
 test('email challenges lock after five failed attempts',async()=>{
  const email=`${prefix}-limited@yotrip.test`;
- assert.equal((await request('POST','/auth/register/code',undefined,{email})).statusCode,200);
+ assert.equal((await request('POST','/auth/register/code',undefined,{email,birthDate:'1998-02-14'})).statusCode,200);
  const code=await emailedCode(email,'Registration');
- const fields={email,password:'Test fixture 2026!',name:'Code attempt test'};
+ const fields={email,birthDate:'1998-02-14',password:'Test fixture 2026!',name:'Code attempt test'};
  for(let index=0;index<5;index++){
   const wrong=code==='000000'?'000001':'000000';
   assert.equal((await request('POST','/auth/register',undefined,{...fields,code:wrong})).statusCode,400);
@@ -578,7 +609,9 @@ test('email challenges lock after five failed attempts',async()=>{
 });
 async function credentialFixture(id:string){
  const image=await sharp({create:{width:25,height:18,channels:3,background:'white'}}).png().toBuffer();
- return uploadFile({id},image,'image/png','credential');
+ const file=await uploadFile({id},image,'image/png','credential');
+ await approveMedia(file.id);
+ return file;
 }
 test('one shared photo immediately certifies a guide while legacy review files remain private',async()=>{
  assert.equal((await request('GET','/health')).json().credentialPhotos,true);
@@ -605,6 +638,7 @@ test('one shared photo immediately certifies a guide while legacy review files r
  assert.equal(privatePreview.headers['cache-control'],'private, no-store');
  assert.deepEqual(privatePreview.rawPayload,png);
  const photo=await upload('credential');
+ await approveMedia(photo.id);
  const path='/media/'+photo.id;
  const candidate={kind:'guide',photoId:photo.id,sharePhoto:true};
  assert.equal((await request('GET',path,tokenB)).statusCode,404);
@@ -642,26 +676,29 @@ test('one shared photo immediately certifies a guide while legacy review files r
  assert.equal(signed.statusCode,200);
  assert.equal(signed.headers['cache-control'],'private, no-store');
  assert.equal((await request('POST',`/conversations/${conversationId}/messages`,tokenA,{clientMessageId:randomUUID(),type:'image',body:privateFile.url,data:{fileId:privateFile.id}})).statusCode,400);
- const publicFile=await upload('public');assert(!publicFile.url.includes('sig='));assert.equal((await request('GET',`/media/${publicFile.id}`)).statusCode,200);
+ const publicFile=await upload('public');await approveMedia(publicFile.id);assert(!publicFile.url.includes('sig='));assert.equal((await request('GET',`/media/${publicFile.id}`)).statusCode,200);
  const d=(await request('GET','/profile/draft',tokenA)).json();const layout={...DEFAULT_LAYOUT,blocks:[{id:'own-image',type:'gallery',span:2,size:'expanded',refs:[publicFile.url]}]};
  assert.equal((await request('PUT','/profile/draft',tokenA,{revision:d.revision,layout})).statusCode,200);
 });
 test('story covers and detail previews reduce photo transfers and retain the original',async()=>{
  const original=await readFile(new URL('../assets/photos/places/marseille.jpg',import.meta.url));
  const file=await uploadFile({id:a},original,'image/jpeg','public');
+ await approveMedia(file.id);
  const external='https://images.example.test/trip.jpg';
- const created=await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Photo previews',body:'Original travel photo',images:[file.url,external]});
+ const denied=await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Photo previews',body:'Original travel photo',images:[file.url,external]});
+ assert.equal(denied.json().code,'INVALID_UPLOAD');
+ const created=await request('POST','/posts',tokenA,{cityId:'city-paris',title:'Photo previews',body:'Original travel photo',images:[file.url]});
  assert.equal(created.statusCode,200,created.body);
  const post=created.json();
- assert.deepEqual(post.images,[file.url,external]);
+ assert.deepEqual(post.images,[file.url]);
  const read=await request('GET',`/posts/${post.id}`);
  const {cover,details}=read.json().imagePreviews;
- assert.equal(details[1],null);
+ assert.equal(details.length,1);
  for(const [path,maxEdge] of [[cover,480],[details[0],1080]] as const){
   const preview=await request('GET',path.replace(/^\/api\/v1/,''));
   assert.equal(preview.statusCode,200);
   assert.equal(preview.headers['content-type'],'image/webp');
-  assert.equal(preview.headers['cache-control'],'public, max-age=86400');
+  assert.equal(preview.headers['cache-control'],'private, no-store');
   assert(preview.rawPayload.length<original.length/2);
   const {width,height}=await sharp(preview.rawPayload).metadata();
   assert.equal(Math.max(width!,height!),maxEdge);
@@ -851,7 +888,7 @@ test('community author controls and block visibility agree across accounts',asyn
 test('profile footprints combine all visible story pages with manually selected cities',async()=>{
  const owner=prefix+'-journal';
  all.push(owner);
- const [account]=await query('INSERT INTO users(id,email,password_hash,name,verified,city_ids) VALUES($1,$2,$3,$4,true,$5) RETURNING *',
+ const [account]=await query('INSERT INTO users(id,email,password_hash,name,verified,city_ids,birth_date) VALUES($1,$2,$3,$4,true,$5,\'1998-02-14\') RETURNING *',
   [owner,owner+'@example.test','unused-fixture','Journal fixture',['city-beijing']]);
  const ownToken=(await new AppService().tokens(account)).accessToken;
  await query(`INSERT INTO posts(id,user_id,city_id,title,body,hidden,deleted_at,created_at)

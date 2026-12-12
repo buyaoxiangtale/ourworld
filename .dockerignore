@@ -34,3 +34,13 @@ apps/web/public/globe
 apps/web/public/openapi.json
 apps/android/app/src/main/assets/globe
 apps/ios/Resources/globe
+
+# Local database snapshots and SQLite sidecars
+**/*.dump
+**/*.dump.sha256
+**/*.sqlite
+**/*.sqlite3
+**/*.sqlite-wal
+**/*.sqlite-shm
+**/*.sqlite3-wal
+**/*.sqlite3-shm

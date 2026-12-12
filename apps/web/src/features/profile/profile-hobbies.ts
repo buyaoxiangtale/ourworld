@@ -1,3 +1,4 @@
+import type {Translate} from '../../i18n';
 import type {ProfileLayout} from '@yotrip/contracts';
 
 type HobbyTuple=[string,string,string,string,string[]?];
@@ -137,13 +138,14 @@ export function isSelectableHobby(value:string){
  const hobby=findHobby(value);
  return !!hobby&&!retiredHobbyIds.has(hobby.id);
 }
-export function hobbyLabel(value:string,locale:'zh'|'en',userId?:string){
+export function hobbyLabel(value:string,t:Translate,userId?:string){
  // Seeded city locals store each interest as a Chinese and English pair.
  if(userId?.startsWith('city-local-')){
   const [zh,en,extra]=value.split(' · ');
-  if(zh&&en&&extra===undefined)return locale==='zh'?zh:en;
+  if(zh&&en&&extra===undefined)return t(zh,en);
  }
- return findHobby(value)?.[locale]||value;
+ const hobby=findHobby(value);
+ return hobby?t(hobby.zh,hobby.en):value;
 }
 const categoryForHobby=(hobby?:Hobby)=>(hobby&&categoryByHobbyId.get(hobby.id))??otherCategory;
 export const hobbyCategoryId=(value:string)=>categoryForHobby(findHobby(value)).id;

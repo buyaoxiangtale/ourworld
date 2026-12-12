@@ -12,18 +12,19 @@ try {
  const extraComments=['你好👋','好看！','風景很美！','Nice! 👋✌️','景色がきれいです。','日本語','Très beau !','1️⃣ 👩‍👩‍👧‍👦 🇨🇳','Beautiful view!','Looks amazing!'].map((body,index)=>
    ({...comment,id:'comment-'+index,body}));
  const languageOptions={
-  'zh-TW':{name:'繁体中文',title:'河畔',body:'沿著河畔散步。',comment:'我喜歡這裡的風景。'},
-  es:{name:'西班牙语',title:'Junto al río',body:'Un paseo junto al río.',comment:'Me gustó la vista.'},
-  fr:{name:'法语',title:'Au bord de la rivière',body:'Une promenade au bord de la rivière.',comment:'J’ai aimé la vue.'},
-  de:{name:'德语',title:'Am Flussufer',body:'Ein Spaziergang am Flussufer.',comment:'Mir hat die Aussicht gefallen.'},
+  'zh-TW':{name:'繁體中文',label:'翻譯成繁體中文',back:'返回',title:'河畔',body:'沿著河畔散步。',comment:'我喜歡這裡的風景。'},
+  es:{name:'Español',label:'Traducir al español',back:'Atrás',title:'Junto al río',body:'Un paseo junto al río.',comment:'Me gustó la vista.'},
+  fr:{name:'Français',label:'Traduire en français',back:'Retour',title:'Au bord de la rivière',body:'Une promenade au bord de la rivière.',comment:'J’ai aimé la vue.'},
+  de:{name:'Deutsch',label:'Auf Deutsch übersetzen',back:'Zurück',title:'Am Flussufer',body:'Ein Spaziergang am Flussufer.',comment:'Mir hat die Aussicht gefallen.'},
  };
- let advertiseLocales=true;
+
  const extendedRequests=[];
  let external=0, commentRequests=0, replyRequests=0;
  let commentTranslation='我很喜欢这里的风景。';
  const commentResponse=Promise.withResolvers();
  await ctx.addInitScript(()=>{
    sessionStorage.setItem('ourworld.frontend.tab','community');
+   localStorage.setItem('ourworld.translation-language','es'); // an old preference must never override the UI
    if (!localStorage.getItem('ourworld.locale')) localStorage.setItem('ourworld.locale','zh');
  });
  await ctx.route(/^https:\/\/(?:api\.mymemory\.translated\.net|mps\.tencentcloudapi\.com)\//,r=>{
@@ -32,7 +33,6 @@ try {
  });
  await ctx.route('**/api/v1/**',async r=>{
    const path=new URL(r.request().url()).pathname;
-   if(path.endsWith('/health'))return r.fulfill({json:{ok:true,...(advertiseLocales&&{translationLocales:['zh','en',...Object.keys(languageOptions)]})}});
    if(path.endsWith('/translation')){
     assert.equal(r.request().method(),'POST');
     const {locale}=r.request().postDataJSON();
@@ -167,27 +167,23 @@ try {
  await pg.evaluate(()=>localStorage.setItem('ourworld.locale','zh'));
  await pg.reload();
  const openSettings=async()=>{
-   await pg.getByRole('button',{name:'我的',exact:true}).click();
-   await pg.getByRole('button',{name:'设置',exact:true}).click();
-   return pg.getByRole('combobox',{name:'翻译语言',exact:true});
+   await pg.locator('[data-tab=profile]').click();
+   await pg.getByRole('button',{name:/^(设置|設定|Ajustes|Paramètres|Einstellungen)$/}).click();
+   const settings=pg.locator('.profile-settings-dialog');
+   await expect(settings).toBeVisible();
+   await expect(settings.locator('select')).toHaveCount(0);
+   return settings;
  };
- await (await openSettings()).selectOption('en');
- await pg.getByRole('dialog',{name:'设置',exact:true}).getByRole('button',{name:'关闭'}).click();
- await pg.getByRole('button',{name:'社区',exact:true}).click();
- await pg.getByRole('button',{name:post.title,exact:true}).click();
- await reader.locator('.story-detail-copy').getByRole('button',{name:'翻译成英语',exact:true}).click();
- await expect(reader.locator('.story-body')).toHaveText(englishCopy.body);
- await reader.getByRole('button',{name:'返回',exact:true}).click();
  for(const [locale,copy] of Object.entries(languageOptions)){
-   const preference=await openSettings();
-   await expect(preference.locator('option')).toHaveText(['跟随界面语言','简体中文','英语','繁体中文','西班牙语','法语','德语']);
-   await preference.selectOption(locale);
-   await pg.getByRole('dialog',{name:'设置',exact:true}).getByRole('button',{name:'关闭'}).click();
-   await pg.getByRole('button',{name:'社区',exact:true}).click();
+   const settings=await openSettings();
+   await settings.getByRole('button',{name:copy.name,exact:true}).click();
+   await expect(pg.locator('html')).toHaveAttribute('lang',locale);
+   await pg.keyboard.press('Escape');
+   await pg.locator('[data-tab=community]').click();
    await pg.getByRole('button',{name:post.title,exact:true}).click();
    const storyAction=reader.locator('.story-detail-copy .story-translation button');
    await expect(reader.locator('.story-body')).toHaveText(post.body);
-   await expect(storyAction).toHaveText(`翻译成${copy.name}`);
+   await expect(storyAction).toHaveText(copy.label);
    await storyAction.click();
    await expect(reader.locator('.story-body')).toHaveText(copy.body);
    await expect(reader.locator('.story-body')).toHaveAttribute('lang',locale);
@@ -195,19 +191,13 @@ try {
    await expect(reader.locator('.story-body')).toHaveText(post.body);
    await storyAction.click();
    await expect(reader.locator('.story-body')).toHaveText(copy.body);
-   await commentRow(comment.body).getByRole('button',{name:`翻译成${copy.name}`}).click();
+   await commentRow(comment.body).getByRole('button',{name:copy.label}).click();
    await expect(commentRow(copy.comment)).toBeVisible();
-   await reader.getByRole('button',{name:'返回',exact:true}).click();
+   await reader.getByRole('button',{name:copy.back,exact:true}).click();
  }
  assert.deepEqual(extendedRequests.map(request=>request.locale),Object.keys(languageOptions).flatMap(locale=>[locale,locale]));
  await pg.reload();
- await expect(await openSettings()).toHaveValue('de');
- await expect(pg.getByRole('group',{name:'界面语言'}).getByRole('button',{name:'简体中文'})).toHaveAttribute('aria-pressed','true');
- advertiseLocales=false;
- await pg.reload();
- const fallback=await openSettings();
- await expect(fallback).toHaveValue('interface');
- await expect(fallback.locator('option')).toHaveText(['跟随界面语言','简体中文','英语']);
+ await expect((await openSettings()).getByRole('button',{name:'Deutsch'})).toHaveAttribute('aria-pressed','true');
  assert.equal(external,0);
- console.log('PASS story, comment and reply translations, saved language preference, legacy fallback and YoTrip API routing');
+ console.log('PASS story, comment and reply translations follow interface language, ignoring old translation preferences');
 } finally {await browser.close()}

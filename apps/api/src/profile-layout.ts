@@ -1,3 +1,4 @@
+import {checkText,moderated} from './moderation.js';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import { DEFAULT_LAYOUT, BLOCK_TYPES, PROFILE_THEMES, profilePhotoKey, type ProfileLayout } from '@yotrip/contracts';
@@ -78,8 +79,9 @@ export async function checkReferences(userId:string,layout:ProfileLayout,publish
  for(const block of layout.blocks){
   if(block.type!=='gallery')continue;
   for(const ref of block.refs??[]){
-   if(ref.includes('://'))assert(ref.startsWith(`${config.publicBase}/api/v1/`),400,'INVALID_REFERENCE','Gallery URLs must use this server');
-   const match=ref.match(/\/(?:media|uploads)\/([^?\/]+)/);
+   const path=ref.startsWith(config.publicBase+'/')?ref.slice(config.publicBase.length):ref;
+   const match=path.match(/^\/api\/v1\/(?:media|uploads)\/([^?\/#]+)$/);
+   assert(match||!ref.includes('/'),400,'INVALID_REFERENCE','Gallery URLs must use this server');
    try{images.set(ref,match?decodeURIComponent(match[1]):ref);}
    catch{throw new ApiError(400,'INVALID_REFERENCE','Invalid gallery image URL');}
   }
@@ -134,12 +136,14 @@ export async function saveDraft(userId:string,revision:number,input:unknown):Pro
 }
 export async function publishProfile(userId:string,revision:number):Promise<any> {
  await getDraft(userId);
- return transaction(async c=>{
+ return moderated(async c=>{
   const {rows:[d]}=await c.query(`SELECT d.* FROM users u JOIN profile_drafts d ON d.user_id=u.id
    WHERE u.id=$1 AND u.active FOR SHARE OF u FOR UPDATE OF d`,[userId]);
   assert(d,401,'UNAUTHORIZED','Account is unavailable');
   assert(d.revision===revision,409,'REVISION_CONFLICT','Draft changed. Reload before publishing.');
   const layout=validateLayout(d.layout);await checkReferences(userId,layout,true,c);
+  await checkText(c,userId,'layout',layout.blocks.flatMap(block=>[block.title??'',block.content??'',
+   ...(block.prompts??[]).flatMap(prompt=>[prompt.question,prompt.answer])]));
   await c.query('INSERT INTO profile_history(user_id,revision,layout) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[userId,revision,JSON.stringify(layout)]);
   await c.query('INSERT INTO profile_publications(user_id,revision,layout) VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET revision=EXCLUDED.revision,layout=EXCLUDED.layout,published_at=now()',[userId,revision,JSON.stringify(layout)]);
   return {revision,layout,publishedRevision:revision};

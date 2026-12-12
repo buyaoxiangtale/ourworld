@@ -3,7 +3,6 @@ import UIKit
 import WebKit
 
 @MainActor struct WebAppView: View {
-    @Environment(\.locale) private var locale
     @State private var failed = false
     @State private var retry = 0
     private let endpoint: WebAppEndpoint?
@@ -48,7 +47,14 @@ import WebKit
     }
 
     private func t(_ zh: String, _ en: String) -> String {
-        locale.language.languageCode?.identifier == "zh" ? zh : en
+        switch WorldStore.interfaceLocale {
+        case "zh": return zh
+        case "zh-TW": return ["Retry": "重試", "Could not connect to YoTrip.": "暫時無法連線至 YoTrip。"][en] ?? en
+        case "es": return ["Retry": "Reintentar", "Could not connect to YoTrip.": "No se pudo conectar con YoTrip."][en] ?? en
+        case "fr": return ["Retry": "Réessayer", "Could not connect to YoTrip.": "Connexion à YoTrip impossible."][en] ?? en
+        case "de": return ["Retry": "Erneut versuchen", "Could not connect to YoTrip.": "Verbindung zu YoTrip fehlgeschlagen."][en] ?? en
+        default: return en
+        }
     }
 }
 

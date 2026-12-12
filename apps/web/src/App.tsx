@@ -1,11 +1,12 @@
 import {SlidePresence} from './SlidePresence';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { AlertCircle, Check } from 'lucide-react';
-import type { ActivityCounts, Locale, Place, User } from '@yotrip/contracts';
-import { TRANSLATION_LOCALES } from '@yotrip/contracts/translation-locale';
+import type { ActivityCounts, Place, User } from '@yotrip/contracts';
+import { type TranslationLocale } from '@yotrip/contracts/translation-locale';
 import { api, connectRealtime, getSession, setSession } from './api';
-import { AppContext, type AppState, type ToastKind } from './context';
-import { readLocale, readTranslationPreference, translationPreferenceKey, translator, type TranslationPreference } from './i18n';
+import { AppContext, type ToastKind } from './context';
+import { languageTags, readLocale, translator } from './i18n';
+import {BirthDateGate} from './features/account/BirthDate';
 import { Auth } from './features/account/Auth';
 import { Explore, type CityDestination } from './features/explore/Explore';
 import { NavEarth } from './NavEarth';
@@ -28,13 +29,19 @@ export function App(){
  const appViewport=useRef<HTMLElement>(null);
  const [navAnimated,setNavAnimated]=useState(false);
  const animateNav=useCallback(()=>setNavAnimated(true),[]);
- const [locale,setLanguage]=useState<Locale>(readLocale);const [user,setUser]=useState<User|null>(()=>getSession()?.user||null);const [tab,setTab]=useState<'earth'|'community'|'chat'|'profile'>(()=>{if(new URLSearchParams(location.search).get('story'))return 'community';const restored=sessionStorage.getItem('ourworld.frontend.tab');return restored==='community'||restored==='chat'||restored==='profile'?restored:'earth';});const [auth,setAuth]=useState(false);const [profileId,setProfileId]=useState<string|null>(null);const [notification,setNotification]=useState<{message:string;kind:ToastKind}|null>(null);const [newConversation,setNewConversation]=useState(false);const pendingAction=useRef<(()=>void)|undefined>(undefined);const toastTimer=useRef<number|undefined>(undefined);const t=translator(locale);
+ const [locale,setLanguage]=useState(readLocale);
+ const health=useLoad(()=>api<{contentSafety?:boolean;birthDateRequired?:boolean}>('/health'),[]).data;
+ const safetyEnabled=health?.contentSafety===true;
+ const birthDateEnabled=health?.birthDateRequired===true;
+ const [user,setUser]=useState<User|null>(()=>getSession()?.user||null);const [tab,setTab]=useState<'earth'|'community'|'chat'|'profile'>(()=>{if(new URLSearchParams(location.search).get('story'))return 'community';const restored=sessionStorage.getItem('ourworld.frontend.tab');return restored==='community'||restored==='chat'||restored==='profile'?restored:'earth';});const [auth,setAuth]=useState(false);const [profileId,setProfileId]=useState<string|null>(null);const [notification,setNotification]=useState<{message:string;kind:ToastKind}|null>(null);const [newConversation,setNewConversation]=useState(false);const pendingAction=useRef<(()=>void)|undefined>(undefined);const toastTimer=useRef<number|undefined>(undefined);const t=translator(locale);
  const [visited,setVisited]=useState(()=>({community:tab==='community',chat:tab==='chat',profile:tab==='profile'}));
  const [pendingPeerId,setPendingPeerId]=useState<string|null>(null);
  const [verification,setVerification]=useState<'guide'|'agency'|null>(null);
  const pendingContacts=usePendingContacts(user?.id);
  const [cityDestination,setCityDestination]=useState<CityDestination|null>(null);
- const [communityEntry,setCommunityEntry]=useState<{city:Place;visit:number}|null>(null);
+ // undefined preserves the community filter. null explicitly returns to all places.
+ const [globePlace,setGlobePlace]=useState<Place|null>();
+ const [communityEntry,setCommunityEntry]=useState<{place:Place|null;visit:number;fromCityStories:boolean}|null>(null);
  const clearCityDestination=useCallback(()=>setCityDestination(null),[]);
  const [navigating,startNavigation]=useTransition();
  const activateTab=(next:typeof tab,{destination=null,communityCity}:{
@@ -42,13 +49,15 @@ export function App(){
  }={})=>startNavigation(()=>{
   setProfileId(null);
   setCityDestination(destination);
-  if(communityCity){
+  const destinationPlace=communityCity??(tab==='earth'&&next==='community'?globePlace:undefined);
+  if(destinationPlace!==undefined){
    const url=new URL(location.href);
    if(url.searchParams.has('story')){
     url.searchParams.delete('story');
     history.replaceState(history.state,'',url);
    }
-   setCommunityEntry(previous=>({city:communityCity,visit:(previous?.visit??0)+1}));
+   setCommunityEntry(previous=>({place:destinationPlace,fromCityStories:!!communityCity,visit:(previous?.visit??0)+1}));
+   setGlobePlace(undefined);
   }
   setTab(next);
  });
@@ -57,22 +66,12 @@ export function App(){
   if(tab!=='earth')setVisited(previous=>previous[tab]?previous:{...previous,[tab]:true});
  },[tab]);
  useEffect(()=>{sessionStorage.removeItem('ourworld.frontend.tab');},[]);
- const setLocale=(next:Locale)=>{setLanguage(next);localStorage.setItem('ourworld.locale',next);setNotification(null);};
- const [translationPreference,setTranslationPreference]=useState(readTranslationPreference);
- const {data:capabilities}=useLoad(()=>api<{translationLocales?:unknown}>('/health'),[user?.id]);
- const advertised=capabilities?.translationLocales;
- const translationLanguages=TRANSLATION_LOCALES.filter(target=>target==='zh'||target==='en'||(Array.isArray(advertised)&&advertised.includes(target)));
- const effectivePreference=translationPreference!=='interface'&&translationLanguages.includes(translationPreference)?translationPreference:'interface';
- const setTranslationLanguage=(next:TranslationPreference)=>{
-  setTranslationPreference(next);
-  localStorage.setItem(translationPreferenceKey,next);
- };
- const translation:AppState['translation']={locale:effectivePreference==='interface'?locale:effectivePreference,preference:effectivePreference,
-  available:translationLanguages,setPreference:setTranslationLanguage};
+ const setLocale=(next:TranslationLocale)=>{setLanguage(next);localStorage.setItem('ourworld.locale',next);setNotification(null);};
  useEffect(()=>{
-  document.documentElement.lang=locale==='zh'?'zh-CN':'en';
-  document.title=locale==='zh'?'YoTrip · 与世界相遇':'YoTrip · Meet the world';
-  document.querySelector('meta[name="description"]')?.setAttribute('content',locale==='zh'?'YoTrip，探索世界，遇见当地人。':'YoTrip — find a place, meet its people.');
+  const translate=translator(locale);
+  document.documentElement.lang=languageTags[locale];
+  document.title=translate('YoTrip · 与世界相遇','YoTrip · Meet the world');
+  document.querySelector('meta[name="description"]')?.setAttribute('content',translate('YoTrip，探索世界，遇见当地人。','YoTrip — find a place, meet its people.'));
  },[locale]);
  const toast=(message:string,kind:ToastKind='success',durationMs=3800)=>{setNotification({message,kind});clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setNotification(null),durationMs);};
  useEffect(()=>{
@@ -94,7 +93,7 @@ export function App(){
   const action=pendingAction.current;
   pendingAction.current=undefined;
   setAuth(false);setVerification(null);
-  if(action&&session?.user.verified)window.setTimeout(()=>{
+  if(action&&session?.user.verified&&!session.user.birthDateRequired)window.setTimeout(()=>{
    if(getSession()?.clientId===session.clientId)action();
   },0);
  };
@@ -102,8 +101,8 @@ export function App(){
   claimGuestContacts(session.user.id);
   setSession(session);
  };
- useEffect(()=>{if(!user?.verified)return;return connectRealtime();},[user?.verified,getSession()?.clientId]);
- const activity=useLoad(async()=>user?.verified?{userId:user.id,counts:await api<ActivityCounts>('/activity/unread')}:undefined,[user?.id,user?.verified]);
+ useEffect(()=>{if(!user?.verified||user.birthDateRequired)return;return connectRealtime();},[user?.verified,user?.birthDateRequired,getSession()?.clientId]);
+ const activity=useLoad(async()=>user?.verified&&!user.birthDateRequired?{userId:user.id,counts:await api<ActivityCounts>('/activity/unread')}:undefined,[user?.id,user?.verified,user?.birthDateRequired]);
  const activityCounts=activity.data?.userId===user?.id?activity.data?.counts:undefined;
  const hasUnreadActivity=(activityCounts?.reactions??0)>0||(activityCounts?.comments??0)>0;
  useRealtime(event=>{
@@ -112,7 +111,7 @@ export function App(){
  useEffect(()=>{const notify=(e:Event)=>{const kind=(e as CustomEvent).detail?.event;if(tab!=='chat'&&['conversation.created','message.created','group.created','group.message.created'].includes(kind))setNewConversation(true);};window.addEventListener('yotrip:realtime',notify);return()=>window.removeEventListener('yotrip:realtime',notify);},[tab]);
  const refreshUser=async()=>{const before=getSession();if(!before)return;const next=await api<User>('/me');const current=getSession();if(current?.clientId===before.clientId)setSession({...current,user:next});};
  useEffect(()=>{if(getSession())void refreshUser().catch(()=>{});},[]);
- const requireAuth=(action?:()=>void)=>{const current=getSession()?.user;if(current?.verified)return true;pendingAction.current=action;setAuth(true);return false;};
+ const requireAuth=(action?:()=>void)=>{const current=getSession()?.user;if(current?.verified&&!current.birthDateRequired)return true;pendingAction.current=action;setAuth(true);return false;};
  useKeyboardViewport();
  const admin=location.pathname.startsWith('/admin');
  const conversationAdded=(conversationId:string,peerId?:string)=>{
@@ -129,14 +128,14 @@ export function App(){
   {verification&&user?.verified&&<CredentialDialog kind={verification} onClose={finishAuth} onSubmitted={finishAuth}/>}
   {notification&&<div className="toast" role={notification.kind==='error'?'alert':'status'}>{notification.kind==='error'?<AlertCircle size={16} aria-hidden="true"/>:<Check size={16} aria-hidden="true"/>}{notification.message}</div>}
  </>;
- return <AppContext.Provider value={{appFrame,appViewport,user,locale,t,setLocale,translation,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);startNavigation(()=>setProfileId(id));},refreshUser,conversationAdded}}>{admin?<>
+ return <AppContext.Provider value={{appFrame,appViewport,user,locale,t,safetyEnabled,birthDateEnabled,setLocale,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);startNavigation(()=>setProfileId(id));},refreshUser,conversationAdded}}>{user?.birthDateRequired?<div ref={appFrame} className="app-frame"><BirthDateGate key={account}/></div>:admin?<>
   <Suspense fallback={<Loading/>}><Admin key={account}/></Suspense>{overlays}
  </>:<div ref={appFrame} className="app-frame"><div className="app-shell starlight" inert={!!profileId||authOverlay}><main ref={appViewport} className={`mobile-app ${tab==='earth'?'earth-mode':'paper-mode'}`}>
   <Suspense fallback={<div className="tab-panel"><Loading/></div>}>
    <div className="tab-panel earth-panel" aria-hidden={tab!=='earth'||undefined} inert={tab!=='earth'}><Explore active={tab==='earth'} appViewport={appViewport} onEntranceFinished={animateNav} cityDestination={cityDestination} onCityDestinationHandled={clearCityDestination} onReturnToSavedCities={()=>activateTab('profile')}
-    onOpenCityStories={communityCity=>{setNotification(null);activateTab('community',{communityCity});}}/></div>
-   {(visited.community||tab==='community')&&<div key={communityEntry?.visit??0} className="tab-panel" style={{display:tab==='community'?'block':'none'}}>
-    <Stories key={account} active={tab==='community'} initialCity={communityEntry?.city}/>
+    onGlobePlace={setGlobePlace} onOpenCityStories={communityCity=>{setNotification(null);activateTab('community',{communityCity});}}/></div>
+   {(visited.community||tab==='community')&&<div className="tab-panel" style={{display:tab==='community'?'block':'none'}}>
+    <Stories key={account} active={tab==='community'} entry={communityEntry}/>
    </div>}
    {(visited.chat||tab==='chat')&&<div className="tab-panel" style={{display:tab==='chat'?'block':'none'}}><Chat key={account} active={tab==='chat'} covered={!!profileId||authOverlay}
     pendingContacts={pendingContacts} pendingPeerId={pendingPeerId} onPendingPeerChange={setPendingPeerId}

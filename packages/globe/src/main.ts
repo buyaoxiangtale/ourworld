@@ -10,13 +10,14 @@ import { countryCenter } from './country-center';
 import { countryFitAltitude } from './country-framing';
 import type { Feature, Geometry,MultiPolygon,Polygon } from 'geojson';
 import type {CityLabel} from './city-detail';
-import type { Place, CityMapLabel, GlobeCommand, GlobeEvent } from '@yotrip/contracts';
+import { cityContains, isTranslationLocale, placeText, resolveInterfaceLocale, type Place, type CityMapLabel, type GlobeCommand, type GlobeEvent } from '@yotrip/contracts';
 
 declare global { interface Window { YoTripGlobe:{receive:(command:GlobeCommand)=>void;readonly ready:boolean}; OurworldGlobe?:Window['YoTripGlobe']; AndroidBridge?:{postMessage:(value:string)=>void}; AndroidGlobe?:{postMessage:(value:string)=>void}; webkit?:{messageHandlers?:{yotripGlobe?:{postMessage:(value:unknown)=>void};globe?:{postMessage:(value:unknown)=>void}}} } }
 
 const host=document.getElementById('globe')!;
 let places:Place[]=[];
 let active=true;
+let covered=false;
 let untouched=true;
 let cameraTimer:number|undefined;
 // The search pin sits above the highlighted country plate.
@@ -107,15 +108,20 @@ async function mount(){
   let locatedCityLabel:CityMapLabel|undefined;
   const seenCityLabels=new Map<string,CityMapLabel>();
   let unlockedCity:Place|undefined;
-  let cityLabelLocale:'zh'|'en'=navigator.language.toLowerCase().startsWith('zh')?'zh':'en';
+  let savedLocale:string|null=null;
   if(window.parent!==window){
-    try{cityLabelLocale=localStorage.getItem('ourworld.locale')==='en'?'en':'zh';}catch{/* The host sends its locale once ready. */}
+    try{savedLocale=localStorage.getItem('ourworld.locale');}catch{/* The host sends its locale once ready. */}
   }
+  let cityLabelLocale=resolveInterfaceLocale(savedLocale,navigator.languages?.[0] || navigator.language);
   const localizeGlobe=()=>{
-    const zh=cityLabelLocale==='zh';
-    document.documentElement.lang=zh?'zh-CN':'en';
-    document.getElementById('boot')!.setAttribute('aria-label',zh?'正在加载地球':'Loading globe');
-    document.getElementById('fallback')!.setAttribute('aria-label',zh?'地球暂不可用':'Globe unavailable');
+    const [loading,unavailable]={
+      zh:['正在加载地球','地球暂不可用'],'zh-TW':['正在載入地球','地球暫時無法使用'],
+      en:['Loading globe','Globe unavailable'],es:['Cargando el globo','Globo no disponible'],
+      fr:['Chargement du globe','Globe indisponible'],de:['Globus wird geladen','Globus nicht verfügbar'],
+    }[cityLabelLocale];
+    document.documentElement.lang=cityLabelLocale==='zh'?'zh-CN':cityLabelLocale;
+    document.getElementById('boot')!.setAttribute('aria-label',loading);
+    document.getElementById('fallback')!.setAttribute('aria-label',unavailable);
   };
   localizeGlobe();
   type LockedCountryLabel=Pick<CityLabel,'lat'|'lng'|'zh'|'en'>&{kind:'locked-country'};
@@ -228,7 +234,7 @@ async function mount(){
     .globeCurvatureResolution(1.8)
     .pointsMerge(false).pointAltitude(countryMarkerAltitude).pointRadius(.85).pointColor(theme.accent)
     .pointLat((d:object)=>(d as Place).lat).pointLng((d:object)=>(d as Place).lng)
-    .pointLabel((d:object)=>{const p=d as Place;return p.name[cityLabelLocale]||p.name.en||p.name.zh;})
+    .pointLabel((d:object)=>{const p=d as Place;return placeText(p.name,cityLabelLocale)||p.name.en||p.name.zh;})
     .htmlAltitude(markerAltitude).htmlTransitionDuration(0)
     .htmlElement((d:object)=>{
       const city=d as MapMarker;
@@ -251,7 +257,7 @@ async function mount(){
           }
           label.classList.add('city-map-label-enter');
         }
-        label.textContent=city[cityLabelLocale];
+        label.textContent=placeText(city,cityLabelLocale);
         anchor.append(label);
         return anchor;
       }
@@ -260,7 +266,7 @@ async function mount(){
       button.className='city-marker';
       const appearance=cityDetailEnabled&&city.kind==='city'?locatedCityLabel:undefined;
       if(appearance)button.dataset.kind=appearance.kind;
-      button.textContent=appearance?.name[cityLabelLocale]||city.name[cityLabelLocale]||city.name.en;
+      button.textContent=placeText(appearance?.name,cityLabelLocale)||placeText(city.name,cityLabelLocale)||city.name.en;
       anchor.append(button);
       return anchor;
     });
@@ -275,7 +281,8 @@ async function mount(){
   let countryFocusAltitude:number|undefined;
   let lockedCountryLabel:LockedCountryLabel|undefined;
   let focusedLocalPlace=false;
-  let focusTimer:number|undefined;
+  let focusFrame:number|undefined;
+  let queuedBoundary:typeof cityArea;
   let pendingFocus:{lat:number;lng:number;altitude:number}|undefined;
   let pendingCountryLookup:GlobeCommand|undefined;
   let mapDetail:ReturnType<typeof import('./map-detail').createMapDetail>|undefined;
@@ -287,6 +294,7 @@ async function mount(){
   let cityOutline:ReturnType<typeof createCityOutline>|undefined;
   let cityFill:ReturnType<typeof createCityFill>|undefined;
   const setCityArea=(area?:typeof cityArea)=>{
+    queuedBoundary=undefined;
     if(!area&&!cityArea)return;
     if(cityOutline){
       globe.scene().remove(cityOutline);
@@ -349,10 +357,10 @@ async function mount(){
   const syncAnimation=()=>{
     const locked=focusedCountryId!==undefined||focusedLocalPlace;
     controls.enableDamping=!locked;
-    controls.autoRotate=!locked&&!pendingFocus&&!reducedMotion.matches&&
+    controls.autoRotate=!covered&&!locked&&!pendingFocus&&!reducedMotion.matches&&
       (!cityDetailEnabled||(gestureAltitude===undefined&&globe.pointOfView().altitude>.5));
     syncHover();
-    if(active&&!document.hidden&&!contextLost&&(!progressiveTextures||texturesReady))globe.resumeAnimation();
+    if(active&&!covered&&!document.hidden&&!contextLost&&(!progressiveTextures||texturesReady))globe.resumeAnimation();
     else globe.pauseAnimation();
   };
   syncAnimation();
@@ -377,15 +385,23 @@ async function mount(){
     globe.renderer().outputColorSpace=SRGBColorSpace;
   };
   configureRenderer();
-  // A resize or restored WebGL context clears the drawing buffer even when the
-  // animation loop is paused. Paint again after globe.gl's deferred size update.
+  const canvas=globe.renderer().domElement;
+  const paintFrame=()=>{
+    if(!contextLost&&(!progressiveTextures||texturesReady)&&host.clientWidth>0&&host.clientHeight>0)
+      globe.renderer().render(globe.scene(),globe.camera());
+  };
+  // globe.gl applies size changes asynchronously. Even a one-pixel change when
+  // the keyboard closes clears WebGL. Paint after both dimensions and camera
+  // projection have updated, before the browser composites the cleared canvas.
+  new MutationObserver(paintFrame).observe(canvas,{attributeFilter:['width','height']});
+
+  // Coalesce deferred scene changes, including textures and context recovery.
   let repaintRequest:number|undefined;
   const repaint=()=>{
     if(repaintRequest!==undefined)cancelAnimationFrame(repaintRequest);
     repaintRequest=requestAnimationFrame(()=>{repaintRequest=requestAnimationFrame(()=>{
       repaintRequest=undefined;
-      if(!contextLost&&(!progressiveTextures||texturesReady)&&host.clientWidth>0&&host.clientHeight>0)
-        globe.renderer().render(globe.scene(),globe.camera());
+      paintFrame();
     });});
   };
   const setCameraPose=(pov:{lat:number;lng:number;altitude:number})=>{
@@ -460,7 +476,10 @@ async function mount(){
     }
     targetBorderOpacity=nextBorderOpacity;
     const near=magnification>=(showingMapDetail?1.17:1.27);
-    if(near&&!mapDetail&&buildMapDetail&&gestureAltitude===undefined&&!pendingFocus){
+    // Keep the existing meshes throughout a flight. Loading and constructing the
+    // atlas or rebuilding polygon strokes mid-rotation can block several frames.
+    if(pendingFocus){updatePlateOpacity();return;}
+    if(near&&!mapDetail&&buildMapDetail&&gestureAltitude===undefined){
       mapDetail=buildMapDetail.createMapDetail(outlineRadius);
       if(cityDetailEnabled){
         const landMask=buildMapDetail.createLandMask(mapDetail.countries);
@@ -507,9 +526,10 @@ async function mount(){
   };
   let labelsNeedLayout=false;
   const updateCityDetail=(pose=globe.pointOfView())=>{
+    if(pendingFocus)return;
     syncRenderResolution(pose.altitude);
     if(cityDetail){
-      const moving=gestureAltitude!==undefined||!!pendingFocus;
+      const moving=gestureAltitude!==undefined;
       const camera=globe.camera() as PerspectiveCamera;
       cityDetail.update(pose,active&&cityDetailEnabled&&!document.hidden&&!contextLost,moving,
         {aspect:camera.aspect,fov:camera.fov});
@@ -580,9 +600,12 @@ async function mount(){
     const width=host.clientWidth,height=host.clientHeight;
     if(width<=0||height<=0)return;
     if(width!==lastWidth||height!==lastHeight){
+      // A mobile toolbar resize can follow keyboard dismissal even after the
+      // overlay closes. Only the first layout should choose the starting longitude.
+      const center=lastWidth?globe.pointOfView():{lat:22,lng:85};
       lastWidth=width;lastHeight=height;
       globe.width(width).height(height);paintStars();
-      if(untouched)setCameraPose({lat:22,lng:85,altitude:overviewAltitude(width,height)});
+      if(untouched)setCameraPose({lat:center.lat,lng:center.lng,altitude:overviewAltitude(width,height)});
       updateMapDetail(globe.pointOfView().altitude);
     }
     syncRenderResolution(globe.pointOfView().altitude);
@@ -591,31 +614,66 @@ async function mount(){
   };
   window.addEventListener('resize',()=>{resize();syncAnimation();});resize();
   new ResizeObserver(()=>{resize();syncAnimation();}).observe(host);
-  const finishFocus=()=>{
+  const stopFlight=()=>{
+    if(focusFrame!==undefined)cancelAnimationFrame(focusFrame);
+    focusFrame=undefined;
+    pendingFocus=undefined;
+    if(queuedBoundary)setCityArea(queuedBoundary);
+  };
+  const finishFocus=(animated=false)=>{
     if(!pendingFocus)return;
-    clearTimeout(focusTimer);setCameraPose(pendingFocus);pendingFocus=undefined;
+    if(!animated)setCameraPose(pendingFocus);
+    stopFlight();
     syncAnimation();
     updateMapDetail(globe.pointOfView().altitude);
     updateCityDetail();
     if(cityLabels.length)updateCityMarkers();
-    if(!contextLost)globe.renderer().render(globe.scene(),globe.camera());
+    if(!animated&&!contextLost)globe.renderer().render(globe.scene(),globe.camera());
     emit('cameraChanged',{...globe.pointOfView(),...(locatedPlace?.kind==='city'&&locatedCityLabel?
       {focusedCityId:locatedPlace.id,cityLabel:locatedCityLabel}:{})});
   };
   const cancelFocus=()=>{
     pendingCountryLookup=undefined;
     if(!pendingFocus)return;
-    clearTimeout(focusTimer);
-    pendingFocus=undefined;
-    setCameraPose(globe.pointOfView());
+    stopFlight();
     syncAnimation();
+    updateMapDetail(globe.pointOfView().altitude);
+    updateCityDetail();
   };
   const focusCamera=(pov:{lat:number;lng:number;altitude:number},duration=850)=>{
-    clearTimeout(focusTimer);pendingFocus=pov;
+    if(focusFrame!==undefined)cancelAnimationFrame(focusFrame);
+    pendingFocus=pov;
     syncAnimation();
-    if(!active||reducedMotion.matches){finishFocus();return;}
-    globe.pointOfView(pov,duration);
-    focusTimer=window.setTimeout(finishFocus,duration+30);
+    if(!active||covered||reducedMotion.matches){finishFocus();return;}
+    const start=globe.pointOfView();
+    const lngDelta=MathUtils.euclideanModulo(pov.lng-start.lng+180,360)-180;
+    const distance=Math.hypot(pov.lat-start.lat,lngDelta*Math.cos((start.lat+pov.lat)*Math.PI/360));
+    // Pull back when crossing a large distance between two close-up views.
+    const lift=Math.max(0,Math.min(1.6,distance*Math.PI/180)-Math.max(start.altitude,pov.altitude));
+    const started=performance.now();
+    let elapsed=0,delay=0;
+    const step=(now:number)=>{
+      if(covered||reducedMotion.matches){finishFocus();return;}
+      // Absorb an isolated stall (e.g. keyboard dismissal) without stretching
+      // the flight indefinitely on a consistently slow renderer.
+      const wallTime=now-started;
+      delay=Math.min(150,Math.max(delay,wallTime-elapsed-duration/10));
+      elapsed=Math.max(0,wallTime-delay);
+      if(elapsed>=duration){
+        setCameraPose(pov);
+        // Present the destination before triangulating the city and loading tiles.
+        focusFrame=requestAnimationFrame(()=>finishFocus(true));
+        return;
+      }
+      const t=MathUtils.smootherstep(elapsed,0,duration);
+      setCameraPose({
+        lat:MathUtils.lerp(start.lat,pov.lat,t),
+        lng:start.lng+lngDelta*t,
+        altitude:MathUtils.lerp(start.altitude,pov.altitude,t)+4*lift*t*(1-t),
+      });
+      focusFrame=requestAnimationFrame(step);
+    };
+    focusFrame=requestAnimationFrame(step);
   };
   const setLocatedPlace=(place?:Place)=>{
     if(!place&&!locatedPlace)return;
@@ -634,8 +692,7 @@ async function mount(){
     lastLabelLayout=performance.now();
     const polygon=countries.features.find(feature=>countryKey(feature)===focusedCountryId);
     const name=clean(String(polygon?.properties?.name||''));
-    const countryId=focusedCatalogCountryId||(name?places.find(p=>p.kind==='country'&&
-      [p.name.en,...(p.aliases||[])].some(alias=>clean(alias)===name))?.id:undefined);
+    const countryId=focusedCatalogCountryId||catalogCountry(name)?.id;
     // Copy records so the renderer's object references never enter bridge payloads.
     const markers=countryId&&!cityDetailEnabled?places.filter(p=>p.kind==='city'&&p.parentId===countryId):[];
     if(locatedPlace&&locatedPlace.kind!=='country')markers.unshift(locatedPlace);
@@ -644,9 +701,9 @@ async function mount(){
     if(visibleUnlockedCity)markers.unshift(visibleUnlockedCity);
     const altitude=markerAltitude();
     const occupied=markers.map(place=>globe.getScreenCoords(place.lat,place.lng,altitude));
-    const names=new Set(markers.map(place=>(cityDetailEnabled&&locatedCityLabel?.name[cityLabelLocale])||place.name[cityLabelLocale]));
+    const names=new Set(markers.map(place=>(cityDetailEnabled&&placeText(locatedCityLabel?.name,cityLabelLocale))||placeText(place.name,cityLabelLocale)));
     const labeledCities=new Set(markers.map(place=>place.id));
-    if(lockedCountryLabel)names.add(lockedCountryLabel[cityLabelLocale]);
+    if(lockedCountryLabel)names.add(placeText(lockedCountryLabel,cityLabelLocale));
     const remaining=labelCounts.slice();
     // Keep city names available while the first tiles load or when the source is unavailable.
     const hasTileCities=cityLabels.some(label=>label.kind==='capital'||label.kind==='city'||label.kind==='regional');
@@ -669,7 +726,7 @@ async function mount(){
     const visibleLabels=labels.filter(label=>{
       const kind=labelKinds.indexOf(label.kind);
       if(!remaining[kind])return false;
-      const name=label[cityLabelLocale];
+      const name=placeText(label,cityLabelLocale);
       if(names.has(name))return false;
       const matched=matchCatalogCity(label);
       if(matched&&labeledCities.has(matched.id))return false;
@@ -706,7 +763,10 @@ async function mount(){
   };
   const clearCountryFocus=()=>{
     pendingCountryLookup=undefined;
-    if(focusedCountryId===undefined&&!focusedLocalPlace)return;
+    if(focusedCountryId===undefined&&!focusedLocalPlace){
+      emit('cameraChanged',{...globe.pointOfView(),centerCountry:null});
+      return;
+    }
     cancelFocus();
     focusedCountryId=undefined;
     focusedCatalogCountryId=undefined;
@@ -719,7 +779,7 @@ async function mount(){
     updateCityMarkers();
     highlight();
     syncAnimation();
-    emit('cameraChanged',{...globe.pointOfView(),cityAreaActive:false});
+    emit('cameraChanged',{...globe.pointOfView(),cityAreaActive:false,centerCountry:null});
   };
   const countryKey=(polygon:Feature<Geometry>)=>String(polygon.id??polygon.properties?.name??'');
   const countryFocusPose=(polygon:Feature<Geometry>,fallback?:[number,number])=>{
@@ -744,10 +804,14 @@ async function mount(){
     const features=showingMapDetail&&mapDetail?mapDetail.countries.features:countries.features;
     return features.find(feature=>geoContains(feature,[lng,lat]));
   };
+  function catalogCountry(name:string){
+    const key=clean(name);
+    return key?places.find(p=>p.kind==='country'&&[p.name.en,...(p.aliases??[])].some(alias=>clean(alias)===key)):undefined;
+  }
   const chooseCountry=(polygon:Feature<Geometry>)=>{
     pendingCountryLookup=undefined;
     const name=String(polygon.properties?.name||'');
-    const known=places.find(p=>p.kind==='country'&&(clean(p.name.en)===clean(name)||(p.aliases||[]).some(a=>clean(a)===clean(name))));
+    const known=catalogCountry(name);
     const target=countryFocusPose(polygon);
     const {lat,lng}=target;
     const countryId=countryKey(polygon);
@@ -778,6 +842,7 @@ async function mount(){
   // A rotating camera can outpace the library's cached hover hit. Resolve each
   // stationary tap from the visible camera in the pointer event itself.
   let tap:{id:number;x:number;y:number}|null=null;
+  let rotated=false;
   const pointers=new Set<number>();
   host.addEventListener('pointerdown',event=>{
     if(!active||(event.target as Element).closest('.city-marker'))return;
@@ -787,19 +852,32 @@ async function mount(){
       if(touchPointers.size===2)syncGestureSpeed(globe.pointOfView().altitude);
     }
     tap=pointers.size===1?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
-    if(pointers.size>1)cancelFocus();
+    if(pointers.size>1){rotated=false;cancelFocus();}
   },{capture:true});
   host.addEventListener('pointermove',event=>{
     if(!hoverPointer&&event.pointerType!=='touch'){hoverPointer=true;syncHover();}
-    if(tap&&Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>7){tap=null;cancelFocus();}
+    if(tap&&Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>7){rotated=true;tap=null;cancelFocus();}
   },{capture:true});
   const releasePointer=(id:number)=>{
     pointers.delete(id);
     if(touchPointers.delete(id)&&touchPointers.size===1)syncGestureSpeed(globe.pointOfView().altitude);
   };
-  host.addEventListener('pointercancel',event=>{releasePointer(event.pointerId);tap=null;},{capture:true});
+  host.addEventListener('pointercancel',event=>{releasePointer(event.pointerId);tap=null;rotated=false;},{capture:true});
   host.addEventListener('pointerup',event=>{
     releasePointer(event.pointerId);const pressed=tap;tap=null;
+    // A deliberate drag sets the browsing context without locking the camera.
+    // Ambient rotation and automatic camera animations must not change the feed.
+    if(rotated&&pointers.size===0){
+      rotated=false;
+      if(active){
+        const pose=globe.pointOfView();
+        const geoName=String(countryAt(pose)?.properties?.name||'');
+        const centerCity=locatedPlace?.kind==='city'&&cityArea&&cityContains(cityArea.geometry,pose.lng,pose.lat)
+          ?locatedPlace:undefined;
+        emit('cameraChanged',{...pose,centerCountry:catalogCountry(geoName)??null,centerCity});
+      }
+      return;
+    }
     if(!active||!pressed||pressed.id!==event.pointerId||Math.hypot(event.clientX-pressed.x,event.clientY-pressed.y)>7)return;
     const rect=host.getBoundingClientRect();
     const x=event.clientX-rect.left,y=event.clientY-rect.top;
@@ -885,7 +963,7 @@ async function mount(){
         }
         renderedLabels=new WeakMap();
       }
-      if((d.locale==='zh'||d.locale==='en')&&d.locale!==cityLabelLocale){
+      if(isTranslationLocale(d.locale)&&d.locale!==cityLabelLocale){
         cityLabelLocale=d.locale;
         localizeGlobe();
         // Globe.gl creates each text element only once per data record.
@@ -903,7 +981,10 @@ async function mount(){
         const area=d.area as typeof cityArea;
         const boundary=p.kind!=='country'&&(area?.geometry?.type==='Polygon'||area?.geometry?.type==='MultiPolygon')?area:undefined;
         if(d.updateCityAreaOnly===true){
-          if(focusedLocalPlace&&locatedPlace?.id===p.id){setCityArea(boundary);repaint();}
+          if(focusedLocalPlace&&locatedPlace?.id===p.id){
+            if(pendingFocus)queuedBoundary=boundary;
+            else if(boundary!==cityArea){setCityArea(boundary);repaint();}
+          }
           return;
         }
         pendingCountryLookup=undefined;
@@ -918,7 +999,8 @@ async function mount(){
         }
         untouched=false;
         unlockedCity=undefined;
-        setCityArea(boundary);
+        setCityArea();
+        queuedBoundary=boundary;
         focusedCountryId=p.kind==='country'?(polygon?countryKey(polygon):p.id):undefined;
         focusedCatalogCountryId=p.kind==='country'?p.id:undefined;
         const countryPose=p.kind==='country'?(polygon?countryFocusPose(polygon,[p.lng,p.lat]):{
@@ -936,7 +1018,7 @@ async function mount(){
         setLocatedPlace(d.locateOnly===true?p:undefined);
         updateCityMarkers();
         const bounds=d.bounds as [[number,number],[number,number]]|undefined;
-        if(cityArea&&bounds){
+        if(bounds&&p.kind==='city'){
           const [[west,south],[east,north]]=bounds;
           const lat=d.centerOnPlace===true?p.lat:(south+north)/2;
           const lng=d.centerOnPlace===true?p.lng:(west+east)/2;
@@ -959,7 +1041,7 @@ async function mount(){
      untouched=false;
      const pose={lat:Number(d.lat),lng:Number(d.lng),altitude:Number(d.altitude)};
      if(d.animated===true&&active&&!reducedMotion.matches){focusCamera(pose,450);return;}
-     clearTimeout(focusTimer);pendingFocus=undefined;
+     stopFlight();
      if(cityDetailEnabled){
       // Clear rotation still queued by OrbitControls before moving to a known map center.
       controls.autoRotate=false;
@@ -972,7 +1054,22 @@ async function mount(){
      // A restored view must land immediately, even while the animation loop is
      // paused, so hit-testing and the visible frame both use the settled camera.
      if(!contextLost)globe.renderer().render(globe.scene(),globe.camera());}
-    if(command.event==='setActive'){active=d.active!==false;controls.enabled=active&&!contextLost;document.documentElement.classList.toggle('globe-idle',!active);setTwinkleVisible(active);if(active)resize();else{finishFocus();tap=null;pointers.clear();touchPointers.clear();}syncAnimation();updateCityDetail();}
+    if(command.event==='setActive'){
+      const wasActive=active;
+      active=d.active!==false;
+      // Search only covers the scene. Pause rotation without discarding loaded
+      // tiles, canceling their requests or reinitializing the camera on return.
+      covered=d.covered===true;
+      controls.enabled=active&&!covered&&!contextLost;
+      document.documentElement.classList.toggle('globe-idle',!active||covered);
+      if(active!==wasActive){
+        setTwinkleVisible(active);
+        if(active)resize();
+        else{finishFocus();tap=null;pointers.clear();touchPointers.clear();}
+        updateCityDetail();
+      }
+      syncAnimation();
+    }
     if(command.event==='setTheme')document.documentElement.dataset.theme=String(d.theme||'ocean');
   };
   updateCityMarkers();
@@ -1025,7 +1122,6 @@ async function mount(){
       upgradeTextures();
     }));
   };
-  const canvas=globe.renderer().domElement;
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault();contextLost=true;controls.enabled=false;
     finishFocus();tap=null;pointers.clear();touchPointers.clear();
@@ -1038,7 +1134,7 @@ async function mount(){
   canvas.addEventListener('webglcontextrestored',()=>{
     contextLost=false;clearTimeout(recoveryTimer);configureRenderer();
     appearance.configure(material,globe.renderer().capabilities.getMaxAnisotropy());
-    controls.enabled=active;resize();syncAnimation();
+    controls.enabled=active&&!covered;resize();syncAnimation();
     if(texturesReady)announceReady(true);
   });
   const texturesAvailable=()=>{

@@ -1,3 +1,4 @@
+import {accountAge} from './age.js';
 import {publicMediaUrl} from './config.js';
 import type {Place} from '@yotrip/contracts';
 import { demoDisplayCopy } from './demo-copy.js';
@@ -8,13 +9,15 @@ export function canOfferServices(row:Row):boolean {
 }
 export function user(row:Row,privateFields=false,ownProfile=false):any {
  const showService=canOfferServices(row);
+ const age=accountAge(row.birth_date);
  return {
   id:row.id,...(privateFields?{email:row.email,emailVerified:!!row.email_verified_at}:{}),...demoDisplayCopy(row as {id:string;name:string;bio:string}),
   ...(row.bio_background?{bioBackground:{...row.bio_background,image:publicMediaUrl(row.bio_background.fileId)}}:{}),
   avatar:portraitFile(row.id)?upgradeSeedPhoto(row.avatar,{kind:'avatar',id:row.id}):row.avatar,
   signature:row.signature??'',verified:row.verified,providerStatus:row.provider_status,role:row.role,accountType:row.account_type||'individual',
   ...(row.gender?{gender:row.gender}:{}),
-  ...(row.age!=null||privateFields||ownProfile?{age:row.age??null}:{}),
+  ...(privateFields||ownProfile?{birthDateRequired:age===null,computedAge:age}:{}),
+  ...(row.show_age&&age!==null?{age}:privateFields||ownProfile?{age:null}:{}),
   ...(privateFields&&showService&&row.credential_photo_id?{credentialPhotoId:row.credential_photo_id}:{}),
   guideVerified:row.account_type==='guide'&&row.provider_status==='approved',
   ...(row.school?{school:row.school}:{}),...(row.education_level?{educationLevel:row.education_level}:{}),

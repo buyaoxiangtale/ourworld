@@ -39,6 +39,12 @@
                     "service": {
                       "const": "yotrip-api"
                     },
+                    "birthDateRequired": {
+                      "type": "boolean"
+                    },
+                    "contentSafety": {
+                      "type": "boolean"
+                    },
                     "credentialPhotos": {
                       "type": "boolean"
                     },
@@ -224,10 +230,17 @@
                     "type": "string",
                     "format": "email",
                     "maxLength": 254
+                  },
+                  "birthDate": {
+                    "type": "string",
+                    "format": "date",
+                    "writeOnly": true,
+                    "description": "YYYY-MM-DD, minimum age 18 at the current UTC date."
                   }
                 },
                 "required": [
-                  "email"
+                  "email",
+                  "birthDate"
                 ]
               }
             }
@@ -312,13 +325,20 @@
                   "code": {
                     "type": "string",
                     "pattern": "^[0-9]{6}$"
+                  },
+                  "birthDate": {
+                    "type": "string",
+                    "format": "date",
+                    "writeOnly": true,
+                    "description": "YYYY-MM-DD, minimum age 18 at the current UTC date."
                   }
                 },
                 "required": [
                   "email",
                   "password",
                   "name",
-                  "code"
+                  "code",
+                  "birthDate"
                 ]
               }
             }
@@ -852,13 +872,8 @@
                       null
                     ]
                   },
-                  "age": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "minimum": 1,
-                    "maximum": 120
+                  "showAge": {
+                    "type": "boolean"
                   },
                   "tags": {
                     "type": "array",
@@ -964,6 +979,83 @@
                     ]
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/birth-date": {
+      "post": {
+        "operationId": "POST_me_birth_date",
+        "tags": [
+          "me"
+        ],
+        "summary": "POST /me/birth-date",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "birthDate": {
+                    "type": "string",
+                    "format": "date",
+                    "writeOnly": true,
+                    "description": "YYYY-MM-DD, minimum age 18 at the current UTC date."
+                  }
+                },
+                "required": [
+                  "birthDate"
+                ]
               }
             }
           }
@@ -3599,7 +3691,22 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {}
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Opaque resource identifier"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "reviewPending": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url"
+                  ]
                 }
               }
             }
@@ -6519,6 +6626,606 @@
         }
       }
     },
+    "/safety": {
+      "get": {
+        "operationId": "GET_safety",
+        "tags": [
+          "safety"
+        ],
+        "summary": "GET /safety",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    },
+                    "reports": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "reports"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/safety/{id}/appeal": {
+      "post": {
+        "operationId": "POST_safety_id_appeal",
+        "tags": [
+          "safety"
+        ],
+        "summary": "POST /safety/:id/appeal",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/safety": {
+      "get": {
+        "operationId": "GET_admin_safety",
+        "tags": [
+          "admin"
+        ],
+        "summary": "GET /admin/safety",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/admin/safety/{id}/file": {
+      "get": {
+        "operationId": "GET_admin_safety_id_file",
+        "tags": [
+          "admin"
+        ],
+        "summary": "GET /admin/safety/:id/file",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending review file",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        }
+      }
+    },
+    "/admin/safety/{id}/decision": {
+      "post": {
+        "operationId": "POST_admin_safety_id_decision",
+        "tags": [
+          "admin"
+        ],
+        "summary": "POST /admin/safety/:id/decision",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "pending",
+                      "appealed"
+                    ]
+                  },
+                  "approve": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "approve",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/posts/{id}/regions": {
+      "post": {
+        "operationId": "POST_admin_posts_id_regions",
+        "tags": [
+          "admin"
+        ],
+        "summary": "POST /admin/posts/:id/regions",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "maxItems": 100
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "regions",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notices": {
+      "post": {
+        "operationId": "POST_notices",
+        "tags": [
+          "notices"
+        ],
+        "summary": "POST /notices",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resource or page; see docs/api/contract.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized"
+          },
+          "404": {
+            "description": "Unavailable resource"
+          },
+          "409": {
+            "description": "Version/state conflict"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          },
+          "503": {
+            "description": "Dependency or model unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetType": {
+                    "enum": [
+                      "post",
+                      "comment",
+                      "package"
+                    ]
+                  },
+                  "targetId": {
+                    "type": "string",
+                    "description": "Opaque resource identifier"
+                  },
+                  "category": {
+                    "enum": [
+                      "child_safety",
+                      "threat",
+                      "privacy",
+                      "fraud",
+                      "harassment",
+                      "sexual",
+                      "copyright",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "targetType",
+                  "targetId",
+                  "category",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/reports": {
       "post": {
         "operationId": "POST_reports",
@@ -6584,7 +7291,9 @@
                     "enum": [
                       "user",
                       "post",
-                      "message"
+                      "message",
+                      "comment",
+                      "package"
                     ]
                   },
                   "targetId": {
@@ -6593,6 +7302,19 @@
                   },
                   "reason": {
                     "type": "string"
+                  },
+                  "category": {
+                    "enum": [
+                      "child_safety",
+                      "threat",
+                      "privacy",
+                      "fraud",
+                      "harassment",
+                      "sexual",
+                      "copyright",
+                      "spam",
+                      "other"
+                    ]
                   },
                   "requestId": {
                     "type": "string",
@@ -7730,6 +8452,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "urgent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7975,8 +8705,20 @@
               "integer",
               "null"
             ],
-            "minimum": 1,
-            "maximum": 120
+            "minimum": 18,
+            "readOnly": true
+          },
+          "birthDateRequired": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "computedAge": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 18,
+            "readOnly": true
           },
           "credentialPhotoId": {
             "type": "string",
@@ -8135,6 +8877,10 @@
           },
           "body": {
             "type": "string"
+          },
+          "mediaHeld": {
+            "type": "boolean",
+            "readOnly": true
           },
           "images": {
             "type": "array",

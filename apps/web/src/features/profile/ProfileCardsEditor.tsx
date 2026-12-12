@@ -1,3 +1,4 @@
+import {placeText} from '@yotrip/contracts';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,ImagePlus,MapPin,RefreshCw,Search,Star,Trash2} from 'lucide-react';
@@ -30,7 +31,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
  const replaceTarget=useRef<string|null>(null);
  const bindCities=footprints?.photoCityBinding===true;
  const missingCities=bindCities?photos.filter(url=>!photoCities.get(photoWallPhotoKey(url))).length:0;
- const cityName=(id:string)=> (chosenPlaces.get(id)??footprints?.cities.find(({city})=>city.id===id)?.city)?.name[locale];
+ const cityName=(id:string)=> placeText((chosenPlaces.get(id)??footprints?.cities.find(({city})=>city.id===id)?.city)?.name,locale);
  const cityIds=new Set([
   ...(footprints?.cities.map(({city})=>city.id)??[]),...chosenPlaces.keys(),
   ...photos.flatMap(url=>{const id=photoCities.get(photoWallPhotoKey(url));return id?[id]:[];}),
@@ -175,7 +176,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
        </button>
       </div>
       {missingCities>0&&<button type="button" className="footprint-unassigned" aria-pressed={showUnassigned} disabled={waiting} onClick={()=>setSelectedCityId('')}>
-       {t(`待绑定城市的照片（${missingCities}）`,`Photos without a city (${missingCities})`)}
+       {t('待绑定城市的照片（{0}）','Photos without a city ({0})',missingCities)}
       </button>}
      </div>}
      {!bindCities&&<label className="photo-wall-field" htmlFor={`${editorId}-slogan`}>
@@ -186,7 +187,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
      </label>}
      {bindCities&&albumCityId!==null&&<div className="footprint-editor-album-header">
       <h3>{showUnassigned?t('待绑定城市的照片','Photos without a city'):t('城市照片','City photos')}</h3>
-      <span>{t(`${albumPhotos.length} 张`,`${albumPhotos.length} photos`)}</span>
+      <span>{t('{0} 张','{0} photos',albumPhotos.length)}</span>
      </div>}
      {albumPhotos.length>0&&<div className={bindCities?'footprint-editor-album':'card-photo-editor-grid'} role="region"
       aria-label={bindCities?t('足迹照片编辑卡片','Footprint photo editing cards'):t('左右浏览照片编辑卡片','Browse photo editing cards')}
@@ -202,12 +203,12 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
        track.scrollBy({left:event.key==='ArrowRight'?distance:-distance,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
       }}>{albumPhotos.map((url,i)=>{
       const captionId=`${editorId}-caption-${i}`;
-      const captionLabel=t(`照片 ${i+1} 的介绍`,`Caption for photo ${i+1}`);
+      const captionLabel=t('照片 {0} 的介绍','Caption for photo {0}',i+1);
       const key=photoWallPhotoKey(url);
       const isFeatured=featuredPhotos.has(key);
       const isOnlyMain=isFeatured&&featuredPhotos.size===1;
       return <article key={url}>
-       <Cover src={url} alt={t(`照片 ${i+1}`,`Photo ${i+1}`)}/>
+       <Cover src={url} alt={t('照片 {0}','Photo {0}',i+1)}/>
        <div className="photo-wall-field photo-wall-caption-editor">
         <textarea id={captionId} rows={2} maxLength={140} value={captions.get(key)||''} disabled={waiting}
          placeholder={captionLabel} aria-label={captionLabel}
@@ -227,7 +228,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
        </div>
        <div className="photo-wall-photo-actions">
         {showUnassigned&&<IconButton type="button" className="footprint-bind-city"
-         label={t(`绑定照片 ${i+1} 的城市`,`Assign a city to photo ${i+1}`)}
+         label={t('绑定照片 {0} 的城市','Assign a city to photo {0}',i+1)}
          aria-haspopup="dialog" disabled={waiting} onClick={event=>setCityPicker({photoKey:key,trigger:event.currentTarget})}>
           <MapPin size={17} aria-hidden="true"/>{t('绑定城市','Assign city')}
          </IconButton>}
@@ -238,9 +239,9 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
          <IconButton type="button" label={t('后移照片','Move photo later')} disabled={i===albumPhotos.length-1||waiting} onClick={()=>movePhoto(url,albumPhotos[i+1])}>
           {bindCities?<ArrowDown size={16} aria-hidden="true"/>:<ArrowRight size={16} aria-hidden="true"/>}
          </IconButton>
-         {bindCities&&<IconButton type="button" label={t(`更换照片 ${i+1}`,`Replace photo ${i+1}`)} disabled={waiting} onClick={()=>choosePhotos(url)}><RefreshCw size={16} aria-hidden="true"/></IconButton>}
+         {bindCities&&<IconButton type="button" label={t('更换照片 {0}','Replace photo {0}',i+1)} disabled={waiting} onClick={()=>choosePhotos(url)}><RefreshCw size={16} aria-hidden="true"/></IconButton>}
         </>}
-        <IconButton type="button" label={t(`删除照片 ${i+1}`,`Remove photo ${i+1}`)} disabled={waiting} onClick={()=>{
+        <IconButton type="button" label={t('删除照片 {0}','Remove photo {0}',i+1)} disabled={waiting} onClick={()=>{
          const remaining=photos.filter(photo=>photo!==url);
          setPhotos(remaining);
          setFeaturedPhotos(items=>resolveMainPhotos(remaining,items));
@@ -264,7 +265,7 @@ export function ProfileCardsEditor({photoWallEditTarget,footprints,onClose,onPub
   </form>
   </div>
   <footer className="profile-edit-footer">
-   {missingCities>0&&<small role="status">{t(`还有 ${missingCities} 张照片待绑定城市`,`Choose a city for ${missingCities} remaining photo${missingCities===1?'':'s'}`)}</small>}
+   {missingCities>0&&<small role="status">{t('还有 {0} 张照片待绑定城市',missingCities===1?'Choose a city for {0} remaining photo':'Choose a city for {0} remaining photos',missingCities)}</small>}
    <Button type="submit" form={`${editorId}-form`} busy={busy} disabled={!draft||uploading||missingCities>0}>{t('保存','Save')}</Button>
   </footer>
  </section>,appFrame.current??document.body)}

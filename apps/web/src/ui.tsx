@@ -60,15 +60,20 @@ export function Modal({title,heading,headerAction,children,onClose,wide=false,ba
 export function Sheet({children,onClose,label,className='',active=true,modal=true}:{children:ReactNode;onClose:()=>void;label:string;className?:string;active?:boolean;modal?:boolean}){const {t}=useApp();const focus=useDialogFocus(onClose,active,modal),pointer=useDialogPointer(onClose);return <div className="sheet-backdrop" {...pointer}><section ref={focus} className={`bottom-sheet ${className}`} role="dialog" aria-modal={modal} aria-label={label}><button className="sheet-handle" onClick={onClose} aria-label={t('收起','Dismiss')}/><div className="sheet-body">{children}</div></section></div>;}
 export function ErrorBox({message,retry}:{message:string;retry?:()=>void}){const {t}=useApp();if(!message)return null;return <div className="error-box" role="alert"><AlertCircle size={18}/><span>{message}</span>{retry&&<button type="button" onClick={retry}>{t('重试','Retry')}</button>}</div>;}
 export function EarthSpinner({small=false}:{small?:boolean}){return <span className={small?'earth-spinner small':'earth-spinner'} aria-hidden="true"/>;}
-const loadingDelay=300;
-export function Loading({active=true,className='loading',label,showLabel=false,small=false}:{active?:boolean;className?:string;label?:string;showLabel?:boolean;small?:boolean}={}){
+// Keep in sync with the static splash in starlight.css.
+const loadingDelay=800;
+export function Loading({active=true,className='loading',label,showLabel=false,small=false,fromNavigationStart=false}:{
+ active?:boolean;className?:string;label?:string;showLabel?:boolean;small?:boolean;fromNavigationStart?:boolean;
+}={}){
  const {t}=useApp();
- const [visible,setVisible]=useState(false);
+ const [visible,setVisible]=useState(()=>fromNavigationStart&&performance.now()>=loadingDelay);
  useEffect(()=>{
   if(!active){setVisible(false);return;}
-  const timer=window.setTimeout(()=>setVisible(true),loadingDelay);
+  const remaining=fromNavigationStart?loadingDelay-performance.now():loadingDelay;
+  if(remaining<=0){setVisible(true);return;}
+  const timer=window.setTimeout(()=>setVisible(true),remaining);
   return ()=>window.clearTimeout(timer);
- },[active]);
+ },[active,fromNavigationStart]);
  if(!active||!visible)return null;
  const message=label??t('加载中','Loading');
  return <div className={className} role="status" aria-label={showLabel?undefined:message}>

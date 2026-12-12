@@ -1,3 +1,4 @@
+import {placeText} from '@yotrip/contracts';
 import { useState } from 'react';
 import { Globe, MapPin } from 'lucide-react';
 import type { Place } from '@yotrip/contracts';
@@ -26,7 +27,7 @@ export function CommunityPlacePicker({ selected, onClose, onChoose }: {
  const words = normalize(query).split(/\s+/).filter(Boolean);
  const matches = (place: Place) => {
   const text = normalize([
-   place.name.zh, place.name.en, ...(place.aliases ?? []),
+   placeText(place.name,locale), countryName(place,countries,locale), place.name.zh, place.name.en, ...(place.aliases ?? []),
    countryName(place, countries, 'zh'), place.country,
   ].join(' '));
   return words.every(word => text.includes(word));
@@ -36,17 +37,17 @@ export function CommunityPlacePicker({ selected, onClose, onChoose }: {
   { label: t('城市', 'Cities'), places: catalogue.data?.cities ?? [], Icon: MapPin },
  ].map(group => ({
   ...group,
-  places: group.places.filter(matches).sort((a, b) => a.name[locale].localeCompare(b.name[locale], locale)),
+  places: group.places.filter(matches).sort((a, b) => placeText(a.name,locale).localeCompare(placeText(b.name,locale), locale)),
  }));
  const resultCount = options.reduce((count, group) => count + group.places.length, 0);
- const searchLabel = t('搜索城市或国家', 'Search for a city or country');
+ const searchLabel = t('搜索国家或城市', 'Search for a country or city');
 
  return (
-  <PlacePickerPage title={t('筛选手记地点', 'Filter stories by place')} onClose={onClose}
+  <PlacePickerPage title={t('筛选社区地点', 'Filter community by place')} onClose={onClose}
    search={{label:searchLabel,placeholder:searchLabel,value:query,onChange:setQuery,maxLength:100}}>
    {catalogue.data && <div className="service-cities-count"><span>{words.length
-    ? t(`找到 ${resultCount} 个地点`, `${resultCount} places found`)
-    : t(`全部 ${resultCount} 个地点`, `${resultCount} places in the catalogue`)}</span></div>}
+    ? t('找到 {0} 个地点','{0} places found',resultCount)
+    : t('全部 {0} 个地点','{0} places in the catalogue',resultCount)}</span></div>}
    <ErrorBox message={catalogue.error} retry={catalogue.reload}/>
    <div className="service-cities-list" tabIndex={0}>
     <PlacePickerRow label={t('全部地点', 'All places')} icon={Globe} selected={!selected} onClick={() => onChoose(null)}/>
@@ -54,7 +55,7 @@ export function CommunityPlacePicker({ selected, onClose, onChoose }: {
     {options.map(({ label, places, Icon }) => places.length > 0 &&
      <section className="community-place-group" key={label} aria-label={label}>
       <h3>{label}</h3>
-      {places.map(place => <PlacePickerRow key={place.id} label={place.name[locale]}
+      {places.map(place => <PlacePickerRow key={place.id} label={placeText(place.name,locale)}
        description={place.kind === 'city' ? countryName(place, countries, locale) : undefined}
        icon={Icon} selected={place.id === selected?.id} onClick={() => onChoose(place)}/>)}
      </section>

@@ -4,8 +4,7 @@
 #pre-starlight .starfield i{position:absolute;background:var(--ow-starSoft);width:2px;height:2px;border-radius:50%;box-shadow:0 0 6px rgba(255,255,255,.35);animation:pre-twinkle 7s ease-in-out infinite}
 #pre-starlight .starfield i:nth-child(5n){width:1px;height:1px}
 #pre-starlight .starfield i:nth-child(7n){width:3px;height:3px;background:var(--ow-starBright)}
-#pre-starlight .pre-loading{position:relative;--spinner-size:56px;animation:pre-loading 300ms step-end both}
-@keyframes pre-loading{from{visibility:hidden}to{visibility:visible}}
+#pre-starlight .pre-loading{position:relative;--spinner-size:56px}
 @keyframes pre-twinkle{0%,100%{transform:scale(.8);opacity:.15}50%{transform:scale(1.2);opacity:.6}}
 @media (prefers-reduced-motion:reduce){#pre-starlight .starfield i{animation:none;opacity:.5}}
 </style></head><body><div id="pre-starlight" class="starlight" aria-hidden="true"><div class="starfield"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="pre-loading"><i class="earth-spinner"></i></span></div><div id="root"></div><script>for(const star of document.querySelectorAll('#pre-starlight .starfield i')){star.style.left=Math.random()*100+'%';star.style.top=Math.random()*100+'%';star.style.animationDelay=(Math.random()*7).toFixed(2)+'s';}</script><script type="module" src="/src/main.tsx"></script></body></html>

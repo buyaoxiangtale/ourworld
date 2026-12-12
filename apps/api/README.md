@@ -6,6 +6,12 @@ NestJS hosts the Fastify application, with PostgreSQL as the source of truth. Re
 
 Public image previews are available for supported uploads and bundled photographs. Story and visitor profile responses advertise preview URLs alongside the originals. Private media keeps its existing access rules. Message history supports existing contact and trip cards. The API rejects new cards of those types.
 
+## Account and moderation rules
+
+Registration code requests and signup require a valid `birthDate` and a minimum age of 18 at the UTC cutoff. Existing accounts use `POST /me/birth-date` once. Do not derive a birth date from the old editable age. Only the computed age can be made public via `showAge`.
+
+Text held for moderation must be resubmitted after approval. Stories containing pending media remain visible only to the author. See the [API contract](../../docs/api/contract.md) and [review procedures](../../docs/product/content-safety.md).
+
 ## Run
 
 From the repository root, install workspace dependencies and build contracts first. Local scripts load the root `.env` when present; injected environment variables take precedence.
@@ -34,7 +40,7 @@ SMTP and model tasks use independent queues and workers: `yotrip-mail` has its o
 
 Seed loads 22 countries and 86 cities. The original 50 cities provide 200 illustrative attractions. Migration `034` adds the latest 20 cities and any missing parent countries to existing installations. It skips existing IDs and does not create demo accounts. It also creates verified development accounts `traveler@yotrip.test`, `local@yotrip.test`, `admin@yotrip.test` plus `load0000@yotrip.test` through `load0999@yotrip.test`. The demo password comes from the local `DEMO_PASSWORD` setting. Seed listings are fictional development examples. `LOAD_SEED=true` additionally inserts 100,000 historical messages in 250 deterministic load conversations. `AUTH_LOGIN_LIMIT` can be temporarily raised for a local load-test profile; its normal default is 60 logins/minute/IP.
 
-Uploads accept JPEG, PNG and WebP images or one MP4 with a video track for a story. Each file is limited to 10 MiB. New review-only uploads and PDFs are rejected. Chat media can use short-lived signed URLs. Legacy verification files remain restricted to the applicant and administrators. Guides and agencies upload one image with purpose `credential` and share it via `POST /verification`. The role takes effect immediately without review. Only the current photo is visible to signed-in users, subject to blocks and account status. Profile galleries accept only the owner's public uploads.
+Uploads accept JPEG, PNG and WebP images or one MP4 with a video track for a story. Each file is limited to 10 MiB. New review-only uploads and PDFs are rejected. Chat media can use short-lived signed URLs. Legacy verification files remain restricted to the applicant and administrators. Guides and agencies upload one image with purpose `credential` and share it via `POST /verification`. The role takes effect immediately without review. New public media, including credentials, requires content approval. Only the approved current photo is visible to signed-in users, subject to blocks and account status. Profile galleries accept only the owner's public uploads.
 
 Public profiles return the signature, guide status and counts of visible stories and cities. The signed-in viewer also receives the visibility of their private chat with the profile owner. Removing a chat hides it from that account's list and search. A new message from another participant or an explicit restore via `POST /conversations/direct` makes it visible again. List preferences are per account and changes reach that account's WebSocket sessions.
 

@@ -1,3 +1,4 @@
+import {placeText} from '@yotrip/contracts';
 import {AccountEmailDialog,type AccountEmailAction} from './AccountEmailDialog';
 import {SignOutButton} from '../account/SignOutButton';
 import {ProfilePhotoWall,type PhotoWallEditTarget} from './ProfilePhotoWall';
@@ -7,13 +8,14 @@ import {useDialogFocus} from '../../useDialogFocus';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Bookmark, CalendarDays, Check, ChevronRight, Compass, ExternalLink, Flag, Globe2, GraduationCap, Image, ImagePlus, Languages, LayoutGrid, Mail, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, ShieldCheck, Star, Trash2, Trophy, UserRound, Wallet } from 'lucide-react';
 import type { Conversation, Page, Place, Post, ProfileFootprints, ProfileLayout, ProfileStoryStats, ServicePackage, User } from '@yotrip/contracts';
-import { isTranslationLocale } from '@yotrip/contracts/translation-locale';
+import { contentLocale, TRANSLATION_LOCALES } from '@yotrip/contracts/translation-locale';
 import { api, getSession, send, upload } from '../../api';
-import { countryName, translationNames, unitLabels } from '../../i18n';
+import { countryName, interfaceNames, languageTags, unitLabels, type Translate } from '../../i18n';
 import { useApp } from '../../context';
 import type { CityDestination } from '../explore/Explore';
 import { errorMessage, useLoad, useRealtime } from '../../hooks';
 import { Avatar, Button, Cover, Empty, ErrorBox, IconButton, Loading, Modal, PageHeader } from '../../ui';
+import {SafetyDialog} from '../moderation/Safety';
 import { ReportDialog } from '../moderation/ReportDialog';
 import { ProfileStoryReader, Stories } from '../stories/Stories';
 import { StoryComposer } from '../stories/StoryComposer';
@@ -35,10 +37,11 @@ import {MediaCredits} from './MediaCredits';
 import {ProfileServicePackages,servicePackagePrice} from './ProfileServicePackages';
 
 export interface ProfileResource {user:User;layout:ProfileLayout|null;photoPreviews?:Record<string,string>;posts:Post[];packages?:ServicePackage[];storyStats?:ProfileStoryStats;footprints?:ProfileFootprints;places:Place[];hasDirectConversation?:boolean;hasVisibleDirectConversation?:boolean;savedStoriesAvailable?:boolean}
-const formatPrice=(range:NonNullable<User['priceRange']>,zh:boolean)=>`${range.currency} ${range.min}–${range.max} / ${unitLabels[range.unit][zh?0:1]}`;
+const formatPrice=(range:NonNullable<User['priceRange']>,t:Translate)=>`${range.currency} ${range.min}–${range.max} / ${t(...unitLabels[range.unit])}`;
 
 function ProfileSettings({onClose}:{onClose:()=>void}){
- const {t,locale,setLocale,translation,user}=useApp();
+ const {t,locale,setLocale,user,safetyEnabled}=useApp();
+ const [safety,setSafety]=useState(false);
  const languageLabel=useId();
  const [emailAction,setEmailAction]=useState<AccountEmailAction|null>(null);
  const [creditsView,setCreditsView]=useState<'index'|'earth'|'photos'|null>(null);
@@ -47,9 +50,9 @@ function ProfileSettings({onClose}:{onClose:()=>void}){
  const creditsTitle=t('素材与署名','Media credits');
  const creditsPages=[
   {id:'earth',icon:Globe2,title:t('地球影像来源','Earth imagery credits'),
-   description:t('卫星影像、地图数据与许可','Satellite imagery, map data and licences'),url:`/globe/credits.html?lang=${locale}`},
+   description:t('卫星影像、地图数据与许可','Satellite imagery, map data and licences'),url:`/globe/credits.html?lang=${contentLocale(locale)}`},
   {id:'photos',icon:Image,title:t('摄影素材与来源','Photography credits'),
-   description:t('照片作者、来源与许可','Photographers, image sources and licences'),url:`/api/v1/photo-credits?lang=${locale}`},
+   description:t('照片作者、来源与许可','Photographers, image sources and licences'),url:`/api/v1/photo-credits?lang=${contentLocale(locale)}`},
  ] as const;
  const credits=creditsPages.find(page=>page.id===creditsView);
  const openCredits=(event:MouseEvent<HTMLAnchorElement>,page:typeof creditsPages[number])=>{
@@ -67,29 +70,21 @@ function ProfileSettings({onClose}:{onClose:()=>void}){
   requestAnimationFrame(()=>creditsEntry.current?.focus({preventScroll:true}));
  };
  return <>
-  <Modal title={t('设置','Settings')} onClose={onClose} hidden={creditsView!==null||emailAction!==null} className="profile-settings-dialog">
+  <Modal title={t('设置','Settings')} onClose={onClose} hidden={safety||creditsView!==null||emailAction!==null} className="profile-settings-dialog">
    <div className="settings-list">
     <div className="settings-language">
      <span id={languageLabel}>{t('界面语言','Interface language')}</span>
      <div className="settings-language-options" role="group" aria-labelledby={languageLabel}>
-      <button type="button" lang="zh-CN" aria-pressed={locale==='zh'} onClick={()=>setLocale('zh')}>
-       简体中文{locale==='zh'&&<Check size={15} aria-hidden="true"/>}
-      </button>
-      <button type="button" lang="en" aria-pressed={locale==='en'} onClick={()=>setLocale('en')}>
-       English{locale==='en'&&<Check size={15} aria-hidden="true"/>}
-      </button>
+      {TRANSLATION_LOCALES.map(language=>
+       <button key={language} type="button" lang={languageTags[language]} aria-pressed={locale===language} onClick={()=>setLocale(language)}>
+        {interfaceNames[language]}{locale===language&&<Check size={15} aria-hidden="true"/>}
+       </button>)}
      </div>
     </div>
-    <label className="settings-language">
-     <span>{t('翻译语言','Translation language')}</span>
-     <select value={translation.preference} onChange={event=>{
-      const value=event.target.value;
-      if(value==='interface'||isTranslationLocale(value))translation.setPreference(value);
-     }}>
-      <option value="interface">{t('跟随界面语言','Match interface language')}</option>
-      {translation.available.map(target=><option key={target} value={target}>{target==='zh'?t('简体中文','Simplified Chinese'):t(...translationNames[target])}</option>)}
-     </select>
-    </label>
+    {user&&safetyEnabled&&<button type="button" className="profile-settings-row" aria-haspopup="dialog" onClick={()=>setSafety(true)}>
+     <span className="profile-settings-row-icon"><ShieldCheck size={19}/></span>
+     <span className="profile-settings-row-title">{t('安全与申诉','Safety and appeals')}</span><ChevronRight size={18}/>
+    </button>}
     <button ref={creditsEntry} type="button" className="profile-settings-row" aria-haspopup="dialog" onClick={()=>setCreditsView('index')}>
      <span className="profile-settings-row-icon"><BookOpen size={19} aria-hidden="true"/></span>
      <span className="profile-settings-row-title">{creditsTitle}</span>
@@ -109,6 +104,7 @@ function ProfileSettings({onClose}:{onClose:()=>void}){
     </div>}
    </div>
   </Modal>
+  {safety&&user&&<SafetyDialog key={user.id} onClose={()=>setSafety(false)}/>}
   {emailAction&&user?.email&&<AccountEmailDialog action={emailAction} email={user.email} onClose={()=>setEmailAction(null)}/>}
   {creditsView&&<Modal title={creditsTitle} onClose={closeCreditsList} back hidden={!!credits} className="profile-credits-index">
    <ul className="profile-credits-list">
@@ -262,7 +258,7 @@ function ProfileStories({active,userId,city,initialStory,savedJournal,onClose}:{
  const {t,locale}=useApp();
  const focus=useDialogFocus(onClose,active);
  return <section ref={focus} className="full-overlay profile-stories" role="dialog" aria-modal="true"
-  aria-label={city?t(`${city.name[locale]}的手记`,`Stories in ${city.name[locale]}`):savedJournal?t('我收藏的手记','My saved stories'):t('我发布的手记','My published stories')}>
+  aria-label={city?t('{0}的手记','Stories in {0}',placeText(city.name,locale)):savedJournal?t('我收藏的手记','My saved stories'):t('我发布的手记','My published stories')}>
   <Stories active={active} userId={savedJournal?undefined:userId} profileCity={city} savedJournal={savedJournal} initialStory={initialStory} onClose={onClose}/>
  </section>;
 }
@@ -415,7 +411,7 @@ export function PublicProfile({userId,onClose,onOpenCity,blocked=false}:{userId:
  </section>
  {puzzle&&<PuzzlePhotoViewer album={puzzle.album} initialIndex={puzzle.index} blocked={blocked} onClose={closePuzzle}/>}
  {journalOpen&&resource&&<section ref={journalFocus} className="public-profile-shell profile-stories" role="dialog"
-  aria-modal="true" aria-label={journalCity?t(`${journalCity.name[locale]}的手记`,`Stories in ${journalCity.name[locale]}`):t(`${resource.user.name}的手记`,`${resource.user.name}’s stories`)}
+  aria-modal="true" aria-label={journalCity?t('{0}的手记','Stories in {0}',placeText(journalCity.name,locale)):t('{0}的手记','{0}’s stories',resource.user.name)}
   inert={blocked} aria-hidden={blocked||undefined}>
   <Stories userId={userId} profileCity={journalCity} onClose={closeJournal} profileJournal={{name:resource.user.name,onOpenProfile:id=>{
    setJournal(null);
@@ -520,7 +516,7 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,onOp
    heading={owner?t('我的足迹','My footprints'):t('旅行足迹','Footprints')} storyCount={storyStats?.storyCount??posts.length} onEdit={editor?.openEditor}
    onManageCities={footprints?.manualCityIds&&editor?.openFootprintCities} onOpenCityStories={onBrowseStories}
    onLocateCity={place=>onOpenCity({place,view:'map'})} onPreview={(index,trigger,images,label,captions)=>onOpenPuzzle(index,trigger,{
-    label,photos:images.map((src,i)=>({src,alt:t(`足迹照片 ${i+1}`,`Footprint photo ${i+1}`),caption:captions[i]})),
+    label,photos:images.map((src,i)=>({src,alt:t('足迹照片 {0}','Footprint photo {0}',i+1),caption:captions[i]})),
    })}/>
   {(editor||user.tags.length>0)&&<section className="owner-section" aria-labelledby={sectionId+'-interests-title'}>
    <ProfileHobbyCards userId={user.id} tags={user.tags} layout={layout} headingId={sectionId+'-interests-title'}
@@ -537,15 +533,15 @@ interface ProfileOwnerActions{
 }
 
 function ProfileInfoChips({resource,owner,compact=false}:{resource:ProfileResource;owner?:ProfileOwnerActions;compact?:boolean}){
- const {t,locale}=useApp();const {user,places}=resource;const zh=locale==='zh';
+ const {t,locale}=useApp();const {user,places}=resource;
  const chips:{key:string;icon:ReactNode;label:string;value:string;edit?:()=>void;requiresApproval?:boolean}[]=[
-  {key:'cities',icon:<MapPin size={13}/>,label:t('所在城市','Base cities'),value:places.filter(place=>user.cityIds.includes(place.id)).map(place=>place.name[locale]).join(' / '),edit:owner?.openCities},
-  {key:'gender',icon:<UserRound size={13}/>,label:t('性别','Gender'),value:genderText(user.gender,locale),edit:owner&&(()=>owner.openField('gender'))},
-  {key:'age',icon:<CalendarDays size={13}/>,label:t('年龄','Age'),value:user.age!=null?t(`${user.age} 岁`,`Age ${user.age}`):'',
+  {key:'cities',icon:<MapPin size={13}/>,label:t('所在城市','Base cities'),value:places.filter(place=>user.cityIds.includes(place.id)).map(place=>placeText(place.name,locale)).join(' / '),edit:owner?.openCities},
+  {key:'gender',icon:<UserRound size={13}/>,label:t('性别','Gender'),value:genderText(user.gender,t),edit:owner&&(()=>owner.openField('gender'))},
+  {key:'age',icon:<CalendarDays size={13}/>,label:t('年龄','Age'),value:user.age!=null?t('{0} 岁','Age {0}',user.age):'',
    edit:owner&&user.age!==undefined?()=>owner.openField('age'):undefined},
-  {key:'education',icon:<GraduationCap size={13}/>,label:t('学校与学历','School & education'),value:educationText(user,locale),edit:owner?.openEducation},
-  {key:'languages',icon:<Languages size={13}/>,label:t('语言','Languages'),value:profileLanguagesText(user.languages||[],locale),edit:owner?.openLanguages},
-  {key:'price',icon:<Wallet size={13}/>,label:t('服务价格','Service pricing'),value:user.priceRange?formatPrice(user.priceRange,zh):'',edit:owner&&(()=>owner.openField('price')),requiresApproval:true},
+  {key:'education',icon:<GraduationCap size={13}/>,label:t('学校与学历','School & education'),value:educationText(user,t),edit:owner?.openEducation},
+  {key:'languages',icon:<Languages size={13}/>,label:t('语言','Languages'),value:profileLanguagesText(user.languages||[],t),edit:owner?.openLanguages},
+  {key:'price',icon:<Wallet size={13}/>,label:t('服务价格','Service pricing'),value:user.priceRange?formatPrice(user.priceRange,t):'',edit:owner&&(()=>owner.openField('price')),requiresApproval:true},
   {key:'quote',icon:<BookOpen size={13}/>,label:t('服务范围','Service scope'),value:user.quote?.trim()??'',edit:owner&&(()=>owner.openField('quote')),requiresApproval:true}];
  const showService=canShowServiceDetails(user);
  const visible=chips.filter(chip=>(showService||!chip.requiresApproval)&&(chip.edit||chip.value));
@@ -560,7 +556,7 @@ function ProfileInfoChips({resource,owner,compact=false}:{resource:ProfileResour
 type PackageSaveStatus=Extract<ServicePackage['status'],'draft'|'published'>;
 
 function PackagesDialog({onClose,onChanged}:{onClose:()=>void;onChanged:()=>void}){
- const {t,locale,user,toast}=useApp();
+ const {t,user,toast}=useApp();
  const list=useLoad(()=>api<{items:ServicePackage[]}>(`/packages?userId=${user!.id}`),[user!.id]);
  const [editing,setEditing]=useState<Partial<ServicePackage>|null>(null);
  const [removing,setRemoving]=useState<ServicePackage|null>(null);
@@ -627,8 +623,8 @@ function PackagesDialog({onClose,onChanged}:{onClose:()=>void;onChanged:()=>void
        </div>
        <p>{item.description}</p>
        <div className="package-management-meta">
-        <strong>{servicePackagePrice(item,locale)}</strong>
-        {cityCount>0&&<span><MapPin size={13} aria-hidden="true"/>{t(`${cityCount} 座城市`,cityCount===1?'1 city':`${cityCount} cities`)}</span>}
+        <strong>{servicePackagePrice(item,t)}</strong>
+        {cityCount>0&&<span><MapPin size={13} aria-hidden="true"/>{t('{0} 座城市',cityCount===1?'1 city':'{0} cities',cityCount)}</span>}
        </div>
       </div>
      </div>
@@ -653,8 +649,8 @@ function PackagesDialog({onClose,onChanged}:{onClose:()=>void;onChanged:()=>void
     <Button type="button" kind="danger" busy={deleting} onClick={()=>void deletePackage()}>{t('确认删除','Confirm deletion')}</Button>
    </div>}>
    <p>{removing.status==='published'
-    ?t(`删除「${removing.title}」后，套餐会从你的列表和公开主页移除。`,`“${removing.title}” will be removed from your list and public profile.`)
-    :t(`删除「${removing.title}」后，套餐会从你的列表移除。`,`“${removing.title}” will be removed from your list.`)}</p>
+    ?t('删除「{0}」后，套餐会从你的列表和公开主页移除。','“{0}” will be removed from your list and public profile.',removing.title)
+    :t('删除「{0}」后，套餐会从你的列表移除。','“{0}” will be removed from your list.',removing.title)}</p>
    <ErrorBox message={deleteError}/>
   </Modal>}
   {editing&&<PackageEditor value={editing} onClose={closeEditor} onDone={status=>{
@@ -675,8 +671,8 @@ function PackageEditor({value,onClose,onDone}:{value:Partial<ServicePackage>;onC
  const fileInput=useRef<HTMLInputElement>(null);
  const places=useLoad(()=>loadPlaceCatalogue('city'),[]);
  const cities=form.cityIds??[];
- const cityNames=cities.map(id=>places.data?.find(city=>city.id===id)?.name[locale]).filter(Boolean).join(' / ');
- const citySummary=cityNames||(cities.length?t(`已选择 ${cities.length} 座城市`,`${cities.length} cities selected`):
+ const cityNames=cities.map(id=>placeText(places.data?.find(city=>city.id===id)?.name,locale)).filter(Boolean).join(' / ');
+ const citySummary=cityNames||(cities.length?t('已选择 {0} 座城市','{0} cities selected',cities.length):
   t('选择此套餐的服务城市','Choose cities for this experience'));
  const busy=pending!==null;
  const coverLabel=form.image?t('更换封面','Replace cover'):t('上传封面','Upload a cover');
@@ -742,7 +738,7 @@ function PackageEditor({value,onClose,onDone}:{value:Partial<ServicePackage>;onC
   </Modal>
   {cityPicker&&<CityPicker centered initialCityIds={cities} minSelection={1}
    description={t('选择此套餐提供服务的城市，至少一座','Choose at least one city for this experience')}
-   confirmText={count=>t(`确定所选城市（${count}）`,`Use selected cities (${count})`)}
+   confirmText={count=>t('确定所选城市（{0}）','Use selected cities ({0})',count)}
    onClose={()=>setCityPicker(false)} onConfirm={cityIds=>{field('cityIds',cityIds);setCityPicker(false);}}/>}
  </>;
 }
@@ -768,14 +764,14 @@ function SavedDialog({active,onClose,onOpenCity}:{active:boolean;onClose:()=>voi
   <ErrorBox message={list.error} retry={list.reload}/>
   {list.loading&&!items?<Loading label={t('正在加载收藏','Loading saved cities')} showLabel/>:!!items?.length&&<ul className="saved-city-list">
    {items.map(place=>{
-    const name=place.name[locale];
+    const name=placeText(place.name,locale);
     return <li key={place.id}>
-     <button type="button" className="place-result" aria-label={t(`查看${name}详情`,`View details for ${name}`)}
+     <button type="button" className="place-result" aria-label={t('查看{0}详情','View details for {0}',name)}
       onClick={event=>{lastCity.current=event.currentTarget;onOpenCity({place,view:'details'});}}>
       <Cover src={place.image} alt=""/>
       <span><strong>{name}</strong><small>{countryName(place,countries.data,locale)}</small></span>
      </button>
-     <IconButton type="button" className="saved-city-map" label={t(`在地图上查看${name}`,`View ${name} on map`)}
+     <IconButton type="button" className="saved-city-map" label={t('在地图上查看{0}','View {0} on map',name)}
       onClick={()=>onOpenCity({place,view:'map'})}><MapPin size={20} aria-hidden="true"/></IconButton>
     </li>;
    })}
@@ -796,5 +792,5 @@ function DemoProfileLinks(){
   return values.flatMap(result=>result.status==='fulfilled'?[result.value]:[]);
  },[]);
  if(!samples.loading&&!samples.data?.length)return null;
- return <section className="demo-profile-section"><div className="section-heading"><h3>{t('当地人示例主页','Demo local profiles')}</h3></div>{samples.loading?<Loading/>:<div className="demo-profile-grid">{samples.data?.map(sample=><button key={sample.user.id} onClick={()=>openProfile(sample.user.id)}><Avatar src={sample.user.avatar} name={sample.user.name}/><span><small>{sample.places[0]?.name[locale]}</small><strong>{sample.user.name}</strong></span><ArrowRight size={14}/></button>)}</div>}</section>;
+ return <section className="demo-profile-section"><div className="section-heading"><h3>{t('当地人示例主页','Demo local profiles')}</h3></div>{samples.loading?<Loading/>:<div className="demo-profile-grid">{samples.data?.map(sample=><button key={sample.user.id} onClick={()=>openProfile(sample.user.id)}><Avatar src={sample.user.avatar} name={sample.user.name}/><span><small>{placeText(sample.places[0]?.name,locale)}</small><strong>{sample.user.name}</strong></span><ArrowRight size={14}/></button>)}</div>}</section>;
 }

@@ -148,7 +148,7 @@ try{
   await expect.poll(scrollPosition).toBe(0);
   assert.equal(cityStoryRequests,1);
   await placeFilter.click();
-  await page.getByRole('dialog',{name:'筛选手记地点'}).getByRole('button',{name:'全部地点',exact:true}).click();
+  await page.getByRole('dialog',{name:'筛选社区地点'}).getByRole('button',{name:'全部地点',exact:true}).click();
   await expect(placeFilter).toHaveAccessibleName('筛选地点：全部地点');
   await nav('地球').click();
   await expect(card.getByRole('heading',{name:'里昂'})).toBeVisible();

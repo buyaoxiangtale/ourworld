@@ -36,7 +36,12 @@ await context.route('**/api/v1/**',async route=>{
  assert.equal(route.request().method(),'GET','desktop reference check only reads public data');
  await route.continue();
 });
-context.on('request',r=>{if(new URL(r.url()).hostname!=='127.0.0.1')external.push(r.url());});
+await context.route('**/*',route=>{
+ const url=new URL(route.request().url());
+ if(url.origin===new URL(base).origin)return route.fallback();
+ external.push(url.href);
+ return route.abort();
+});
 const page=await context.newPage();page.setDefaultTimeout(30000);
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('Failed to load resource'))errors.push(m.text());});
@@ -206,6 +211,9 @@ try{
  assert.equal(String(taiwan.geoId),'156');
  countries.push({name:'Taiwan',lat:23.7,lng:121,geoId:taiwan.geoId,selected:true,mergedInto:'China'});
  await page.emulateMedia({reducedMotion:'reduce'});
+ // At regional zoom the optional city layer would use live tiles. Exercise the
+ // local atlas with that source unavailable. All other external calls still fail.
+ await context.route('https://tiles.openfreemap.org/backup_planet',route=>route.fulfill({json:{tiles:[]}}));
  await command('setMarkers',{places:[],cityDetail:true});
  await page.evaluate(()=>window.__events=[]);
  await tapGlobe(195,422,{lat:50.7,lng:4.6,altitude:initialAltitude});

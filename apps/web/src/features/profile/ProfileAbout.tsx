@@ -227,7 +227,7 @@ export function ProfileAbout({bio, bioBackground, layout, photoPreviews, lazyPho
     if(file)void uploadPhoto(file);
    }}/>}
   {editing && <div className="life-puzzle-editor" ref={editor} tabIndex={-1}>
-   <header><strong>{t(`第 ${Math.floor(selected / 2)+1} 列 · 第 ${selected % 2+1} 块`,`Column ${Math.floor(selected / 2)+1} · Piece ${selected % 2+1}`)}</strong>
+   <header><strong>{t('第 {0} 列 · 第 {1} 块','Column {0} · Piece {1}',Math.floor(selected / 2)+1,selected % 2+1)}</strong>
     <span role="status">{loading?t('正在读取…','Loading…'):uploading?t('正在上传…','Uploading…'):saving?t('正在保存…','Saving…'):''}</span>
     <Button type="button" kind="secondary" className="life-puzzle-edit" busy={saving} disabled={loading||uploading} onClick={()=>void save(true)}>{t('完成编辑','Done')}</Button>
    </header>

@@ -6,6 +6,7 @@
 | --- | --- |
 | 本地开发、数据库与环境变量 | [开发指南](development.md) |
 | 仓库职责与生成文件 | [目录约定](architecture/repository.md) |
+| 内容安全 | [审核、申诉与上线条件](product/content-safety.md) |
 | 产品范围 | [需求](product/requirements.md) |
 | 服务与数据架构 | [架构](architecture/overview.md) |
 | HTTP、WebSocket 与地球桥接 | [API 契约](api/contract.md) |

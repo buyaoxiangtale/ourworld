@@ -2,7 +2,19 @@ import SwiftUI
 
 @MainActor final class WorldStore: ObservableObject {
     let api = API(); let cache = ResourceCache()
-    @Published var locale = UserDefaults.standard.string(forKey: "locale") ?? "zh"
+    static let languages = ["zh", "zh-TW", "en", "es", "fr", "de"]
+    static let names = ["zh": "简体中文", "zh-TW": "繁體中文", "en": "English", "es": "Español", "fr": "Français", "de": "Deutsch"]
+    static var interfaceLocale: String {
+        if let saved = UserDefaults.standard.string(forKey: "locale"), languages.contains(saved) { return saved }
+        guard let preferred = Locale.preferredLanguages.first else { return "en" }
+        let language = Locale.Language(identifier: preferred)
+        let code = language.languageCode?.identifier ?? "en"
+        if code == "zh" { return language.script?.identifier == "Hant" ? "zh-TW" : "zh" }
+        return languages.contains(code) ? code : "en"
+    }
+    @Published private(set) var language = WorldStore.interfaceLocale
+    var locale: String { language.hasPrefix("zh") ? "zh" : "en" }
+    private var translations: [String: [String: String]] = [:]
     @Published var tab = 0
     @Published var route = ""
     @Published var busy = false
@@ -53,11 +65,38 @@ import SwiftUI
     @Published var newConversation = false
     @Published var globeCommand: JSON?
     var savedCamera: JSON?
+    private var pendingGlobePlace: JSON?
+    @Published var communityPlace: JSON?
+
+    func rememberGlobePlace(_ place: JSON) {
+        pendingGlobePlace = place
+    }
+
+    func enterCommunity() {
+        if tab == 0, let place = pendingGlobePlace {
+            let supported = ["city", "country"].contains(place.str("kind"))
+            communityPlace = supported && !place.str("id").isEmpty ? place : nil
+            pendingGlobePlace = nil
+        }
+    }
     var profileReturnRoute = ""
     var authReturnRoute = ""
     private var connecting: Set<String> = []
-    func t(_ zh: String, _ en: String) -> String { locale == "zh" ? zh : en }
-    func language() { locale = locale == "zh" ? "en" : "zh"; UserDefaults.standard.set(locale, forKey: "locale") }
+    func t(_ zh: String, _ en: String) -> String {
+        if language == "zh" { return zh }
+        if language == "en" { return en }
+        if translations[language] == nil,
+           let file = Bundle.main.url(forResource: language, withExtension: "json", subdirectory: "Resources/globe/locales"),
+           let data = try? Data(contentsOf: file) {
+            translations[language] = try? JSONDecoder().decode([String: String].self, from: data)
+        }
+        return translations[language]?[en] ?? en
+    }
+    func setLanguage(_ code: String) {
+        guard Self.languages.contains(code) else { return }
+        UserDefaults.standard.set(code, forKey: "locale")
+        language = code
+    }
     func run(_ action: @escaping @MainActor () async throws -> Void) { Task { busy = true; error = ""; do { try await action() } catch { self.error = error.localizedDescription }; busy = false } }
     init() {
         api.onEvent = { [weak self] event in Task { @MainActor in guard let self else { return }; switch event.str("event") {
@@ -69,7 +108,7 @@ import SwiftUI
             default: break
         } } }
         run { self.places = self.cache.get("places")?.rows() ?? []; let value = try await self.api.call("/places"); self.places = value.rows(); self.cache.put("places", value)
-            if !self.api.session.get("access").isEmpty { self.user = try await self.api.call("/me"); try await self.refreshFavorites(); try await self.refreshConversations(); self.api.connect() }
+            if !self.api.session.get("access").isEmpty { self.user = try await self.api.call("/me"); if self.user?.flag("birthDateRequired") == true { return }; try await self.refreshFavorites(); try await self.refreshConversations(); self.api.connect() }
         }
     }
     func requireLogin() -> Bool { if user == nil { authReturnRoute = route; route = "auth"; return false }; return true }
@@ -91,6 +130,7 @@ import SwiftUI
         }
     }
     func select(_ place: JSON) {
+        rememberGlobePlace(place)
         globeCommand = ["bridgeVersion": 1, "event": "focusPlace", "data": ["place": place]]; updateSearch("")
         switch place.str("kind") { case "city": city = place; route = "city"; case "attraction": run { self.city = try await self.api.call("/places/\(place.str("parentId"))"); self.route = "city" }; case "country": run { self.country = try await self.api.call("/places/\(place.str("id"))"); self.countryCities = try await self.api.call("/places?parentId=\(place.str("id"))&kind=city").rows(); self.route = "country" }; default: break }
     }
@@ -152,5 +192,9 @@ import SwiftUI
     func report(_ type: String, id: String) { guard requireLogin() else { return }; run { _ = try await self.api.call("/reports", method: "POST", body: ["targetType": type, "targetId": id, "reason": "Reported by user"]); self.notice = self.t("举报已提交", "Report submitted") } }
     func block(_ id: String) { run { _ = try await self.api.call("/blocks/\(id)", method: "PUT"); self.notice = self.t("已拉黑", "Blocked"); self.route = "" } }
     func logout() { run { _ = try? await self.api.call("/auth/logout", method: "POST", body: ["refreshToken": self.api.session.get("refresh")]); self.api.disconnect(); self.api.session.set("access", ""); self.api.session.set("refresh", ""); self.cache.clear(); self.user = nil; self.conversations = []; self.messages = []; self.favorites = []; self.profile = [:]; self.route = "" } }
-    func signedIn(_ value: JSON) async throws { api.saveSession(value); user = try await api.call("/me"); route = pendingConnect != nil && user?.flag("verified") != true ? "auth" : authReturnRoute; if tab == 2, route.isEmpty, let user { profile = try await api.call("/users/\(user.str("id"))") }; try await refreshFavorites(); try await refreshConversations(); api.connect(); resumePendingConnect() }
+    func signedIn(_ value: JSON) async throws { api.saveSession(value); try await resumeAccount() }
+    func resumeAccount() async throws {
+        user = try await api.call("/me")
+        if user?.flag("birthDateRequired") == true { return }
+        route = pendingConnect != nil && user?.flag("verified") != true ? "auth" : authReturnRoute; if tab == 2, route.isEmpty, let user { profile = try await api.call("/users/\(user.str("id"))") }; try await refreshFavorites(); try await refreshConversations(); api.connect(); resumePendingConnect() }
 }

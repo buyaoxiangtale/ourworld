@@ -1,5 +1,7 @@
+import {requireAdult} from './age.js';
+import {categories,checkText,heldMedia,moderated,regionalVisibility,screenText} from './moderation.js';
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { DEFAULT_LAYOUT, cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, TranslationError, type PeopleFeed, type Person, type Post, type PostComment, type PostCommentsPage, type PostCommentTranslation, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
+import { DEFAULT_LAYOUT, cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, TranslationError, type PeopleFeed, type Person, type Post, type PostComment, type PostCommentsPage, type PostCommentTranslation, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import {imagePreviewUrl,storyImagePreviews} from './image-previews.js';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -10,7 +12,8 @@ import { randomToken, config } from './config.js';
 import { redis, mediaUrl } from './infrastructure.js';
 import * as shapes from './shapes.js';
 import { translateCommentText, translatePostText } from './on-demand-translations.js';
-import { verificationShapes } from './credentials.js';
+import {audit} from './audit.js';
+import {readTimeCursor,text,url} from './request-fields.js';
 import { TRANSLATION_LOCALES, type StoryTranslation } from '@yotrip/contracts';
 import { omitReviewBlocks } from './profile-layout.js';
 import type { PoolClient } from 'pg';
@@ -18,14 +21,24 @@ import { decodeJwt } from 'jose';
 import {noBlock,recordActivity,removeTargetActivity,retractActivity} from './activity.js';
 import { accountEmail, emailCode, issueEmailCode, consumeEmailCode, limitEmailCodes, invalidateAccountEmailCodes } from './account-email-codes.js';
 
-const text=(max=1000)=>z.string().trim().min(1).max(max);
 const ids=z.array(text(100)).max(50);
-const url=z.string().max(2000).refine(x=>!x||/^https?:\/\//.test(x),'Use an HTTP(S) URL');
 const bioBackground=z.object({fileId:z.string().uuid(),opacity:z.number().int().min(0).max(100).default(DEFAULT_BIO_BACKGROUND_OPACITY)}).strict();
 const priceRange=z.object({min:z.number().min(0).max(1000000),max:z.number().min(0).max(1000000),currency:z.enum(['USD','CNY','EUR','GBP','JPY']),unit:z.enum(['hour','half-day','day','experience'])}).strict().refine(v=>v.max>=v.min,'The upper rate cannot be below the lower rate');
 const storyFields=z.object({cityId:text(100),title:text(160),body:text(15000),images:z.array(url).max(9),videoFileId:z.string().uuid().nullable().optional()});
+async function checkUploads(c:PoolClient,owner:string,images:string[]){
+ const ids=new Set<string>();
+ for(const url of images){
+  if(/^\/api\/v1\/(?:seed|assets)\/(?:city|country|avatar)\/[a-z0-9-]+\.(?:jpg|png|svg)$/.test(url))continue;
+  const id=url.split('/').at(-1);
+  assert(id&&/^[a-f0-9-]{36}$/i.test(id)&&mediaUrl(id)===url,400,'INVALID_UPLOAD','Use a photo uploaded to YoTrip');
+  ids.add(id);
+ }
+ if(!ids.size)return;
+ const files=await c.query("SELECT id FROM files WHERE id=ANY($1::text[]) AND user_id=$2 AND purpose='public'",[[...ids],owner]);
+ assert(files.rowCount===ids.size,400,'INVALID_UPLOAD','Choose your own uploaded photos');
+}
 async function validateStoryMedia(c:PoolClient,userId:string,images:string[],videoFileId:string|null|undefined){
- if(!videoFileId)return;
+ if(!videoFileId)return checkUploads(c,userId,images);
  assert(images.length===0,400,'MIXED_STORY_MEDIA','A story can have photos or one video');
  const video=await c.query("SELECT id FROM files WHERE id=$1 AND user_id=$2 AND purpose='story-video' AND mime='video/mp4'",[videoFileId,userId]);
  assert(video.rowCount,400,'INVALID_FILE','Choose a video you uploaded for this story');
@@ -40,9 +53,9 @@ async function translationResult<T>(translate:()=>Promise<T>):Promise<T>{
   throw new ApiError(status,`TRANSLATION_${error.issue.toUpperCase()}`,'Translation is unavailable. Please try again.');
  }
 }
-const visiblePost=(viewer:string)=>`NOT p.hidden AND p.deleted_at IS NULL AND u.active AND ${noBlock(viewer,'p.user_id')}`;
-const visibleComment=(viewer:string)=>`c.deleted_at IS NULL AND a.active AND ${noBlock(viewer,'c.user_id')}`;
-const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
+const visiblePost=(viewer:string)=>`NOT p.hidden AND (p.user_id=${viewer} OR NOT ${heldMedia}) AND ${regionalVisibility()} AND p.deleted_at IS NULL AND u.active AND ${noBlock(viewer,'p.user_id')}`;
+const visibleComment=(viewer:string)=>`NOT c.hidden AND c.deleted_at IS NULL AND a.active AND ${noBlock(viewer,'c.user_id')}`;
+const postColumns=(viewer:string)=>`p.*, ${heldMedia} AS media_held, row_to_json(u) AS author,
  (SELECT count(*)::int FROM post_likes l WHERE l.post_id=p.id) AS likes,
  (SELECT count(*)::int FROM post_saves s WHERE s.post_id=p.id) AS saves,
  EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id=p.id AND l.user_id=${viewer}) AS liked,
@@ -50,7 +63,7 @@ const postColumns=(viewer:string)=>`p.*, row_to_json(u) AS author,
 function storyPost(r:Row):Post {
  const images:string[]=/^(seed-post-|story-demo-)/.test(r.id)?(r.images||[]).map((value:string)=>upgradeSeedPhoto(value)):r.images;
  return {id:r.id,userId:r.user_id,author:shapes.user(r.author),cityId:r.city_id,title:r.title,body:r.body,
-  images,imagePreviews:storyImagePreviews(images,config.publicBase),
+  ...(r.media_held&&{mediaHeld:true}),images,imagePreviews:storyImagePreviews(images,config.publicBase),
   ...(r.video_file_id&&{video:{id:r.video_file_id,url:mediaUrl(r.video_file_id,'story-video')}}),
   likes:r.likes,liked:r.liked,saved:r.saved,saves:r.saves,createdAt:r.created_at.toISOString(),editedAt:r.edited_at?.toISOString()??null};
 }
@@ -95,24 +108,6 @@ async function reserveCreation(c:PoolClient,actor:Row,operation:'group'|'post'|'
  assert(previous&&previous.payload_hash===hash,409,'CREATION_REQUEST_CONFLICT','This request ID was used with different content');
  return {id:previous.resource_id as string,created:false};
 }
-const conversationCursor=z.tuple([z.string().datetime(),text(100)]);
-function readTimeCursor(cursor:unknown,resource:string):[string,string]|[null,null]{
- if(cursor===undefined)return [null,null];
- assert(typeof cursor==='string'&&/^[a-zA-Z0-9_-]{1,250}$/.test(cursor),400,'INVALID_CURSOR',`Invalid ${resource} cursor`);
- let value:unknown;
- try{value=JSON.parse(Buffer.from(cursor,'base64url').toString('utf8'));}catch{throw new ApiError(400,'INVALID_CURSOR',`Invalid ${resource} cursor`);}
- const parsed=conversationCursor.safeParse(value);
- assert(parsed.success,400,'INVALID_CURSOR',`Invalid ${resource} cursor`);
- return parsed.data;
-}
-const moderationPageSize=200;
-function moderationPage(rows:Row[]){
- const page=rows.slice(0,moderationPageSize);
- const last=page.at(-1);
- return {page,nextCursor:last&&rows.length>moderationPageSize?Buffer.from(JSON.stringify([last.cursor_time,last.id])).toString('base64url'):null};
-}
-const reportActions=z.enum(['resolve','dismiss','hide','suspend']);
-const canSuspendReportTarget=(type:string)=>['user','post','message'].includes(type);
 export class AppService {
  async authenticate(token:string):Promise<Row> {
   const session=await readAccess(token);
@@ -126,19 +121,22 @@ export class AppService {
   return {accessToken:await signAccess(actor.id,id),refreshToken:refresh,user:shapes.user(actor,true)};
  }
  async requestRegistrationCode(input:unknown){
-  const {email}=parse(z.object({email:accountEmail}).strict(),input);
+  const {email,birthDate}=parse(z.object({email:accountEmail,birthDate:z.unknown()}).strict(),input);
+  requireAdult(birthDate);
   await limitEmailCodes('register',email);
   if(!await one('SELECT 1 FROM users WHERE email=$1',[email]))await issueEmailCode('register',email);
   return {ok:true};
  }
  async register(input:unknown):Promise<any> {
-  const b=parse(z.object({email:accountEmail,password:passwordSchema,name:text(80),code:emailCode}),input);
+  const b=parse(z.object({email:accountEmail,password:passwordSchema,name:text(80),code:emailCode,birthDate:z.unknown()}),input);
+  requireAdult(b.birthDate);
+  assert(!screenText(b.name),422,'CHANGE_NAME','Choose another display name');
   const hash=await hashPassword(b.password);
   let session;
   try {
    session=await transaction(async c=>{
     if(!await consumeEmailCode(c,'register',b.email,b.code))return null;
-    const {rows:[actor]}=await c.query('INSERT INTO users(email,password_hash,name,verified,email_verified_at) VALUES($1,$2,$3,true,now()) RETURNING *',[b.email,hash,b.name]);
+    const {rows:[actor]}=await c.query('INSERT INTO users(email,password_hash,name,verified,email_verified_at,birth_date) VALUES($1,$2,$3,true,now(),$4) RETURNING *',[b.email,hash,b.name,b.birthDate]);
     await c.query('INSERT INTO profile_drafts(user_id,layout) VALUES($1,$2)',[actor.id,JSON.stringify(DEFAULT_LAYOUT)]);
     return this.tokens(actor,c);
    });
@@ -148,6 +146,14 @@ export class AppService {
   }
   assert(session,400,'INVALID_EMAIL_CODE','The email code is invalid or expired');
   return session;
+ }
+ async declareBirthDate(actor:Row,input:unknown){
+  const {birthDate}=parse(z.object({birthDate:z.unknown()}).strict(),input);
+  requireAdult(birthDate);
+  const row=await one(`UPDATE users SET birth_date=$2,show_age=false,age=NULL
+   WHERE id=$1 AND active AND birth_date IS NULL RETURNING *`,[actor.id,birthDate]);
+  assert(row,409,'BIRTH_DATE_SET','Birth date already recorded');
+  return shapes.user(row,true);
  }
  async login(input:unknown):Promise<any> {
   const b=parse(z.object({email:accountEmail,password:z.string().max(128)}),input);
@@ -211,7 +217,7 @@ export class AppService {
    const {rows:[user]}=await c.query('SELECT * FROM users WHERE id=$1 AND active FOR UPDATE',[actor.id]);
    if(!user||!await consumeEmailCode(c,'close',user.email.toLowerCase(),code,user.id))return false;
    await c.query(`UPDATE users SET email='retired:'||id,password_hash='',name='已注销用户',avatar='',bio='',signature='',bio_background=NULL,
-    tags='[]',social_links='[]',city_ids='{}',languages='{}',gender=NULL,age=NULL,school=NULL,education_level=NULL,price_range=NULL,quote='',
+    tags='[]',social_links='[]',city_ids='{}',languages='{}',gender=NULL,age=NULL,birth_date=NULL,show_age=false,school=NULL,education_level=NULL,price_range=NULL,quote='',
     verified=false,email_verified_at=NULL,credential_photo_id=NULL,provider_status='none',account_type='individual',active=false WHERE id=$1`,[user.id]);
    await invalidateAccountEmailCodes(c,user.email.toLowerCase(),user.id);
    await c.query("UPDATE packages SET status='archived' WHERE user_id=$1 AND status<>'archived'",[user.id]);
@@ -237,9 +243,9 @@ export class AppService {
  async logout(input:unknown):Promise<any> { const b=parse(z.object({refreshToken:text(300)}),input);await transaction(async c=>{const r=(await c.query('UPDATE sessions SET revoked=true WHERE refresh_hash=$1 RETURNING id,user_id',[sha256(b.refreshToken)])).rows[0];if(r)await emit(c,[r.user_id],'session.revoked',{sessionId:r.id});});return {ok:true}; }
  async editMe(actor:Row,input:unknown):Promise<any> {
   // Older clients send the retired field with other profile changes.
-  const {experienceYears:_legacyExperienceYears,...b}=parse(z.object({name:text(80).optional(),bio:z.string().max(5000).optional(),signature:z.string().trim().max(100).optional(),gender:z.enum(GENDERS).nullable().optional(),age:z.number().int().min(1).max(MAX_PROFILE_AGE).nullable().optional(),bioBackground:bioBackground.nullable().optional(),tags:z.array(text(40)).max(20).optional(),cityIds:ids.optional(),quote:z.string().max(100).optional(),avatar:url.optional(),socialLinks:z.array(z.object({label:text(50),url:url.refine(Boolean)})).max(10).optional(),priceRange:priceRange.nullable().optional(),experienceYears:z.number().int().min(0).max(90).nullable().optional(),languages:z.array(text(30)).max(12).optional(),school:z.string().trim().max(120).nullable().optional(),educationLevel:z.enum(EDUCATION_LEVELS).nullable().optional()}).strict(),input);
+  const {experienceYears:_legacyExperienceYears,...b}=parse(z.object({name:text(80).optional(),bio:z.string().max(5000).optional(),signature:z.string().trim().max(100).optional(),gender:z.enum(GENDERS).nullable().optional(),showAge:z.boolean().optional(),bioBackground:bioBackground.nullable().optional(),tags:z.array(text(40)).max(20).optional(),cityIds:ids.optional(),quote:z.string().max(100).optional(),avatar:url.optional(),socialLinks:z.array(z.object({label:text(50),url:url.refine(Boolean)})).max(10).optional(),priceRange:priceRange.nullable().optional(),experienceYears:z.number().int().min(0).max(90).nullable().optional(),languages:z.array(text(30)).max(12).optional(),school:z.string().trim().max(120).nullable().optional(),educationLevel:z.enum(EDUCATION_LEVELS).nullable().optional()}).strict(),input);
   if(b.cityIds) await this.validCities(b.cityIds);
-  const u=await transaction(async c=>{
+  const u=await moderated(async c=>{
    const {rows:[saved]}=await c.query('SELECT * FROM users WHERE id=$1 AND active FOR UPDATE',[actor.id]);
    assert(saved,401,'UNAUTHORIZED','Account is unavailable');
    if(b.tags&&b.tags.length>MAX_PROFILE_HOBBIES){
@@ -250,17 +256,21 @@ export class AppService {
    }
    if(b.quote!==undefined||b.priceRange!==undefined)
     assert(shapes.canOfferServices(saved),403,'VERIFICATION_REQUIRED','Service approval is required to edit professional details');
-   const current={name:saved.name,bio:saved.bio,signature:saved.signature,gender:saved.gender??null,age:saved.age??null,tags:saved.tags,cityIds:saved.city_ids,quote:saved.quote,avatar:saved.avatar,socialLinks:saved.social_links,priceRange:saved.price_range??null,languages:saved.languages||[],school:saved.school??null,educationLevel:saved.education_level??null,...b};
+   if(b.avatar&&b.avatar!==saved.avatar)await checkUploads(c,actor.id,[b.avatar]);
+   await checkText(c,actor.id,'profile',[b.name??saved.name,b.bio??saved.bio,b.signature??saved.signature,
+    b.quote??saved.quote,b.school??saved.school,...(b.tags??saved.tags??[]),...(b.languages??saved.languages??[]),
+    ...((b.socialLinks??saved.social_links??[]) as {label:string;url:string}[]).flatMap(link=>[link.label,link.url])].filter(Boolean));
+   const current={name:saved.name,bio:saved.bio,signature:saved.signature,gender:saved.gender??null,showAge:saved.show_age,tags:saved.tags,cityIds:saved.city_ids,quote:saved.quote,avatar:saved.avatar,socialLinks:saved.social_links,priceRange:saved.price_range??null,languages:saved.languages||[],school:saved.school??null,educationLevel:saved.education_level??null,...b};
    if(b.bioBackground){
     const image=await c.query("SELECT 1 FROM files WHERE id=$1 AND user_id=$2 AND purpose='public' AND mime IN ('image/jpeg','image/png','image/webp')",[b.bioBackground.fileId,actor.id]);
     assert(image.rowCount,400,'INVALID_FILE','Choose one of your uploaded images');
    }
    const row=(await c.query(`UPDATE users SET name=$2,bio=$3,tags=$4,city_ids=$5,quote=$6,avatar=$7,social_links=$8,
     price_range=$9,languages=$10,school=$11,education_level=$12,
-    bio_background=CASE WHEN $13 THEN $14::jsonb ELSE bio_background END,signature=$15,gender=$16,age=$17 WHERE id=$1 RETURNING *`,
+    bio_background=CASE WHEN $13 THEN $14::jsonb ELSE bio_background END,signature=$15,gender=$16,show_age=$17 WHERE id=$1 RETURNING *`,
     [actor.id,current.name,current.bio,JSON.stringify(current.tags),current.cityIds,current.quote,current.avatar,JSON.stringify(current.socialLinks),
      current.priceRange?JSON.stringify(current.priceRange):null,current.languages,current.school||null,current.educationLevel,
-     b.bioBackground!==undefined,b.bioBackground?JSON.stringify(b.bioBackground):null,current.signature,current.gender,current.age])).rows[0];
+     b.bioBackground!==undefined,b.bioBackground?JSON.stringify(b.bioBackground):null,current.signature,current.gender,current.showAge])).rows[0];
    return row;
   });
   return shapes.user(u,true);
@@ -435,13 +445,19 @@ export class AppService {
  }
  async savePackage(actor:Row,input:unknown,id?:string):Promise<any> {
   const schema=z.object({title:text(160),description:text(15000),cityIds:ids.min(1),price:text(80),currency:z.string().regex(/^[A-Z]{3}$/).default('USD'),unit:text(30).default('day'),image:url.default(''),status:z.enum(['draft','published']).default('draft')});
-  return transaction(async c=>{
+  return moderated(async c=>{
    const {rows:[owner]}=await c.query('SELECT account_type,provider_status FROM users WHERE id=$1 FOR UPDATE',[actor.id]);
    assert(shapes.canOfferServices(owner),403,'VERIFICATION_REQUIRED','Service approval is required to manage packages');
    const {rows:[existing]}=id?await c.query('SELECT * FROM packages WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,actor.id]):{rows:[]};
    if(id)assert(existing,404,'NOT_FOUND','Package not found');
    const b=parse(schema,existing?{...shapes.servicePackage(existing),...(input as any)}:input);
    await this.validCities(b.cityIds,c);
+   if(b.image&&b.image!==existing?.image)await checkUploads(c,actor.id,[b.image]);
+   if(id&&b.status==='published'){
+    const held=await c.query("SELECT id FROM moderation_cases WHERE kind='package_hide' AND target_id=$1 AND status IN ('rejected','appealed','upheld')",[id]);
+    assert(!held.rowCount,422,'REVIEW_REJECTED','Experience hidden by moderation');
+   }
+   if(b.status==='published')await checkText(c,actor.id,'package',[b.title,b.description,b.price,b.unit],id);
    const values=[actor.id,b.title,b.description,b.cityIds,b.price,b.currency,b.unit,b.image,b.status];
    const {rows:[row]}=id
     ?await c.query('UPDATE packages SET title=$2,description=$3,city_ids=$4,price=$5,currency=$6,unit=$7,image=$8,status=$9 WHERE id=$10 AND user_id=$1 RETURNING *',[...values,id])
@@ -504,11 +520,12 @@ export class AppService {
  }
  async createPost(actor:Row,input:unknown):Promise<Post> {
   const {requestId,...b}=parse(storyFields.extend({images:storyFields.shape.images.default([]),requestId:creationRequestId}),input);
-  return transaction(async c=>{
+  return moderated(async c=>{
    const {id,created}=await reserveCreation(c,actor,'post',requestId,b);
    if(created){
     await this.validCities([b.cityId],c);
     await validateStoryMedia(c,actor.id,b.images,b.videoFileId);
+    await checkText(c,actor.id,'post',[b.title,b.body],b.cityId);
     await c.query('INSERT INTO posts(id,user_id,city_id,title,body,images,video_file_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
      [id,actor.id,b.cityId,b.title,b.body,JSON.stringify(b.images),b.videoFileId??null]);
    }
@@ -519,13 +536,14 @@ export class AppService {
   const images=z.array(url.or(z.string().regex(/^\/api\/v1\/(?:seed|assets)\/(?:city|country|avatar)\/[a-z0-9-]+\.(?:jpg|png|svg)$/))).max(9);
   const b=parse(storyFields.extend({images}).partial().strict().refine(value=>Object.keys(value).length>0,'Provide a field to edit'),input);
   if(b.cityId)await this.validCities([b.cityId]);
-  return transaction(async c=>{
-   const {rows:[current]}=await c.query<{images:string[];video_file_id:string|null}>(`SELECT images,video_file_id FROM posts
+  return moderated(async c=>{
+   const {rows:[current]}=await c.query<{title:string;body:string;images:string[];video_file_id:string|null}>(`SELECT title,body,images,video_file_id FROM posts
     WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND NOT hidden FOR UPDATE`,[id,actor.id]);
    assert(current,404,'NOT_FOUND','Post not found');
    const nextImages=b.images??current.images;
    const nextVideo=b.videoFileId===undefined?current.video_file_id:b.videoFileId;
    await validateStoryMedia(c,actor.id,nextImages,nextVideo);
+   await checkText(c,actor.id,'post',[b.title??current.title,b.body??current.body],id);
    await c.query(`UPDATE posts SET city_id=COALESCE($3,city_id),title=COALESCE($4,title),
     body=COALESCE($5,body),images=$6,video_file_id=$7,edited_at=now()
     WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND NOT hidden`,
@@ -537,7 +555,7 @@ export class AppService {
   await transaction(async c=>{
    const result=await c.query('UPDATE posts SET deleted_at=now() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL',[id,actor.id]);
    if(result.rowCount){
-    await this.audit(c,actor,'post.delete',id,'Deleted by the author');
+    await audit(c,actor,'post.delete',id,'Deleted by the author');
     await removeTargetActivity(c,'post_id',id);
    }
    else assert((await c.query('SELECT 1 FROM posts WHERE id=$1 AND user_id=$2 AND deleted_at IS NOT NULL',[id,actor.id])).rowCount,404,'NOT_FOUND','Post not found');
@@ -610,7 +628,7 @@ export class AppService {
  }
  async comment(actor:Row,id:string,input:unknown,parentId?:string):Promise<PostComment> {
   const b=parse(commentFields.extend({requestId:creationRequestId}),input);
-  return transaction(async c=>{
+  return moderated(async c=>{
    const claim=await reserveCreation(c,actor,'comment',b.requestId,parentId===undefined?[id,b.body]:[id,b.body,parentId]);
    let recipient=await this.lockVisiblePost(c,actor,id);
    if(claim.created&&parentId!==undefined){
@@ -619,11 +637,12 @@ export class AppService {
     assert(parent,404,'NOT_FOUND','Comment not found');
     recipient=parent.user_id;
    }
+   if(claim.created)await checkText(c,actor.id,'comment',[b.body],JSON.stringify([id,parentId]));
    const result=claim.created?
     await c.query('INSERT INTO comments(id,post_id,user_id,body,parent_comment_id) VALUES($1,$2,$3,$4,$5) RETURNING *,0 AS likes,false AS liked',
      [claim.id,id,actor.id,b.body,parentId??null]):
     await c.query(`SELECT c.*,${commentReactions('$3')} FROM comments c
-      WHERE c.id=$1 AND c.post_id=$2 AND c.user_id=$3 AND c.deleted_at IS NULL`,[claim.id,id,actor.id]);
+      WHERE c.id=$1 AND c.post_id=$2 AND c.user_id=$3 AND NOT c.hidden AND c.deleted_at IS NULL`,[claim.id,id,actor.id]);
    const row=result.rows[0];
    assert(row,404,'NOT_FOUND','Comment not found');
    if(claim.created)await recordActivity(c,recipient,actor.id,'comment',{postId:id,commentId:row.id});
@@ -649,7 +668,7 @@ export class AppService {
    const args=[commentId,id,actor.id];
    const result=await c.query('UPDATE comments SET deleted_at=now() WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NULL',args);
    if(result.rowCount){
-    await this.audit(c,actor,'comment.delete',commentId,'Deleted by the author');
+    await audit(c,actor,'comment.delete',commentId,'Deleted by the author');
     await removeTargetActivity(c,'comment_id',commentId);
    }
    else assert((await c.query('SELECT 1 FROM comments WHERE id=$1 AND post_id=$2 AND user_id=$3 AND deleted_at IS NOT NULL',args)).rowCount,404,'NOT_FOUND','Comment not found');
@@ -1030,10 +1049,14 @@ export class AppService {
   });
   return {ok:true};
  }
+ async publicNotice(input:unknown){
+  const notice=parse(z.object({targetType:z.enum(['post','comment','package']),targetId:text(100),category:categories,reason:text(4000)}).strict(),input);
+  return this.report({id:null},notice);
+ }
  async report(actor:Row,input:unknown):Promise<any>{
-  const b=parse(z.object({targetType:z.enum(['user','post','message']),targetId:text(100),reason:text(4000),requestId:creationRequestId}),input);
+  const b=parse(z.object({targetType:z.enum(['user','post','message','comment','package']),category:categories.default('other'),targetId:text(100),reason:text(4000),requestId:creationRequestId}),input);
   return transaction(async c=>{
-   const claim=await reserveCreation(c,actor,'report',b.requestId,[b.targetType,b.targetId,b.reason]);
+   const claim=await reserveCreation(c,actor,'report',b.requestId,[b.targetType,b.targetId,b.reason,...(b.category==='other'?[]:[b.category])]);
    if(!claim.created){
     const {rows:[row]}=await c.query('SELECT id,status FROM reports WHERE id=$1 AND reporter_id=$2',[claim.id,actor.id]);
     assert(row,404,'NOT_FOUND','Report not found');
@@ -1047,152 +1070,23 @@ export class AppService {
     const message=this.messageShape(m);
     evidence={message:message.type==='image'?{...message,body:'',data:{fileId:message.data?.fileId}}:message};
    }else if(b.targetType==='post'){
-    const {id,userId,cityId,title,body,images,createdAt,editedAt}=await this.post(actor,b.targetId,c);
-    evidence={post:{id,userId,cityId,title,body,images,createdAt,editedAt}};
+    const {id,userId,cityId,title,body,images,video,createdAt,editedAt}=await this.post(actor.id?actor:undefined,b.targetId,c);
+    evidence={post:{id,userId,cityId,title,body,images,video,createdAt,editedAt}};
+   }else if(b.targetType==='comment'){
+    const {rows:[comment]}=await c.query(`SELECT c.id,c.user_id,c.body,c.parent_comment_id,c.post_id FROM comments c
+     JOIN users a ON a.id=c.user_id JOIN posts p ON p.id=c.post_id JOIN users u ON u.id=p.user_id
+     WHERE c.id=$1 AND ${visibleComment('$2')} AND ${visiblePost('$2')}`,[b.targetId,actor.id||'']);
+    assert(comment,404,'NOT_FOUND','Comment not found');
+    evidence={comment};
+   }else if(b.targetType==='package'){
+    const {rows:[item]}=await c.query(`SELECT p.id,p.user_id,p.title,p.description,p.price,p.image FROM packages p JOIN users u ON u.id=p.user_id
+     WHERE p.id=$1 AND p.status='published' AND u.active AND ${noBlock('$2','p.user_id')}`,[b.targetId,actor.id||'']);
+    assert(item,404,'NOT_FOUND','Package not found');
+    evidence={package:item};
    }else assert((await c.query('SELECT 1 FROM users WHERE id=$1',[b.targetId])).rowCount,404,'NOT_FOUND','User not found');
-   const {rows:[row]}=await c.query('INSERT INTO reports(id,reporter_id,target_type,target_id,reason,evidence) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,status',
-    [claim.id,actor.id,b.targetType,b.targetId,b.reason,JSON.stringify(evidence)]);
+   const {rows:[row]}=await c.query('INSERT INTO reports(id,reporter_id,target_type,target_id,reason,evidence,category) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,status',
+    [claim.id,actor.id,b.targetType,b.targetId,b.reason,JSON.stringify(evidence),b.category]);
    return row;
   });
- }
- async adminList(kind:string,q:Record<string,any>={}):Promise<any>{
-  if(kind==='overview'){const r=await one("SELECT (SELECT count(*)::int FROM users) AS users,(SELECT count(*)::int FROM users WHERE account_type IN ('guide','agency')) AS providers,(SELECT count(*)::int FROM verifications WHERE status='pending') AS pendingVerifications,(SELECT count(*)::int FROM reports WHERE status='open') AS openReports,(SELECT count(*)::int FROM messages) AS messages,(SELECT count(*)::int FROM posts WHERE hidden=false AND deleted_at IS NULL) AS posts");return r;}
-  if(kind==='users')return {items:(await query('SELECT * FROM users ORDER BY created_at DESC LIMIT 300')).map(r=>({...shapes.user(r,true),active:r.active}))};
-  if(kind==='verifications'){
-   const type=parse(z.enum(['professional','experience','agency','guide']).optional(),q.kind);
-   const status=parse(z.enum(['pending','approved','rejected']).optional(),q.status);
-   const [time,id]=readTimeCursor(q.cursor,'verification');
-   const rows=await query(`SELECT v.*,u.email,u.name AS user_name,
-    to_char(v.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
-    FROM verifications v JOIN users u ON u.id=v.user_id
-    WHERE ($1::text IS NULL OR v.kind=$1) AND ($2::text IS NULL OR v.status=$2)
-      AND ($3::timestamptz IS NULL OR (v.created_at,v.id)<($3::timestamptz,$4::text))
-    ORDER BY v.created_at DESC,v.id DESC LIMIT $5`,[type??null,status??null,time,id,moderationPageSize+1]);
-   const {page,nextCursor}=moderationPage(rows);
-   const items=(await verificationShapes(page)).map((item,index)=>({...item,email:page[index].email,userName:page[index].user_name}));
-   return {items,nextCursor};
-  }
-  if(kind==='places')return {items:(await query('SELECT * FROM places ORDER BY kind,id LIMIT 500')).map(shapes.place)};
-  if(kind==='posts'){const rows=await query('SELECT p.*,row_to_json(u) AS author FROM posts p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200');return {items:rows.map(r=>({id:r.id,userId:r.user_id,cityId:r.city_id,title:r.title,body:r.body,images:r.images,hidden:r.hidden||!!r.deleted_at,deletedAt:r.deleted_at?.toISOString()??null,author:shapes.user(r.author),createdAt:r.created_at.toISOString()}))};}
-  if(kind==='reports'){
-   const status=parse(z.enum(['open','resolved','dismissed']).optional(),q.status);
-   const [time,id]=readTimeCursor(q.cursor,'report');
-   const rows=await query(`SELECT r.id,r.reporter_id AS "reporterId",r.target_type AS "targetType",r.target_id AS "targetId",
-    r.reason,r.evidence,r.status,r.resolution,r.decision,r.created_at AS "createdAt",COALESCE(m.type='image',false) AS "hasMedia",
-    to_char(r.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
-    FROM reports r LEFT JOIN messages m ON r.target_type='message' AND r.target_id=m.id
-    WHERE ($1::text IS NULL OR r.status=$1) AND ($2::timestamptz IS NULL OR (r.created_at,r.id)<($2::timestamptz,$3::text))
-    ORDER BY r.created_at DESC,r.id DESC LIMIT $4`,[status??null,time,id,moderationPageSize+1]);
-   const {page,nextCursor}=moderationPage(rows);
-   const items=page.map(({cursor_time,evidence,...row})=>{
-    const message=evidence?.message;
-    if(message?.type==='image')evidence={...evidence,message:{...message,body:'',data:{fileId:message.data?.fileId}}};
-    return {...row,evidence};
-   });
-   return {items,nextCursor};
-  }
-  if(kind==='audit')return {items:await query('SELECT id,actor_id AS "actorId",action,target_id AS "targetId",reason,created_at AS "createdAt" FROM audit ORDER BY created_at DESC LIMIT 300')};
-  throw new ApiError(404,'NOT_FOUND','Management resource not found');
- }
- async audit(c:PoolClient,actor:Row,action:string,id:string,reason:string):Promise<void>{await c.query('INSERT INTO audit(actor_id,action,target_id,reason) VALUES($1,$2,$3,$4)',[actor.id,action,id,reason]);}
- async savePlace(actor:Row,input:unknown,id?:string):Promise<any>{
-  const localized=z.object({zh:text(200),en:text(200)}).strict();
-  const schema=z.object({id:text(100).optional(),kind:z.enum(['country','city','attraction']),parentId:text(100).nullable().optional(),country:text(200).optional(),name:localized,lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),description:z.object({zh:z.string().max(10000),en:z.string().max(10000)}).strict(),image:url.or(z.string().regex(/^\/api\/v1\/(?:seed|media|uploads)\//)).default(''),aliases:z.array(text(150)).max(40).default([])}).strict();
-  return transaction(async c=>{
-   const existing=id?(await c.query('SELECT * FROM places WHERE id=$1 FOR UPDATE',[id])).rows[0]:undefined;
-   if(id)assert(existing,404,'NOT_FOUND','Place not found');
-   const b=existing?parse(schema,{...shapes.place(existing),...parse(schema.partial().strict(),input)}):parse(schema,input);
-   const placeId=id||b.id||randomUUID();assert(!id||!b.id||b.id===id,400,'INVALID_ID','A place identifier cannot be changed');
-   if(existing)assert(existing.kind===b.kind,409,'PLACE_KIND_IMMUTABLE','Create a new place rather than changing the kind of a referenced place');
-   assert(b.parentId!==placeId,400,'INVALID_PARENT','A place cannot be its own parent');
-   let country:string;
-   if(b.kind==='country'){assert(!b.parentId,400,'INVALID_PARENT','A country cannot have a parent');country=b.name.en;}
-   else {assert(b.parentId,400,'INVALID_PARENT','A city or attraction needs a parent');const parent=(await c.query('SELECT * FROM places WHERE id=$1',[b.parentId])).rows[0];assert(parent&&parent.kind===(b.kind==='city'?'country':'city'),400,'INVALID_PARENT',b.kind==='city'?'A city must belong to a country':'An attraction must belong to a city');country=parent.country;}
-   const values=[placeId,b.kind,b.parentId||null,country,JSON.stringify(b.name),b.lat,b.lng,JSON.stringify(b.description),b.image,[...new Set(b.aliases)]];
-   const row=existing?(await c.query('UPDATE places SET kind=$2,parent_id=$3,country=$4,name=$5,lat=$6,lng=$7,description=$8,image=$9,aliases=$10 WHERE id=$1 RETURNING *',values)).rows[0]:(await c.query('INSERT INTO places(id,kind,parent_id,country,name,lat,lng,description,image,aliases) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',values)).rows[0];
-   if(existing&&existing.country!==country)await c.query('WITH RECURSIVE descendants AS (SELECT id FROM places WHERE parent_id=$1 UNION ALL SELECT p.id FROM places p JOIN descendants d ON p.parent_id=d.id) UPDATE places SET country=$2 WHERE id IN(SELECT id FROM descendants)',[placeId,country]);
-   await this.audit(c,actor,existing?'place.update':'place.create',placeId,`${b.kind}: ${b.name.en}`);return shapes.place(row);
-  });
- }
- async decideVerification(actor:Row,id:string,input:unknown):Promise<any>{
-  const b=parse(z.object({status:z.enum(['approved','rejected']),reason:z.string().max(2000).default('')}),input);
-  await transaction(async c=>{
-   const {rows:[application]}=await c.query('SELECT user_id,kind,file_ids FROM verifications WHERE id=$1',[id]);
-   assert(application,404,'NOT_FOUND','Application not found');
-   // Serialize decisions and submissions for this account.
-   const {rows:[account]}=await c.query('SELECT account_type,active FROM users WHERE id=$1 FOR UPDATE',[application.user_id]);
-   assert(account.active||b.status==='rejected',409,'ACCOUNT_UNAVAILABLE','The account is unavailable for approval');
-   assert(account.account_type!=='demo'||b.status==='rejected',403,'DEMO_CERTIFICATION_DISABLED','Demo accounts cannot receive certification');
-   const result=await c.query("UPDATE verifications SET status=$2,reason=$3,reviewed_at=now() WHERE id=$1 AND status='pending'",[id,b.status,b.reason]);
-   assert(result.rowCount,409,'NOT_PENDING','Application is no longer pending');
-   if(b.status==='approved'&&(application.kind==='agency'||application.kind==='guide')&&application.file_ids.length){
-    const identity=application.kind==='agency'?'agency':'guide';
-    await c.query("UPDATE users SET account_type=$2,provider_status='approved' WHERE id=$1",[application.user_id,identity]);
-   }else{
-    const status=b.status==='rejected'?'rejected':'none';
-    await c.query("UPDATE users SET provider_status=$2 WHERE id=$1 AND account_type='individual'",[application.user_id,status]);
-   }
-   await this.audit(c,actor,`verification.${b.status}`,id,b.reason);
-  });
-  return {ok:true};
- }
- private async changeUserStatus(c:PoolClient,actor:Row,id:string,action:'suspend'|'restore',reason:string){
-  assert(id!==actor.id,400,'INVALID_ACTION','Cannot moderate your own administrator account');
-  const result=await c.query("UPDATE users SET active=$2 WHERE id=$1 AND email<>('retired:' || id) RETURNING id",[id,action==='restore']);
-  assert(result.rowCount,404,'NOT_FOUND','User not found');
-  if(action==='suspend'){
-   await c.query('UPDATE sessions SET revoked=true WHERE user_id=$1',[id]);
-   await emit(c,[id],'session.revoked',{all:true});
-  }
-  await this.audit(c,actor,`user.${action}`,id,reason);
- }
- async adminUser(actor:Row,id:string,input:unknown):Promise<{ok:true}>{
-  const b=parse(z.object({action:z.enum(['suspend','restore']),reason:text(2000)}),input);
-  await transaction(c=>this.changeUserStatus(c,actor,id,b.action,b.reason));
-  return {ok:true};
- }
- private async changePostVisibility(c:PoolClient,actor:Row,id:string,action:'hide'|'restore',reason:string){
-  const result=await c.query('UPDATE posts SET hidden=$2 WHERE id=$1 AND deleted_at IS NULL RETURNING id',[id,action==='hide']);
-  assert(result.rowCount,404,'NOT_FOUND','Post not found');
-  await this.audit(c,actor,`post.${action}`,id,reason);
-  const {rows}=await c.query('SELECT DISTINCT recipient_id FROM user_activity WHERE post_id=$1',[id]);
-  if(rows.length)await emit(c,rows.map(row=>row.recipient_id),'activity.changed',{});
- }
- async adminPost(actor:Row,id:string,input:unknown):Promise<{ok:true}>{
-  const b=parse(z.object({action:z.enum(['hide','restore']),reason:text(2000)}),input);
-  await transaction(c=>this.changePostVisibility(c,actor,id,b.action,b.reason));
-  return {ok:true};
- }
- async resolveReport(actor:Row,id:string,input:unknown):Promise<{ok:true}>{
-  const b=parse(z.object({action:reportActions,reason:text(2000)}).strict(),input);
-  await transaction(async c=>{
-   const {rows:[report]}=await c.query('SELECT target_type,target_id,decision,resolution FROM reports WHERE id=$1 FOR UPDATE',[id]);
-   assert(report,404,'NOT_FOUND','Report not found');
-   const resolution=`${b.action}: ${b.reason}`;
-   if(report.decision){
-    assert(report.decision===b.action&&report.resolution===resolution,409,'REPORT_ALREADY_RESOLVED','This report already has a decision');
-    return;
-   }
-   if(b.action==='hide'){
-    assert(report.target_type==='post',400,'INVALID_REPORT_ACTION','This target cannot be hidden');
-    const {rows:[target]}=await c.query('SELECT deleted_at FROM posts WHERE id=$1 FOR UPDATE',[report.target_id]);
-    assert(target,404,'NOT_FOUND','Post not found');
-    if(!target.deleted_at)await this.changePostVisibility(c,actor,report.target_id,'hide',b.reason);
-   }else if(b.action==='suspend'){
-    assert(canSuspendReportTarget(report.target_type),400,'INVALID_REPORT_ACTION','No single account can be suspended for this target');
-    let targetId=report.target_id;
-    if(report.target_type!=='user'){
-     const sql=report.target_type==='post'?'SELECT user_id FROM posts WHERE id=$1':
-       'SELECT sender_id AS user_id FROM messages WHERE id=$1';
-     const {rows:[target]}=await c.query(sql,[report.target_id]);
-     assert(target,404,'NOT_FOUND','Report target not found');
-     targetId=target.user_id;
-    }
-    await this.changeUserStatus(c,actor,targetId,'suspend',b.reason);
-   }
-   await c.query("UPDATE reports SET status='resolved',decision=$2,resolution=$3 WHERE id=$1",[id,b.action,resolution]);
-   await this.audit(c,actor,`report.${b.action}`,id,b.reason);
-  });
-  return {ok:true};
  }
 }

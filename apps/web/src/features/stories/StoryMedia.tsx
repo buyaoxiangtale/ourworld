@@ -40,9 +40,9 @@ export function StoryGallery({images,previews,onOpenPhoto}:{images:string[];prev
     {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-slide">
      {(index===active||loaded.has(src)||loaded.has(images[active])&&Math.abs(index-active)===1)&&<button
       type="button" className="story-photo-original" aria-haspopup="dialog" tabIndex={index===active?0:-1}
-      aria-label={t(`查看第 ${index+1} 张手记原图`,`View original story photo ${index+1}`)}
+      aria-label={t('查看第 {0} 张手记原图','View original story photo {0}',index+1)}
       onClick={event=>onOpenPhoto(index,event.currentTarget)}>
-      <Cover src={src} thumbnail={previews?.[index]??undefined} alt={t(`手记照片 ${index+1}`,`Story photo ${index+1}`)}
+      <Cover src={src} thumbnail={previews?.[index]??undefined} alt={t('手记照片 {0}','Story photo {0}',index+1)}
        loading="eager" fetchPriority={index===active?'high':'low'}
        onLoad={()=>setLoaded(current=>current.has(src)?current:new Set([...current,src]))}/>
      </button>}

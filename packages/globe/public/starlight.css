@@ -6,6 +6,12 @@
     radial-gradient(ellipse at 50% 42%, var(--ow-nebula), var(--ow-space) 75%);
   background-position: center;
 }
+/* Static startup screens shown before the app or standalone globe is ready. */
+#pre-starlight .pre-loading, #boot:not(.done) {
+  /* This is a visibility timer, so keep it even when motion is disabled. */
+  animation: reveal-loader 800ms step-end both !important;
+}
+@keyframes reveal-loader { from { visibility: hidden; } to { visibility: visible; } }
 .earth-spinner {
   display: inline-block;
   flex: none;

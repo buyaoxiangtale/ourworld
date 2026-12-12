@@ -9,13 +9,18 @@ export function useCityLocalProfileText(user:User) {
   const originalLanguage=cityLocalProfileLanguage(user);
   const original=cityLocalProfileBio(user.bio,originalLanguage);
   const control=useTranslation(locale,[user.id,original],async signal=>{
+    if(locale!=='zh'&&locale!=='en'){
+      const {translatedDemoBio}=await import('./demo-bios');
+      return translatedDemoBio(original,locale);
+    }
     // Chat summaries can predate the latest publication or omit its translations.
     const fresh=(await api<{user:User}>('/users/'+encodeURIComponent(user.id),{signal})).user;
     if (cityLocalProfileBio(fresh.bio,originalLanguage) !== original) throw new SourceChanged();
     return fresh.bioTranslations?.[locale];
-  },value=>sameText(value,original),user.bioTranslations?.[locale]);
+  },value=>sameText(value,original),locale==='zh'||locale==='en'?user.bioTranslations?.[locale]:undefined);
   const textLanguage=control.value!==undefined?locale:originalLanguage;
-  const translation=control.button && originalLanguage!==locale && original
+  const hasSource=originalLanguage!==undefined || (locale==='zh'||locale==='en') && !!user.bioTranslations?.[locale];
+  const translation=hasSource && control.button && originalLanguage!==locale && original
     ? <span className="profile-translation-action">{control.button}{control.error}</span>:null;
   return {bio:control.value??original,textLanguage,translation,isDemo:originalLanguage!==undefined};
 }

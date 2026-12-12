@@ -29,6 +29,30 @@ const lose=async page=>{await frame(page).evaluate(()=>{const canvas=document.qu
 try{
  const {page,context}=await setup();await page.waitForTimeout(1400);await visible(page,'initial');
  const token=await frame(page).evaluate(()=>window.__loadToken);
+ // A settled screenshot misses a single transparent frame after the keyboard closes.
+ await page.locator('.home-search').click();
+ await page.locator('.explore-search-close').click();
+ await page.locator('.explore-search-layer').waitFor({state:'detached'});
+ await frame(page).evaluate(()=>{
+  const canvas=document.querySelector('#globe canvas');
+  const gl=canvas.getContext('webgl2');
+  window.__resizeAlpha=[];
+  const observer=new MutationObserver(()=>{
+   const pixel=new Uint8Array(4);
+   gl.readPixels(Math.floor(canvas.width/2),Math.floor(canvas.height/2),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+   window.__resizeAlpha.push(pixel[3]);
+  });
+  observer.observe(canvas,{attributeFilter:['width','height']});
+  window.__stopResizeProbe=()=>observer.disconnect();
+ });
+ for(const height of [843,844]){
+  const before=await frame(page).evaluate(()=>window.__resizeAlpha.length);
+  await page.setViewportSize({width:390,height});
+  await frame(page).waitForFunction(before=>window.__resizeAlpha.length>before,before);
+ }
+ const alpha=await frame(page).evaluate(()=>{window.__stopResizeProbe();return window.__resizeAlpha;});
+ check(alpha.every(value=>value>0),`globe is painted before compositing each post-search resize (alpha ${alpha})`);
+ check(await frame(page).evaluate(()=>window.__loadToken)===token,'closing search keeps the original globe');
  for(let i=1;i<=2;i++){
   const count=await page.evaluate(()=>window.__events.filter(event=>event.event==='rendererReady'&&event.data.recovered).length);await lose(page);await page.waitForTimeout(180);
   check(await frame(page).evaluate(()=>!window.YoTripGlobe.ready&&!document.querySelector('#boot').classList.contains('done')),`loss ${i}: renderer readiness is cleared and recovery loading is shown`);
@@ -52,7 +76,7 @@ try{
  check(restored.active?.data.active===true&&await page.locator('.globe-fallback').count()===0,'automatic reload resumes the globe and clears the error state');
  await context.close();
  const hidden=await setup({hidden:true});check(await hidden.page.locator('.earth-panel').isHidden(),'globe can finish loading while another tab is selected');await hidden.page.getByRole('button',{name:'地球',exact:true}).click();await hidden.page.waitForTimeout(1000);await visible(hidden.page,'initial-hidden-tab');await hidden.context.close();
- const failed=await browser.newContext({viewport:{width:390,height:844}});let loads=0;
+ const failed=await browser.newContext({locale:'zh-CN',viewport:{width:390,height:844}});let loads=0;
  await failed.route('**/globe/index.html',route=>{loads++;return route.fulfill({contentType:'text/html',body:'<!doctype html><script>setTimeout(()=>parent.postMessage({bridgeVersion:1,event:"rendererError",data:{message:"fixture failure"}},location.origin),50)</script>'});});
  await failed.route('**/api/v1/**',route=>route.request().url().includes('/users/')?route.fulfill({status:404,json:{message:'No demo fixture'}}):route.fulfill({json:{items:[]}}));const failure=await failed.newPage();await failure.goto(base);await failure.getByRole('button',{name:'重新加载地球',exact:true}).waitFor();await failure.waitForTimeout(1400);check(loads===2,'repeated startup failures stop after one automatic retry');await failure.getByRole('button',{name:'重新加载地球',exact:true}).click();await failure.waitForTimeout(250);check(loads===3,'manual retry remains available after automatic recovery fails');await failed.close();
  check(errors.length===0,`no browser errors: ${errors.join('; ')}`);await writeFile(resolve(out,'report.json'),JSON.stringify({passed:true,checks,measurements,errors},null,2));console.log(`globe-recovery: ${checks.length} checks passed`);

@@ -1,3 +1,4 @@
+import {placeText} from '@yotrip/contracts';
 import {ArrowRight,BookOpen,Play} from 'lucide-react';
 import type {Place,Post,ProfileStoryStats} from '@yotrip/contracts';
 import {api} from '../../api';
@@ -7,8 +8,7 @@ import {formatDate} from '../../i18n';
 import {Button,Cover} from '../../ui';
 
 export function ProfileJourneyStats({stats,footprintCount}:{stats?:ProfileStoryStats;footprintCount?:number}){
- const {t,locale}=useApp();
- const language=locale==='zh'?'zh-CN':'en';
+ const {t,locale:language}=useApp();
  const count=(value:number|undefined)=>value===undefined?'—':value.toLocaleString(language);
  return <dl className="profile-journey-stats" aria-label={t('旅行记录','Travel activity')}>
   <div><dt>{t('城市足迹',footprintCount===undefined?'Cities in stories':'Cities visited')}</dt><dd>{count(footprintCount??stats?.cityCount)}</dd></div>
@@ -31,7 +31,7 @@ export function LatestProfileStory({post,places,headingId='owner-latest-story-ti
  const {data:loadedCity}=useLoad(()=>cityId&&!localCity?api<Place>('/places/'+encodeURIComponent(cityId)):Promise.resolve(undefined),[cityId,!!localCity]);
  const city=localCity??(loadedCity?.id===cityId?loadedCity:undefined);
  const date=post?.createdAt?formatDate(post.createdAt,locale):'';
- const metadata=[city?.name[locale],date].filter(Boolean).join(' · ');
+ const metadata=[placeText(city?.name,locale),date].filter(Boolean).join(' · ');
  if(!post&&!onWrite)return null;
  const card=post&&<>
    {post.images[0]?<Cover className="profile-latest-story-image" src={post.images[0]} thumbnail={post.imagePreviews?.cover} alt=""/>:

@@ -44,11 +44,11 @@ export function CredentialDialog({kind,photoId,onClose,onSubmitted}:{
   setBusy(true);
   setError('');
   try{
-   const {id}=await upload(file,'credential');
+   const {id,reviewPending}=await upload(file,'credential');
    await send('/verification',{kind,photoId:id,sharePhoto:true});
    void refreshUser().catch(()=>{});
    onSubmitted();
-   toast(t('认证已生效，资质照片已展示在主页','Your role and credential photo are now on your profile'));
+   toast(reviewPending?t('身份已更新，资质照片审核通过后展示。','Role updated. The credential photo will appear after review.'):t('认证已生效，资质照片已展示在主页','Your role and credential photo are now on your profile'));
   }catch(e){setError(errorMessage(e));}
   finally{lock.current=false;setBusy(false);}
  };

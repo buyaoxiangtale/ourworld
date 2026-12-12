@@ -27,7 +27,7 @@ const posts=scenarios.map(({id,title,postedAt})=>({
 
 async function checkTimezone({timezoneId,olderDate}){
  const chinese=[['1分钟前','刚刚'],['5小时前','40分钟前'],['1天前','23小时前'],[olderDate,olderDate],['23小时前','22小时前']];
- const context=await browser.newContext({viewport:{width:390,height:844},timezoneId,reducedMotion:'reduce'});
+ const context=await browser.newContext({locale:'zh-CN',viewport:{width:390,height:844},timezoneId,reducedMotion:'reduce'});
  try{
   await context.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
   await context.route('**/api/v1/**',route=>{

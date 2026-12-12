@@ -1,3 +1,4 @@
+import {contentLocale,placeText} from '@yotrip/contracts';
 import {SlidePresence} from '../../SlidePresence';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {createPortal} from 'react-dom';
@@ -14,16 +15,17 @@ import {ExploreSearch} from './ExploreSearch';
 import {CountryCities,type CountryTarget} from './CountryCities';
 import {PlaceDetailsLoading} from './PlaceDetailsLoading';
 import {useCountryDetails} from './useCountryDetails';
-import {findCityAt,loadCityArea,type CityArea} from './city-map';
+import {cityCameraBounds,findCityAt,loadCityArea,type CityArea} from './city-map';
 import {addGuestContact,MAX_GUEST_CONTACTS} from '../chat/pending-contacts';
 
 type MapDestination={place:Place;area?:CityArea;centerOnPlace?:boolean;cityLabel?:CityMapLabel};
 export type CityDestination={place:Place;view:'details'|'map'};
 
-export function Explore({active,appViewport,onEntranceFinished,cityDestination,onCityDestinationHandled,onReturnToSavedCities,onOpenCityStories}:{
+export function Explore({active,appViewport,onEntranceFinished,cityDestination,onCityDestinationHandled,onReturnToSavedCities,onOpenCityStories,onGlobePlace}:{
  active:boolean;appViewport:RefObject<HTMLElement|null>;onEntranceFinished:()=>void;
  cityDestination:CityDestination|null;onCityDestinationHandled:()=>void;onReturnToSavedCities:()=>void;
  onOpenCityStories:(city:Place)=>void;
+ onGlobePlace:(place:Place|null)=>void;
 }){
  const {t,locale,user,requireAuth,toast}=useApp();
  const iframe=useRef<HTMLIFrameElement>(null);
@@ -55,6 +57,9 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
  const catalog=useLoad(async()=>{const [countries,cities]=await Promise.all([api<{items:Place[]}>('/places?kind=country'),api<{items:Place[]}>('/places?kind=city')]);return [...countries.items,...cities.items];},[]);
  const {details:countryDetails,load:loadCountry,lookup:lookupCountry}=useCountryDetails();
  const command=(event:GlobeCommand['event'],data:Record<string,unknown>)=>iframe.current?.contentWindow?.postMessage({bridgeVersion:1,event,data} satisfies GlobeCommand,location.origin);
+ const reportPlace=(place?:Place)=>{
+  onGlobePlace(place?.kind==='city'||place?.kind==='country'?place:null);
+ };
  const reloadGlobe=()=>{setReady(false);setGlobeError(false);setOfferRetry(false);setGlobeVersion(version=>version+1);};
  const retryGlobe=()=>{recoveryAttempts.current=0;reloadGlobe();};
  const frameReady=()=>{
@@ -94,16 +99,16 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
   // An existing renderer retains its pose across activation changes.
   const newGlobe=activatedGlobe.current!==iframe.current;
   activatedGlobe.current=iframe.current;
-  command('setActive',{active:globeActive});
+  command('setActive',{active:globeActive,covered:showSearch});
   if(newGlobe&&citySelection&&!searchDestination){
    const {place,area,centerOnPlace,cityLabel}=citySelection;
-   command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds,centerOnPlace,cityLabel});
+   command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:cityCameraBounds(place),centerOnPlace,cityLabel});
   }else if(newGlobe&&camera.current)command('restoreCamera',camera.current);
- },[globeActive,ready,frameLoad]);
+ },[globeActive,ready,frameLoad,showSearch]);
  useEffect(()=>{
   if(!ready||!globeActive||!searchDestination)return;
   const {place,area,centerOnPlace}=searchDestination;
-  command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:area?.bounds,centerOnPlace});
+  command('focusPlace',{place,locateOnly:true,area:area?.feature,bounds:cityCameraBounds(place),centerOnPlace});
   setSearchDestination(null);
  },[ready,globeActive,frameLoad,searchDestination]);
  useEffect(()=>{
@@ -119,18 +124,16 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
   command('focusPlace',{place,area:area.feature,updateCityAreaOnly:true});
  };
  const locateCityArea=async(place:Place,version:number,centerOnPlace=false,cityLabel?:CityMapLabel)=>{
-  if(centerOnPlace){
-   setCitySelection({place,centerOnPlace,cityLabel});
-   command('focusPlace',{place,locateOnly:true,keepZoom:true,cityLabel});
-  }
+  const destination={place,centerOnPlace,cityLabel};
+  setCitySelection(destination);
+  if(centerOnPlace)command('focusPlace',{place,locateOnly:true,keepZoom:true,cityLabel});
+  else setSearchDestination(destination);
   const area=await loadCityArea(place);
-  if(version!==selectionVersion.current)return;
-  const destination={place,area,centerOnPlace,cityLabel};
-  if(centerOnPlace&&area)applyFocusedBoundary(place,area,cityLabel);
-  else{
-   setCitySelection(destination);
-   if(!centerOnPlace)setSearchDestination(destination);
-  }
+  if(!area||version!==selectionVersion.current)return;
+  // Include the outline in a still-queued flight if the renderer is starting up.
+  setSearchDestination(current=>current?.place.id===place.id?{...current,area}:current);
+  setCitySelection(current=>current?.place.id===place.id?{...current,area}:current);
+  command('focusPlace',{place,area:area.feature,updateCityAreaOnly:true});
  };
  useEffect(()=>{
   const receive=(e:MessageEvent<GlobeEvent>)=>{
@@ -139,15 +142,24 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
    if(event==='rendererReady')markReady();
    if(event==='rendererError'){setReady(false);setGlobeError(true);}
    if(event==='countryLocked'){
-    nextSelection();
+    const version=nextSelection();
     const place=data.place as Place|undefined;
+    reportPlace(place);
     if(place?.kind==='country')loadCountry(place);
-    else if(typeof data.geoName==='string'&&data.geoName)void lookupCountry(data.geoName).promise.catch(()=>{});
+    else if(typeof data.geoName==='string'&&data.geoName){
+     void lookupCountry(data.geoName).promise.then(country=>{
+      if(country&&version===selectionVersion.current)onGlobePlace(country);
+     }).catch(()=>{});
+    }
    }
    if(event==='cameraChanged'){
     camera.current=data;
-    if(data.cityAreaActive===false){
+    if('centerCountry' in data||data.cityAreaActive===false){
+     // A pending atlas lookup must not replace a newer drag destination.
      nextSelection();
+     reportPlace((data.centerCity??data.centerCountry) as Place|undefined);
+    }
+    if(data.cityAreaActive===false){
      setCitySelection(null);
      setSearchDestination(null);
     }else if(data.cityLabel&&typeof data.focusedCityId==='string'){
@@ -169,6 +181,7 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
       return;
      }
      const {place,area}=destination;
+     reportPlace(place);
      if(cityLocked){
       if(data.focusedAreaReady!==true)applyFocusedBoundary(place,area);
       setPlaceError('');setBrowsingCountry(null);setUnknownCountry(null);
@@ -183,6 +196,7 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
    if(event==='placeSelected'){
     const place=data.place as Place|undefined;
     if(place&&place.kind!=='country'&&place.kind!=='city')return;
+    reportPlace(place);
     const version=nextSelection();
     setSearchDestination(null);
     setPlaceError('');setBrowsingCountry(null);
@@ -205,7 +219,7 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
     else if(typeof data.geoName==='string'&&data.geoName){
      const name=data.geoName;
      const unknown={name:{en:name,zh:typeof data.geoNameZh==='string'&&data.geoNameZh.trim()?data.geoNameZh:name}};
-     const openCountry=(country:Place|null)=>{setSelection(country?{place:country}:null);setUnknownCountry(country?null:unknown);};
+     const openCountry=(country:Place|null)=>{onGlobePlace(country);setSelection(country?{place:country}:null);setUnknownCountry(country?null:unknown);};
      const lookup=lookupCountry(name);
      if(lookup.result!==undefined)openCountry(lookup.result);
      else{
@@ -227,6 +241,7 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
   setShowSearch(false);setUnknownCountry(null);setBrowsingCountry(null);setSearchDestination(null);
   setSelection(view==='details'?{place,fromSavedCities:true}:null);
   if(view==='details')return;
+  reportPlace(place);
   setCitySelection(null);
   if(place.kind==='city')await locateCityArea(place,version);
   else setSearchDestination({place});
@@ -238,8 +253,9 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
   void openPlace(cityDestination.place,cityDestination.view);
   onCityDestinationHandled();
  },[active,cityDestination,onCityDestinationHandled]);
- const clearCountryFocus=()=>{setSearchDestination(null);setCitySelection(null);command('clearCountryFocus',{});};
- const openSearch=()=>{nextSelection();setSearchDestination(null);setShowSearch(true);};
+ const clearCountryFocus=()=>{onGlobePlace(null);setSearchDestination(null);setCitySelection(null);command('clearCountryFocus',{});};
+ // Canceling a search must preserve both the globe lock and the pending community filter.
+ const openSearch=()=>setShowSearch(true);
  const leavePeople=()=>{
   nextSelection();
   setSearchDestination(null);
@@ -282,7 +298,7 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
   }catch(e){toast(errorMessage(e),'error');}finally{setSaving(false);}
  };
  return <section className={`explore-page pure-earth ${peopleCity?'is-discovering':''}`} aria-label={t('探索地球','Explore the world')}>
-  <button className="search-pill home-search" aria-label={t('搜索国家或城市','Search countries or cities')} onClick={()=>{clearCountryFocus();openSearch();}}><span className="home-search-field"><Search size={18} aria-hidden="true"/><span>{t('搜索国家或城市','Search countries or cities')}</span></span></button>
+  <button className="search-pill home-search" aria-label={t('搜索国家或城市','Search countries or cities')} onClick={openSearch}><span className="home-search-field"><Search size={18} aria-hidden="true"/><span>{t('搜索国家或城市','Search countries or cities')}</span></span></button>
   <div className="earth-stage">
    {!entranceFinished&&<div className="starlight globe-entrance-background" aria-hidden="true"/>}
    <div className="globe-entrance-scene" data-entrance={entranceFinished?'settled':ready?'revealing':'waiting'}>
@@ -291,7 +307,7 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
      tabIndex={!ready&&!entranceFinished?-1:undefined}
      onLoad={()=>{setFrameLoad(load=>load+1);if(frameReady())markReady();}} onError={()=>setGlobeError(true)}/>
     {active&&!ready&&!globeError&&<div className="globe-entrance-status">
-     <Loading key={globeVersion} className="globe-entrance-loading" label={t('正在加载地球','Loading the globe')} showLabel/>
+     <Loading key={globeVersion} fromNavigationStart={globeVersion===0} className="globe-entrance-loading" label={t('正在加载地球','Loading the globe')} showLabel/>
      {offerRetry&&<Button kind="secondary" className="globe-entrance-retry" onClick={retryGlobe}>{t('重新加载地球','Reload globe')}</Button>}
     </div>}
    </div>
@@ -301,7 +317,7 @@ export function Explore({active,appViewport,onEntranceFinished,cityDestination,o
   {active&&placeLookup&&<div className="map-details-loading"><PlaceDetailsLoading key={placeLookup.version} kind={placeLookup.kind}/></div>}
   {active&&<SlidePresence>{showSearch&&appViewport.current&&<ExploreSearch appViewport={appViewport.current} countries={catalog.data} onClose={()=>setShowSearch(false)} onChoose={openPlace}/>}</SlidePresence>}
   {selected?.kind==='country'&&<CountryDialog key={selected.id} country={selected} detail={countryDetails.get(selected.id)} hidden={hideCountryInfo} onRetry={()=>loadCountry(selected)} onClose={()=>{setSelection(null);clearCountryFocus();}} onBrowse={country=>setBrowsingCountry({country,index:0})}/>}
-  {unknownCountry&&<Modal title={unknownCountry.name[locale]} hidden={hideCountryInfo} className="country-info-modal" modal={false} onClose={()=>{setUnknownCountry(null);clearCountryFocus();}} footer={<Button onClick={()=>setBrowsingCountry({country:unknownCountry,index:0})}>{t('浏览城市','Browse cities')}<ArrowRight size={18}/></Button>}><div className="unknown-country"><MapPin size={27}/><p>{t('这个国家的详细图片与介绍尚未收录。','Detailed images and information for this country are not available yet.')}</p><ErrorBox message={placeError||catalog.error}/><Button kind="secondary" onClick={()=>openSearch()}><Search size={16}/>{t('探索已收录地点','Explore available places')}</Button></div></Modal>}
+  {unknownCountry&&<Modal title={placeText(unknownCountry.name,locale)} hidden={hideCountryInfo} className="country-info-modal" modal={false} onClose={()=>{setUnknownCountry(null);clearCountryFocus();}} footer={<Button onClick={()=>setBrowsingCountry({country:unknownCountry,index:0})}>{t('浏览城市','Browse cities')}<ArrowRight size={18}/></Button>}><div className="unknown-country"><MapPin size={27}/><p>{t('这个国家的详细图片与介绍尚未收录。','Detailed images and information for this country are not available yet.')}</p><ErrorBox message={placeError||catalog.error}/><Button kind="secondary" onClick={()=>openSearch()}><Search size={16}/>{t('探索已收录地点','Explore available places')}</Button></div></Modal>}
   <SlidePresence>{browsingCountry&&<CountryCities key={browsingCountry.country.id||browsingCountry.country.name.en} country={browsingCountry.country} hidden={hideCountryCities} active={active&&!hideCountryCities&&!showSearch} initialIndex={browsingCountry.index} favoriteIds={favoriteIds} saving={saving} backLabel={selected?.kind!=='country'&&!unknownCountry?t('返回地图','Back to map'):undefined} onIndexChange={index=>setBrowsingCountry(value=>value?{...value,index}:value)} onClose={()=>setBrowsingCountry(null)} onFavorite={favorite} onPeople={setPeopleCity} onStories={onOpenCityStories} onMap={openPlace} onSearch={openSearch}/>}</SlidePresence>
   {appViewport.current&&createPortal(<SlidePresence>{cityForDetails&&<div className="city-detail-layer" hidden={!showCityDetails}><CitySheet key={cityForDetails.id} place={cityForDetails} active={showCityDetails} countries={catalog.data} favorite={favoriteIds.includes(cityForDetails.id)} busy={saving} onFavorite={()=>void favorite(cityForDetails,!favoriteIds.includes(cityForDetails.id))} backLabel={selection?.fromSavedCities?t('返回收藏城市','Back to saved cities'):undefined} onClose={closeCityDetails} onPeople={setPeopleCity} onStories={onOpenCityStories}/></div>}</SlidePresence>,appViewport.current)}
   {peopleCity&&<PeopleCards city={peopleCity} onClose={()=>setPeopleCity(null)} onMap={returnToMap} onCityList={()=>returnToCityList(peopleCity)}/>}
@@ -312,16 +328,16 @@ function CitySheet({place,active,countries,favorite,busy,backLabel,onFavorite,on
  const {locale,t}=useApp();
  const details=useLoad(()=>api<Place>(`/places/${encodeURIComponent(place.id)}`),[place.id]);
  const current=details.data||place;
- return <Sheet className="city-details-page compact-city-details" active={active} label={current.name[locale]} onClose={onClose} modal={false}>
+ return <Sheet className="city-details-page compact-city-details" active={active} label={placeText(current.name,locale)} onClose={onClose} modal={false}>
   <div className="place-details kind-city">
    <div className="place-detail-toolbar">
     <button onClick={onClose}><ArrowLeft size={17}/>{backLabel??t('返回地球','Back to globe')}</button>
     {active&&details.loading&&<PlaceDetailsLoading kind="city"/>}
    </div>
    <div className="place-detail-content">
-    {current.image&&<div className="city-cover place-detail-cover"><Cover src={current.image} alt={current.name[locale]}/></div>}
-    <div className="city-title-row"><div><span className="eyebrow">{countryName(current,countries,locale)}</span><h2>{current.name[locale]}</h2></div><IconButton label={favorite?t('取消收藏','Unsave'):t('收藏城市','Save city')} onClick={onFavorite} disabled={busy} className={favorite?'is-saved':''}><Bookmark size={24} fill={favorite?'currentColor':'none'}/></IconButton></div>
-    <div className="place-detail-description" tabIndex={0}>{current.description[locale]?current.description[locale].split(/\n\s*\n/).map((paragraph,i)=><p key={i}>{paragraph}</p>):<p className="muted">{t('详细介绍正在整理中。','More information is being prepared.')}</p>}</div>
+    {current.image&&<div className="city-cover place-detail-cover"><Cover src={current.image} alt={placeText(current.name,locale)}/></div>}
+    <div className="city-title-row"><div><span className="eyebrow">{countryName(current,countries,locale)}</span><h2>{placeText(current.name,locale)}</h2></div><IconButton label={favorite?t('取消收藏','Unsave'):t('收藏城市','Save city')} onClick={onFavorite} disabled={busy} className={favorite?'is-saved':''}><Bookmark size={24} fill={favorite?'currentColor':'none'}/></IconButton></div>
+    <div className="place-detail-description" tabIndex={0}>{current.description[contentLocale(locale)]?current.description[contentLocale(locale)].split(/\n\s*\n/).map((paragraph,i)=><p key={i}>{paragraph}</p>):<p className="muted">{t('详细介绍正在整理中。','More information is being prepared.')}</p>}</div>
     <ErrorBox message={details.error} retry={details.reload}/>
    </div>
    <div className="city-actions"><Button onClick={()=>onPeople(current)}><Users size={18}/>{t('寻觅当地人','Meet the locals')}<ArrowRight size={17}/></Button><Button kind="secondary" onClick={()=>onStories(current)}>{t('城市手记','City stories')}</Button></div>
@@ -417,8 +433,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
   if(!getSession()){
    const result=addGuestContact({id:person.id,name:person.name,avatar:person.avatar||person.cardPhoto||'',cityId:city.id,cityName:city.name});
    if(result==='full'){
-    toast(t(`游客最多保留 ${MAX_GUEST_CONTACTS} 位待联系人。可在消息中移除一位再添加。`,
-     `Guests can keep ${MAX_GUEST_CONTACTS} pending contacts. Remove one in Messages to add another.`),'error');
+    toast(t('游客最多保留 {0} 位待联系人。可在消息中移除一位再添加。','Guests can keep {0} pending contacts. Remove one in Messages to add another.',MAX_GUEST_CONTACTS),'error');
     return false;
    }
    toast(result==='added'?t('已加入待联系，可在消息中查看','Added to Pending contacts in Messages'):
@@ -468,7 +483,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
   <><Check size={13}/>{t('专业向导','Professional guide')}</>;
 
  return <div className="people-overlay">
-  <PageHeader title={city.name[locale]} back={onClose}/>
+  <PageHeader title={placeText(city.name,locale)} back={onClose}/>
   {!person&&roundComplete&&!waitingForPeople&&!feedError&&<button type="button" className="people-map-dismiss" aria-label={t('返回地图','Back to map')} onClick={onMap}/>}
   {person?<>
    <div className="people-deck" ref={swipe.root} data-phase={swipe.phase}>
@@ -507,7 +522,7 @@ function PeopleCards({city,onClose,onMap,onCityList}:{city:Place;onClose:()=>voi
       <div role="status">
        <h3>{roundComplete?t('已查看所有当地人','Round complete'):t('当前城市暂无当地人','No locals in this city yet')}</h3>
        <p>{roundComplete
-        ?t(`已浏览${city.name.zh}的 ${people.length} 位当地人`,`You’ve seen ${people.length} ${people.length===1?'local':'locals'} in ${city.name.en}.`)
+        ?t('已浏览{1}的 {0} 位当地人',people.length===1?'You’ve seen {0} local in {1}.':'You’ve seen {0} locals in {1}.',people.length,placeText(city.name,locale))
         :t('去其他城市看看吧。','Try exploring another city.')}</p>
       </div>
       {roundComplete?<div className="round-portraits" aria-hidden="true">{people.slice(-3).map(local=><Avatar key={local.id} src={local.avatar} name={local.name} size="small"/>)}</div>

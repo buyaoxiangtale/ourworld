@@ -73,16 +73,17 @@ try{
   }
   for(const [trigger,title,save] of [['编辑 所在城市','所在城市','保存'],['编辑 语言','语言','保存']]){
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);
-   check(await target.evaluate(async panel=>{
+   check(await target.evaluate(async (panel,isCity)=>{
     await Promise.all(panel.getAnimations().map(animation=>animation.finished));
     const frame=panel.parentElement;
     if(!frame?.classList.contains('mobile-app'))return false;
     const bounds=panel.getBoundingClientRect(),outer=frame.getBoundingClientRect();
+    const bottom=isCity?frame.querySelector('.bottom-nav').getBoundingClientRect().top:outer.top+frame.clientTop+frame.clientHeight;
     return [
      bounds.left-outer.left-frame.clientLeft,bounds.top-outer.top-frame.clientTop,
-     bounds.width-frame.clientWidth,bounds.height-frame.clientHeight,
+     bounds.width-frame.clientWidth,bounds.bottom-bottom,
     ].every(offset=>Math.abs(offset)<=1);
-   }),`${width}: ${title} fills the app frame`);
+   },title==='所在城市'),`${width}: ${title} fills its allotted area`);
    await closeEditor(target,()=>target.getByRole('button',{name:'返回',exact:true}).click(),`${title} back`);
    await page.getByRole('button',{name:trigger,exact:true}).click();target=dialog(title);await target.getByRole('button',{name:save,exact:true}).waitFor();await closeEditor(target,()=>target.getByRole('button',{name:save,exact:true}).click(),`${title} save`);
   }

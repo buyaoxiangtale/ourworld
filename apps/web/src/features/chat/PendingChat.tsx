@@ -1,3 +1,4 @@
+import {placeText} from '@yotrip/contracts';
 import { useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronRight, Send, X } from 'lucide-react';
 import type { Conversation, Message } from '@yotrip/contracts';
@@ -15,10 +16,10 @@ export function PendingContacts({contacts,onOpen}:{contacts:PendingContact[];onO
   <ul>{contacts.map(contact=><li key={contact.requestId}>
    <button className="pending-contact-row" onClick={()=>onOpen(contact.id)}>
     <Avatar src={contact.avatar} name={contact.name}/>
-    <span><strong>{contact.name}</strong><small>{contact.cityName[locale]}</small></span>
+    <span><strong>{contact.name}</strong><small>{placeText(contact.cityName,locale)}</small></span>
     <ChevronRight size={18} aria-hidden="true"/>
    </button>
-   <IconButton label={t(`移除 ${contact.name}`,`Remove ${contact.name}`)} onClick={()=>removePendingContact(user?.id,contact)}>
+   <IconButton label={t('移除 {0}','Remove {0}',contact.name)} onClick={()=>removePendingContact(user?.id,contact)}>
     <X size={18}/>
    </IconButton>
   </li>)}</ul>
@@ -64,13 +65,13 @@ export function PendingChat({contact,onBack,onSent}:{contact:PendingContact;onBa
    <IconButton label={t('返回','Back')} disabled={busy} onClick={onBack}><ArrowLeft size={21}/></IconButton>
    <button className="thread-person" onClick={()=>openProfile(contact.id)}>
     <Avatar src={contact.avatar} name={contact.name}/>
-    <span><h1 className="thread-name">{contact.name}</h1><small>{contact.cityName[locale]}</small></span>
+    <span><h1 className="thread-name">{contact.name}</h1><small>{placeText(contact.cityName,locale)}</small></span>
    </button>
   </header>
   <div className="message-scroll">
    <div className="chat-introduction">
     <Avatar src={contact.avatar} name={contact.name} size="large"/>
-    <h2>{t(`和 ${contact.name} 打个招呼`,`Say hello to ${contact.name}`)}</h2>
+    <h2>{t('和 {0} 打个招呼','Say hello to {0}',contact.name)}</h2>
     <p>{user?.verified?t('发送第一条消息即可开始会话。','Send your first message to start the conversation.'):
      t('登录或注册后即可发送消息。','Sign in or create an account to send a message.')}</p>
    </div>

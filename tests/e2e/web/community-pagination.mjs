@@ -16,6 +16,8 @@ try {
  const japan = {id:'country-japan',kind:'country',country:'Japan',name:{zh:'日本',en:'Japan'}};
  const paris = {id:'city-paris',kind:'city',parentId:france.id,country:'France',name:{zh:'巴黎',en:'Paris'}};
  const lyons = {id:'city-lyon',kind:'city',parentId:france.id,country:'France',name:{zh:'里昂',en:'Lyon'}};
+ const nice = {...paris,id:'city-nice',name:{zh:'尼斯',en:'Nice'}};
+ const marseille = {...paris,id:'city-marseille',name:{zh:'马赛',en:'Marseille'}};
  const items = (prefix,count) => Array.from({length:count},(_,i) => ({
   id:prefix+i,title:prefix+i,body:'',images:[],userId:'author',author:{id:'author',name:'作者'},likes:0,liked:false,
   ...(prefix==='手记'&&i===0?{images,imagePreviews}:{})
@@ -29,7 +31,7 @@ try {
  await page.route('**/api/v1/posts/'+encodeURIComponent('手记0'),route=>route.fulfill({json:items('手记',1)[0]}));
  await page.route('**/api/v1/places?*',route=>{
   const params = new URL(route.request().url()).searchParams;
-  return route.fulfill({json:{items:params.get('kind')==='country'?[france,japan]:[paris,lyons]}});
+  return route.fulfill({json:{items:params.get('kind')==='country'?[france,japan]:[lyons,marseille,nice,paris]}});
  });
  const placeRequests = [];
  await page.route('**/api/v1/posts?*',async route => {
@@ -39,8 +41,20 @@ try {
   if (cityId || countryId) {
    placeRequests.push(Object.fromEntries(params));
    if (countryId===japan.id) return route.fulfill({json:{items:[],nextCursor:null}});
-   const prefix=cityId?'巴黎手记':cursor?'里昂手记':'法国手记';
-   return route.fulfill({json:{items:items(prefix,24),nextCursor:countryId&&!cursor?'country-next':null}});
+   if(query==='远足'){
+    // The first 40 posts all belong to Paris. Older cities must still be discoverable.
+    const id=cityId||paris.id;
+    const count=id===nice.id?0:20;
+    const prefix=id+(cursor?'-older-':'-new-');
+    const pageItems=items(prefix,count).map(post=>({...post,cityId:id}));
+    const nextCursor=countryId&&!cityId?(cursor?'country-third':'country-second'):
+     !countryId&&!cursor?'city-second':null;
+    return route.fulfill({json:{items:pageItems,nextCursor}});
+   }
+   const prefix=cityId===paris.id?'巴黎手记':cityId===lyons.id||cursor?'里昂手记':'法国手记';
+   const rows=items(prefix,20).map(post=>({...post,cityId:cityId||(cursor?lyons.id:paris.id)}));
+   if(countryId&&!cursor)rows[19]={...rows[19],cityId:marseille.id};
+   return route.fulfill({json:{items:rows,nextCursor:countryId&&!cursor?'country-next':null}});
   }
   if (!cursor) return route.fulfill({json:{items:items(query||'手记',24),nextCursor:'second'}});
   requests.push([query,cursor]);
@@ -100,7 +114,7 @@ try {
  assert.deepEqual(requests.slice(2),[['上海','second'],['上海','second']]);
  console.log('PASS community auto-pagination, final page and filtered retry');
 
- const placePicker = page.getByRole('dialog',{name:'筛选手记地点'});
+ const placePicker = page.getByRole('dialog',{name:'筛选社区地点'});
  const filter = feed.getByRole('button',{name:/筛选地点/});
  const restingNav=await nav.boundingBox();
  await filter.click();
@@ -109,7 +123,8 @@ try {
   const box=await placePicker.boundingBox();
   return Math.round(box.y+box.height);
  }).toBe(restingNav.y);
- const pickerSearch=placePicker.getByRole('searchbox');
+ const pickerSearch=placePicker.getByRole('searchbox',{name:'搜索国家或城市'});
+ await expect(pickerSearch).toHaveAttribute('placeholder','搜索国家或城市');
  await pickerSearch.fill('无匹配地点');
  await expect(placePicker.getByText('没有找到相关地点')).toBeVisible();
  await placePicker.getByRole('button',{name:'清空搜索'}).click();
@@ -139,12 +154,33 @@ try {
  await filter.click();
  await placePicker.getByRole('button',{name:'法国',exact:true}).click();
  await expect(cards.first().locator('.story-title')).toHaveText('法国手记0');
- await scroll(null);
- await expect(cards).toHaveCount(48);
- await expect(cards.last().locator('.story-title')).toHaveText('里昂手记23');
+ const rows=feed.locator('.country-story-track');
+ await expect(feed.locator('.country-story-heading h2')).toHaveText(['巴黎','马赛','里昂']);
+ await expect(rows.first().locator('.story-tile')).toHaveCount(10);
+ await expect(rows.last().locator('.story-title').last()).toHaveText('里昂手记9');
  assert.deepEqual(placeRequests.slice(-2),[
   {countryId:france.id,q:'上海'},{countryId:france.id,q:'上海',cursor:'country-next'},
  ]);
+ await scroll(200);
+ await rows.last().evaluate(el=>{el.scrollLeft=340;});
+ await page.waitForTimeout(350);
+ const offsets=async()=>[await feed.evaluate(el=>el.scrollTop),await rows.last().evaluate(el=>el.scrollLeft)];
+ const original=await offsets();
+ assert(original.every(value=>value>0),'both scroll axes move');
+ await feed.getByRole('region',{name:'里昂',exact:true}).getByText('查看全部').click();
+ await expect(filter).toHaveAccessibleName('筛选地点：里昂');
+ await expect(feed.locator('.story-grid .story-tile')).toHaveCount(20);
+ assert.deepEqual(placeRequests.at(-1),{cityId:lyons.id,q:'上海'});
+ await search.fill('');
+ await feed.getByRole('button',{name:'返回',exact:true}).click();
+ await expect(search).toHaveValue('上海');
+ await expect(rows).toHaveCount(3);
+ await expect.poll(offsets).toEqual(original);
+ await feed.getByRole('button',{name:'巴黎',exact:true}).click();
+ await expect(filter).toHaveAccessibleName('筛选地点：巴黎');
+ await expect(feed.locator('.story-grid .story-tile')).toHaveCount(20);
+ await feed.getByRole('button',{name:'返回',exact:true}).click();
+ await expect(rows).toHaveCount(3);
  await search.fill('');
  await filter.click();
  await placePicker.getByRole('button',{name:'日本',exact:true}).click();
@@ -172,7 +208,74 @@ try {
  assert.deepEqual(await nav.boundingBox(),restingNav);
  console.log('PASS community navigation stays in place as the keyboard opens and closes');
 
- const owner=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ // The globe frame can preselect a country without opening its details.
+ const earth=page.locator('[data-tab="earth"]'),community=page.locator('[data-tab="community"]');
+ const emitGlobe=(event,data)=>page.frameLocator('.globe-frame').locator('body').evaluate(
+  (_,message)=>parent.postMessage(message,location.origin),{bridgeVersion:1,event,data});
+ await search.fill('巴黎');
+ await earth.click();
+ await emitGlobe('countryLocked',{place:france});
+ await community.click();
+ await expect(filter).toHaveAccessibleName('筛选地点：法国');
+ await expect(search).toHaveValue('');
+ await expect(cards.first().locator('.story-title')).toHaveText('法国手记0');
+ assert.deepEqual(placeRequests.slice(-2),[{countryId:france.id},{countryId:france.id,cursor:'country-next'}]);
+ await filter.click();
+ await placePicker.getByRole('button',{name:'全部地点',exact:true}).click();
+ await expect(filter).toHaveAccessibleName('筛选地点：全部地点');
+ await earth.click();
+ await emitGlobe('cameraChanged',{lat:36,lng:138,altitude:1.2});
+ await community.click();
+ await expect(filter).toHaveAccessibleName('筛选地点：全部地点');
+ await earth.click();
+ await emitGlobe('countryLocked',{geoName:france.name.en});
+ await emitGlobe('cameraChanged',{centerCountry:japan});
+ await community.click();
+ await expect(filter).toHaveAccessibleName('筛选地点：日本');
+ await expect(feed.getByText('这个地点还没有手记')).toBeVisible();
+ assert.deepEqual(placeRequests.at(-1),{countryId:japan.id});
+ await earth.click();
+ await emitGlobe('cameraChanged',{centerCountry:null});
+ await community.click();
+ await expect(filter).toHaveAccessibleName('筛选地点：全部地点');
+ await expect(cards.first().locator('.story-title')).toHaveText('手记0');
+ console.log('PASS globe country, drag destination, manual overrides and clearing');
+ await earth.click();
+ await emitGlobe('countryLocked',{place:france});
+ await emitGlobe('placeSelected',{place:paris,locateOnly:true});
+ await community.click();
+ await expect(filter).toHaveAccessibleName('筛选地点：巴黎');
+ await expect(cards.first().locator('.story-title')).toHaveText('巴黎手记0');
+ assert.deepEqual(placeRequests.at(-1),{cityId:paris.id});
+ await earth.click();
+ await emitGlobe('cameraChanged',{centerCountry:france,centerCity:lyons});
+ await community.click();
+ await expect(filter).toHaveAccessibleName('筛选地点：里昂');
+ await expect(cards.first().locator('.story-title')).toHaveText('里昂手记0');
+ assert.deepEqual(placeRequests.at(-1),{cityId:lyons.id});
+ await earth.click();
+ await emitGlobe('cameraChanged',{centerCountry:france});
+ await community.click();
+ await expect(filter).toHaveAccessibleName('筛选地点：法国');
+ await expect(cards.first().locator('.story-title')).toHaveText('法国手记0');
+ assert.deepEqual(placeRequests.slice(-2),[{countryId:france.id},{countryId:france.id,cursor:'country-next'}]);
+ console.log('PASS globe city takes priority until the camera leaves the city');
+
+
+ await search.fill('远足');
+ await search.press('Enter');
+ await expect(feed.getByRole('button',{name:'city-paris-new-0',exact:true})).toBeVisible();
+ await expect(feed.locator('.country-story-heading h2')).toHaveText(['巴黎','马赛','里昂']);
+ await expect(rows.last().locator('.story-title').first()).toHaveText('city-lyon-new-0');
+ assert(!placeRequests.some(params=>params.cursor==='country-third'),'do not scan the country archive');
+ await feed.getByRole('region',{name:'里昂',exact:true}).getByText('查看全部').click();
+ await expect(feed.locator('.story-grid .story-tile')).toHaveCount(20);
+ await scroll(null);
+ await expect(feed.locator('.story-grid .story-tile')).toHaveCount(40);
+ assert.deepEqual(placeRequests.at(-1),{q:'远足',cityId:lyons.id,cursor:'city-second'});
+ console.log('PASS older cities, hidden empty rows, ranked previews and city pagination');
+
+ const owner=await browser.newPage({locale:'zh-CN',viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  await owner.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}));
  const user={id:'journal-owner',name:'手记作者',avatar:'',bio:'喜欢旅行',tags:['摄影'],cityIds:[],verified:true,role:'user',accountType:'individual'};
  const city={id:'city-beijing',kind:'city',country:'China',name:{zh:'北京',en:'Beijing'}};

@@ -98,7 +98,8 @@ class MainActivity:ComponentActivity(){
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun YoTrip(vm:WorldModel=viewModel()) {
     val t=vm::t
-    val globePage=vm.tab==0 && vm.route in listOf("","city","country","people")
+    val needsBirthDate=vm.user?.optBoolean("birthDateRequired")==true
+    val globePage=!needsBirthDate && vm.tab==0 && vm.route in listOf("","city","country","people")
     val activity=LocalContext.current as? ComponentActivity
     val view=LocalView.current
     val density=LocalDensity.current
@@ -123,14 +124,14 @@ class MainActivity:ComponentActivity(){
         SideEffect { if(keyboardHeight==0) restingHeight=frameHeight }
         val frameResize=(restingHeight-frameHeight).coerceAtLeast(0)
         Scaffold(modifier=Modifier.starlight(),containerColor=Color.Transparent,bottomBar={
-            if(vm.route!="conversation" && vm.route!="public")NavigationBar(
+            if(!needsBirthDate && vm.route!="conversation" && vm.route!="public")NavigationBar(
                 modifier=Modifier.offset { IntOffset(0,frameResize) },
                 containerColor=if(globePage)Night else Paper,tonalElevation=0.dp
             ) {
                 listOf(0 to t("地球","Earth"),3 to t("社区","Community"),1 to t("聊天","Chat"),2 to t("我的","Profile")).forEach { (index,label) ->
                     NavigationBarItem(
                         selected=vm.tab==index,
-                        onClick={vm.notice="";vm.tab=index;vm.route="";if(index==1){vm.newConversation=false;if(vm.requireLogin())vm.run{vm.refreshConversations()}};if(index==2)vm.ownProfile()},
+                        onClick={vm.notice="";if(index==3)vm.enterCommunity();vm.tab=index;vm.route="";if(index==1){vm.newConversation=false;if(vm.requireLogin())vm.run{vm.refreshConversations()}};if(index==2)vm.ownProfile()},
                         icon={BadgedBox(badge={if(index==1 && vm.newConversation)Badge()}){PlanetIcon(index,vm.tab==index)}},
                         modifier=Modifier.semantics { contentDescription=label },
                         colors=NavigationBarItemDefaults.colors(indicatorColor=Color.Transparent)
@@ -147,7 +148,7 @@ class MainActivity:ComponentActivity(){
             Box(Modifier.fillMaxSize().padding(contentPadding)) {
                 // One persistent globe across destinations; hidden surfaces are paused, never rebuilt.
                 Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(globePage)1f else 0f}){Explore(vm)}
-                when(vm.route){
+                when(if(needsBirthDate)"auth" else vm.route){
                     "auth" -> Auth(vm)
                     "people" -> People(vm)
                     "public" -> PublicProfile(vm)
@@ -206,7 +207,7 @@ class MainActivity:ComponentActivity(){
     }
     if(vm.route=="city" && vm.city!=null)ModalBottomSheet(onDismissRequest={vm.route=""},modifier=Modifier.clip(RoundedCornerShape(topStart=OWVisual.radii_card.dp,topEnd=OWVisual.radii_card.dp)).starlight(),shape=RoundedCornerShape(topStart=OWVisual.radii_card.dp,topEnd=OWVisual.radii_card.dp),containerColor=Color.Transparent){
         Column(Modifier.fillMaxWidth().fillMaxHeight(.67f).verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){Text(vm.city!!.localized("name",vm.locale),style=MaterialTheme.typography.headlineLarge,modifier=Modifier.weight(1f));TextButton(onClick=vm::language){Text(if(vm.locale=="zh")"EN" else "中")}}
+            Row(verticalAlignment=Alignment.CenterVertically){Text(vm.city!!.localized("name",vm.locale),style=MaterialTheme.typography.headlineLarge,modifier=Modifier.weight(1f));LanguageMenu(vm)}
             Picture(vm.city!!.s("image"),220)
             Text(vm.city!!.localized("description",vm.locale))
             Action(t("寻觅当地人","Meet a local")){vm.startPeople()}
@@ -219,6 +220,19 @@ class MainActivity:ComponentActivity(){
 @Composable fun Status(value:String,error:Boolean=false,onDismiss:()->Unit){Surface(color=if(error)OWVisual.nope.copy(alpha=.16f) else OWVisual.like.copy(alpha=.16f)){Row(Modifier.fillMaxWidth().padding(start=14.dp),verticalAlignment=Alignment.CenterVertically){Text(value,Modifier.weight(1f),color=OWVisual.ink);IconButton(onClick=onDismiss){Icon(Icons.Outlined.Close,"Close",tint=OWVisual.ink)}}}}
 @Composable fun Action(text:String,enabled:Boolean=true,onClick:()->Unit){Button(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=OWVisual.spacing_touch.dp),shape=RoundedCornerShape(OWVisual.radii_control.dp)){Text(text,fontWeight=FontWeight.SemiBold)}}
 @Composable fun Field(value:String,label:String,secret:Boolean=false,onChange:(String)->Unit){OutlinedTextField(value,onChange,label={Text(label)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),visualTransformation=if(secret)androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)}
+@Composable private fun LanguageMenu(vm: WorldModel) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) { Text(vm.languages.getValue(vm.interfaceLocale)) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            vm.languages.forEach { (key, label) ->
+                DropdownMenuItem(text = { Text(if (key == vm.interfaceLocale) "✓ $label" else label) },
+                    onClick = { vm.setLanguage(key); expanded = false })
+            }
+        }
+    }
+}
+
 @Composable fun Header(vm:WorldModel,title:String,showBack:Boolean=true,location:String?=null,back:()->Unit={vm.back()}){
     Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
         if(showBack)IconButton(onClick=back){Icon(Icons.Outlined.ArrowBack,vm.t("返回","Back"))}
@@ -229,7 +243,7 @@ class MainActivity:ComponentActivity(){
                 Text(location,style=MaterialTheme.typography.bodySmall,color=MoonMuted)
             }
         }
-        TextButton(onClick=vm::language){Text(if(vm.locale=="zh")"EN" else "中")}
+        LanguageMenu(vm)
     }
 }
 @Composable fun Form(vm:WorldModel,title:String,showBack:Boolean=true,location:String?=null,content:@Composable ColumnScope.()->Unit){Column(Modifier.fillMaxSize().starlight()){Header(vm,title,showBack=showBack,location=location);Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp),content=content)}}
@@ -298,13 +312,19 @@ class MainActivity:ComponentActivity(){
                         post {
                             when(event.s("event")) {
                                 "rendererReady" -> {
-                                    command(json("bridgeVersion" to 1,"event" to "setMarkers","data" to json("places" to JSONArray(vm.places),"favoriteIds" to JSONArray(vm.favorites.toList()),"locale" to vm.locale)))
+                                    command(json("bridgeVersion" to 1,"event" to "setMarkers","data" to json("places" to JSONArray(vm.places),"favoriteIds" to JSONArray(vm.favorites.toList()),"locale" to vm.interfaceLocale)))
                                     vm.savedCamera?.let { command(json("bridgeVersion" to 1,"event" to "restoreCamera","data" to it)) }
                                     command(json("bridgeVersion" to 1,"event" to "setActive","data" to json("active" to (vm.tab==0 && vm.route in listOf("","city","country")))))
                                 }
-                                "cameraChanged" -> vm.savedCamera=event.o("data")
+                                "cameraChanged" -> {
+                                    val data=event.o("data")
+                                    vm.savedCamera=data
+                                    if(data.has("centerCountry"))vm.rememberGlobePlace(data.optJSONObject("centerCity") ?: data.o("centerCountry"))
+                                }
+                                "countryLocked" -> vm.rememberGlobePlace(event.o("data").o("place"))
                                 "placeSelected" -> {
                                     val data=event.o("data")
+                                    vm.rememberGlobePlace(data.o("place"))
                                     val id=data.s("placeId",data.s("id",data.o("place").s("id")))
                                     val place=vm.places.firstOrNull{it.s("id")==id}
                                     when {
@@ -322,7 +342,7 @@ class MainActivity:ComponentActivity(){
         }
     },modifier=Modifier.fillMaxSize())
     PauseWebViewWithActivity(web)
-    LaunchedEffect(vm.places,vm.favorites,vm.locale){command(json("bridgeVersion" to 1,"event" to "setMarkers","data" to json("places" to JSONArray(vm.places),"favoriteIds" to JSONArray(vm.favorites.toList()),"locale" to vm.locale)))}
+    LaunchedEffect(vm.places,vm.favorites,vm.interfaceLocale){command(json("bridgeVersion" to 1,"event" to "setMarkers","data" to json("places" to JSONArray(vm.places),"favoriteIds" to JSONArray(vm.favorites.toList()),"locale" to vm.interfaceLocale)))}
     LaunchedEffect(vm.globeCommand){vm.globeCommand?.let(::command)}
     LaunchedEffect(vm.tab,vm.route){command(json("bridgeVersion" to 1,"event" to "setActive","data" to json("active" to (vm.tab==0 && vm.route in listOf("","city","country")))))}
     DisposableEffect(Unit){onDispose{command(json("bridgeVersion" to 1,"event" to "setActive","data" to json("active" to false)));web?.removeJavascriptInterface("AndroidGlobe");web?.destroy()}}
@@ -409,8 +429,21 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     var password by remember{mutableStateOf("")}
     var name by remember{mutableStateOf("")}
     var code by remember{mutableStateOf("")}
+    var birthDate by remember(vm.user?.s("id")){mutableStateOf("")}
+    val adult=remember(birthDate){
+        runCatching{
+            val date=java.time.LocalDate.parse(birthDate)
+            val today=java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+            date.year>0 && birthDate.length==10 && java.time.Period.between(date,today).years>=18
+        }.getOrDefault(false)
+    }
     var mode by remember{mutableStateOf("login")}
-    Form(vm,vm.t("欢迎来到 YoTrip","Welcome to YoTrip")){
+    val required=vm.user?.optBoolean("birthDateRequired")==true
+    Form(vm,vm.t("欢迎来到 YoTrip","Welcome to YoTrip"),showBack=!required){
+        if(required||mode=="register"){
+            Field(birthDate,vm.t("出生日期","Date of birth")+" (YYYY-MM-DD)"){birthDate=it.take(10)}
+            Text(vm.t("须年满 18 周岁。出生日期不会公开，提交后无法自行修改。","You must be 18 or older. Your birth date stays private and cannot be edited."))
+        }
         if(vm.tab==2 && vm.user==null){
             Text(vm.t("示例主页","Example profiles"),style=MaterialTheme.typography.titleLarge)
             TextButton(onClick={vm.openProfile("city-local-5898aa39e52faaa6a240dca8a91f336e-1")}){Text(vm.t("巴黎 · 演示当地人","Paris · Demo local"))}
@@ -418,7 +451,13 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
             HorizontalDivider()
         }
         val existing=vm.user
-        if(existing!=null && !existing.optBoolean("verified")){
+        if(required){
+            Action(vm.t("确认并继续","Confirm and continue"),!vm.busy&&adult){vm.run{
+                vm.api.call("/me/birth-date","POST",json("birthDate" to birthDate))
+                vm.resumeAccount()
+            }}
+            TextButton(onClick=vm::logout){Text(vm.t("退出登录","Sign out"))}
+        }else if(existing!=null && !existing.optBoolean("verified")){
             Text(existing.s("email"))
             EmailCodeInput(vm,code,{code=it}){vm.api.call("/me/email/code","POST")}
             Action(vm.t("验证邮箱","Verify email"),!vm.busy&&code.length==6){vm.run{
@@ -429,14 +468,15 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
         }else{
             Field(email,"Email"){email=it;code=""}
             if(mode=="register")Field(name,vm.t("姓名","Name")){name=it}
-            if(mode!="login")EmailCodeInput(vm,code,{code=it},email.isNotBlank()){
-                vm.api.call(if(mode=="register")"/auth/register/code" else "/auth/forgot","POST",json("email" to email.trim()))
+            if(mode!="login")EmailCodeInput(vm,code,{code=it},email.isNotBlank()&&(mode!="register"||adult)){
+                if(mode=="register")vm.api.call("/auth/register/code","POST",json("email" to email.trim(),"birthDate" to birthDate))
+                else vm.api.call("/auth/forgot","POST",json("email" to email.trim()))
             }
             Field(password,if(mode=="reset")vm.t("新密码","New password") else vm.t("密码","Password"),true){password=it}
             val action=when(mode){"register"->vm.t("创建账号","Create account");"reset"->vm.t("更新密码","Update password");else->vm.t("登录","Sign in")}
-            Action(action,!vm.busy&&(mode=="login"||code.length==6)){vm.run{
+            Action(action,!vm.busy&&(mode!="register"||adult)&&(mode=="login"||code.length==6)){vm.run{
                 when(mode){
-                    "register"->vm.signedIn(vm.api.call("/auth/register","POST",json("email" to email.trim(),"password" to password,"name" to name,"code" to code)))
+                    "register"->vm.signedIn(vm.api.call("/auth/register","POST",json("email" to email.trim(),"password" to password,"name" to name,"code" to code,"birthDate" to birthDate)))
                     "reset"->{
                         vm.api.call("/auth/reset","POST",json("email" to email.trim(),"password" to password,"code" to code))
                         password="";code="";mode="login"
@@ -446,7 +486,7 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
                 }
             }}
             Row{
-                TextButton(onClick={mode=if(mode=="login")"register" else "login";code=""},enabled=!vm.busy){Text(vm.t("注册 / 登录","Register / Sign in"))}
+                TextButton(onClick={mode=if(mode=="login")"register" else "login";code="";birthDate=""},enabled=!vm.busy){Text(vm.t("注册 / 登录","Register / Sign in"))}
                 if(mode=="login")TextButton(onClick={mode="reset";code="";password=""},enabled=!vm.busy){Text(vm.t("忘记密码","Forgot password"))}
             }
         }
@@ -518,7 +558,9 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     var education by remember{mutableStateOf(currentProfileDetails(vm).s("educationLevel"))}
     var gender by remember { mutableStateOf(vm.user?.s("gender").orEmpty()) }
     var genderMenu by remember { mutableStateOf(false) }
+    val derivedAge=profileDetails.optInt("computedAge")
     val savedAge=profileDetails.optInt("age").takeIf{it>0}
+    var showAge by remember { mutableStateOf(savedAge!=null) }
     var age by remember { mutableStateOf(savedAge?.toString().orEmpty()) }
     val ageValue=age.toIntOrNull()
     val invalidAge=age.isNotEmpty()&&(ageValue==null||ageValue !in 1..120)
@@ -543,7 +585,10 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
                 }
             }
         }
-        if(profileDetails.has("age")) OutlinedTextField(
+        if(derivedAge>0)Row(verticalAlignment=Alignment.CenterVertically){
+            Text(vm.t("公开年龄","Show age on profile")+" · "+derivedAge,Modifier.weight(1f))
+            Switch(checked=showAge,onCheckedChange={showAge=it})
+        }else if(profileDetails.has("age")) OutlinedTextField(
             value=age,onValueChange={age=it},label={Text(vm.t("年龄","Age"))},
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),
             modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),singleLine=true,isError=invalidAge,
@@ -561,14 +606,15 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
                 val details = json("name" to name, "bio" to bio, "tags" to JSONArray(tags.split(',').map{it.trim()}.filter{it.isNotEmpty()}),
                     "school" to school.trim(), "educationLevel" to (education.ifBlank{null}?:JSONObject.NULL))
                 if (gender != vm.user?.s("gender").orEmpty()) details.put("gender", gender.ifBlank{null} ?: JSONObject.NULL)
-                if (profileDetails.has("age") && ageValue != savedAge) details.put("age", ageValue ?: JSONObject.NULL)
+                if(derivedAge>0)details.put("showAge",showAge)
+                else if (profileDetails.has("age") && ageValue != savedAge) details.put("age", ageValue ?: JSONObject.NULL)
                 if (vm.user?.canOfferServices() == true) details.put("quote", quote)
                 vm.user = vm.api.call("/me", "PATCH", details)
                 vm.profile = vm.api.call("/users/${vm.user!!.s("id")}")
                 vm.notice = vm.t("已保存", "Saved")
             }
         }
-        Action(vm.t("切换中英文","Switch language")){vm.language()}
+        LanguageMenu(vm)
         GlobeCredits(vm)
         AccountEmailSettings(vm)
         OutlinedButton(onClick=vm::logout,modifier=Modifier.fillMaxWidth()){Text(vm.t("退出登录","Sign out"))}
@@ -677,8 +723,16 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     var communityPosts by remember{mutableStateOf(listOf<JSONObject>())}
     var storyCity by remember{mutableStateOf("")}
     var pickingCity by remember{mutableStateOf(false)}
-    suspend fun refreshCommunity(){communityPosts=vm.api.call("/posts").a("items").objects()}
-    LaunchedEffect(global){if(global)vm.run{refreshCommunity()}}
+    val filter=if(global)vm.communityPlace else null
+    suspend fun refreshCommunity(){
+        val path=filter?.let {
+            val key=if(it.s("kind")=="city")"cityId" else "countryId"
+            "/posts?$key="+android.net.Uri.encode(it.s("id"))
+        } ?: "/posts"
+        val items=vm.api.call(path).a("items").objects()
+        if(vm.communityPlace==filter)communityPosts=items
+    }
+    LaunchedEffect(global,filter){if(global){communityPosts=emptyList();vm.run{refreshCommunity()}}}
     var title by remember{mutableStateOf("")}
     var body by remember{mutableStateOf("")}
     var images by remember{mutableStateOf(listOf<String>())}
@@ -687,8 +741,11 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
     var comment by remember{mutableStateOf("")}
     val photo=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->uri?.let{if(vm.requireLogin())vm.upload(it,"public"){file->images=images+file.s("url")}}}
     val cityId=if(global)storyCity else vm.city?.s("id").orEmpty()
-    val location=if(global)null else vm.city?.localized("name",vm.locale)
+    val location=if(global)filter?.localized("name",vm.locale) else vm.city?.localized("name",vm.locale)
     Form(vm,if(global)vm.t("社区","Community") else vm.t("城市手记","City stories"),showBack=!global,location=location){
+        if(global && filter!=null){
+            OutlinedButton(onClick={vm.communityPlace=null}){Text(vm.t("全部地点","All places"))}
+        }
         if(global)Box {
             OutlinedButton(onClick={pickingCity=true}){
                 Text(vm.places.firstOrNull{it.s("id")==storyCity}?.localized("name",vm.locale) ?: vm.t("选择城市","Choose a city"))

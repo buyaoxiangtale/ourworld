@@ -34,7 +34,7 @@ export function EmailCodeField({code,onChange,onSend,disabled=false}:{
      value={code} onChange={event=>onChange(event.target.value.replace(/\D/g,''))}/>
    </label>
    <Button type="button" kind="secondary" busy={busy} disabled={disabled||remaining>0} onClick={()=>void sendCode()}>
-    {remaining>0?t(`${remaining} 秒后重发`,`Resend in ${remaining}s`):t('发送验证码','Send code')}
+    {remaining>0?t('{0} 秒后重发','Resend in {0}s',remaining):t('发送验证码','Send code')}
    </Button>
   </div>
   {remaining>0&&<p className="muted">{t('请查收邮箱，验证码 10 分钟内有效。','Check your email. Codes are valid for 10 minutes.')}</p>}

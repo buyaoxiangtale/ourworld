@@ -44,6 +44,14 @@ test('each city has an attributed map boundary with a matching search extent', a
     const path = new URL(`public/city-boundaries/${slug}.geojson`, web);
     const {geometry, properties} = JSON.parse(await readFile(path, 'utf8'));
     assert(['Polygon', 'MultiPolygon'].includes(geometry.type) && geometry.coordinates.length, slug);
+    // Remote islands remain tappable but must not zoom the city centre out of view.
+    const parts = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+    const nearby = parts.filter(([ring]) => ring.some(([x, y]) => Math.abs(x - lng) < .45 && Math.abs(y - lat) < .45));
+    const points = (nearby.length ? nearby : parts).flatMap(([ring]) => ring);
+    const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+    const expected = [Math.min(lng, ...xs), Math.min(lat, ...ys), Math.max(lng, ...xs), Math.max(lat, ...ys)];
+    const camera = entry.camera ?? [entry.west, entry.south, entry.east, entry.north];
+    assert(expected.every((value, i) => Math.abs(value - camera[i]) <= .0001), slug);
     assert(properties.source && properties.license && properties.sourceUrl && properties.licenseUrl, slug);
   }
 });

@@ -130,7 +130,6 @@ body:has(.app-shell) .profile-credits-dialog>.modal-header{
 body:has(.app-shell) .profile-latest-story-publish.button{flex:none;min-height:44px;padding:6px 12px;gap:6px;font-size:13px;white-space:nowrap}
 body:has(.app-shell) .profile-latest-story-browse.button{flex:none;min-height:44px;padding:4px 0 4px 6px;gap:5px;font-size:13px;white-space:nowrap}
 .settings-language{display:grid;gap:8px;font-size:14px}
-.settings-language>select{width:100%;min-height:44px}
 .settings-language-options{
  display:grid;
  grid-template-columns:repeat(2,minmax(0,1fr));

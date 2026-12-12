@@ -17,10 +17,22 @@ let coral = OWVisual.accent
 extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrences(of: "#", with: ""), radix: 16) ?? 0x193936; self.init(red: Double((value >> 16) & 255) / 255, green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255) } }
 
 @MainActor func ourFont(_ size: CGFloat, display: Bool = false) -> Font {
-    let chinese = (UserDefaults.standard.string(forKey: "locale") ?? "zh") == "zh"
+    let chinese = WorldStore.interfaceLocale.hasPrefix("zh")
     let family = chinese ? "Noto" : "Manrope"
     if let match = UIFont.familyNames.first(where: { $0.localizedCaseInsensitiveContains(family) }), let name = UIFont.fontNames(forFamilyName: match).first { return .custom(name, size: size, relativeTo: display ? .title : .body) }
     return .system(size: size, design: .default)
+}
+@MainActor private struct InterfaceLanguageMenu: View {
+    @EnvironmentObject var store: WorldStore
+    var body: some View {
+        Menu(WorldStore.names[store.language] ?? "English") {
+            Picker(store.t("界面语言", "Interface language"), selection: Binding(get: { store.language }, set: store.setLanguage)) {
+                ForEach(WorldStore.languages, id: \.self) { code in
+                    Text(WorldStore.names[code] ?? code).tag(code)
+                }
+            }
+        }
+    }
 }
 @main @MainActor struct YoTripApp: App {
 #if YOTRIP_NATIVE_UI
@@ -35,13 +47,14 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
 @MainActor struct WorldRoot: View {
     @EnvironmentObject var s: WorldStore
     @State private var keyboardVisible = false
-    private var globePage: Bool { s.tab == 0 && ["", "city", "country", "people"].contains(s.route) }
-    private var showsNavigation: Bool { s.route != "conversation" && s.route != "public" }
+    private var needsBirthDate: Bool { s.user?.flag("birthDateRequired") == true }
+    private var globePage: Bool { !needsBirthDate && s.tab == 0 && ["", "city", "country", "people"].contains(s.route) }
+    private var showsNavigation: Bool { !needsBirthDate && s.route != "conversation" && s.route != "public" }
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 ExploreView().opacity(globePage ? 1 : 0).allowsHitTesting(globePage && s.route != "people")
-                Group { switch s.route {
+                Group { switch (needsBirthDate ? "auth" : s.route) {
                     case "auth": AuthView()
                     case "people": PeopleView()
                     case "public": PublicProfileView()
@@ -83,6 +96,7 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
     }
     private func nav(_ index: Int, _ label: String) -> some View {
         Button {
+            if index == 3 { s.enterCommunity() }
             s.notice = ""; s.tab = index; s.route = ""
             if index == 1 { s.newConversation = false; if s.requireLogin() { s.run { try await s.refreshConversations() } } }
             if index == 2 { s.ownProfile() }
@@ -121,7 +135,7 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
                     }
                 }
                 Spacer()
-                Button(s.locale == "zh" ? "EN" : "中", action: s.language)
+                InterfaceLanguageMenu()
             }.padding()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) { content }
@@ -229,8 +243,17 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
         init(_ store: WorldStore) { self.store = store }
         func send(_ value: JSON) { guard let data = try? JSONSerialization.data(withJSONObject: value), let text = String(data: data, encoding: .utf8), text != lastCommand else { return }; lastCommand = text; web?.evaluateJavaScript("window.YoTripGlobe&&window.YoTripGlobe.receive(\(text));") }
         func activity() { let active = inForeground && store.tab == 0 && ["", "city", "country"].contains(store.route); if lastActive != active { lastActive = active; send(["bridgeVersion": 1, "event": "setActive", "data": ["active": active]]) } }
-        func markers() { let value: JSON = ["bridgeVersion": 1, "event": "setMarkers", "data": ["places": store.places, "favoriteIds": Array(store.favorites), "locale": store.locale]]; guard let raw = try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys), let text = String(data: raw, encoding: .utf8), text != lastMarkers else { return }; lastMarkers = text; send(value) }
-        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) { guard message.frameInfo.isMainFrame else { return }; let event: JSON; if let value = message.body as? JSON { event = value } else if let text = message.body as? String, let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? JSON { event = value } else { return }; guard event.int("bridgeVersion") == 1 else { return }; if event.str("event") == "rendererReady" { lastMarkers = ""; lastCommand = ""; lastActive = nil; markers(); activity(); if let camera = store.savedCamera { send(["bridgeVersion": 1, "event": "restoreCamera", "data": camera]) } }; if event.str("event") == "cameraChanged" { store.savedCamera = event.obj("data") }; if event.str("event") == "placeSelected" { let value = event.obj("data"); let id = value.str("placeId", value.str("id", value.obj("place").str("id"))); if let place = store.places.first(where: { $0.str("id") == id }) { store.select(place) } else if !value.obj("place").str("id").isEmpty { store.select(value.obj("place")) } else if !value.str("geoName").isEmpty { store.showUnlistedCountry(value) } } }
+        func markers() { let value: JSON = ["bridgeVersion": 1, "event": "setMarkers", "data": ["places": store.places, "favoriteIds": Array(store.favorites), "locale": store.language]]; guard let raw = try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys), let text = String(data: raw, encoding: .utf8), text != lastMarkers else { return }; lastMarkers = text; send(value) }
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) { guard message.frameInfo.isMainFrame else { return }; let event: JSON; if let value = message.body as? JSON { event = value } else if let text = message.body as? String, let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? JSON { event = value } else { return }; guard event.int("bridgeVersion") == 1 else { return }; if event.str("event") == "rendererReady" { lastMarkers = ""; lastCommand = ""; lastActive = nil; markers(); activity(); if let camera = store.savedCamera { send(["bridgeVersion": 1, "event": "restoreCamera", "data": camera]) } }
+            let value = event.obj("data")
+            if event.str("event") == "cameraChanged" {
+                store.savedCamera = value
+                if value["centerCountry"] != nil { store.rememberGlobePlace(value["centerCity"] as? JSON ?? value.obj("centerCountry")) }
+            }
+            if ["countryLocked", "placeSelected"].contains(event.str("event")) {
+                store.rememberGlobePlace(value.obj("place"))
+            }
+            if event.str("event") == "placeSelected" { let id = value.str("placeId", value.str("id", value.obj("place").str("id"))); if let place = store.places.first(where: { $0.str("id") == id }) { store.select(place) } else if !value.obj("place").str("id").isEmpty { store.select(value.obj("place")) } else if !value.str("geoName").isEmpty { store.showUnlistedCountry(value) } } }
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) { let url = navigationAction.request.url; decisionHandler(url?.isFileURL == true || url?.absoluteString == "about:blank" ? .allow : .cancel) }
     }
 }
@@ -272,7 +295,7 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
     }
 }
 
-@MainActor struct CityView: View { @EnvironmentObject var s: WorldStore; @Environment(\.dismiss) var dismiss; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 20) { if let city = s.city { HStack { Text(city.localized("name", s.locale)).font(ourFont(32, display: true)); Spacer(); Button(s.locale == "zh" ? "EN" : "中", action: s.language) }; Photo(url: city.str("image"), height: 220); Text(city.localized("description", s.locale)); Action(s.t("寻觅当地人", "Meet a local")) { dismiss(); s.startPeople() }; Action(s.favorites.contains(city.str("id")) ? s.t("取消收藏", "Remove saved city") : s.t("收藏城市", "Save city"), action: s.favorite); Button(s.t("城市手记", "City stories")) { dismiss(); s.loadPosts() } } }.padding(24) }.starlight() } }
+@MainActor struct CityView: View { @EnvironmentObject var s: WorldStore; @Environment(\.dismiss) var dismiss; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 20) { if let city = s.city { HStack { Text(city.localized("name", s.locale)).font(ourFont(32, display: true)); Spacer(); InterfaceLanguageMenu() }; Photo(url: city.str("image"), height: 220); Text(city.localized("description", s.locale)); Action(s.t("寻觅当地人", "Meet a local")) { dismiss(); s.startPeople() }; Action(s.favorites.contains(city.str("id")) ? s.t("取消收藏", "Remove saved city") : s.t("收藏城市", "Save city"), action: s.favorite); Button(s.t("城市手记", "City stories")) { dismiss(); s.loadPosts() } } }.padding(24) }.starlight() } }
 
 @MainActor struct PeopleView: View { var body: some View { TravelPeopleView() } }
 @MainActor struct MultiCityView: View {
@@ -332,16 +355,43 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
     @State private var name = ""
     @State private var code = ""
     @State private var mode = "login"
+    @State private var birthDate = ""
+    private var adult: Bool {
+        guard birthDate.count == 10 else { return false }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: birthDate), formatter.string(from: date) == birthDate else { return false }
+        let today = formatter.string(from: Date())
+        let years = (Int(today.prefix(4)) ?? 0) - (Int(birthDate.prefix(4)) ?? 0)
+        return years > 18 || (years == 18 && today.suffix(5) >= birthDate.suffix(5))
+    }
 
     var body: some View {
-        Page(s.t("欢迎来到 YoTrip", "Welcome to YoTrip")) {
+        let required = s.user?.flag("birthDateRequired") == true
+        Page(s.t("欢迎来到 YoTrip", "Welcome to YoTrip"), showBack: !required) {
+            if required || mode == "register" {
+                TextField(s.t("出生日期", "Date of birth") + " (YYYY-MM-DD)", text: $birthDate)
+                    .keyboardType(.numbersAndPunctuation).textFieldStyle(.roundedBorder)
+                Text(s.t("须年满 18 周岁。出生日期不会公开，提交后无法自行修改。", "You must be 18 or older. Your birth date stays private and cannot be edited."))
+            }
             if s.tab == 2 && s.user == nil {
                 Text(s.t("示例主页", "Example profiles")).font(ourFont(24, display: true))
                 Button(s.t("巴黎 · 演示当地人", "Paris · Demo local")) { s.openProfile("city-local-5898aa39e52faaa6a240dca8a91f336e-1") }
                 Button(s.t("东京 · 演示当地人", "Tokyo · Demo local")) { s.openProfile("city-local-cd934bdcf89a16b472f18f6bdd65af79-1") }
                 Divider()
             }
-            if let user = s.user, !user.flag("verified") {
+            if required {
+                Action(s.t("确认并继续", "Confirm and continue"), disabled: s.busy || !adult) {
+                    s.run {
+                        _ = try await s.api.call("/me/birth-date", method: "POST", body: ["birthDate": birthDate])
+                        try await s.resumeAccount()
+                    }
+                }
+                Button(s.t("退出登录", "Sign out"), action: s.logout)
+            } else if let user = s.user, !user.flag("verified") {
                 Text(user.str("email"))
                 EmailCodeInput(code: $code) { _ = try await s.api.call("/me/email/code", method: "POST") }
                 Action(s.t("验证邮箱", "Verify email"), disabled: s.busy || code.count != 6) {
@@ -356,19 +406,19 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
                     .textFieldStyle(.roundedBorder).onChange(of: email) { _ in code = "" }
                 if mode == "register" { Input(label: s.t("姓名", "Name"), value: $name) }
                 if mode != "login" {
-                    EmailCodeInput(code: $code, canSend: !email.isEmpty) {
+                    EmailCodeInput(code: $code, canSend: !email.isEmpty && (mode != "register" || adult)) {
                         _ = try await s.api.call(mode == "register" ? "/auth/register/code" : "/auth/forgot",
-                            method: "POST", body: ["email": email])
+                            method: "POST", body: mode == "register" ? ["email": email, "birthDate": birthDate] : ["email": email])
                     }
                 }
                 SecureField(mode == "reset" ? s.t("新密码", "New password") : s.t("密码", "Password"), text: $password)
                     .textFieldStyle(.roundedBorder)
                 Action(mode == "register" ? s.t("创建账号", "Create account") : mode == "reset" ? s.t("更新密码", "Update password") : s.t("登录", "Sign in"),
-                       disabled: s.busy || (mode != "login" && code.count != 6)) {
+                       disabled: s.busy || (mode == "register" && !adult) || (mode != "login" && code.count != 6)) {
                     s.run {
                         if mode == "register" {
                             try await s.signedIn(s.api.call("/auth/register", method: "POST",
-                                body: ["email": email, "password": password, "name": name, "code": code]))
+                                body: ["email": email, "password": password, "name": name, "code": code, "birthDate": birthDate]))
                         } else if mode == "reset" {
                             _ = try await s.api.call("/auth/reset", method: "POST", body: ["email": email, "password": password, "code": code])
                             password = ""; code = ""; mode = "login"
@@ -380,7 +430,7 @@ func layoutRows(_ blocks: [JSON]) -> [[JSON]] { var rows: [[JSON]] = []; var hal
                     }
                 }
                 HStack {
-                    Button(s.t("注册 / 登录", "Register / Sign in")) { mode = mode == "login" ? "register" : "login"; code = "" }
+                    Button(s.t("注册 / 登录", "Register / Sign in")) { mode = mode == "login" ? "register" : "login"; code = ""; birthDate = "" }
                     Spacer()
                     if mode == "login" {
                         Button(s.t("忘记密码", "Forgot password")) { mode = "reset"; code = ""; password = "" }
@@ -485,6 +535,7 @@ private enum AccountEmailAction: String, Identifiable {
     @State private var emailAction: AccountEmailAction?
     @State private var initialized = false
     @State private var gender = ""
+    @State private var showAge = false
     @State private var age = ""
     @State private var quote = ""
     @State private var languages = ""
@@ -506,7 +557,9 @@ private enum AccountEmailAction: String, Identifiable {
                 Text(s.t("暂不填写", "Prefer not to say")).tag("")
                 ForEach(profileGenders, id: \.self) { value in Text(profileGenderLabel(value, s.locale)).tag(value) }
             }
-            if details["age"] != nil {
+            if details.has("computedAge") {
+                Toggle(s.t("公开年龄", "Show age on profile") + " · " + String(details.int("computedAge")), isOn: $showAge)
+            } else if details["age"] != nil {
                 TextField(s.t("年龄", "Age"), text: $age).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
                 Text(invalidAge ? s.t("请输入 1 到 120 的整数。", "Enter a whole number from 1 to 120.") : s.t("选填，填写后会在个人主页展示。", "Optional. Shown on your profile when provided."))
                     .font(ourFont(12)).foregroundStyle(invalidAge ? OWVisual.nope : OWVisual.inkMuted)
@@ -530,7 +583,8 @@ private enum AccountEmailAction: String, Identifiable {
                 if gender != (s.user?.str("gender") ?? "") {
                     if gender.isEmpty { payload["gender"] = NSNull() } else { payload["gender"] = gender }
                 }
-                if details["age"] != nil, ageValue != savedAge {
+                if details.has("computedAge") { payload["showAge"] = showAge }
+                else if details["age"] != nil, ageValue != savedAge {
                     if let ageValue { payload["age"] = ageValue } else { payload["age"] = NSNull() }
                 }
                 payload["school"] = school.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -545,7 +599,7 @@ private enum AccountEmailAction: String, Identifiable {
                     s.notice = s.t("已保存", "Saved")
                 }
             }
-            Action(s.t("切换中英文", "Switch language"), action: s.language)
+            InterfaceLanguageMenu()
             GlobeCreditsView()
             if let user = s.user, !user.str("email").isEmpty {
                 if user.flag("emailVerified") { Text(s.t("邮箱已验证", "Email verified")) }
@@ -560,6 +614,7 @@ private enum AccountEmailAction: String, Identifiable {
             guard !initialized else { return }; initialized = true
             name = s.user?.str("name") ?? ""; bio = s.user?.str("bio") ?? ""
             gender = s.user?.str("gender") ?? ""
+            showAge = savedAge != nil
             age = savedAge.map { String($0) } ?? ""
             tags = s.user?.strings("tags").joined(separator: ",") ?? ""
             school = currentProfileDetails(s).str("school"); educationLevel = currentProfileDetails(s).str("educationLevel")
@@ -749,7 +804,11 @@ private enum AccountEmailAction: String, Identifiable {
     @State private var comment = ""
     var body: some View {
         Page(cityScoped ? s.t("城市手记", "City stories") : s.t("社区", "Community"),
-             showBack: cityScoped, location: cityScoped ? s.city?.localized("name", s.locale) : nil) {
+             showBack: cityScoped, location: cityScoped ? s.city?.localized("name", s.locale) :
+                s.communityPlace?.localized("name", s.locale)) {
+            if !cityScoped && s.communityPlace != nil {
+                Button(s.t("全部地点", "All places")) { s.communityPlace = nil }
+            }
             if !cityScoped {
                 Picker(s.t("城市", "City"), selection: $cityId) {
                     Text(s.t("选择城市", "Choose a city")).tag("")
@@ -783,7 +842,12 @@ private enum AccountEmailAction: String, Identifiable {
                     }
                 }
             }
-        }.task { if !cityScoped { s.run { try await refresh() } } }.onChange(of: photo) { value in
+        }.task(id: s.communityPlace?.str("id")) {
+            if !cityScoped {
+                communityPosts = []
+                s.run { try await refresh() }
+            }
+        }.onChange(of: photo) { value in
             guard let value, s.requireLogin() else { return }
             s.run {
                 if let raw = try await value.loadTransferable(type: Data.self), let image = UIImage(data: raw), let data = image.jpegData(compressionQuality: 0.85) {
@@ -812,7 +876,13 @@ private enum AccountEmailAction: String, Identifiable {
         if cityScoped {
             s.posts = try await s.api.call("/posts?cityId=\(s.city?.str("id") ?? "")").rows()
         } else {
-            communityPosts = try await s.api.call("/posts").rows()
+            let filter = s.communityPlace
+            let key = filter?.str("kind") == "city" ? "cityId" : "countryId"
+            let id = filter?.str("id")
+            let encoded = id?.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            let path = encoded.isEmpty ? "/posts" : "/posts?\(key)=\(encoded)"
+            let items = try await s.api.call(path).rows()
+            if id == s.communityPlace?.str("id") { communityPosts = items }
         }
     }
 }

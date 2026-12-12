@@ -1,0 +1,4 @@
+<resources>
+    <string name="web_unavailable">Verbindung zu YoTrip fehlgeschlagen.</string>
+    <string name="web_retry">Erneut versuchen</string>
+</resources>

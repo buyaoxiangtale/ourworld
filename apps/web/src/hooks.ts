@@ -35,6 +35,16 @@ export function errorMessage(e:unknown){
   if(!(e instanceof ApiError))return message;
   if(locale==='zh'&&Object.hasOwn(labels,code))return labels[code];
   switch(code){
+   case 'AGE_RESTRICTED':return t('须年满 18 周岁才能使用此账号。','You must be at least 18 to use this account.');
+   case 'INVALID_BIRTH_DATE':return t('请输入有效的出生日期。','Enter a valid date of birth.');
+   case 'BIRTH_DATE_REQUIRED':return t('请先确认出生日期。','Confirm your date of birth first.');
+   case 'BIRTH_DATE_SET':return t('出生日期已填写，请刷新页面。','Birth date already saved. Refresh the page.');
+   case 'REVIEW_PENDING':return t('内容暂未发布。请在设置的「安全与申诉」查看审核进度，通过后重新提交。','Held for review. Check Safety and appeals in Settings before resubmitting.');
+   case 'REVIEW_REJECTED':return t('内容未通过，请在设置的「安全与申诉」查看原因。','Rejected. See Safety and appeals in Settings.');
+   case 'INVALID_UPLOAD':return t('请使用本人上传到 YoTrip 的图片。','Use your own YoTrip uploads.');
+   case 'CHANGE_NAME':return t('请更换昵称。','Choose another display name.');
+   case 'INDEPENDENT_REVIEW':return t('请由另一位管理员复核。','A different moderator must review this case.');
+
    case 'INVALID_EMAIL_CODE':return t('验证码错误、已过期或已使用。请检查或重新获取。','The code is incorrect, expired or used. Check it or request another.');
    case 'EMAIL_EXISTS':return t('该邮箱已注册。','This email is already registered.');
    case 'EMAIL_NOT_VERIFIED':return t('请先验证邮箱。','Verify your email first.');

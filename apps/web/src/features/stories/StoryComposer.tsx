@@ -1,3 +1,4 @@
+import {placeText} from '@yotrip/contracts';
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowRight,Check,ChevronRight,ImagePlus,MapPin,PenLine,X} from 'lucide-react';
@@ -72,7 +73,7 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
  const savedCity=useLoad(async()=>post?.cityId?api<Place>(`/places/${encodeURIComponent(post.cityId)}`):undefined,[post?.cityId]);
  const currentCity=pickedCity??fixedCity??savedCity.data;
  const cityId=currentCity?.id??'';
- const cityValue=currentCity?.name[locale]??(post&&savedCity.loading?t('正在加载城市…','Loading city…'):t('选择城市','Choose city'));
+ const cityValue=placeText(currentCity?.name,locale)??(post&&savedCity.loading?t('正在加载城市…','Loading city…'):t('选择城市','Choose city'));
  const [title,setTitle]=useState(post?.title??''),[body,setBody]=useState(post?.body??'');
  const [images,setImages]=useState<string[]>(post?.images??[]);
  const [video,setVideo]=useState(post?.video);
@@ -93,9 +94,11 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
  };
  const fileInput=useRef<HTMLInputElement>(null);
  const videoInput=useRef<HTMLInputElement>(null),videoPreview=useRef<string|null>(null);
+ const localPhotos=useRef(new Map<string,string>());
  const uploadBatch=useRef<AbortController|null>(null);
  useEffect(()=>()=>{
   uploadBatch.current?.abort();
+  localPhotos.current.forEach(src=>URL.revokeObjectURL(src));
   if(videoPreview.current)URL.revokeObjectURL(videoPreview.current);
  },[]);
  const photoStrip=useRef<HTMLDivElement>(null);
@@ -136,7 +139,11 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
    const failures:string[]=[];
    for(const file of files){
     if(batch.signal.aborted)return;
-    try{const {url}=await upload(file,'public',batch.signal);if(!batch.signal.aborted)setImages(current=>[...current,url]);}
+    try{const {url,reviewPending}=await upload(file,'public',batch.signal);
+     if(!batch.signal.aborted){
+      if(reviewPending)localPhotos.current.set(url,URL.createObjectURL(file));
+      setImages(current=>[...current,url]);
+     }}
     catch(cause){failures.push(`${file.name} · ${errorMessage(cause)}`);}
    }
    if(!batch.signal.aborted)setError(failures.join('\n'));
@@ -149,7 +156,7 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
   if(file.type!=='video/mp4'&&!file.name.toLowerCase().endsWith('.mp4')){
    setError(t('请选择 MP4 视频。','Choose an MP4 video.'));return;
   }
-  if(!file.size||file.size>videoLimit){setError(t(`视频大小须在 ${videoLimitLabel} 以内。`,`Choose a video up to ${videoLimitLabel}.`));return;}
+  if(!file.size||file.size>videoLimit){setError(t('视频大小须在 {0} 以内。','Choose a video up to {0}.',videoLimitLabel));return;}
   const source=file.type==='video/mp4'?file:new File([file],file.name,{type:'video/mp4'});
   const batch=new AbortController();
   uploadBatch.current=batch;
@@ -186,7 +193,7 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
   {emptyMedia?<div className="story-attachment-choices">
    <button type="button" className="story-media-choice story-add-photo" disabled={busy||uploading} onClick={choosePhotos}>
     <MediaArtwork kind="photos"/>
-    <span>{photoAction}<small>{t(`最多 ${photoLimit} 张`,`Up to ${photoLimit} photos`)}</small></span>
+    <span>{photoAction}<small>{t('最多 {0} 张','Up to {0} photos',photoLimit)}</small></span>
    </button>
    {!!videoLimit&&<button type="button" className="story-media-choice story-add-video" disabled={busy||uploading}
     onClick={()=>{finishTyping();videoInput.current?.click();}}>
@@ -201,15 +208,17 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
    <div className="story-editor-photo-heading"><span>{t('手记照片','Story photos')}</span><span>{images.length} / {photoLimit}</span></div>
    <div className="story-photo-strip" ref={photoStrip}>
     {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-thumb">
-     <Cover src={src} alt={t(`照片 ${index+1}`,`Photo ${index+1}`)}/>
-     <button className="story-remove-photo" type="button" disabled={busy||uploading} aria-label={t(`移除照片 ${index+1}`,`Remove photo ${index+1}`)} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}><X size={15}/></button>
-     {index===0?<span className="story-cover-label">{t('封面','Cover')}</span>:<button type="button" className="story-set-cover" disabled={busy||uploading} aria-label={t(`将照片 ${index+1} 设为封面`,`Use photo ${index+1} as cover`)} onClick={()=>setImages(current=>[current[index],...current.filter((_,i)=>i!==index)])}>{t('设为封面','Set cover')}</button>}
+     <Cover src={localPhotos.current.get(src)??src} alt={t('照片 {0}','Photo {0}',index+1)}/>
+     <button className="story-remove-photo" type="button" disabled={busy||uploading} aria-label={t('移除照片 {0}','Remove photo {0}',index+1)} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}><X size={15}/></button>
+     {index===0?<span className="story-cover-label">{t('封面','Cover')}</span>:<button type="button" className="story-set-cover" disabled={busy||uploading} aria-label={t('将照片 {0} 设为封面','Use photo {0} as cover',index+1)} onClick={()=>setImages(current=>[current[index],...current.filter((_,i)=>i!==index)])}>{t('设为封面','Set cover')}</button>}
     </div>)}
     {images.length<photoLimit&&<button type="button" className="story-add-photo" disabled={busy||uploading} onClick={choosePhotos}>
      <ImagePlus size={19} aria-hidden="true"/>{photoAction}
     </button>}
    </div>
   </>}
+   {(images.some(src=>localPhotos.current.has(src))||video&&'reviewPending' in video&&video.reviewPending===true)&&
+    <small>{t('媒体通过审核后，其他人才能看到这篇手记。','Others can see this story after its media is approved.')}</small>}
    <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy||uploading||!!video||images.length>=photoLimit} onChange={addPhotos}/>
    {!!videoLimit&&<input ref={videoInput} type="file" accept="video/mp4,.mp4" hidden disabled={busy||uploading||!!video||images.length>0} onChange={addVideo}/>}
  </section>;

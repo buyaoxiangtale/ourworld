@@ -1,3 +1,5 @@
+import {audit} from './audit.js';
+import {regionalVisibility} from './moderation.js';
 import sharp from 'sharp';
 import {noBlock} from './activity.js';
 import { Redis } from 'ioredis';
@@ -7,7 +9,7 @@ import { S3Client, HeadBucketCommand, CreateBucketCommand, PutObjectCommand, Get
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { config, publicMediaUrl, requireSecret } from './config.js';
 import { assert } from './security.js';
-import { one, query, type Row } from './db.js';
+import { one, pool, transaction, type Row } from './db.js';
 import {makeImagePreview, imagePreviewSize, type ImagePreviewSize} from './image-previews.js';
 import {isMp4Video,videoBytes} from './story-video.js';
 
@@ -44,7 +46,7 @@ export function validMediaSignature(id:string,expires:unknown,sig:unknown):boole
  const expected=Buffer.from(createHmac('sha256',requireSecret()).update(`${id}:${expires}`).digest('base64url'));
  const actual=Buffer.from(sig);return actual.length===expected.length&&timingSafeEqual(actual,expected);
 }
-export async function uploadFile(actor:Row,bytes:Buffer,mime:string,purpose:string):Promise<{id:string;url:string}> {
+export async function uploadFile(actor:Row,bytes:Buffer,mime:string,purpose:string):Promise<{id:string;url:string;reviewPending?:boolean}> {
  assert(['public','chat','credential','story-video'].includes(purpose),400,'INVALID_PURPOSE','Invalid upload purpose');
  assert(bytes.length>0&&bytes.length<=UPLOAD_MAX_BYTES,400,'INVALID_FILE','File must be between 1 byte and 10 MB');
  if(purpose==='story-video'){
@@ -66,15 +68,27 @@ export async function uploadFile(actor:Row,bytes:Buffer,mime:string,purpose:stri
  }
  const id=randomUUID(),key=`${purpose}/${actor.id}/${id}`;
  await s3.send(new PutObjectCommand({Bucket:config.s3Bucket,Key:key,Body:bytes,ContentType:mime}));
- await query('INSERT INTO files(id,user_id,storage_key,mime,size,purpose) VALUES($1,$2,$3,$4,$5,$6)',[id,actor.id,key,mime,bytes.length,purpose]);
- return {id,url:mediaUrl(id,purpose)};
+ const reviewPending=purpose!=='chat';
+ await transaction(async c=>{
+  await c.query('INSERT INTO files(id,user_id,storage_key,mime,size,purpose) VALUES($1,$2,$3,$4,$5,$6)',[id,actor.id,key,mime,bytes.length,purpose]);
+  if(reviewPending)await c.query(`INSERT INTO moderation_cases(owner_id,kind,target_id,category,evidence)
+   VALUES($1,'media',$2,$3,$4)`,[actor.id,id,purpose,JSON.stringify({mime,size:bytes.length})]);
+ });
+ return {id,url:mediaUrl(id,purpose),...(reviewPending&&{reviewPending})};
 }
 type MediaResponse={body:any;mime:string;private:boolean;preview?:boolean;video?:{status:200|206|416;length:number;range?:string}};
 export async function readMedia(id:string,actor:Row|undefined,q:Record<string,unknown>,range?:string):Promise<MediaResponse> {
  const file=await one(`SELECT f.* FROM files f JOIN users u ON u.id=f.user_id
-  WHERE f.id=$1 AND (f.purpose<>'public' OR u.email<>('retired:' || u.id))
+  WHERE f.id=$1 AND (f.purpose NOT IN ('public','story-video') OR (u.active AND NOT EXISTS (
+   SELECT 1 FROM posts p WHERE p.user_id=f.user_id AND (p.hidden OR NOT (${regionalVisibility()}) OR
+     (p.deleted_at IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM posts live WHERE live.user_id=f.user_id AND live.deleted_at IS NULL
+        AND cardinality(live.upload_ids)>0 AND live.upload_ids @> ARRAY[f.id])))
+    AND cardinality(p.upload_ids)>0 AND p.upload_ids @> ARRAY[f.id]
+  )))
+  AND NOT EXISTS(SELECT 1 FROM moderation_cases mc WHERE mc.kind='media' AND mc.target_id=f.id AND mc.status<>'approved')
   AND (f.purpose<>'story-video' OR (u.active AND EXISTS (
-   SELECT 1 FROM posts p WHERE p.video_file_id=f.id AND NOT p.hidden AND p.deleted_at IS NULL
+   SELECT 1 FROM posts p WHERE p.video_file_id=f.id AND NOT p.hidden AND ${regionalVisibility()} AND p.deleted_at IS NULL
   )))`,[id]);assert(file,404,'NOT_FOUND','File not found');
  if(file.purpose==='story-video'){
   const bytes=videoBytes(range,file.size);
@@ -94,6 +108,14 @@ export async function readMedia(id:string,actor:Row|undefined,q:Record<string,un
  const privileged=actor&&(actor.id===file.user_id||(actor.role==='admin'&&file.purpose==='verification'));
  assert(file.purpose==='public'||privileged||(file.purpose==='chat'&&validMediaSignature(id,q.expires,q.sig)),403,'FORBIDDEN','Private file access denied');
  return streamMedia(file,file.purpose!=='public',imagePreviewSize(q.preview));
+}
+export async function reviewFile(id:string,actor:Row){
+ const file=await one(`SELECT f.* FROM moderation_cases mc JOIN files f ON f.id=mc.target_id AND f.user_id=mc.owner_id
+  WHERE mc.id=$1 AND mc.kind='media' AND mc.status IN ('pending','appealed')
+  AND mc.owner_id<>$2 AND mc.reviewer_id IS DISTINCT FROM $2 AND f.purpose IN ('public','credential','story-video')`,[id,actor.id]);
+ assert(file,404,'NOT_FOUND','Review media unavailable');
+ await audit(pool,actor,'safety.view',id,'Review media accessed');
+ return streamMedia(file,true);
 }
 export async function readReportedMedia(reportId:string){
  const file=await one(`SELECT f.* FROM reports r JOIN messages m ON r.target_type='message' AND r.target_id=m.id

@@ -1,3 +1,4 @@
+import {placeSearchQuery,placeText} from '@yotrip/contracts';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowRight,Search,X} from 'lucide-react';
@@ -22,6 +23,7 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
  const {locale,t}=useApp();
  const viewportLayer=useRef<HTMLDivElement>(null);
  const results=useRef<HTMLDivElement>(null);
+ const input=useRef<HTMLInputElement>(null);
  const exiting=useSlideExiting();
  const [desktop,setDesktop]=useState(()=>matchMedia('(min-width: 801px)').matches);
  useLayoutEffect(()=>{
@@ -43,11 +45,12 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
    return;
   }
   const viewport=window.visualViewport;
+  // Stay in the initiating tap so iOS opens its keyboard without scrolling the page.
+  input.current?.focus({preventScroll:true});
   if(desktop||!layer||!viewport)return;
   const sync=()=>{
    layer.style.setProperty('--search-viewport-top',`${Math.max(0,viewport.offsetTop)}px`);
    layer.style.setProperty('--search-viewport-height',`${viewport.height}px`);
-   layer.toggleAttribute('data-compact',viewport.height<window.innerHeight-80||viewport.height<480);
   };
   sync();
   viewport.addEventListener('resize',sync);
@@ -87,7 +90,7 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
     const pages=await Promise.all(searchKinds.map(async kind=>{
      const offset=offsets[kind];
      if(offset===null)return [];
-     const params=new URLSearchParams({q:query,kind,limit:String(pageSize),offset:String(offset)});
+     const params=new URLSearchParams({q:placeSearchQuery(query,locale),kind,limit:String(pageSize),offset:String(offset)});
      const page=await api<DestinationPage>(`/places?${params}`,{signal:controller.signal});
      next[kind]=page.nextOffset!=null&&page.nextOffset>offset?page.nextOffset:null;
      return page.items.filter(place=>place.kind===kind);
@@ -109,7 +112,7 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
    window.clearTimeout(deadline);
    controller.abort();
   };
- },[query,offsets,attempt,exiting]);
+ },[query,offsets,attempt,exiting,locale]);
  useEffect(()=>{
   const list=results.current;
   if(!list||!nextOffsets||pending||error||exiting)return;
@@ -135,8 +138,8 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
    event.preventDefault();
    if(query.trim()&&!pending&&!error&&items[0])onChoose(items[0]);
   }}>
-   <Search size={20} aria-hidden="true"/>
-   <input autoFocus type="search" autoComplete="off" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
+   <Search size={18} aria-hidden="true"/>
+   <input ref={input} type="search" autoComplete="off" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={query}
     onChange={event=>updateQuery(event.target.value)}/>
    <IconButton type="button" className="explore-search-close" label={t('关闭','Close')} onClick={onClose}><X size={18}/></IconButton>
   </form>
@@ -147,7 +150,7 @@ export function ExploreSearch({appViewport,countries,onClose,onChoose}:{appViewp
   {items.length>0&&<div className="place-results">{items.map(place=>{const country=place.kind==='city'?countryName(place,countries,locale):undefined;return <button type="button" className="place-result" key={place.id}
    onClick={()=>onChoose(place)}>
    <Cover src={place.image} thumbnail={placeThumbnail(place.image)} alt=""/>
-   <span><strong>{place.name[locale]}</strong><small>{country&&`${country} · `}{place.kind==='country'?t('国家','Country'):t('城市','City')}</small></span>
+   <span><strong>{placeText(place.name,locale)}</strong><small>{country&&`${country} · `}{place.kind==='country'?t('国家','Country'):t('城市','City')}</small></span>
    <ArrowRight size={17} aria-hidden="true"/>
   </button>;})}</div>}
   {pending&&<Loading/>}

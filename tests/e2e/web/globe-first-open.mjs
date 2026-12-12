@@ -10,7 +10,7 @@ const readyGlobe = `<!doctype html><script>
 </script>`;
 
 async function mobilePage() {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, hasTouch: true });
   await context.route('**/api/v1/**', route => {
     if (new URL(route.request().url()).pathname.includes('/users/')) {
       return route.fulfill({ status: 404, json: { message: 'No demo fixture' } });
@@ -18,7 +18,9 @@ async function mobilePage() {
     return route.fulfill({ json: { items: [] } });
   });
   const page = await context.newPage();
-  await page.clock.install();
+  const start = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 100));
   return { context, page };
 }
 
@@ -53,6 +55,13 @@ try {
   })));
 
   await nav.first().waitFor();
+  const globeLoading=page.locator('.globe-entrance-loading .earth-spinner');
+  const elapsed = await page.evaluate(() => performance.now());
+  await page.clock.fastForward(799 - elapsed);
+  assert.equal(await globeLoading.count(), 0, 'the first 799 ms show no loading globe');
+  await page.clock.fastForward(1);
+  await globeLoading.waitFor({timeout:3000});
+  await page.clock.resume();
   assert.deepEqual(await loadedStills(), [true, true, true, true]);
   await page.getByRole('button', { name: '搜索国家或城市' }).tap();
   await page.getByPlaceholder('搜索国家或城市').waitFor();
@@ -60,7 +69,6 @@ try {
 
   await page.clock.fastForward(17_000);
   await page.getByRole('button', { name: '重新加载地球', exact: true }).waitFor();
-  const globeLoading=page.locator('.globe-entrance-loading .earth-spinner');
   await globeLoading.waitFor();
   assert.equal(await globeLoading.evaluate(el=>getComputedStyle(el).animationName),'earth-loader-spin');
   assert.equal(globeRequests, 1, 'slow startup keeps the original iframe request');
@@ -83,6 +91,20 @@ try {
   assert.ok((await loadedStills())[2], 'a failed atlas leaves its still visible');
   await context.close();
 
+  const fast = await mobilePage();
+  await fast.page.addInitScript(() => {
+    window.spinnerShown = false;
+    new MutationObserver(() => {
+      if (document.querySelector('.globe-entrance-loading')) window.spinnerShown = true;
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await fast.context.route('**/globe/index.html', route => route.fulfill({ contentType: 'text/html', body: readyGlobe }));
+  await fast.page.goto(base);
+  await fast.page.locator('.globe-entrance-scene:not([data-entrance=waiting])').waitFor();
+  await fast.page.clock.fastForward(1000);
+  assert.equal(await fast.page.evaluate(() => window.spinnerShown), false, 'a fast globe never shows the delayed indicator');
+  await fast.context.close();
+
   const second = await mobilePage();
   const firstRequest = Promise.withResolvers();
   let attempts = 0;
@@ -96,6 +118,7 @@ try {
   await second.page.goto(base, { waitUntil: 'domcontentloaded' });
   await second.page.locator('.globe-frame').waitFor();
   await second.page.clock.fastForward(17_000);
+  await second.page.clock.resume();
   await second.page.getByRole('button', { name: '重新加载地球', exact: true }).tap();
   await second.page.locator('.globe-entrance-scene[data-entrance=settled]').waitFor();
   assert.equal(attempts, 2, 'the visible retry button can restart a truly stalled attempt');

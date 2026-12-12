@@ -82,7 +82,7 @@ export function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoad
  postId:string;initialPost?:Post;onLike:(post:Post)=>void;liking:boolean;onClose:()=>void;
  onPostLoaded:(post:Post)=>void;onReload:()=>void;onPostRemoved:()=>void;inProfile?:boolean;onOpenProfile?:(id:string)=>void;commentId?:string;active?:boolean;
 }){
- const {t,locale,user,requireAuth,openProfile,appViewport,toast}=useApp();
+ const {safetyEnabled,locale,t,user,requireAuth,openProfile,appViewport,toast}=useApp();
  const path=postPath(postId);
  const details=useLoad(()=>initialPost&&initialPost.editedAt===undefined?Promise.resolve(initialPost):api<Post>(path),[postId,user?.id]);
  useLayoutEffect(()=>{if(details.data)onPostLoaded(details.data);},[details.data,onPostLoaded]);
@@ -100,7 +100,7 @@ export function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoad
  const composerField=useRef<HTMLDivElement>(null);
  const commentBody=replyDraft?.body??body;
  const [savingPost,setSavingPost]=useState(false);
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[report,setReport]=useState(false);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[report,setReport]=useState<{kind:'post'|'comment';id:string}|null>(null);
  const [editing,setEditing]=useState(false),[deleting,setDeleting]=useState<'post'|PostComment|null>(null);
  const [sharing,setSharing]=useState(false);
  const [unavailable,setUnavailable]=useState(false);
@@ -256,7 +256,7 @@ export function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoad
  const commentComposer=<div className="story-comment-composer">
   <ErrorBox message={deleting?'':error}/>
   {replyDraft&&<div className="story-reply-context">
-   <span>{t(`回复 ${authorName(replyDraft.target.author)}`,`Replying to ${authorName(replyDraft.target.author)}`)}</span>
+   <span>{t('回复 {0}','Replying to {0}',authorName(replyDraft.target.author))}</span>
    <IconButton type="button" label={t('取消回复','Cancel reply')} disabled={busy} onClick={()=>setReplyDraft(null)}><X size={16}/></IconButton>
   </div>}
   <div className="story-interactions">
@@ -306,16 +306,16 @@ export function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoad
  return <>{renderReader(<div ref={readerLayer} className={layerClass} hidden={editing} data-keyboard-open={keyboardOpen||undefined}><Modal title={post.title} back inert={editing||sharing||!!deleting||!!photoPreview} heading={authorHeading} onClose={onClose}
   className="story-detail-modal" footer={commentComposer}>
    <div className="story-reading">
-   {post.video?<StoryVideo key={post.video.id} src={post.video.url} paused={editing}/>:post.images.length>0&&<StoryGallery images={post.images} previews={post.imagePreviews?.details} onOpenPhoto={(index,trigger)=>openPhoto(index,trigger,{
+   {post.mediaHeld?<p role="status">{t('媒体暂未公开，请在设置中查看审核进度。','Media is private. Check review status in Settings.')}</p>:post.video?<StoryVideo key={post.video.id} src={post.video.url} paused={editing}/>:post.images.length>0&&<StoryGallery images={post.images} previews={post.imagePreviews?.details} onOpenPhoto={(index,trigger)=>openPhoto(index,trigger,{
     label:t('手记原图','Original story photos'),title:post.title,description:post.body,
-    photos:post.images.map((src,i)=>({src,alt:t(`手记原图 ${i+1}`,`Original story photo ${i+1}`)})),
+    photos:post.images.map((src,i)=>({src,alt:t('手记原图 {0}','Original story photo {0}',i+1)})),
    })}/>}
    <div className="story-detail-copy">
     <StoryText key={JSON.stringify([post.id, post.title, post.body, locale])} post={post}/>
    <div className="story-detail-byline">
     <time dateTime={post.createdAt}>{formatDate(post.createdAt,locale)}{post.editedAt?' · '+t('已编辑','Edited'):''}</time>
     {canEdit?<div className="story-actions"><Button kind="ghost" disabled={busy||details.loading} onClick={()=>setEditing(true)}>{t('编辑手记','Edit story')}</Button><Button kind="ghost" disabled={busy||details.loading} onClick={()=>{setError('');setDeleting('post');}}>{t('删除手记','Delete story')}</Button></div>
-     :<IconButton label={t('举报','Report')} onClick={()=>setReport(true)}><Flag size={16}/></IconButton>}
+     :<IconButton label={t('举报','Report')} onClick={()=>setReport({kind:'post',id:post.id})}><Flag size={16}/></IconButton>}
    </div>
    </div>
    <section className="story-discussion" aria-labelledby={commentsHeadingId}>
@@ -331,20 +331,22 @@ export function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoad
     const avatar=<Avatar src={item.author?.avatar} name={name} size="small"/>;
     return <div className={`comment${indented?' story-thread-reply':''}`} key={item.id} data-comment-id={item.id} data-activity-target={item.id===commentId||undefined}>
      {authorId?<button type="button" className="story-comment-avatar"
-      aria-label={t(`查看 ${name} 的主页`,`View ${name}’s profile`)} onClick={()=>openAuthorProfile(authorId)}>{avatar}</button>:
+      aria-label={t('查看 {0} 的主页','View {0}’s profile',name)} onClick={()=>openAuthorProfile(authorId)}>{avatar}</button>:
       <span className="story-comment-avatar">{avatar}</span>}
      <div className="story-comment-content">
       <strong>{name}</strong>
-      {item.parentId&&<span className="story-reply-to">{parent?t(`回复 ${authorName(parent.author)}`,`Reply to ${authorName(parent.author)}`):t('回复评论','Reply to a comment')}</span>}
+      {item.parentId&&<span className="story-reply-to">{parent?t('回复 {0}','Reply to {0}',authorName(parent.author)):t('回复评论','Reply to a comment')}</span>}
       <CommentText postId={post.id} id={item.id} body={item.body}/>
       <div className="story-comment-byline">
        <small>{formatDate(item.createdAt,locale)}{item.editedAt?' · '+t('已编辑','Edited'):''}</small>
+       {safetyEnabled&&(!user||authorId!==user.id)&&<button className="story-reply-action" type="button"
+        aria-label={t('举报评论','Report comment')} onClick={()=>setReport({kind:'comment',id:item.id})}><Flag size={14}/></button>}
        {comments.data?.repliesEnabled&&<button className="story-reply-action" type="button" disabled={busy||olderBusy}
         onClick={()=>startReply(item)}>{t('回复','Reply')}</button>}
       </div>
      </div>
      {item.likes!==undefined&&<button type="button" className="story-comment-like" aria-pressed={!!item.liked}
-      aria-label={t(`点赞评论，${item.likes} 个赞`,`Like comment, ${item.likes} likes`)}
+      aria-label={t('点赞评论，{0} 个赞','Like comment, {0} likes',item.likes)}
       disabled={likingComments.includes(item.id)} onClick={()=>void likeComment(item)}>
       <Heart size={17} aria-hidden="true" fill={item.liked?'currentColor':'none'}/><span>{item.likes}</span>
      </button>}
@@ -355,7 +357,7 @@ export function StoryDetail({postId,initialPost,onLike,liking,onClose,onPostLoad
    })}
    </section>
    </div>
-   {report&&<ReportDialog targetType="post" targetId={post.id} onClose={()=>setReport(false)}/>}
+   {report&&<ReportDialog targetType={report.kind} targetId={report.id} onClose={()=>setReport(null)}/>}
  </Modal>{deleteDialog}{sharing&&<StoryLinkDialog url={url.href} onClose={()=>setSharing(false)}/>}
  {photoPreview&&<PuzzlePhotoViewer album={photoPreview.album} initialIndex={photoPreview.index} onClose={closePhoto}/>}
  </div>)}

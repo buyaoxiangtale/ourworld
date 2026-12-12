@@ -87,8 +87,18 @@ try{
  await expect(editor.locator('.story-editor-video video')).toHaveAttribute('src',/^blob:/);
  await editor.getByLabel('标题',{exact:true}).fill('火车窗外');
  await editor.getByLabel('正文',{exact:true}).fill('一段旅途视频。');
+ await page.locator('[data-tab="earth"]').click();
+ await page.frameLocator('.globe-frame').locator('body').evaluate(()=>parent.postMessage({
+  bridgeVersion:1,event:'countryLocked',data:{place:{kind:'country',id:'country-france',name:{zh:'法国',en:'France'}}}
+ },location.origin));
+ await page.locator('[data-tab="community"]').click();
+ await expect(editor.getByLabel('标题',{exact:true})).toHaveValue('火车窗外');
+ await expect(editor.getByLabel('正文',{exact:true})).toHaveValue('一段旅途视频。');
+ await expect(editor.locator('.story-editor-video video')).toHaveAttribute('src',/^blob:/);
+ await expect(page.locator('.community-place-trigger')).toHaveText('法国');
  await editor.getByRole('button',{name:/选择城市/}).click();
  const cityPicker=page.getByRole('dialog',{name:'选择城市',exact:true});
+ await expect(cityPicker.getByRole('searchbox',{name:'搜索城市',exact:true})).toHaveAttribute('placeholder','搜索城市');
  await cityPicker.getByRole('button',{name:/巴黎/}).click();
  await cityPicker.getByRole('button',{name:'确认选择'}).click();
  await editor.getByRole('button',{name:'发布手记'}).click();

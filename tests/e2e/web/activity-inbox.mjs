@@ -13,10 +13,10 @@ expect(cities.ok()).toBe(true);
 const city=(await cities.json()).items[0];
 const register=async(name,index)=>{
  const email=`activity-${index}-${suffix}@example.test`;
- const delivery=await http.post('/api/v1/auth/register/code',{data:{email}});
+ const delivery=await http.post('/api/v1/auth/register/code',{data:{email,birthDate:"1990-01-01"}});
  expect(delivery.status()).toBe(200);
  const code=await mailpitCode(email,'Registration');
- const response=await http.post('/api/v1/auth/register',{data:{name,email,password:randomUUID(),code}});
+ const response=await http.post('/api/v1/auth/register',{data:{name,email,birthDate:"1990-01-01",password:randomUUID(),code}});
  expect(response.status()).toBe(200);
  return response.json();
 };

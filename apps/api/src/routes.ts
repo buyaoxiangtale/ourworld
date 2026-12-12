@@ -1,3 +1,5 @@
+import * as management from './admin.js';
+import {withMarket,reviewQueue,safetyHistory,decide,appeal,restrictRegions} from './moderation.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply, HTTPMethods } from 'fastify';
 import { STORY_VIDEO_MAX_BYTES, TRANSLATION_LOCALES } from '@yotrip/contracts';
 import { z } from 'zod';
@@ -7,7 +9,7 @@ import { AppService } from './service.js';
 import {activityCounts,activityPage,readActivity} from './activity.js';
 import { query, one } from './db.js';
 import { ApiError, assert, parse } from './security.js';
-import { limit, uploadFile, readMedia, readReportedMedia, redis, s3 } from './infrastructure.js';
+import { limit, uploadFile, readMedia, reviewFile, readReportedMedia, redis, s3 } from './infrastructure.js';
 import { HeadBucketCommand } from '@aws-sdk/client-s3';
 import { config } from './config.js';
 import { getDraft, omitReviewBlocks, saveDraft, publishProfile, createLayoutJob, applyJob } from './profile-layout.js';
@@ -27,16 +29,21 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  registerPhotography(server);
  const add=(method:HTTPMethods|HTTPMethods[],path:string,level:'none'|'optional'|'user'|'verified'|'admin',handler:(r:Request,reply:FastifyReply)=>Promise<any>|any,rate?:[number,number])=>{
   server.route({method,url:`/api/v1${path}`,handler:async (raw,reply)=>{
+   if(path.startsWith('/admin/')||path==='/safety'||path.startsWith('/posts')||path.startsWith('/users/'))reply.header('Cache-Control','private, no-store');
    const r=raw as Request;const auth=r.headers.authorization;
    if(level!=='none'&&auth?.startsWith('Bearer '))r.actor=await s.authenticate(auth.slice(7));
    else if(!['none','optional'].includes(level))throw new ApiError(401,'UNAUTHORIZED','Please sign in');
+   if(r.actor&&!r.actor.birth_date&&!(method==='GET'&&path==='/me')&&
+      !['/me/birth-date','/me/email/code','/me/email/verify','/me/closure/code','/me/closure'].includes(path)){
+    throw new ApiError(403,'BIRTH_DATE_REQUIRED','Confirm your date of birth first');
+   }
    if(level==='verified'||level==='admin')assert(r.actor?.verified,403,'EMAIL_NOT_VERIFIED','Verify your email before using this feature');
    if(level==='admin')assert(r.actor?.role==='admin',403,'FORBIDDEN','Administrator access is required');
    if(rate)await limit(`${path}:${r.actor?.id||r.ip}`,rate[0],rate[1]);
-   return handler(r,reply);
+   return withMarket(r.raw.socket.remoteAddress,r.headers['x-yotrip-market'],()=>handler(r,reply));
   }});
  };
- add('GET','/health','none',()=>({ok:true,service:'yotrip-api',credentialPhotos:true,storyVideoMaxBytes:STORY_VIDEO_MAX_BYTES,translationLocales:TRANSLATION_LOCALES}));
+ add('GET','/health','none',()=>({ok:true,service:'yotrip-api',birthDateRequired:true,contentSafety:true,credentialPhotos:true,storyVideoMaxBytes:STORY_VIDEO_MAX_BYTES,translationLocales:TRANSLATION_LOCALES}));
  add('GET','/ready','none',async()=>{
   const cancel=new AbortController();
   let timeout:NodeJS.Timeout|undefined;
@@ -58,6 +65,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('POST','/auth/refresh','none',r=>s.refresh(body(r)),[120,60]);
  add('POST','/auth/logout','none',r=>s.logout(body(r)));
  add('GET','/me','user',r=>import('./shapes.js').then(x=>x.user(actor(r),true)));
+ add('POST','/me/birth-date','user',r=>s.declareBirthDate(actor(r),body(r)),[10,3600]);
  add('POST','/me/email/code','user',r=>s.requestAccountCode(actor(r),'verify'),[10,3600]);
  add('POST','/me/email/verify','user',r=>s.verifyAccountEmail(actor(r),body(r)),[20,3600]);
  add('POST','/me/closure/code','user',r=>s.requestAccountCode(actor(r),'close'),[10,3600]);
@@ -112,7 +120,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('POST','/verification','verified',r=>shareCredential(actor(r),body(r)),[10,3600]);
  add('POST','/uploads','verified',async r=>{const part=await r.file();assert(part,400,'FILE_REQUIRED','Choose a file');const bytes=await part.toBuffer();const purpose=(part.fields.purpose as any)?.value||'public';return uploadFile(actor(r),bytes,part.mimetype,purpose);},[60,3600]);
  const sendMedia=(file:Awaited<ReturnType<typeof readMedia>>,reply:FastifyReply)=>{
-  reply.type(file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control',file.private?'private, no-store':file.preview?'public, max-age=86400':'public, max-age=3600');
+  reply.type(file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control','private, no-store');
   if(file.mime==='application/pdf')reply.header('Content-Disposition','attachment');
   if(file.video){
    reply.code(file.video.status).header('Accept-Ranges','bytes').header('Content-Length',file.video.length);
@@ -166,6 +174,13 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('POST','/conversations/:id/friend-request/:messageId/cancel','verified',r=>s.cancelFriendRequest(actor(r),params(r).id,params(r).messageId),[30,3600]);
  add('PUT','/conversations/:id/read','user',r=>s.read(actor(r),params(r).id,body(r)),[300,60]);
  add('PUT','/conversations/:id/list-state','user',r=>s.setConversationListState(actor(r),params(r).id,body(r)),[180,60]);
+ add('GET','/safety','user',r=>safetyHistory(actor(r)));
+ add('POST','/safety/:id/appeal','user',r=>appeal(actor(r),params(r).id,body(r)),[10,3600]);
+ add('GET','/admin/safety','admin',r=>reviewQueue(actor(r),qs(r).cursor));
+ add('GET','/admin/safety/:id/file','admin',async(r,reply)=>sendMedia(await reviewFile(params(r).id,actor(r)),reply));
+ add('POST','/admin/safety/:id/decision','admin',r=>decide(actor(r),params(r).id,body(r)));
+ add('POST','/admin/posts/:id/regions','admin',r=>restrictRegions(actor(r),params(r).id,body(r)));
+ add('POST','/notices','none',r=>s.publicNotice(body(r)),[10,3600]);
  add('POST','/reports','verified',r=>s.report(actor(r),body(r)),[20,3600]);
  add('GET','/blocks','user',(r,reply)=>{
   reply.header('Cache-Control','private, no-store');
@@ -174,13 +189,13 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('GET','/blocks/:userId','user',r=>s.blockStatus(actor(r),params(r).userId));
  add('PUT','/blocks/:userId','user',r=>s.block(actor(r),params(r).userId,true));
  add('DELETE','/blocks/:userId','user',r=>s.block(actor(r),params(r).userId,false));
- for(const kind of ['overview','users','verifications','reports','posts','places','audit'])add('GET',`/admin/${kind}`,'admin',r=>s.adminList(kind,qs(r)));
- add('POST','/admin/places','admin',r=>s.savePlace(actor(r),body(r)),[120,60]);
- add('PATCH','/admin/places/:id','admin',r=>s.savePlace(actor(r),body(r),params(r).id),[120,60]);
- add('POST','/admin/verifications/:id/decision','admin',r=>s.decideVerification(actor(r),params(r).id,body(r)));
+ for(const kind of ['overview','users','verifications','reports','posts','places','audit'])add('GET',`/admin/${kind}`,'admin',r=>management.adminList(kind,qs(r)));
+ add('POST','/admin/places','admin',r=>management.savePlace(actor(r),body(r)),[120,60]);
+ add('PATCH','/admin/places/:id','admin',r=>management.savePlace(actor(r),body(r),params(r).id),[120,60]);
+ add('POST','/admin/verifications/:id/decision','admin',r=>management.decideVerification(actor(r),params(r).id,body(r)));
  add('GET','/admin/reports/:id/media','admin',async(r,reply)=>sendMedia(await readReportedMedia(params(r).id),reply));
- add('POST','/admin/reports/:id/resolve','admin',r=>s.resolveReport(actor(r),params(r).id,body(r)));
- add('POST','/admin/users/:id/action','admin',r=>s.adminUser(actor(r),params(r).id,body(r)));
- add('POST','/admin/posts/:id/action','admin',r=>s.adminPost(actor(r),params(r).id,body(r)));
+ add('POST','/admin/reports/:id/resolve','admin',r=>management.resolveReport(actor(r),params(r).id,body(r)));
+ add('POST','/admin/users/:id/action','admin',r=>management.adminUser(actor(r),params(r).id,body(r)));
+ add('POST','/admin/posts/:id/action','admin',r=>management.adminPost(actor(r),params(r).id,body(r)));
  registerSeedAssets(server);
 }

@@ -1,3 +1,4 @@
+import type {Translate} from '../../i18n';
 import {useId,useState} from 'react';
 import {EDUCATION_LEVELS,type EducationLevel,type User} from '@yotrip/contracts';
 import {getSession,send,setSession} from '../../api';
@@ -10,7 +11,7 @@ import {DockedProfileInput,ProfileFieldSheet} from './ProfileFields';
 const educationLabels:Record<EducationLevel,[string,string]>={
  'high-school':['高中','High school'],vocational:['中专 / 职业教育','Vocational education'],associate:['大专','Associate degree'],bachelor:['本科','Bachelor’s degree'],master:['硕士','Master’s degree'],doctorate:['博士','Doctorate'],other:['其他','Other'],
 };
-export const educationText=(user:User,locale:'zh'|'en')=>[user.school,user.educationLevel&&educationLabels[user.educationLevel]?.[locale==='zh'?0:1]].filter(Boolean).join(' · ');
+export const educationText=(user:User,t:Translate)=>[user.school,user.educationLevel&&t(...educationLabels[user.educationLevel])].filter(Boolean).join(' · ');
 
 export function EducationDialog({onClose,onDone,initialUser}:{onClose:()=>void;onDone:()=>void;initialUser?:User}){
  const {t,user}=useApp();

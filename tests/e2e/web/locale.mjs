@@ -8,7 +8,41 @@ const browser=await engine.launch(engine===chromium?{args:['--no-proxy-server','
 const country={id:'country-france',kind:'country',country:'France',name:{zh:'法国',en:'France'},description:{zh:'法国介绍',en:'About France'},lat:46,lng:2,image:''};
 const city={...country,id:'city-paris',kind:'city',parentId:country.id,name:{zh:'巴黎',en:'Paris'},description:{zh:'巴黎介绍',en:'About Paris'}};
 try{
- const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ for(const [locale,lang,explore,profile,settings] of [
+  ['zh-TW','zh-TW','地球','我的','設定'],['zh-HK','zh-TW','地球','我的','設定'],
+  ['zh-CN','zh-CN','地球','我的','设置'],['en-US','en','Explore','Profile','Settings'],
+  ['es-MX','es','Explorar','Perfil','Ajustes'],['fr-CA','fr','Explorer','Profil','Paramètres'],
+  ['de-AT','de','Entdecken','Profil','Einstellungen'],['ja-JP','en','Explore','Profile','Settings'],
+ ]){
+  const first=await browser.newPage({locale,viewport:{width:320,height:740},reducedMotion:'reduce'});
+  await first.route('**/globe/index.html*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+  await first.route('**/api/v1/**',route=>route.fulfill(
+   new URL(route.request().url()).pathname.includes('/users/')?{status:404,json:{message:'No demo fixture'}}:{json:{items:[]}},
+  ));
+  await first.goto(base);
+  const nav=first.getByRole('navigation');
+  await expect(nav.getByRole('button',{name:explore,exact:true})).toBeVisible();
+  await expect(first.locator('html')).toHaveAttribute('lang',lang);
+  assert.equal(await first.evaluate(()=>localStorage.getItem('ourworld.locale')),null);
+  await nav.getByRole('button',{name:profile,exact:true}).click();
+  await first.getByRole('button',{name:settings,exact:true}).click();
+  const dialog=first.getByRole('dialog',{name:settings,exact:true});
+  const options=dialog.getByRole('group').getByRole('button');
+  await expect(options).toHaveText(['简体中文','English','繁體中文','Español','Français','Deutsch']);
+  await expect(dialog.locator('[aria-pressed=true]')).toHaveAttribute('lang',lang);
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  if(locale==='fr-CA'){
+   await first.getByRole('button',{name:'简体中文',exact:true}).click();
+   await expect(first.locator('html')).toHaveAttribute('lang','zh-CN');
+   await first.reload();
+   await expect(nav.getByRole('button',{name:'我的',exact:true})).toBeVisible();
+   await expect(first.locator('html')).toHaveAttribute('lang','zh-CN');
+  }
+  await first.close();
+ }
+ console.log('PASS six browser languages, fallback, manual override and narrow settings');
+ const context=await browser.newContext({locale:'zh-CN',viewport:{width:390,height:844},reducedMotion:'reduce'});
  const page=await context.newPage();
  await page.route('**/globe/index.html*',route=>route.fulfill({contentType:'text/html',body:
   `<script>parent.postMessage({bridgeVersion:1,event:'rendererReady',data:{}},location.origin);</script>`}));
@@ -55,9 +89,7 @@ try{
   await page.getByRole('button',{name:copy.settings,exact:true}).click();
   const settings=page.getByRole('dialog',{name:copy.settings,exact:true});
   const creditsEntry=settings.getByRole('button',{name:copy.mediaCredits,exact:true});
-  await settings.getByRole('button',{name:'English',exact:true}).focus();
-  await page.keyboard.press('Tab');
-  await expect(settings.getByRole('combobox',{name:copy.locale==='zh'?'翻译语言':'Translation language',exact:true})).toBeFocused();
+  await settings.getByRole('button',{name:'Deutsch',exact:true}).focus();
   await page.keyboard.press('Tab');
   await expect(creditsEntry).toBeFocused();
   await page.keyboard.press('Space');

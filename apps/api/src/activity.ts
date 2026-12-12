@@ -1,3 +1,4 @@
+import {heldMedia,regionalVisibility} from './moderation.js';
 import {ACTIVITY_CATEGORIES,type ActivityCounts,type ActivityItem,type ActivityKind,type Page} from '@yotrip/contracts';
 import type {PoolClient} from 'pg';
 import {z} from 'zod';
@@ -10,20 +11,20 @@ export const noBlock=(viewer:string,author:string)=>`NOT EXISTS (
 )`;
 const kinds={reactions:['like','save'],comments:['comment']} satisfies Record<keyof ActivityCounts,ActivityKind[]>;
 const activityId=z.string().regex(/^[1-9][0-9]{0,17}$/);
-const visibleActivity=`FROM user_activity n
+const visibleActivity=()=>`FROM user_activity n
  JOIN users a ON a.id=n.actor_id AND a.active
  JOIN posts p ON p.id=n.post_id
  JOIN users u ON u.id=p.user_id AND u.active
  LEFT JOIN comments c ON c.id=n.comment_id
  WHERE n.recipient_id=$1 AND ${noBlock('$1','a.id')}
- AND NOT p.hidden AND p.deleted_at IS NULL AND ${noBlock('$1','u.id')}
- AND (n.comment_id IS NULL OR c.deleted_at IS NULL)`;
+ AND NOT p.hidden AND NOT ${heldMedia} AND ${regionalVisibility()} AND p.deleted_at IS NULL AND ${noBlock('$1','u.id')}
+ AND (n.comment_id IS NULL OR (NOT c.hidden AND c.deleted_at IS NULL))`;
 
 export async function activityPage(recipient:string,category:unknown,before:unknown):Promise<Page<ActivityItem>>{
  const selected=parse(z.enum(ACTIVITY_CATEGORIES),category);
  const cursor=parse(activityId.optional(),before);
  const rows=await query(`SELECT n.*,a.name,a.avatar,p.title,p.images->>0 AS image,c.body,c.parent_comment_id
-  ${visibleActivity} AND n.kind=ANY($2::text[]) AND ($3::bigint IS NULL OR n.id<$3)
+  ${visibleActivity()} AND n.kind=ANY($2::text[]) AND ($3::bigint IS NULL OR n.id<$3)
   ORDER BY n.id DESC LIMIT 31`,[recipient,kinds[selected],cursor??null]);
  const items=rows.slice(0,30).map(row=>({id:row.id,kind:row.kind,actor:{id:row.actor_id,name:row.name,avatar:row.avatar},
   createdAt:row.created_at.toISOString(),unread:!row.read_at,
@@ -33,7 +34,7 @@ export async function activityPage(recipient:string,category:unknown,before:unkn
 }
 
 export async function activityCounts(recipient:string):Promise<ActivityCounts>{
- const rows=await query(`SELECT n.kind,count(*)::int AS total ${visibleActivity}
+ const rows=await query(`SELECT n.kind,count(*)::int AS total ${visibleActivity()}
   AND n.read_at IS NULL GROUP BY n.kind`,[recipient]);
  const counts=new Map(rows.map(row=>[row.kind,row.total]));
  const unread=(category:keyof ActivityCounts)=>kinds[category].reduce((total,kind)=>total+(counts.get(kind)??0),0);

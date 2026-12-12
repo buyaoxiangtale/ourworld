@@ -86,6 +86,8 @@ try{
  const homepage=()=>page.locator('.mobile-app').boundingBox();
  const pageBackground=()=>page.evaluate(()=>[document.documentElement,document.body].map(element=>getComputedStyle(element).backgroundColor));
  const restingPage=await homepage();
+ const globeBox=await page.locator('.globe-frame').boundingBox();
+ const triggerBox=await page.locator('.home-search').boundingBox();
  const restingBackground=await pageBackground();
  await open();
  await rows.first().waitFor();
@@ -101,6 +103,7 @@ try{
   assert.deepEqual(await nav.boundingBox(),navBox,'the keyboard does not move bottom navigation');
   assert.deepEqual(await search.boundingBox(),restingSheet);
   assert.deepEqual(await homepage(),restingPage,'the underlying homepage stays in place');
+  assert.deepEqual(await page.locator('.globe-frame').boundingBox(),globeBox,'the keyboard never resizes the globe canvas');
   const surfaces=await search.evaluate(sheet=>{
    const body=sheet.querySelector('.sheet-body');
    return {
@@ -201,7 +204,9 @@ try{
  const country=page.getByRole('dialog',{name:'法国',exact:true});
  const selection=page.locator('.globe-city-selection');
  assert.equal(await selection.count(),0,'locating a city does not show a boundary card');
- assert(await globe.evaluate(()=>window.commands.at(-1)?.data.area?.geometry),'the city boundary is still sent to the globe');
+ const waitForBoundary=id=>globe.waitForFunction(id=>window.commands.some(({event,data})=>
+  event==='focusPlace'&&data.place.id===id&&data.area?.geometry),id);
+ await waitForBoundary(paris.id);
  assert.equal(await globe.evaluate(()=>window.commands.filter(command=>command.event==='focusPlace').some(command=>command.data.place?.id==='country-france')),false,
   'a city result focuses the city, including when the renderer starts later');
  assert.equal(await country.count(),0);
@@ -223,13 +228,46 @@ try{
  assert(await search.isVisible(),'a landmark cannot be selected from search');
  assert(requests.every(request=>request.kind==='country'||request.kind==='city'),'search queries only countries and cities');
 
+ const boundary=Promise.withResolvers();
+ await page.route('**/city-boundaries/tokyo.geojson',async route=>{
+  await boundary.promise;
+  await route.continue();
+ });
  await input.fill('Tokyo');
  await search.getByText('东京',{exact:true}).click();
  await waitForLocate(tokyo.id);
+ const flight=await globe.evaluate(()=>window.commands.filter(c=>c.data.locateOnly).at(-1).data);
+ assert(!flight.area&&flight.bounds[0][1]>35,'fly to central Tokyo without waiting for the island outlines');
+ boundary.resolve();
+ await waitForBoundary(tokyo.id);
+ assert.equal(await globe.evaluate(()=>window.commands.filter(c=>c.data.locateOnly&&c.data.place.id==='city-tokyo').length),1);
+ assert(await globe.evaluate(()=>window.commands.at(-1)?.data.updateCityAreaOnly),'late boundaries must not restart the flight');
  assert.equal(await selection.count(),0);
  assert.equal(await globe.evaluate(()=>window.commands.at(-1)?.data.area?.geometry?.type),'MultiPolygon');
  assert.equal(await page.getByRole('dialog',{name:'城市地图'}).count(),0);
 
+ // Canceling an animated search must not move the focused input or release Tokyo.
+ const checkpoint=await globe.evaluate(()=>window.commands.length);
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await open();
+ assert(await input.evaluate(el=>document.activeElement===el),'the opening tap focuses the field');
+ assert.deepEqual(await search.locator('.search-sheet-input').boundingBox(),triggerBox);
+ assert(await input.evaluate(el=>{
+  for(let node=el;node;node=node.parentElement){
+   if(node.getAnimations().some(a=>a.effect.getKeyframes().some(k=>'transform' in k||'translate' in k)))return false;
+  }
+  return true;
+ }),'the native caret has no moving ancestor');
+ await globe.waitForFunction(()=>window.commands.at(-1)?.data.covered===true);
+ await page.evaluate(()=>window.setSearchViewport(350,0,'resize'));
+ await close();
+ await search.waitFor({state:'detached'});
+ assert.deepEqual(await page.locator('.globe-frame').boundingBox(),globeBox);
+ await page.evaluate(()=>window.setSearchViewport(844,0,'resize'));
+ await globe.waitForFunction(()=>window.commands.at(-1)?.data.covered===false);
+ assert.deepEqual(await globe.evaluate(n=>window.commands.slice(n).map(c=>[c.event,c.data.covered]),checkpoint),
+  [['setActive',true],['setActive',false]],'cancel preserves the renderer, camera, and city lock');
+ await page.emulateMedia({reducedMotion:'reduce'});
  await open();
  await input.fill('France');
  await search.getByText('法国',{exact:true}).click();

@@ -17,7 +17,20 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     val api=Api(app)
     private val prefs=app.getSharedPreferences("preferences",0)
     private val cache=Room.databaseBuilder(app,LocalCache::class.java,"yotrip-cache").build().cache()
-    var locale by mutableStateOf(prefs.getString("locale","zh")?:"zh")
+    val languages = linkedMapOf("zh" to "简体中文", "zh-TW" to "繁體中文", "en" to "English",
+        "es" to "Español", "fr" to "Français", "de" to "Deutsch")
+    private val preferred = app.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
+    var interfaceLocale by mutableStateOf(
+        prefs.getString("locale", null)?.takeIf { it in languages } ?: when (preferred.language) {
+            "zh" -> if (preferred.script == "Hant" || (preferred.script != "Hans" &&
+                preferred.country in setOf("HK", "MO", "TW"))) "zh-TW" else "zh"
+            "fr", "es", "de" -> preferred.language
+            else -> "en"
+        }
+    )
+        private set
+    val locale get() = if (interfaceLocale.startsWith("zh")) "zh" else "en"
+    private val translations = mutableMapOf<String, JSONObject>()
     var tab by mutableIntStateOf(0)
     var route by mutableStateOf("")
     var error by mutableStateOf("")
@@ -69,11 +82,39 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     var online by mutableStateOf(false)
     var globeCommand by mutableStateOf<JSONObject?>(null)
     var savedCamera:JSONObject?=null
+    private var pendingGlobePlace:JSONObject?=null
+    var communityPlace by mutableStateOf<JSONObject?>(null)
+
+    fun rememberGlobePlace(place:JSONObject) {
+        pendingGlobePlace=place
+    }
+
+    fun enterCommunity() {
+        if(tab==0) pendingGlobePlace?.let { place ->
+            communityPlace=place.takeIf{it.s("kind") in setOf("city","country") && it.s("id").isNotBlank()}
+            pendingGlobePlace=null
+        }
+    }
     var profileReturnRoute=""
     var authReturnRoute=""
     private val connecting=mutableSetOf<String>()
-    fun t(zh:String,en:String)=if(locale=="zh")zh else en
-    fun language(){locale=if(locale=="zh")"en" else "zh";prefs.edit().putString("locale",locale).apply()}
+    fun t(zh: String, en: String): String {
+        val language = interfaceLocale
+        if (language == "zh") return zh
+        if (language == "en") return en
+        val strings = translations.getOrPut(language) {
+            val assets = getApplication<Application>().assets
+            runCatching {
+                assets.open("globe/locales/$language.json").bufferedReader().use { JSONObject(it.readText()) }
+            }.getOrElse { JSONObject() }
+        }
+        return strings.optString(en, en)
+    }
+    fun setLanguage(language: String) {
+        if (language !in languages) return
+        interfaceLocale = language
+        prefs.edit().putString("locale", language).apply()
+    }
     fun run(block:suspend()->Unit){viewModelScope.launch{busy=true;error="";try{block()}catch(e:Exception){error=e.message?:"Request failed"}finally{busy=false}}}
     init {
         api.onEvent={event -> viewModelScope.launch{
@@ -88,7 +129,7 @@ class WorldModel(app:Application):AndroidViewModel(app) {
         run {
             cache.get("places")?.let{places=JSONObject(it).a("items").objects()}
             val loaded=api.call("/places");places=loaded.a("items").objects();cache.put(CachedResource("places",loaded.toString()))
-            if(api.session.get("access").isNotEmpty()) {user=api.call("/me");refreshFavorites();refreshConversations();api.connect()}
+            if(api.session.get("access").isNotEmpty()) {user=api.call("/me");if(user?.optBoolean("birthDateRequired")!=true){refreshFavorites();refreshConversations();api.connect()}}
         }
     }
     fun requireLogin():Boolean {if(user==null){authReturnRoute=route;route="auth";return false};return true}
@@ -107,6 +148,7 @@ class WorldModel(app:Application):AndroidViewModel(app) {
         }finally{if(query.trim()==term)searching=false}}
     }
     fun select(place:JSONObject){
+        rememberGlobePlace(place)
         globeCommand=json("bridgeVersion" to 1,"event" to "focusPlace","data" to json("place" to place))
         updateSearch("")
         when(place.s("kind")) {
@@ -191,5 +233,10 @@ class WorldModel(app:Application):AndroidViewModel(app) {
     fun block(id:String){run{api.call("/blocks/$id","PUT");notice=t("已拉黑","Blocked");route=""}}
     fun upload(uri:Uri,purpose:String,onUploaded:(JSONObject)->Unit){run{onUploaded(api.upload(uri,purpose))}}
     fun logout(){run{runCatching{api.call("/auth/logout","POST",json("refreshToken" to api.session.get("refresh")))};api.disconnect();api.session.clear();cache.clear();user=null;pendingConnect=null;resumeConnectId="";outgoing.clear();conversations=emptyList();messages=emptyList();favorites=emptySet();profile=JSONObject();draft=JSONObject();route=""}}
-    fun signedIn(value:JSONObject){api.saveSession(value);run{user=api.call("/me");route=if(pendingConnect!=null && user?.optBoolean("verified")!=true)"auth" else authReturnRoute;if(tab==2 && route.isEmpty())profile=api.call("/users/${user!!.s("id")}");refreshFavorites();refreshConversations();api.connect();resumePendingConnect()}}
+    fun signedIn(value:JSONObject){api.saveSession(value);run{resumeAccount()}}
+    suspend fun resumeAccount(){
+        user=api.call("/me")
+        if(user?.optBoolean("birthDateRequired")==true)return
+        route=if(pendingConnect!=null && user?.optBoolean("verified")!=true)"auth" else authReturnRoute;if(tab==2 && route.isEmpty())profile=api.call("/users/${user!!.s("id")}");refreshFavorites();refreshConversations();api.connect();resumePendingConnect()
+    }
 }

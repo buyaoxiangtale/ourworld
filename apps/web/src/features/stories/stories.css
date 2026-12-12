@@ -718,3 +718,38 @@ body:has(.app-shell) .community-search input:focus-visible {
   outline: none;
   box-shadow: none;
 }
+
+/* Country overview. Leave a glimpse of the next card at phone widths. */
+.country-stories { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; }
+.country-story-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-inline: 4px; margin-bottom: 4px; }
+.country-story-heading h2 { min-width: 0; margin: 0; font-size: 20px; }
+.country-story-heading button { min-height: 44px; padding: 0; }
+.country-story-heading h2 button { max-width: 100%; text-align: start; font: inherit; overflow-wrap: anywhere; }
+.country-story-heading > button { display: flex; align-items: center; gap: 2px; flex: none; font-size: 13px; color: var(--ow-accent); }
+.country-story-track {
+  display: flex; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity; scrollbar-width: thin;
+  margin-inline: calc(-1 * var(--story-gutter)); padding-inline: var(--story-gutter);
+  scroll-padding-inline: var(--story-gutter);
+}
+.country-story-track .story-tile { flex: 0 0 clamp(150px,43%,220px); scroll-snap-align: start; display: flex; flex-direction: column; }
+.country-story-track .story-open { flex: 1; display: flex; flex-direction: column; width: 100%; }
+.country-story-track .story-card-cover { width: 100%; aspect-ratio: 4/3; }
+.country-story-track .story-card-cover .cover { height: 100%; min-height: 0; max-height: none; }
+.country-story-track .story-tile-text .story-open { min-height: calc(75cqi + 50px); }
+.country-story-track .story-title { font-size: 14px; }
+.country-story-track .story-card-byline { margin-top: auto; }
+.city-community > .page-header { position: sticky; top: 0; z-index: 2; background: var(--ow-bg); }
+@media (pointer: coarse) {
+  .country-story-track { scrollbar-width: none; }
+  .country-story-track::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 380px) {
+  .city-community .community-place-trigger { max-width: 33vw; }
+}
+body:has(.app-shell) .community-feed:lang(en) > .page-header { gap: 6px; padding-inline: 12px; }
+.community-feed:lang(en) > .page-header .header-main { flex: none; gap: 2px; }
+body:has(.app-shell) .community-feed:lang(en) > .page-header h1 { font-size: clamp(16px,5.2vw,22px); }
+.community-feed:lang(en) > .page-header .header-actions { min-width: 0; }
+.community-feed:lang(en) .community-place-trigger { min-width: 0; padding-inline: 7px; gap: 4px; }
+.community-feed:lang(en) .community-place-trigger svg, .community-feed .story-compose-button { flex: none; }

@@ -10,7 +10,7 @@
 
 ### 接口与共享配置
 
-- `apps/api/src/routes.ts` 处理路由、访问权限和限流。`place-queries.ts` 负责地点检索与分页。`credentials.ts` 处理资质照片的确认展示、身份切换和历史记录读取。`infrastructure.ts` 校验上传内容并检查媒体读取权限。
+- `apps/api/src/routes.ts` 处理路由、访问权限和限流。`admin.ts` 处理管理列表、地点维护、历史认证决策和举报处置。`audit.ts` 写入操作审计，`request-fields.ts` 统一校验文本、URL 和时间游标。`age.ts` 使用共享年龄算法执行准入校验。`moderation.ts` 负责发布筛查、内容可见性、审核和申诉。`place-queries.ts` 负责地点检索与分页。`credentials.ts` 处理资质照片的确认展示、身份切换和历史记录读取。`infrastructure.ts` 校验上传内容并检查媒体读取权限。
 - `tsconfig.base.json` 定义四个 TypeScript 工作区共用的编译选项，包含未使用变量和参数检查。各工作区单独配置模块解析、运行环境及产物目录。
 
 ### 地点与演示数据
@@ -30,7 +30,7 @@
 | `packages/globe/src`、`packages/globe/public` | `packages/globe/dist` | 忽略 |
 | 地球构建输出 | 网页 `public/globe`、Android `assets/globe`、iOS `Resources/globe` | 忽略，准备资源时复制 |
 | OpenFreeMap 矢量瓦片 | Web 地球近景图层 | 浏览时按需请求 |
-| `apps/web/public/city-boundaries` | 以地点 ID 映射的城市高亮数据 | 保留 GeoJSON 及来源信息 |
+| `apps/web/public/city-boundaries` | 城市高亮数据。取景用 `city-boundary-index.json`，远岛影响缩放时单设 `camera`，点击命中仍用完整范围 | 保留 GeoJSON 及来源信息 |
 | 城市肖像 `apps/web/public/city-locals/v1` | 城市演示当地人的头像与卡片图片 | 保留，每座已配置城市 5 张 WebP |
 | 地点原图与 `scripts/assets/generate-place-thumbnails.mjs` | `apps/web/src/assets/place-thumbnails` | 保留缩略图、国家索引和 `city-covers` 搜索缩略图供前端打包 |
 | `apps/api/assets/photos/{countries,cities}` 与对应封面清单 | 国家和城市 JPEG、双语署名 | 保留原许可，随 API 镜像发布 |
@@ -61,6 +61,8 @@
 迁移 `030` 记录邮箱实际验证时间，添加一次性验证码表，并清理已过期或已使用的旧邮件链接记录。迁移 `031` 在旧链接全部失效后删除旧表 `email_tokens`。当前注册、补验证、改密和注销均使用邮箱验证码。
 
 迁移 `032` 删除用户表中已停用的从业年限列。旧客户端更新主页时仍可带上原字段，服务器会忽略该值。当前共享实例上的用户历史行程和评价数据随业务库保留。
+
+迁移 `033` 增加手记视频及媒体互斥约束，`034` 扩充城市目录，`035` 添加当前公开资质照片的引用。`036` 创建内容审核队列、评论隐藏状态及手记地区限制。`037` 增加私密出生日期和年龄展示开关，保留旧账号待补填状态。
 
 迁移 `033` 添加手记视频引用及照片与视频互斥约束。视频源文件单独存放，未发布或被移除的附件无法通过公开视频接口读取。翻译语种随 API 版本发布，按需译文存放在 Redis。
 

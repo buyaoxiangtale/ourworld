@@ -39,6 +39,7 @@ export function attachRealtime(server:Server,service:AppService):{close:()=>Prom
    if(frame.event==='auth'&&typeof frame.data?.token==='string'){
     const actor=await service.authenticate(frame.data.token);
     if(socket.readyState!==WebSocket.OPEN)return;
+    if(!actor.birth_date){socket.close(1008,'Confirm your date of birth first');return;}
     if(!actor.verified){socket.close(1008,'Verify email first');return;}
     const old=clients.get(socket);if(old)clearTimeout(old.expires);const expires=setTimeout(()=>socket.close(1008,'Session renewal required'),Math.max(0,Number(actor.access_expires_at)*1000-Date.now()));
     clients.set(socket,{userId:actor.id,sessionId:actor.session_id,includeGroups:frame.data.includeGroups===true,alive:true,expires});clearTimeout(authDeadline);socket.send(JSON.stringify({event:'auth.ready',data:{userId:actor.id}}));

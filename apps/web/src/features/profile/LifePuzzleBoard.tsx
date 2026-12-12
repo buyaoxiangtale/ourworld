@@ -145,8 +145,8 @@ export function LifePuzzleBoard({pieces, photoPreviews, lazyPhotos, selected, se
      role="button" tabIndex={0} aria-pressed={adjust && piece ? selected===index : undefined}
      aria-haspopup={preview?'dialog':undefined}
      aria-description={cardTile?.index===index?t('卡片展示图','Card photo'):undefined}
-     aria-label={preview ? t(`查看第 ${index+1} 张拼图原图`,`View original puzzle photo ${index+1}`)
-      : piece ? t(`编辑第 ${index+1} 块拼图`,`Edit piece ${index+1}`) : t('添加拼图照片','Add a puzzle photo')}
+     aria-label={preview ? t('查看第 {0} 张拼图原图','View original puzzle photo {0}',index+1)
+      : piece ? t('编辑第 {0} 块拼图','Edit piece {0}',index+1) : t('添加拼图照片','Add a puzzle photo')}
      onClick={event=>{const moved=drag.current?.moved;drag.current=null;if(!moved)activate(index,event.currentTarget);}}
      onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();activate(index,event.currentTarget);}}}
      onPointerDown={event=>{

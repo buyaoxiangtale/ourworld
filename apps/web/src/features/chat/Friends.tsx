@@ -63,7 +63,7 @@ export function FriendsList({onBack,active,onOpenChat}:{onBack:()=>void;active:b
    <ErrorBox message={friends.error} retry={friends.reload}/>
    {friends.loading&&!friends.data?<Loading/>:friends.data?.items.length?<ul className="message-activity-list">
     {friends.data.items.map(person=><li className="friend-list-row" key={person.id}>
-     <button className="friend-list-avatar" type="button" aria-label={t(`查看${person.name}的主页`,`View ${person.name}'s profile`)}
+     <button className="friend-list-avatar" type="button" aria-label={t('查看{0}的主页','View {0}\'s profile',person.name)}
       disabled={opening} onClick={()=>openProfile(person.id)}>
       <Avatar src={person.avatar} name={person.name}/>
      </button>
@@ -71,7 +71,7 @@ export function FriendsList({onBack,active,onOpenChat}:{onBack:()=>void;active:b
       <strong>{person.name}</strong><ChevronRight size={17} aria-hidden="true"/>
      </button>
      {person.friendshipId&&<IconButton type="button" className="friend-list-remove" aria-haspopup="dialog"
-      label={t(`删除挚友 ${person.name}`,`Remove friend ${person.name}`)} disabled={opening} onClick={event=>{
+      label={t('删除挚友 {0}','Remove friend {0}',person.name)} disabled={opening} onClick={event=>{
        removeTrigger.current=event.currentTarget;
        setError('');
        setRemoving(person);
@@ -87,8 +87,7 @@ export function FriendsList({onBack,active,onOpenChat}:{onBack:()=>void;active:b
    <Button type="button" kind="secondary" disabled={busy} onClick={cancel}>{t('取消','Cancel')}</Button>
    <Button type="button" kind="danger" busy={busy} onClick={()=>void remove()}>{t('确认删除','Confirm deletion')}</Button>
   </div>}>
-  <p>{t(`删除「${removing.name}」后，双方将解除挚友关系，原有会话和聊天记录仍可查看。`,
-   `You and ${removing.name} will be removed from each other’s friends list. Your chat history will stay available.`)}</p>
+  <p>{t('删除「{0}」后，双方将解除挚友关系，原有会话和聊天记录仍可查看。','You and {0} will be removed from each other’s friends list. Your chat history will stay available.',removing.name)}</p>
   <ErrorBox message={error}/>
  </Modal>}</>;
 }

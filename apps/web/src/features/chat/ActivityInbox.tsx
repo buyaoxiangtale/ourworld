@@ -33,7 +33,7 @@ export function ActivityCategories({current,counts,friendsEnabled,select}:{curre
    const {icon:Icon,label}=categories[category];
    const count=category==='friends'?0:counts?.[category]??0;
    return <button key={category} type="button" className={`message-category ${category}`} aria-pressed={current===category}
-    aria-label={count?t(`${label[0]}，${count} 条未读`,`${label[1]}, ${count} unread`):t(label[0],label[1])} onClick={()=>select(category)}>
+    aria-label={count?t('{0}，{1} 条未读','{0}, {1} unread',t(label[0],label[1]),count):t(label[0],label[1])} onClick={()=>select(category)}>
     <span className="message-category-icon"><Icon size={20} strokeWidth={1.8} aria-hidden="true"/>
      {count>0&&<span className="message-category-count" aria-hidden="true">{count>99?'99+':count}</span>}
     </span>
@@ -44,7 +44,7 @@ export function ActivityCategories({current,counts,friendsEnabled,select}:{curre
 }
 
 export function ActivityInbox({category,visible,onBack,onRead,onOpenStory}:{category:ActivityCategory;visible:boolean;onBack:()=>void;onRead:()=>void;onOpenStory:(item:ActivityItem)=>void}){
- const {t,locale,openProfile}=useApp();
+ const {locale,t,openProfile}=useApp();
  const [pages,setPages]=useState(1);
  const [readError,setReadError]=useState('');
  const [readRetry,setReadRetry]=useState(0);
@@ -95,7 +95,7 @@ export function ActivityInbox({category,visible,onBack,onRead,onOpenStory}:{cate
       item.kind==='save'?t('收藏了你的手记','Saved your story'):
       item.comment?.parentId?t('回复了你的评论','Replied to your comment'):t('评论了你的手记','Commented on your story');
      return <li key={item.id} className="message-activity-row">
-      <button type="button" className="message-activity-avatar" aria-label={t(`查看 ${item.actor.name} 的主页`,`View ${item.actor.name}’s profile`)}
+      <button type="button" className="message-activity-avatar" aria-label={t('查看 {0} 的主页','View {0}’s profile',item.actor.name)}
        onClick={()=>openProfile(item.actor.id)}><Avatar src={item.actor.avatar} name={item.actor.name}/></button>
       <button type="button" className="message-activity-action" onClick={()=>item.post?onOpenStory(item):openProfile(item.actor.id)}>
        <span className="message-activity-copy"><strong>{item.actor.name}</strong><span>{action}</span>

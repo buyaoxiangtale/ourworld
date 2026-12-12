@@ -1,3 +1,4 @@
+import {placeText} from '@yotrip/contracts';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type {ReactNode} from 'react';
 import { flushSync } from 'react-dom';
@@ -42,7 +43,7 @@ export function Chat({active,covered,activityCounts,onActivityRead,onListSeen,pe
  active:boolean;covered:boolean;activityCounts?:ActivityCounts;onActivityRead:()=>void;onListSeen:()=>void;
  pendingContacts:PendingContact[];pendingPeerId:string|null;onPendingPeerChange:(id:string|null)=>void;
 }){
- const {t,locale,user,openAuth,requireAuth,toast}=useApp();
+ const {locale,t,user,openAuth,requireAuth,toast}=useApp();
  const [selected,setSelected]=useState<ChatConversation|null>(null),[creating,setCreating]=useState(false);
  const [firstMessage,setFirstMessage]=useState<Message>();
  const [blockListOpen,setBlockListOpen]=useState(false);
@@ -391,7 +392,7 @@ function CreateGroup({onClose,onCreated}:{onClose:()=>void;onCreated:(group:Grou
   footer={<>
    <ErrorBox message={error}/>
    <div className="group-picker-actions">
-    <span role="status">{t(`已选 ${selected.length} 人`,`${selected.length} selected`)}</span>
+    <span role="status">{t('已选 {0} 人','{0} selected',selected.length)}</span>
     <Button form={formId} type="submit" busy={busy} disabled={!canCreate}>{t('创建群聊','Create group')}</Button>
    </div>
   </>}>
@@ -601,7 +602,7 @@ function MessageTime({at,previous}:{at:string;previous?:string}){
 function ChatProfileAvatar({userId,src,name,size}:{userId:string;src?:string;name:string;size?:'large'}){
  const {t,openProfile}=useApp();
  return <button type="button" className="chat-profile-avatar"
-  aria-label={t(`查看 ${name} 的主页`,`View ${name}’s profile`)} onClick={()=>openProfile(userId)}>
+  aria-label={t('查看 {0} 的主页','View {0}’s profile',name)} onClick={()=>openProfile(userId)}>
   <Avatar src={src} name={name} size={size}/>
  </button>;
 }
@@ -879,13 +880,13 @@ function ChatThread({conversation,active,friendsEnabled,onBack,initialMessage}:{
   <header className="thread-header"><IconButton label={t('返回','Back')} onClick={onBack}><ArrowLeft size={21}/></IconButton>
    {isGroup(conversation)?<><div className="thread-person"><GroupAvatar/><h1 className="thread-name">{conversation.title}</h1></div>
     <IconButton label={t('群聊成员','Group members')} onClick={()=>{members.reload();setShowMembers(true);}}><Users size={22}/></IconButton></>:
-    <><button className="thread-person" onClick={()=>openProfile(conversation.peer.id)}><Avatar src={conversation.peer.avatar} name={conversation.peer.name}/><span><h1 className="thread-name">{conversation.peer.name}</h1>{conversation.peer.id.startsWith('city-local-')?<small>{t('演示账号','Demo account')}</small>:place.data&&<small>{t(`在${place.data.name[locale]}认识`,`Connected in ${place.data.name[locale]}`)}</small>}</span></button>
+    <><button className="thread-person" onClick={()=>openProfile(conversation.peer.id)}><Avatar src={conversation.peer.avatar} name={conversation.peer.name}/><span><h1 className="thread-name">{conversation.peer.name}</h1>{conversation.peer.id.startsWith('city-local-')?<small>{t('演示账号','Demo account')}</small>:place.data&&<small>{t('在{0}认识','Connected in {0}',placeText(place.data.name,locale))}</small>}</span></button>
     <ChatThreadActions peerId={conversation.peer.id} onReport={()=>setReport({type:'user',id:conversation.peer.id})}
      onInvite={friendship.data?.canInteract&&!friendship.data.request&&!friendBusy?()=>void updateFriendship():undefined}/></>}
   </header>
   <div className="message-scroll" ref={scroll} onScroll={e=>{const el=e.currentTarget;nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;if(nearBottom.current)setNewMessages(false);scheduleRead();}}>
    {hasOlder&&messages.length>0&&<button className="history-button" onClick={()=>void loadOlder()}>{t('更早的消息','Earlier messages')}</button>}
-   {loading&&!messages.length?<Loading/>:messages.length===0?direct?<div className="chat-introduction"><ChatProfileAvatar userId={direct.peer.id} src={direct.peer.avatar} name={direct.peer.name} size="large"/><h2>{t(`和 ${direct.peer.name} 聊聊这座城市`,`Discover the city with ${direct.peer.name}`)}</h2>{direct.peer.bio&&<ChatPeerBio peer={direct.peer}/>}</div>:<div className="chat-introduction"><p>{t('发条消息，开始聊天。','Send a message to start the conversation.')}</p></div>:messages.map((message,index)=>{
+   {loading&&!messages.length?<Loading/>:messages.length===0?direct?<div className="chat-introduction"><ChatProfileAvatar userId={direct.peer.id} src={direct.peer.avatar} name={direct.peer.name} size="large"/><h2>{t('和 {0} 聊聊这座城市','Discover the city with {0}',direct.peer.name)}</h2>{direct.peer.bio&&<ChatPeerBio peer={direct.peer}/>}</div>:<div className="chat-introduction"><p>{t('发条消息，开始聊天。','Send a message to start the conversation.')}</p></div>:messages.map((message,index)=>{
     const mine=message.senderId===user?.id;
     const sender=mine?user:direct?.peer??members.data?.items.find(member=>member.id===message.senderId);
     const name=sender?.name||message.senderName||t('群成员','Group member');
@@ -947,8 +948,8 @@ function ChatThread({conversation,active,friendsEnabled,onBack,initialMessage}:{
    </div>
   </Modal>}
   <SlidePresence>{share==='place'&&<CityPicker modal mode="single" initialCityId="" title={t('分享地点','Share a place')}
-   confirmText={city=>city?t(`发送「${city.name.zh}」`,`Send ${city.name.en}`):t('发送地点','Send place')}
-   onClose={()=>setShare(null)} onConfirm={city=>{setShare(null);void deliver('place',city.name[locale],{placeId:city.id});}}/>}</SlidePresence>
+   confirmText={city=>city?t('发送「{0}」','Send {0}',placeText(city.name,locale)):t('发送地点','Send place')}
+   onClose={()=>setShare(null)} onConfirm={city=>{setShare(null);void deliver('place',placeText(city.name,locale),{placeId:city.id});}}/>}</SlidePresence>
   {canOfferServices&&user&&share==='package'&&<SharePackageDialog key={user.id} userId={user.id} onClose={()=>setShare(null)}
    onSend={item=>{setShare(null);void deliver('package',item.title,{packageId:item.id});}}/>}
   {packageMessage&&<PackageMessageDetails item={packageForMessage(packageMessage)} fallbackTitle={packageMessage.body} cityNames={chatPackages.cityNames}
@@ -960,7 +961,7 @@ function ChatThread({conversation,active,friendsEnabled,onBack,initialMessage}:{
 function SharedPlaceName({id}:{id:string}){
  const {locale,t}=useApp();
  const place=useLoad(()=>api<Place>(`/places/${encodeURIComponent(id)}`),[id]);
- return place.data?.name[locale]||(place.loading?'…':t('地点详情暂不可用','Place details unavailable'));
+ return placeText(place.data?.name,locale)||(place.loading?'…':t('地点详情暂不可用','Place details unavailable'));
 }
 function AuthedImage({src,alt}:{src:string;alt:string}){const [url,setUrl]=useState('');useEffect(()=>{let alive=true;let objectUrl='';const source=new URL(src,location.href);if(source.origin!==location.origin){setUrl(src);return;}const controller=new AbortController();fetch(source,{headers:getSession()?{Authorization:`Bearer ${getSession()!.accessToken}`}:{},signal:controller.signal}).then(r=>{if(!r.ok)throw new Error('Image unavailable');return r.blob();}).then(blob=>{objectUrl=URL.createObjectURL(blob);if(alive)setUrl(objectUrl);}).catch(()=>{if(alive)setUrl('');});return()=>{alive=false;controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};},[src]);return url?<a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt={alt}/></a>:<span className="muted">{alt} · …</span>;}
 function contactLabel(label:string,t:Translate){

@@ -79,7 +79,7 @@ export function MediaCredits({kind,url}:{kind:'earth'|'photos';url:string}){
   const response=await fetch(url,{signal:AbortSignal.timeout(15000)});
   if(!response.ok)throw new Error('Media credits unavailable');
   const parsed=new DOMParser().parseFromString(await response.text(),'text/html');
-  if(kind==='earth'&&locale==='en'){
+  if(kind==='earth'&&!locale.startsWith('zh')){
    for(const element of parsed.querySelectorAll<HTMLElement>('[data-en]'))element.textContent=element.dataset.en||'';
    for(const element of parsed.querySelectorAll<HTMLElement>('[data-en-label]'))element.setAttribute('aria-label',element.dataset.enLabel||'');
   }
@@ -108,5 +108,5 @@ export function MediaCredits({kind,url}:{kind:'earth'|'photos';url:string}){
 
  if(resource.loading)return <Loading/>;
  if(resource.error)return <ErrorBox message={t('暂时无法加载素材署名','Media credits could not be loaded')} retry={resource.reload}/>;
- return <div ref={container} className="credits-document" lang={locale==='en'?'en':'zh-CN'} onClick={jumpToSection}/>;
+ return <div ref={container} className="credits-document" lang={!locale.startsWith('zh')?'en':'zh-CN'} onClick={jumpToSection}/>;
 }

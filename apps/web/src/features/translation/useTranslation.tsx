@@ -3,7 +3,9 @@ import { Languages } from 'lucide-react';
 import { TranslationError, type TranslationIssue, type TranslationLocale } from '@yotrip/contracts';
 import { ApiError } from '../../api';
 import { useApp } from '../../context';
-import { translationNames } from '../../i18n';
+const translateLabel:Record<TranslationLocale,string>={
+ zh:'翻译成中文','zh-TW':'翻譯成繁體中文',en:'Translate to English',es:'Traducir al español',fr:'Traduire en français',de:'Auf Deutsch übersetzen',
+};
 
 export class SourceChanged extends Error {}
 type Issue = TranslationIssue | 'pending' | 'changed';
@@ -59,9 +61,8 @@ export function useTranslation<T>(locale:TranslationLocale, identity:unknown[], 
     service:t('暂时无法读取译文，请稍后再试。','Translation is unavailable. Please try again later.'),
   };
   if (prepared!==undefined?same(prepared):current?.same) return {button:null,value:undefined,error:null};
-  const [zh,en]=translationNames[locale];
   const label=current?.busy?t('翻译中…','Translating…'):
-    current?.show?t('查看原文','Show original'):current?.issue?t('重新翻译','Retry translation'):t(`翻译成${zh}`,`Translate to ${en}`);
+    current?.show?t('查看原文','Show original'):current?.issue?t('重新翻译','Retry translation'):translateLabel[locale];
   const button=<button className="profile-translate" type="button" disabled={current?.busy} aria-pressed={!!current?.show} onClick={()=>void toggle()}>
     <Languages size={15} aria-hidden="true"/>{label}
   </button>;

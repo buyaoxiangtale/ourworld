@@ -138,6 +138,9 @@ try{
    return lastFocus?.data.place.id==='city-lyon'&&lastFocus.data.locateOnly===true;
   });
   check(await page.getByRole('dialog').count()===0,`${width}: the map opens at the active city without showing a details overlay`);
+  await communityTab.click();
+  await stories.getByRole('button',{name:'筛选地点：里昂',exact:true}).waitFor();
+  await earthTab.click();
   await chooseOnGlobe(cities[1]);
   const city=page.getByRole('dialog',{name:'里昂',exact:true});await city.waitFor();check(await city.getByRole('button',{name:'寻觅当地人',exact:true}).isVisible(),`${width}: viewing a city from the map opens the existing city details`);
   const toolbar=city.locator('.place-detail-toolbar');
@@ -255,6 +258,13 @@ try{
    return focus?.data.place.id==='city-nice'&&focus.data.locateOnly===true;
   });
   check(await page.getByRole('dialog').count()===0&&savedIds.has('city-nice'),`${width}: opening on the map keeps the favorite`);
+  const savedCityFeed=page.waitForRequest(request=>{
+   const url=new URL(request.url());
+   return url.pathname==='/api/v1/posts'&&url.searchParams.get('cityId')==='city-nice'&&!url.searchParams.has('countryId');
+  });
+  await communityTab.click();
+  await savedCityFeed;
+  await stories.getByRole('button',{name:'筛选地点：尼斯',exact:true}).waitFor();
   await context.close();
  }
  check(errors.length===0,`no browser errors: ${errors.join('; ')}`);

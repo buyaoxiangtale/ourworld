@@ -7,7 +7,7 @@ import { SourceChanged, sameText, useTranslation } from '../translation/useTrans
 import { postPath } from './story-path';
 
 export function StoryText({post}:{post:Post}) {
-  const {translation:{locale}}=useApp();
+  const {locale}=useApp();
   const preparedLocale=locale==='zh'||locale==='en'?locale:undefined;
   const copy=preparedLocale?post.translations?.[preparedLocale]:undefined;
   if (!copy && preparedLocale && post.id.startsWith('city-journal-')) return <SeededStoryText post={post} locale={preparedLocale}/>;
@@ -24,7 +24,7 @@ function SeededStoryText({post,locale}:{post:Post;locale:Locale}) {
 }
 
 function StoryContent({post,prepared,checking=false}:{post:Post;prepared?:Copy;checking?:boolean}) {
-  const {translation:{locale}}=useApp();
+  const {locale}=useApp();
   const {id,title,body}=post;
   const needsTranslation=useMemo(()=>storyNeedsTranslation({title,body},locale),[title,body,locale]);
   const translation=useTranslation(locale,[id,title,body], async signal=>{
@@ -49,7 +49,7 @@ function StoryContent({post,prepared,checking=false}:{post:Post;prepared?:Copy;c
 }
 
 export function CommentText({postId,id,body}:{postId:string;id:string;body:string}) {
-  const {translation:{locale}}=useApp();
+  const {locale}=useApp();
   const needsTranslation=useMemo(()=>textNeedsTranslation(body,locale),[body,locale]);
   const translation=useTranslation(locale,[postId,id,body],async signal=>{
     const path=`${postPath(postId)}/comments/${encodeURIComponent(id)}/translation`;

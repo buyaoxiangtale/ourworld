@@ -1,4 +1,5 @@
-import type {Locale,Message,ServicePackage} from '@yotrip/contracts';
+import {placeText} from '@yotrip/contracts';
+import type {TranslationLocale,Message,ServicePackage} from '@yotrip/contracts';
 import {api} from '../../api';
 import {loadPlaceCatalogue} from '../explore/place-catalogue';
 import {useLoad} from '../../hooks';
@@ -11,9 +12,9 @@ export function usePublishedPackages(userId?:string,latestShareId?:string){
  },[userId,latestShareId]);
 }
 
-export function usePackageCityNames(hasCities:boolean,locale:Locale){
+export function usePackageCityNames(hasCities:boolean,locale:TranslationLocale){
  const catalogue=useLoad(()=>hasCities?loadPlaceCatalogue('city'):Promise.resolve([]),[hasCities]);
- return new Map(catalogue.data?.map(city=>[city.id,city.name[locale]]));
+ return new Map(catalogue.data?.map(city=>[city.id,placeText(city.name,locale)]));
 }
 
 export function sharedPackageId(message:Message){
@@ -21,7 +22,7 @@ export function sharedPackageId(message:Message){
  return message.type==='package'&&typeof id==='string'&&id?id:undefined;
 }
 
-export function useChatPackageDetails(messages:Message[],locale:Locale,userId?:string,peerId?:string){
+export function useChatPackageDetails(messages:Message[],locale:TranslationLocale,userId?:string,peerId?:string){
  const latestShares=new Map<string,string>();
  for(const message of messages){
   if(sharedPackageId(message))latestShares.set(message.senderId,message.clientMessageId);

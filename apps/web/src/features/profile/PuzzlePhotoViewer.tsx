@@ -74,7 +74,7 @@ export function PuzzlePhotoViewer({album, initialIndex, blocked=false, onClose}:
    if (clientWidth) setIndex(Math.max(0, Math.min(photos.length - 1, Math.round(scrollLeft / clientWidth))));
   }}>
    {photos.map((photo, position)=><div className="puzzle-photo-slide" key={`${photo.src}:${position}`} aria-hidden={position!==index||undefined}>
-    {Math.abs(position-index)<=1&&<Cover src={photo.src} alt={photo.alt??t(`拼图照片 ${position+1}`,`Puzzle photo ${position+1}`)}
+    {Math.abs(position-index)<=1&&<Cover src={photo.src} alt={photo.alt??t('拼图照片 {0}','Puzzle photo {0}',position+1)}
      loading={position===index?'eager':'lazy'} fetchPriority={position===index?'high':'low'}/>}
    </div>)}
   </div>

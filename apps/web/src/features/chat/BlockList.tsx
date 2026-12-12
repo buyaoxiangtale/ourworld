@@ -37,7 +37,7 @@ export function BlockList({onClose}:{onClose:()=>void}){
     <span aria-hidden="true"><Avatar src={person.avatar} name={person.name}/></span>
     <strong>{person.name}</strong>
     <Button type="button" kind="secondary" busy={pending===person.id} disabled={pending!==null}
-     aria-label={t(`解除拉黑 ${person.name}`,`Unblock ${person.name}`)} onClick={()=>void unblock(person.id)}>
+     aria-label={t('解除拉黑 {0}','Unblock {0}',person.name)} onClick={()=>void unblock(person.id)}>
      {t('解除拉黑','Unblock')}
     </Button>
    </li>)}

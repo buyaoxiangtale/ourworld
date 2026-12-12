@@ -1,0 +1,5 @@
+.safety-history{display:grid;gap:14px;overflow-wrap:anywhere}
+.safety-history article{display:grid;gap:8px;border-block-start:1px solid var(--ow-line);padding-block:14px}
+.safety-history small{color:var(--ow-inkMuted);overflow-wrap:anywhere}
+.safety-history :is(p,h3){margin:0}
+.safety-history button{justify-self:start}

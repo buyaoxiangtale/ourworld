@@ -1,32 +1,32 @@
 import {useEffect,useRef,useState,type InputHTMLAttributes,type ReactNode} from 'react';
 import {flushSync} from 'react-dom';
-import {CURRENCIES,GENDERS,MAX_PROFILE_AGE,PRICE_UNITS,type Currency,type Gender,type Locale,type Localized,type PriceRange,type PriceUnit,type User} from '@yotrip/contracts';
+import {CURRENCIES,GENDERS,MAX_PROFILE_AGE,PRICE_UNITS,type Currency,type Gender,type Localized,type PriceRange,type PriceUnit,type User} from '@yotrip/contracts';
 import {getSession,send,setSession} from '../../api';
 import {useApp} from '../../context';
 import {errorMessage} from '../../hooks';
-import {unitLabels} from '../../i18n';
+import {unitLabels,type Translate} from '../../i18n';
 import {Button,ErrorBox,Modal,SaveCancelButtons,SaveClearButtons,type SaveClearAction} from '../../ui';
 
 export type BasicProfileField='name'|'signature'|'gender'|'age'|'quote'|'price';
 type DetailsPatch=Partial<Pick<User,'name'|'signature'|'quote'>> & {
- gender?:Gender|null;age?:number|null;priceRange?:PriceRange|null;
+ gender?:Gender|null;age?:number|null;showAge?:boolean;priceRange?:PriceRange|null;
 };
 const genderLabels:Record<Gender,Localized>={
  male:{zh:'男',en:'Male'},female:{zh:'女',en:'Female'},other:{zh:'其他',en:'Other'},
 };
-export const genderText=(value:Gender|undefined,locale:Locale)=>value?genderLabels[value]?.[locale]??'':'';
+export const genderText=(value:Gender|undefined,t:Translate)=>value?t(genderLabels[value].zh,genderLabels[value].en):'';
 
 export function PriceUnitSelect({value,onChange,disabled=false,allowEmpty=false}:{
  value:string;onChange:(value:string)=>void;disabled?:boolean;allowEmpty?:boolean;
 }){
- const {t,locale}=useApp();
+ const {t}=useApp();
  const label=t('计价单位','Per');
  const legacyUnit=value&&!PRICE_UNITS.some(unit=>unit===value);
  return <label>{label}
   <select aria-label={label} value={value} disabled={disabled} onChange={event=>onChange(event.target.value)}>
    {allowEmpty&&<option value="">{t('选择计价单位','Choose a unit')}</option>}
    {legacyUnit&&<option value={value} disabled>{value}</option>}
-   {PRICE_UNITS.map(unit=><option key={unit} value={unit}>{unitLabels[unit][locale==='zh'?0:1]}</option>)}
+   {PRICE_UNITS.map(unit=><option key={unit} value={unit}>{t(...unitLabels[unit])}</option>)}
   </select>
  </label>;
 }
@@ -84,7 +84,7 @@ export function DockedProfileInput({value,...props}:InputHTMLAttributes<HTMLInpu
 export function BasicProfileEditor({field,user,onClose,onSaved}:{
  field:BasicProfileField;user:User;onClose:()=>void;onSaved:()=>void;
 }){
- const {t,locale,refreshUser}=useApp();
+ const {t,refreshUser}=useApp();
  const fields={
   name:{label:t('昵称','Nickname'),value:user.name,maxLength:80},
   signature:{label:t('个性签名','Profile signature'),value:user.signature??'',maxLength:100},
@@ -118,6 +118,17 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
  };
  if(field==='price')return <ProfileRateEditor initial={user.priceRange} pending={pending} error={error}
   onSave={(rate,action)=>void save({priceRange:rate},action)} onClose={close}/>;
+ if(field==='age'&&user.computedAge!=null){
+  const visible=user.age!=null;
+  return <ProfileFieldSheet title={label} onClose={close}>
+   <div className="form-stack">
+    <strong>{t('{0} 岁','Age {0}',user.computedAge)}</strong>
+    <p className="muted">{t('年龄根据出生日期自动更新。只有你选择公开后，访客才能看见年龄。','Age updates automatically. Visitors only see your age if you choose to share it.')}</p>
+    <ErrorBox message={error}/>
+    <Button busy={busy} onClick={()=>void save({showAge:!visible})}>{visible?t('隐藏年龄','Hide age'):t('公开年龄','Show age on profile')}</Button>
+   </div>
+  </ProfileFieldSheet>;
+ }
  const age=field==='age';
  const gender=field==='gender';
  const cleaned=value.trim();
@@ -131,12 +142,12 @@ export function BasicProfileEditor({field,user,onClose,onSaved}:{
   <form className="form-stack" onSubmit={event=>{event.preventDefault();if(!invalid)void save(patch);}}>
    {gender?<select aria-label={label} value={value} disabled={busy} onChange={event=>setValue(event.target.value)}>
     <option value="">{t('暂不填写','Prefer not to say')}</option>
-    {GENDERS.map(option=><option key={option} value={option}>{genderText(option,locale)}</option>)}
+    {GENDERS.map(option=><option key={option} value={option}>{genderText(option,t)}</option>)}
    </select>:<DockedProfileInput aria-label={label} value={value} disabled={busy} required={field==='name'} maxLength={maxLength}
     placeholder={field==='quote'?t('例如：城市导览、路线规划','e.g. city tours and itinerary planning'):undefined}
     type={age?'number':'text'} min={age?1:undefined} max={age?MAX_PROFILE_AGE:undefined}
     inputMode={age?'numeric':undefined} enterKeyHint="done" onChange={event=>setValue(event.target.value)}/>}
-   {invalidNumber&&<ErrorBox message={t(`请输入 1 到 ${MAX_PROFILE_AGE} 的整数。`,`Enter a whole number from 1 to ${MAX_PROFILE_AGE}.`)}/>}
+   {invalidNumber&&<ErrorBox message={t('请输入 1 到 {0} 的整数。','Enter a whole number from 1 to {0}.',MAX_PROFILE_AGE)}/>}
    <ErrorBox message={error}/>
    {clearPatch?<SaveClearButtons pending={pending} saveDisabled={invalid} onClear={()=>void save(clearPatch,'clear')}
     clearLabel={t('清空','Clear')}/>:

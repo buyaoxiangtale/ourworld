@@ -44,6 +44,21 @@ extension View {
 
 struct EarthLoading: View {
     var size: CGFloat = 28
+    @State private var visible = false
+
+    var body: some View {
+        Color.clear.frame(width: size, height: size)
+            .overlay { if visible { EarthSpinnerImage(size: size) } }
+            .task {
+                do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+                visible = true
+            }
+            .onDisappear { visible = false }
+    }
+}
+
+private struct EarthSpinnerImage: View {
+    let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     private let atlas = globeImage("earth-spinner")

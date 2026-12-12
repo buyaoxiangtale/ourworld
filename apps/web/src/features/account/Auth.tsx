@@ -1,5 +1,7 @@
+import {BirthDateField,adultDate} from './BirthDate';
+import {placeText} from '@yotrip/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Globe2, Mail, MapPin } from 'lucide-react';
+import { ArrowRight, CalendarDays, Globe2, Mail, MapPin } from 'lucide-react';
 import type { Place, User } from '@yotrip/contracts';
 import { getSession, send, setSession, upload } from '../../api';
 import type { Session } from '../../session';
@@ -20,10 +22,14 @@ export function Auth({onClose,onSession,onRequestVerification}:{
  onSession:(session:Session)=>void;
  onRequestVerification:(kind:VerificationKind)=>void;
 }){
- const {t,locale,user,toast}=useApp();
+ const {t,locale,user,toast,birthDateEnabled}=useApp();
  const [mode,setMode]=useState<Mode>('login');
  const [stage,setStage]=useState<'credentials'|'profile'|'verification'>('credentials');
  const [email,setEmail]=useState('');
+ const [birthDate,setBirthDate]=useState('');
+ const [dateConfirmed,setDateConfirmed]=useState(false);
+ const needsDate=mode==='register'&&birthDateEnabled;
+ const blocked=needsDate&&!adultDate(birthDate);
  const [name,setName]=useState('');
  const [password,setPassword]=useState('');
  const [code,setCode]=useState('');
@@ -53,10 +59,10 @@ export function Auth({onClose,onSession,onRequestVerification}:{
   catch(cause){setError(errorMessage(cause));}
   finally{submitting.current=false;setBusy(false);}
  };
- const changeMode=(next:Mode)=>{setMode(next);setCode('');setError('');setNotice('');};
+ const changeMode=(next:Mode)=>{setMode(next);setDateConfirmed(false);setBirthDate('');setCode('');setError('');setNotice('');};
  const submit=(event:FormEvent)=>{
   event.preventDefault();
-  if(mode==='register'&&(!identity||!name.trim()))return;
+  if(mode==='register'&&(blocked||!identity||!name.trim()))return;
   void run(async()=>{
    if(mode==='reset'){
     await send('/auth/reset',{email:email.trim(),code,password});
@@ -67,10 +73,10 @@ export function Auth({onClose,onSession,onRequestVerification}:{
    }
    const before=getSession()?.clientId;
    const session=await send<Session>(`/auth/${mode}`,{
-    email:email.trim(),password,...(mode==='register'?{name:name.trim(),code}:{}),
+    email:email.trim(),password,...(mode==='register'?{name:name.trim(),code,...(needsDate&&{birthDate})}:{}),
    });
    if(getSession()?.clientId!==before)return;
-   if(mode==='register')setStage('profile');
+   if(mode==='register'){setBirthDate('');setStage('profile');}
    if(!session.user.verified)awaitingVerification.current=session.user.id;
    setPassword('');
    setCode('');
@@ -139,7 +145,7 @@ export function Auth({onClose,onSession,onRequestVerification}:{
     <div className="onboarding-city">
      <span>{t('所在城市','City')}</span>
      <Button type="button" kind="secondary" disabled={busy} onClick={()=>setSelectingCity(true)}>
-      <MapPin size={17}/>{city?.name[locale]??t('选择城市','Choose a city')}
+      <MapPin size={17}/>{placeText(city?.name,locale)??t('选择城市','Choose a city')}
      </Button>
     </div>
     <label>{t('简介','Bio')}<textarea rows={3} maxLength={5000} value={bio} disabled={busy} onChange={event=>setBio(event.target.value)}/></label>
@@ -154,9 +160,20 @@ export function Auth({onClose,onSession,onRequestVerification}:{
      <Button kind="secondary" onClick={close}>{t('稍后认证','Later')}</Button>
      <Button onClick={()=>onRequestVerification(identity)}>{t('现在认证','Add credential')}</Button>
     </div>
-   </div>:<form className="auth-form" onSubmit={submit}>
+   </div>:needsDate&&!dateConfirmed?<form className="auth-form" onSubmit={e=>{e.preventDefault();if(!blocked)setDateConfirmed(true);}}>
+    <span className="auth-symbol"><CalendarDays size={30}/></span>
+    <h2>{t('请填写出生日期','Enter your date of birth')}</h2>
+    <BirthDateField value={birthDate} disabled={busy} onChange={setBirthDate}/>
+    <Button disabled={blocked} type="submit">{t('确认并继续','Confirm and continue')}<ArrowRight size={17}/></Button>
+    <div className="auth-links">
+     <button type="button" onClick={()=>changeMode('login')}>{t('已有账号，登录','Already have an account? Sign in')}</button>
+    </div>
+   </form>:<form className="auth-form" onSubmit={submit}>
     <span className="auth-symbol"><Globe2 size={32}/></span>
     <h2>{mode==='register'?t('创建账号','Create an account'):mode==='reset'?t('设置新密码','Choose a new password'):t('世界很大，总有人在等你','The world is closer than you think')}</h2>
+    {needsDate&&<div className="auth-links"><button type="button" disabled={busy} onClick={()=>{setDateConfirmed(false);setCode('');setError('');}}>
+     {t('修改出生日期','Edit date of birth')}
+    </button></div>}
     {mode==='register'&&<>
      <label>{t('公开昵称','Public display name')}<input autoComplete="nickname" maxLength={80} value={name}
       disabled={busy} onChange={event=>setName(event.target.value)} required/></label>
@@ -172,12 +189,12 @@ export function Auth({onClose,onSession,onRequestVerification}:{
     <label>{t('邮箱','Email')}<input type="email" autoComplete="email" maxLength={254} value={email}
      disabled={busy} onChange={event=>{setEmail(event.target.value);setCode('');}} required/></label>
     {mode!=='login'&&<EmailCodeField key={mode+email.trim().toLowerCase()} code={code} onChange={setCode}
-     disabled={busy||!email.trim()} onSend={()=>send(mode==='register'?'/auth/register/code':'/auth/forgot',{email:email.trim()})}/>}
+     disabled={busy||blocked||!email.trim()} onSend={()=>send(mode==='register'?'/auth/register/code':'/auth/forgot',{email:email.trim(),...(needsDate&&{birthDate})})}/>}
     <label>{mode==='reset'?t('新密码','New password'):t('密码','Password')}<input type="password" autoComplete={mode==='login'?'current-password':'new-password'}
      minLength={8} maxLength={128} value={password} disabled={busy} onChange={event=>setPassword(event.target.value)} required/></label>
     <ErrorBox message={error}/>
     {notice&&<div className="notice" role="status">{notice}</div>}
-    <Button type="submit" busy={busy} disabled={mode==='register'&&(!identity||!name.trim())}>
+    <Button type="submit" busy={busy} disabled={mode==='register'&&(blocked||!identity||!name.trim())}>
      {mode==='login'?t('进入我的世界','Enter my world'):mode==='register'?t('创建账号','Create account'):
       t('更新密码','Update password')}<ArrowRight size={17}/>
     </Button>

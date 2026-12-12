@@ -93,20 +93,18 @@ Vite 在 5173 热更新。共享 Web 入口 8188 默认通过 Docker 发布卷�
 在运行 YoTrip Compose 项目的主机上，从仓库根目录执行：
 
 ```sh
-./scripts/deploy/backend.sh yubs
+./scripts/deploy/backend.sh main
 ```
 
 参数支持分支、标签或提交号，省略时使用当前的 Git 提交。脚本从同一提交构建两个镜像，暂停前端监听容器，再执行数据库迁移。两个 API 实例与 worker 使用新版镜像并经网关验证就绪后，脚本才原子切换前端目录。迁移失败时，原版本继续服务。API 就绪或前端切换失败时，脚本保留原前端并尝试恢复旧后端，已完成的数据库迁移会保留。此入口适用于已有数据库和网关的共享环境，首次初始化使用上面的完整容器流程。
 
 当 npm 下载遇阻，且 BuildKit 缓存已经包含锁文件所需的依赖包时，可加 `YOTRIP_NPM_OFFLINE=true` 重试发布。缺少依赖时会在构建阶段退出，当前线上版本继续服务。
 
-从邮箱链接版升级时，先运行 `./scripts/deploy/backend.sh 2edde00`，确认 API 实例和 worker 已更新，再部署含迁移 `031` 的版本。这样删除旧表后仍可回滚到 `2edde00`。全新安装会按顺序完成这些迁移。
+升级前先检查 `schema_migrations`，备份业务库并验证能恢复。迁移 `036` 启用内容审核，发布后需要管理员处理新媒体。迁移 `037` 要求旧账号登录后补填出生日期。先升级服务端，再验证网页的注册、补填和申诉流程。禁止在业务库运行测试种子初始化。
 
 ### YoTrip 改名后接续已有环境
 
 新安装使用 `yotrip` Compose 项目和 `yotrip-*` 镜像。启动和发布脚本会识别旧的 `ourworld_postgres-data` 数据卷，并保留原 Compose 项目和数据库、存储桶及 Redis 队列标识。共享测试环境已迁移到 `yotrip`。两套数据卷同时存在时默认选择 `yotrip`，可用 `YOTRIP_COMPOSE_PROJECT` 指定目标。对旧环境手动运行 Compose 命令时，请设置 `YOTRIP_COMPOSE_PROJECT=ourworld YOTRIP_STATE_NAMESPACE=ourworld`。原有安装的 Android/iOS 标识、浏览器会话与已保存内容的内部标识继续兼容。
-
-旧版前端热部署镜像包含旧 npm 包名。首次正式发布 YoTrip 后，旧监听器会保持停止。使用新版本的 `frontend-hot-deploy.sh start` 可在同一发布卷上恢复热部署。
 
 ## 8188 前端热部署
 

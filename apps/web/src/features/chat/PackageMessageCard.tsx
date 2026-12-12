@@ -11,7 +11,7 @@ export function PackageMessageCard({item,fallbackTitle,cityNames,onOpen}:{
  cityNames:ReadonlyMap<string,string>;
  onOpen:(trigger:HTMLButtonElement)=>void;
 }){
- const {t,locale}=useApp();
+ const {t}=useApp();
  const cities=item?servicePackageCities(item.cityIds,cityNames,t):'';
  return <button className="package-message-card" type="button" aria-haspopup="dialog" onClick={event=>onOpen(event.currentTarget)}>
   <span className="package-message-label">
@@ -21,7 +21,7 @@ export function PackageMessageCard({item,fallbackTitle,cityNames,onOpen}:{
    <span className="package-message-cover" aria-hidden="true"><Cover src={item?.image} alt=""/></span>
    <span className="package-message-copy">
     <strong className="package-message-title">{item?.title||fallbackTitle}</strong>
-    {item&&<span className="package-message-price">{servicePackagePrice(item,locale)}</span>}
+    {item&&<span className="package-message-price">{servicePackagePrice(item,t)}</span>}
     {cities&&<span className="package-message-cities"><MapPin size={13} aria-hidden="true"/><span>{cities}</span></span>}
    </span>
   </span>
@@ -35,7 +35,7 @@ export function PackageMessageDetails({item,fallbackTitle,cityNames,loading,onCl
  loading:boolean;
  onClose:()=>void;
 }){
- const {t,locale}=useApp();
+ const {t}=useApp();
  const cities=item?servicePackageCities(item.cityIds,cityNames,t):'';
  return <Modal title={t('服务套餐详情','Experience details')} onClose={onClose} className="package-message-details">
   <div className="package-message-details-content">
@@ -43,7 +43,7 @@ export function PackageMessageDetails({item,fallbackTitle,cityNames,loading,onCl
    <h3>{item?.title||fallbackTitle}</h3>
    {item?<>
     <dl className="package-message-details-facts">
-     <div><dt>{t('服务价格','Price')}</dt><dd className="package-message-price">{servicePackagePrice(item,locale)}</dd></div>
+     <div><dt>{t('服务价格','Price')}</dt><dd className="package-message-price">{servicePackagePrice(item,t)}</dd></div>
      {cities&&<div><dt>{t('服务城市','Service cities')}</dt><dd>{cities}</dd></div>}
     </dl>
     {item.description&&<div className="package-message-details-description">

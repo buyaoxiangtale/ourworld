@@ -23,6 +23,9 @@ for(const name of targets){
  const target=resolve(root,name);
  if(!target.startsWith(root+'\\')&&!target.startsWith(root+'/')) throw new Error('Resource target outside workspace');
  copyTree(source,target);
+ if(!name.startsWith('apps/web/')){
+  copyTree(resolve(root,'apps/web/src/locales'),resolve(target,'locales'));
+ }
  // Retire only old generated bundles; leave any other resource files alone.
  const assets=resolve(target,'assets');
  for(const entry of readdirSync(assets,{withFileTypes:true})){

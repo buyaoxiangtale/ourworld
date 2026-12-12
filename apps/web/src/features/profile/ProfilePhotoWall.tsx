@@ -1,3 +1,4 @@
+import {placeText} from '@yotrip/contracts';
 import {useId,useState} from 'react';
 import {BookOpen, ImagePlus, LocateFixed, MapPin, Pencil} from 'lucide-react';
 import type {Place, ProfileFootprints, ProfileLayout} from '@yotrip/contracts';
@@ -41,7 +42,7 @@ export function ProfilePhotoWall({layout, photos, photoPreviews, storyPhotoCitie
  const photoCard = ({url, index}: {url: string; index: number}) => {
   const caption = captions.get(photoWallPhotoKey(url))?.trim();
   return <figure className="photo-wall-card" key={`${url}-${index}`} title={caption}>
-   <div className="photo-wall-image"><Cover src={url} thumbnail={photoPreviews?.[url]} alt={t(`照片 ${index + 1}`, `Photo ${index + 1}`)} /></div>
+   <div className="photo-wall-image"><Cover src={url} thumbnail={photoPreviews?.[url]} alt={t('照片 {0}','Photo {0}',index + 1)} /></div>
    {caption && <figcaption className="photo-wall-caption">
     <span className="photo-wall-quote" aria-hidden="true">“</span>
     <span className="photo-wall-caption-text">{caption}</span>
@@ -72,10 +73,11 @@ export function ProfilePhotoWall({layout, photos, photoPreviews, storyPhotoCitie
  return <section className="owner-section photo-wall" aria-labelledby={headingId}>
   <div className="photo-wall-header">
    <h2 id={headingId}>{heading}</h2>
-   {footprints&&<small className="footprint-summary">{t(
-    `${cityCount} 座城市 · ${storyCount} 篇手记 · ${photoCount} 个瞬间`,
-    `${cityCount} ${cityCount===1?'city':'cities'} · ${storyCount} ${storyCount===1?'story':'stories'} · ${photoCount} ${photoCount===1?'moment':'moments'}`,
-   )}</small>}
+   {footprints&&<small className="footprint-summary">{[
+    t('{0} 座城市',cityCount===1?'1 city':'{0} cities',cityCount),
+    t('{0} 篇手记',storyCount===1?'1 story':'{0} stories',storyCount),
+    t('{0} 个瞬间',photoCount===1?'1 moment':'{0} moments',photoCount),
+   ].join(' · ')}</small>}
    {onEdit&&<button type="button" className="photo-wall-manage" aria-label={t('编辑我的足迹', 'Edit my footprints')} aria-haspopup="dialog" onClick={event=>onEdit(event.currentTarget)}>
     <Pencil size={17} aria-hidden="true" />{t('编辑','Edit')}
    </button>}
@@ -98,14 +100,14 @@ export function ProfilePhotoWall({layout, photos, photoPreviews, storyPhotoCitie
    <span>{slogan || t('用一句话介绍你的足迹', 'Introduce your footprints in one line')}</span>
   </button>:slogan&&<p className="photo-wall-slogan"><span>{slogan}</span></p>)}
   {groupPhotos?onEdit&&(unbound>0||!photos.length)&&<button type="button" className="footprint-photo-edit" onClick={event=>onEdit(event.currentTarget,unbound?'unassigned':undefined)}>
-   <ImagePlus size={17} aria-hidden="true"/>{unbound?t(`${unbound} 张照片待绑定城市`,`${unbound} photos need a city`):t('添加足迹照片','Add footprint photos')}
+   <ImagePlus size={17} aria-hidden="true"/>{unbound?t('{0} 张照片待绑定城市','{0} photos need a city',unbound):t('添加足迹照片','Add footprint photos')}
   </button>:photos.length && footprints ? <div className="footprint-album">
    <h3>{albumLabel}</h3>
    <div className="footprint-album-grid">
     {orderedPhotos.slice(0,3).map((url,index)=>{
      const remaining=index===2?orderedPhotos.length-3:0;
-     const previewLabel=remaining>0?t(`查看全部 ${orderedPhotos.length} 张照片`,`View all ${orderedPhotos.length} photos`):
-      t(`查看足迹照片 ${index+1}`,`View footprint photo ${index+1}`);
+     const previewLabel=remaining>0?t('查看全部 {0} 张照片','View all {0} photos',orderedPhotos.length):
+      t('查看足迹照片 {0}','View footprint photo {0}',index+1);
      return <button className="footprint-album-photo" key={url} type="button" aria-haspopup="dialog" aria-label={previewLabel}
       onClick={event=>onPreview(index,event.currentTarget,orderedPhotos,albumLabel,orderedPhotos.map(captionFor))}>
       <Cover src={url} thumbnail={photoPreviews?.[url]} alt=""/>
@@ -145,16 +147,16 @@ function FootprintPhotoRail({photos,photoPreviews,onEdit,onLocate,onOpen}:{
    track.scrollBy({left:(second.offsetLeft-first.offsetLeft)*(event.key==='ArrowRight'?1:-1)});
   }}>
   {photos.map(({url,footprint:{city,countryName}},index)=>{
-   const cityName=city.name[locale];
-   const location=[countryName[locale],cityName].filter(Boolean).join(' · ');
+   const cityName=placeText(city.name,locale);
+   const location=[placeText(countryName,locale),cityName].filter(Boolean).join(' · ');
    return <div className="footprint-rail-card" key={url}>
     <button type="button" className="footprint-album-photo" aria-haspopup="dialog"
-     aria-label={t(`查看${cityName}的足迹照片 ${index+1}`,`View ${cityName} footprint photo ${index+1}`)}
+     aria-label={t('查看{0}的足迹照片 {1}','View {0} footprint photo {1}',cityName,index+1)}
      onClick={event=>onOpen(index,event.currentTarget)}>
      <Cover src={url} thumbnail={photoPreviews?.[url]} alt="" loading="lazy"/>
     </button>
     <button type="button" className="footprint-rail-location" title={location}
-     aria-label={t(`在地图上查看${location}`,`Show ${location} on map`)} onClick={()=>onLocate(city)}>
+     aria-label={t('在地图上查看{0}','Show {0} on map',location)} onClick={()=>onLocate(city)}>
      <MapPin size={13} aria-hidden="true"/><span>{location}</span>
     </button>
    </div>;
@@ -178,32 +180,32 @@ function FootprintCities({cities,photosByCity,photoPreviews,onManage,onOpenStori
  if(!cities.length&&!onManage)return null;
  return <div className="footprint-cities">
   <div className="footprint-cities-heading">
-   <h3><MapPin size={15} aria-hidden="true"/>{t(`${cities.length} 座城市`,cities.length===1?'1 city':`${cities.length} cities`)}</h3>
+   <h3><MapPin size={15} aria-hidden="true"/>{t('{0} 座城市',cities.length===1?'1 city':'{0} cities',cities.length)}</h3>
    {(onManage||cities.length>2)&&<div className="footprint-city-actions">
     {cities.length>2&&<button type="button" className="footprint-cities-toggle" aria-expanded={expanded} aria-controls={listId}
-     onClick={()=>setExpanded(value=>!value)}>{expanded?t('收起城市','Show fewer cities'):t(`查看全部 ${cities.length} 座城市`,`View all ${cities.length} cities`)}</button>}
+     onClick={()=>setExpanded(value=>!value)}>{expanded?t('收起城市','Show fewer cities'):t('查看全部 {0} 座城市','View all {0} cities',cities.length)}</button>}
     {onManage&&<button type="button" className="footprint-manage-cities" aria-haspopup="dialog" onClick={event=>onManage(event.currentTarget)}>
      {t('管理足迹城市','Manage footprint cities')}
     </button>}
    </div>}
   </div>
   {cities.length>0?<ul className="footprint-city-list" id={listId}>{visible.map(({city,countryName,storyCount,cover})=>{
-   const name=city.name[locale];
+   const name=placeText(city.name,locale);
    const album=photosByCity.get(city.id);
-   const albumLabel=t(`${name}的足迹照片`,`${name} footprint photos`);
+   const albumLabel=t('{0}的足迹照片','{0} footprint photos',name);
    return <li className="footprint-city" key={city.id}>
     <div className="footprint-city-main">
      <div className="footprint-city-summary">
       <Cover className="footprint-city-cover" src={city.image||cover} thumbnail={cover} alt="" loading="lazy"/>
       <span className="footprint-city-copy"><strong>{name}</strong>
-       <small>{[countryName[locale],storyCount>0?t(`${storyCount} 篇手记`,storyCount===1?'1 story':`${storyCount} stories`):''].filter(Boolean).join(' · ')}</small>
+       <small>{[placeText(countryName,locale),storyCount>0?t('{0} 篇手记',storyCount===1?'1 story':'{0} stories',storyCount):''].filter(Boolean).join(' · ')}</small>
       </span>
      </div>
-     {storyCount>0&&<button type="button" className="footprint-city-stories" aria-haspopup="dialog" aria-label={t(`查看${name}的手记`,`View ${name} stories`)}
+     {storyCount>0&&<button type="button" className="footprint-city-stories" aria-haspopup="dialog" aria-label={t('查看{0}的手记','View {0} stories',name)}
       onClick={event=>onOpenStories(event.currentTarget,city)}>
       <BookOpen size={14} aria-hidden="true"/>{t('查看手记','View stories')}
      </button>}
-     <IconButton type="button" className="footprint-city-locate" label={t(`在地图上查看${name}`,`Show ${name} on map`)} onClick={()=>onLocate(city)}>
+     <IconButton type="button" className="footprint-city-locate" label={t('在地图上查看{0}','Show {0} on map',name)} onClick={()=>onLocate(city)}>
       <LocateFixed size={18} aria-hidden="true"/>
      </IconButton>
     </div>
@@ -211,8 +213,8 @@ function FootprintCities({cities,photosByCity,photoPreviews,onManage,onOpenStori
      {album.slice(0,3).map((photo,index)=>{
       const remaining=index===2?album.length-3:0;
       return <button type="button" className="footprint-album-photo" key={photo} aria-haspopup="dialog"
-       aria-label={remaining>0?t(`查看${name}全部 ${album.length} 张照片`,`View all ${album.length} ${name} photos`):
-        t(`查看${name}的足迹照片 ${index+1}`,`View ${name} footprint photo ${index+1}`)}
+       aria-label={remaining>0?t('查看{0}全部 {1} 张照片','View all {1} {0} photos',name,album.length):
+        t('查看{0}的足迹照片 {1}','View {0} footprint photo {1}',name,index+1)}
        onClick={event=>onOpenPhotos(index,event.currentTarget,album,albumLabel)}>
        <Cover src={photo} thumbnail={photoPreviews?.[photo]} alt="" loading="lazy"/>
        {remaining>0&&<span className="footprint-album-more" aria-hidden="true">+{remaining}</span>}

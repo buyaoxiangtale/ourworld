@@ -121,3 +121,23 @@
 .email-code-entry label { flex: 1; min-width: 0; }
 .email-code-entry .button { flex: none; }
 .email-code-field > p { margin: 8px 0 0; font-size: 13px; }
+
+.auth-form .birth-date {
+ display: grid;
+ gap: 7px;
+ min-width: 0;
+ text-align: start;
+}
+.birth-date input[type=date] {
+ display: block;
+ min-width: 0;
+ width: 100%;
+ box-sizing: border-box;
+ min-height: 48px;
+ color-scheme: dark;
+}
+.birth-date small {
+ color: var(--ow-inkMuted);
+ font-size: 13px;
+ line-height: 1.5;
+}

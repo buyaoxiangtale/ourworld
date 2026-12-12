@@ -38,8 +38,9 @@ async function setup(insecure=false){
   if(path===`/places/${city.id}`)return route.fulfill({json:city});
   if(path.endsWith('/people-feed'))return route.fulfill({json:{feedId:'fixture-feed',items:state.feed,nextCursor:null,exhausted:true}});
   if(path==='/auth/login')return route.fulfill({json:fakeSession(state.accounts.get(body().email.startsWith('other')?other.id:traveler.id))});
-  if(path==='/auth/register/code')return route.fulfill({json:{ok:true}});
+  if(path==='/auth/register/code'){assert.equal(body().birthDate,'1998-02-14');return route.fulfill({json:{ok:true}});}
   if(path==='/auth/register'){
+   assert.equal(body().birthDate,'1998-02-14');
    assert.equal(body().code,'123456');
    state.registrations.push(body());
    const user={...traveler,name:body().name};
@@ -63,7 +64,7 @@ async function setup(insecure=false){
    state.uploads.push(purpose);
    return route.fulfill({json:{id:`media-${state.uploads.length}`,url:`/api/v1/media/media-${state.uploads.length}`}});
   }
-  if(path==='/health')return route.fulfill({json:{credentialPhotos:true}});
+  if(path==='/health')return route.fulfill({json:{credentialPhotos:true,birthDateRequired:true}});
   if(path==='/verification'){
    assert.ok(current?.verified,'credential applications require a verified session');
    if(method==='POST'){state.applications.push(body());current.providerStatus='approved';current.accountType=body().kind;}
@@ -134,6 +135,15 @@ async function credentials(page,email){
 }
 async function register(page,identity){
  await auth(page).getByRole('button',{name:'还没有账号？注册'}).click();
+ const dob=auth(page).getByLabel('出生日期',{exact:true});
+ const proceed=auth(page).getByRole('button',{name:'确认并继续'});
+ await expect(auth(page).getByLabel('邮箱',{exact:true})).toHaveCount(0);
+ await expect(proceed).toBeDisabled();
+ await dob.fill('2020-02-29');
+ await expect(proceed).toBeDisabled();
+ await expect(auth(page).getByText(/须年满 18 周岁/)).toBeVisible();
+ await dob.fill('1998-02-14');
+ await proceed.click();
  await auth(page).getByLabel('公开昵称').fill('地图上的旅人');
  await credentials(page,'new@example.test');
  await auth(page).getByRole('button',{name:'发送验证码'}).click();
@@ -201,7 +211,7 @@ try{
  await expect(profile).toHaveCount(0);
  await expect(page.locator('.pending-chat h1')).toHaveText(contacts[0].name);
  assert.deepEqual(state.registrations.map(({name,...data})=>[name,Object.keys(data).sort()]),[
-  ['地图上的旅人',['code','email','password']],
+  ['地图上的旅人',['birthDate','code','email','password']],
  ]);
  assert.deepEqual(state.patches,[{avatar:'/api/v1/media/media-1',cityIds:[city.id],bio:'我喜欢城市漫步。'}]);
  assert.deepEqual(state.uploads,['public']);
