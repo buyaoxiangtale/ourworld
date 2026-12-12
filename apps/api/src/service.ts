@@ -1,5 +1,5 @@
 import { localPersonaIndex, localReply } from './city-local-personas.js';
-import { DEFAULT_LAYOUT, cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, TranslationError, type PeopleFeed, type Person, type Place, type Post, type PostComment, type PostCommentsPage, type PostCommentTranslation, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
+import { DEFAULT_LAYOUT, cityLocalReplyText, DEFAULT_BIO_BACKGROUND_OPACITY, EDUCATION_LEVELS, GENDERS, MAX_PROFILE_AGE, MAX_PROFILE_HOBBIES, profileCardPhoto, profilePhotoKey, TranslationError, type PeopleFeed, type Person, type Post, type PostComment, type PostCommentsPage, type PostCommentTranslation, type Conversation, type GroupConversation, type ConversationMember, type Message, type ProfileLayout, type ProfileFootprints, type Friend, type FriendRequest, type FriendRequestState } from '@yotrip/contracts';
 import {photographicLayout,upgradeSeedPhoto} from './photography.js';
 import {imagePreviewUrl,storyImagePreviews} from './image-previews.js';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -10,6 +10,7 @@ import { randomToken, config } from './config.js';
 import { redis, mediaUrl } from './infrastructure.js';
 import * as shapes from './shapes.js';
 import { translateCommentText, translatePostText } from './on-demand-translations.js';
+import { verificationShapes } from './credentials.js';
 import { TRANSLATION_LOCALES, type StoryTranslation } from '@yotrip/contracts';
 import { omitReviewBlocks } from './profile-layout.js';
 import type { PoolClient } from 'pg';
@@ -211,7 +212,7 @@ export class AppService {
    if(!user||!await consumeEmailCode(c,'close',user.email.toLowerCase(),code,user.id))return false;
    await c.query(`UPDATE users SET email='retired:'||id,password_hash='',name='已注销用户',avatar='',bio='',signature='',bio_background=NULL,
     tags='[]',social_links='[]',city_ids='{}',languages='{}',gender=NULL,age=NULL,school=NULL,education_level=NULL,price_range=NULL,quote='',
-    verified=false,email_verified_at=NULL,provider_status='none',account_type='individual',active=false WHERE id=$1`,[user.id]);
+    verified=false,email_verified_at=NULL,credential_photo_id=NULL,provider_status='none',account_type='individual',active=false WHERE id=$1`,[user.id]);
    await invalidateAccountEmailCodes(c,user.email.toLowerCase(),user.id);
    await c.query("UPDATE packages SET status='archived' WHERE user_id=$1 AND status<>'archived'",[user.id]);
    await c.query("UPDATE verifications SET status='rejected',reason='Account closed',reviewed_at=now() WHERE user_id=$1 AND status='pending'",[user.id]);
@@ -270,45 +271,6 @@ export class AppService {
   const found=c?(await c.query(sql,[cityIds])).rows:await query(sql,[cityIds]);
   assert(found.length===new Set(cityIds).size,400,'INVALID_CITY','One or more cities do not exist');
  }
- async places(q:Record<string,any>):Promise<any> {
-  const tokens=typeof q.q==='string'?q.q.slice(0,100).normalize('NFKC').toLowerCase().split(/[\s,]+/).filter(Boolean):[];
-  const search=tokens.join(' ');
-  const limit=parse(z.coerce.number().int().min(1).max(250).default(250),q.limit);
-  const offset=parse(z.coerce.number().int().min(0).max(1000000).default(0),q.offset);
-  const kind=['country','city','attraction'].includes(q.kind)?q.kind:null;
-  const parentId=typeof q.parentId==='string'?q.parentId:null;
-  const rows=await query(search?`
-   SELECT p.*
-   FROM places p
-   LEFT JOIN places parent ON parent.id=p.parent_id
-   CROSS JOIN LATERAL (
-    SELECT lower(normalize(p.name->>'zh', NFKC)) AS zh,
-           lower(normalize(p.name->>'en', NFKC)) AS en,
-           ARRAY(SELECT lower(normalize(alias, NFKC)) FROM unnest(p.aliases) AS a(alias)) AS aliases,
-           lower(normalize(concat_ws(' ',p.country,parent.name->>'zh',parent.name->>'en',array_to_string(parent.aliases,' ')), NFKC)) AS context
-   ) AS terms
-   WHERE ($2::text IS NULL OR p.kind=$2) AND ($3::text IS NULL OR p.parent_id=$3)
-    AND NOT EXISTS (
-     SELECT 1 FROM unnest($6::text[]) AS t(token)
-     WHERE strpos(concat_ws(' ',terms.zh,terms.en,array_to_string(terms.aliases,' '),terms.context),token)=0
-    )
-   ORDER BY CASE
-    WHEN $1 IN (terms.zh,terms.en) THEN 0
-    WHEN $1=ANY(terms.aliases) THEN 1
-    WHEN starts_with(terms.zh,$1) OR starts_with(terms.en,$1) THEN 2
-    WHEN EXISTS (SELECT 1 FROM unnest(terms.aliases) AS a(alias) WHERE starts_with(alias,$1)) THEN 3
-    WHEN strpos(concat_ws(' ',terms.zh,terms.en,array_to_string(terms.aliases,' ')),$1)>0 THEN 4
-    ELSE 5
-   END, CASE p.kind WHEN 'country' THEN 1 WHEN 'city' THEN 2 ELSE 3 END,p.name->>'en',p.id
-   LIMIT $4 OFFSET $5
-  `:`
-   SELECT * FROM places WHERE ($1::text IS NULL OR kind=$1) AND ($2::text IS NULL OR parent_id=$2)
-   ORDER BY CASE kind WHEN 'country' THEN 1 WHEN 'city' THEN 2 ELSE 3 END,name->>'en',id
-   LIMIT $3 OFFSET $4
-  `,search?[search,kind,parentId,limit+1,offset,tokens]:[kind,parentId,limit+1,offset]);
-  return {items:rows.slice(0,limit).map(shapes.place),nextOffset:rows.length>limit?offset+limit:null};
- }
- async getPlace(id:string):Promise<Place> {const p=await one('SELECT * FROM places WHERE id=$1',[id]);assert(p,404,'NOT_FOUND','Place not found');return shapes.placeDetails(p);}
  async favorites(actor:Row):Promise<any> {return {items:(await query('SELECT p.* FROM places p JOIN favorites f ON f.city_id=p.id WHERE f.user_id=$1 ORDER BY f.created_at DESC',[actor.id])).map(shapes.place)};}
  async favorite(actor:Row,id:string,add:boolean):Promise<any> { await this.validCities([id]);if(add)await query('INSERT INTO favorites(user_id,city_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[actor.id,id]);else await query('DELETE FROM favorites WHERE user_id=$1 AND city_id=$2',[actor.id,id]);return {ok:true};}
  async feed(actor:Row|undefined,cityId:string,q:Record<string,any>):Promise<PeopleFeed> {
@@ -410,7 +372,7 @@ export class AppService {
   return {footprints,storyStats:{storyCount:rows.reduce((count,row)=>count+(row.story_count??0),0),cityCount:rows.filter(row=>row.story_count>0).length}};
  }
  async publicProfile(id:string,viewer?:Row):Promise<any> {
-  const account=await one(`SELECT u.*, ${noBlock('$2','u.id')} AS footprint_photos_visible,
+  const account=await one(`SELECT u.*, ${noBlock('$2','u.id')} AS profile_media_visible,
    v.id IS NOT NULL AS has_direct_conversation,
    v.id IS NOT NULL AND (${conversationIsListed}) AS has_visible_direct_conversation,
    publication.layout AS published_layout
@@ -423,7 +385,7 @@ export class AppService {
   const ownProfile=viewer?.id===id;
   const approved=shapes.canOfferServices(account);
   const publishedLayout=account.published_layout as ProfileLayout|null;
-  const photoCities=account.footprint_photos_visible?publishedLayout?.blocks.flatMap(block=>
+  const photoCities=account.profile_media_visible?publishedLayout?.blocks.flatMap(block=>
    (block.refs??[]).map(ref=>block.photoCityIds?.[profilePhotoKey(ref)]).filter((city):city is string=>typeof city==='string'))??[]:[];
   const [packages,posts,places,travel]=await Promise.all([
    approved?this.packages(undefined,{userId:id}):{items:[]},
@@ -436,7 +398,7 @@ export class AppService {
   if(layout){
    const available={posts:new Set<string>(posts.items.map(item=>item.id)),packages:new Set<string>(packages.items.map((item:{id:string})=>item.id))};
    layout.blocks=layout.blocks.flatMap(block=>{
-    if(!account.footprint_photos_visible)delete block.photoCityIds;
+    if(!account.profile_media_visible)delete block.photoCityIds;
     const type=block.type;
     if(type==='packages'&&!approved)return [];
     if(!block.refs?.length||(type!=='posts'&&type!=='packages'))return [block];
@@ -445,6 +407,9 @@ export class AppService {
    });
   }
   const user={...shapes.user(account,false,ownProfile),bioTranslations:account.translations};
+  if(viewer && account.profile_media_visible && approved && account.credential_photo_id){
+   user.credentialPhotoId=account.credential_photo_id;
+  }
   const photoPreviews:Record<string,string>={};
   if(!ownProfile){
    const images=[user.avatar,user.bioBackground?.image,...(layout?.blocks.flatMap(block=>block.type==='gallery'?block.refs??[]:[])??[])];
@@ -492,40 +457,6 @@ export class AppService {
    assert(rowCount,404,'NOT_FOUND','Package not found');
    return {ok:true};
   });
- }
- async verification(actor:Row):Promise<any>{const r=await one('SELECT * FROM verifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[actor.id]);return r?(await this.verificationShapes([r]))[0]:null;}
- private async verificationShapes(rows:Row[]){
-  const fileIds=[...new Set(rows.flatMap(r=>r.file_ids as string[]))];
-  const files=fileIds.length?await query<{id:string;purpose:string}>('SELECT id,purpose FROM files WHERE id=ANY($1::text[])',[fileIds]):[];
-  const fileById=new Map(files.map(f=>[f.id,{id:f.id,url:mediaUrl(f.id,f.purpose)}]));
-  return rows.map(r=>({id:r.id,userId:r.user_id,kind:r.kind,name:r.name,description:r.description,fileIds:r.file_ids,
-   files:[...new Set(r.file_ids as string[])].map(id=>fileById.get(id)).filter(file=>file!==undefined),
-   ...(r.guide_documents?{guideDocuments:r.guide_documents}:{}),status:r.status,reason:r.reason,createdAt:r.created_at.toISOString()}));
- }
- async submitVerification(actor:Row,input:unknown):Promise<any>{
-  const b=parse(z.object({kind:z.enum(['agency','guide']),name:text(100),description:text(10000),fileIds:ids.default([]),guideDocuments:z.object({licenseId:text(120),identityId:text(120).optional()}).optional(),consent:z.boolean().optional()}),input);
-  const documents=b.kind==='guide'?b.guideDocuments:undefined;
-  if(b.kind==='guide'){
-   assert(documents,400,'DOCUMENT_REQUIRED','Guide verification needs a guide licence');
-   assert(b.consent,400,'CONSENT_REQUIRED','Consent to document review is required');
-   assert(documents.licenseId!==documents.identityId,400,'INVALID_FILE','Choose separate files for each document');
-  }
-  const fileIds=documents?[documents.licenseId,...(documents.identityId?[documents.identityId]:[])]:[...new Set(b.fileIds)];
-  assert(fileIds.length,400,'DOCUMENT_REQUIRED','Qualification verification needs a document');
-  const row=await transaction(async c=>{
-   const {rows:[account]}=await c.query('SELECT account_type FROM users WHERE id=$1 AND active FOR UPDATE',[actor.id]);
-   assert(account,401,'UNAUTHORIZED','Account is unavailable');
-   assert(account.account_type!=='demo',403,'DEMO_CERTIFICATION_DISABLED','Demo accounts cannot apply for certification');
-   if(fileIds.length){
-    const files=await c.query("SELECT id FROM files WHERE id=ANY($1::text[]) AND user_id=$2 AND purpose='verification'",[fileIds,actor.id]);
-    assert(files.rowCount===fileIds.length,400,'INVALID_FILE','Verification files must be your private uploads');
-   }
-   await c.query("UPDATE verifications SET status='rejected',reason='Superseded by a newer application',reviewed_at=now() WHERE user_id=$1 AND status='pending'",[actor.id]);
-   await c.query("UPDATE users SET provider_status='pending' WHERE id=$1 AND account_type='individual'",[actor.id]);
-   const {rows:[saved]}=await c.query('INSERT INTO verifications(user_id,kind,name,description,file_ids,created_at,guide_documents) VALUES($1,$2,$3,$4,$5,clock_timestamp(),$6) RETURNING *',[actor.id,b.kind,b.name,b.description,fileIds,documents??null]);
-   return saved;
-  });
-  return (await this.verificationShapes([row]))[0];
  }
  async posts(actor:Row|undefined,q:Record<string,any>):Promise<{items:Post[];nextCursor:string|null}> {
   const terms=typeof q.q==='string'?q.q.slice(0,160).normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean):[];
@@ -1138,7 +1069,7 @@ export class AppService {
       AND ($3::timestamptz IS NULL OR (v.created_at,v.id)<($3::timestamptz,$4::text))
     ORDER BY v.created_at DESC,v.id DESC LIMIT $5`,[type??null,status??null,time,id,moderationPageSize+1]);
    const {page,nextCursor}=moderationPage(rows);
-   const items=(await this.verificationShapes(page)).map((item,index)=>({...item,email:page[index].email,userName:page[index].user_name}));
+   const items=(await verificationShapes(page)).map((item,index)=>({...item,email:page[index].email,userName:page[index].user_name}));
    return {items,nextCursor};
   }
   if(kind==='places')return {items:(await query('SELECT * FROM places ORDER BY kind,id LIMIT 500')).map(shapes.place)};

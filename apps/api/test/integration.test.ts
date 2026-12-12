@@ -204,6 +204,16 @@ test('age is optional, public when set, and only accepts whole years',async()=>{
  assert.equal((await profile()).json().user.age,undefined);
 });
 
+test('country browsing ranks cities before applying pagination without changing search',async()=>{
+ const first=(await request('GET','/places?kind=city&parentId=country-france&limit=2')).json();
+ assert.deepEqual(first.items.map((place:any)=>place.id),['city-paris','city-nice']);
+ assert.equal(first.nextOffset,2);
+ const next=(await request('GET','/places?parentId=country-france&limit=2&offset=2')).json();
+ assert.deepEqual(next.items.map((place:any)=>place.id),['city-marseille','city-lyon']);
+ const search=(await request('GET','/places?kind=city&parentId=country-france&q=Lyon')).json();
+ assert.equal(search.items[0].id,'city-lyon');
+});
+
 test('the city catalogue paginates completely and supports bilingual and alias search',async()=>{
  const expected=(await query("SELECT id FROM places WHERE kind='city' ORDER BY name->>'en',id")).map(row=>row.id);const collected:string[]=[];let offset=0;
  do{const result=await request('GET',`/places?kind=city&limit=7&offset=${offset}`);assert.equal(result.statusCode,200);const page=result.json();assert(page.items.length<=7);assert(page.items.every((place:any)=>place.kind==='city'));collected.push(...page.items.map((place:any)=>place.id));if(page.nextOffset===null)break;assert(page.nextOffset>offset);offset=page.nextOffset;}while(true);
@@ -526,9 +536,11 @@ test('old accounts can verify their email and close it without losing counterpar
  assert.equal((await request('POST','/me/email/code',login.accessToken)).statusCode,200);
  const verification=await emailedCode(email,'Email verification');
  assert.equal((await request('POST','/me/email/verify',login.accessToken,{code:verification})).json().user.emailVerified,true);
- const credential=await uploadFile({id},Buffer.from('%PDF-qualification fixture'),'application/pdf','verification');
- const application=await request('POST','/verification',login.accessToken,{kind:'agency',name:'Closure fixture',description:'Pending application',fileIds:[credential.id]});
- assert.equal(application.statusCode,200);
+ const credential=await credentialFixture(id);
+ const granted=await request('POST','/verification',login.accessToken,{kind:'agency',photoId:credential.id,sharePhoto:true});
+ assert.equal(granted.statusCode,200);
+ assert.equal((await request('GET','/media/'+credential.id,tokenB)).statusCode,200);
+ const application=await one("INSERT INTO verifications(user_id,kind,name,description) VALUES($1,'agency','Legacy','Pending') RETURNING id",[id]);
  const job=await one('INSERT INTO layout_jobs(user_id,base_revision,base_layout,prompt) VALUES($1,1,$2,$3) RETURNING id',[id,JSON.stringify(DEFAULT_LAYOUT),'Pending closure fixture']);
  const publication=await request('POST','/profile/publish',login.accessToken,{revision:1});
  assert.equal(publication.statusCode,200,publication.body);
@@ -546,10 +558,11 @@ test('old accounts can verify their email and close it without losing counterpar
  assert.equal((await one('SELECT status FROM layout_jobs WHERE id=$1',[job?.id]))?.status,'cancelled');
  assert.equal((await request('POST','/auth/login',undefined,{email,password})).statusCode,401);
  assert.equal((await request('POST',`/admin/users/${id}/action`,tokenAdmin,{action:'restore',reason:'Retry closed account'})).statusCode,404);
- const applicationState=await one('SELECT status,reviewed_at FROM verifications WHERE id=$1',[application.json().id]);
+ assert.equal((await request('GET','/media/'+credential.id,tokenB)).statusCode,404);
+ const applicationState=await one('SELECT status,reviewed_at FROM verifications WHERE id=$1',[application!.id]);
  assert.equal(applicationState?.status,'rejected');
  assert.ok(applicationState?.reviewed_at);
- assert.equal((await request('POST',`/admin/verifications/${application.json().id}/decision`,tokenAdmin,{status:'approved'})).json().code,'ACCOUNT_UNAVAILABLE');
+ assert.equal((await request('POST',`/admin/verifications/${application!.id}/decision`,tokenAdmin,{status:'approved'})).json().code,'ACCOUNT_UNAVAILABLE');
  assert.equal((await request('GET',historyPath,tokenA)).json().items[0].body,'History sample');
 });
 test('email challenges lock after five failed attempts',async()=>{
@@ -563,16 +576,24 @@ test('email challenges lock after five failed attempts',async()=>{
  }
  assert.equal((await request('POST','/auth/register',undefined,{...fields,code})).statusCode,400);
 });
-test('guide documents require owner or reviewer access and approval controls the public badge',async()=>{
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSfcAAAAASUVORK5CYII=','base64');
+async function credentialFixture(id:string){
+ const image=await sharp({create:{width:25,height:18,channels:3,background:'white'}}).png().toBuffer();
+ return uploadFile({id},image,'image/png','credential');
+}
+test('one shared photo immediately certifies a guide while legacy review files remain private',async()=>{
+ assert.equal((await request('GET','/health')).json().credentialPhotos,true);
+ const png=await sharp({create:{width:30,height:20,channels:3,background:'white'}}).png().toBuffer();
  const upload=async(purpose:string)=>{
   const boundary=`yotrip-${randomUUID()}`;
   const payload=Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="purpose"\r\n\r\n${purpose}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="pixel.png"\r\nContent-Type: image/png\r\n\r\n`),png,Buffer.from(`\r\n--${boundary}--\r\n`)]);
   const response=await instance.server.inject({method:'POST',url:'/api/v1/uploads',headers:{authorization:`Bearer ${tokenA}`,'content-type':`multipart/form-data; boundary=${boundary}`},payload});assert.equal(response.statusCode,200,response.body);return response.json();
  };
- const privateFile=await upload('verification');
+ await assert.rejects(uploadFile({id:a},png,'image/png','verification'),{code:'INVALID_PURPOSE'});
+ // Recreate a pre-upgrade file without allowing clients to upload new review material.
+ const privateFile=await upload('chat');
+ await query("UPDATE files SET purpose='verification' WHERE id=$1",[privateFile.id]);
  const privatePath=`/media/${privateFile.id}`;
- assert.equal(new URL(privateFile.url).search,'');
+ assert.equal(new URL(mediaUrl(privateFile.id,'verification')).search,'');
  assert.equal((await request('GET',privatePath)).statusCode,403);
  assert.equal((await request('GET',privatePath+'?preview=cover')).statusCode,403);
  assert.equal((await request('GET',privatePath,tokenB)).statusCode,403);
@@ -583,13 +604,36 @@ test('guide documents require owner or reviewer access and approval controls the
  const privatePreview=await request('GET',privatePath+'?preview=cover',tokenA);
  assert.equal(privatePreview.headers['cache-control'],'private, no-store');
  assert.deepEqual(privatePreview.rawPayload,png);
- const application={kind:'guide',name:'Guide fixture',description:'Guide verification test',guideDocuments:{licenseId:privateFile.id},consent:true};
- assert.equal((await request('POST','/verification',tokenA,{...application,consent:false})).statusCode,400);
- const submitted=await request('POST','/verification',tokenA,application);assert.equal(submitted.statusCode,200);
- assert.equal((await request('GET','/users/'+a)).json().user.guideVerified,false);
- assert.equal((await request('POST','/admin/verifications/'+submitted.json().id+'/decision',tokenAdmin,{status:'approved'})).statusCode,200);
+ const photo=await upload('credential');
+ const path='/media/'+photo.id;
+ const candidate={kind:'guide',photoId:photo.id,sharePhoto:true};
+ assert.equal((await request('GET',path,tokenB)).statusCode,404);
+ assert.equal((await request('POST','/verification',tokenA,{...candidate,sharePhoto:false})).statusCode,400);
+ assert.equal((await request('POST','/verification',tokenB,candidate)).statusCode,400);
+ assert.equal((await request('POST','/verification',tokenA,{...candidate,photoId:privateFile.id})).statusCode,400);
+ assert.equal((await request('POST','/verification',tokenA,{...candidate,fileIds:[privateFile.id]})).statusCode,400);
+ await assert.rejects(uploadFile({id:a},Buffer.from('%PDF-old'),'application/pdf','credential'),{code:'INVALID_FILE'});
+ await assert.rejects(uploadFile({id:a},Buffer.from([255,216,1]),'image/jpeg','credential'),{code:'INVALID_FILE'});
+ const submitted=await request('POST','/verification',tokenA,candidate);
+ assert.equal(submitted.statusCode,200,submitted.body);
+ assert.equal(submitted.json().status,'approved');
+ assert.equal((await request('POST','/admin/verifications/'+submitted.json().id+'/decision',tokenAdmin,{status:'approved'})).statusCode,409);
+ assert.equal((await request('GET',path)).statusCode,401);
+ for(const token of [tokenA,tokenB]){
+  assert.equal((await request('GET','/users/'+a,token)).json().user.credentialPhotoId,photo.id);
+  const result=await request('GET',path,token);
+  assert.equal(result.statusCode,200);assert.equal(result.headers['cache-control'],'private, no-store');
+  assert.equal((await sharp(result.rawPayload).metadata()).format,'webp');
+ }
+ await query('INSERT INTO blocks(user_id,blocked_id) VALUES($1,$2)',[a,b]);
+ try{
+  assert.equal((await request('GET',path,tokenB)).statusCode,404);
+  assert.equal((await request('GET','/users/'+a,tokenB)).json().user.credentialPhotoId,undefined);
+ }finally{await query('DELETE FROM blocks WHERE user_id=$1 AND blocked_id=$2',[a,b]);}
+ assert.equal((await request('GET',privatePath,tokenB)).statusCode,403);
  const published=(await request('GET','/users/'+a)).json();
  assert.equal(published.user.guideVerified,true);
+ assert.equal(published.user.credentialPhotoId,undefined);
  assert.equal(published.user.accountType,'guide');
  assert.equal(JSON.stringify(published).includes(privateFile.id),false);
  const chatFile=await upload('chat');assert(chatFile.url.includes('sig='));
@@ -1085,13 +1129,12 @@ test('profile cities and languages are public throughout service review',async()
   assert.ok(card,'city matching is independent of approval');
   checkFields(card,approved);
  };
- const documentId=randomUUID();
- await query("INSERT INTO files(id,user_id,storage_key,mime,size,purpose) VALUES($1,$2,'fixture/qualification','image/png',1,'verification')",[documentId,c]);
+ const documentId=(await credentialFixture(c)).id;
  const candidate={name:'Qualification fixture',description:'Qualification details'};
- const apply=async(kind:'guide'|'agency')=>{
-  const evidence=kind==='guide'?{guideDocuments:{licenseId:documentId},consent:true}:{fileIds:[documentId]};
-  const response=await request('POST','/verification',tokenC,{...candidate,kind,...evidence});
+ const apply=async(kind:'guide'|'agency',photoId:string)=>{
+  const response=await request('POST','/verification',tokenC,{kind,photoId,sharePhoto:true});
   assert.equal(response.statusCode,200,response.body);
+  assert.equal(response.json().status,'approved');
   return response.json().id;
  };
  const decide=async(id:string,status:string)=>(await request('POST',`/admin/verifications/${id}/decision`,tokenAdmin,{status})).statusCode;
@@ -1104,14 +1147,10 @@ test('profile cities and languages are public throughout service review',async()
  const legacy=await one("INSERT INTO verifications(user_id,kind,name,description,file_ids) VALUES($1,'professional',$2,$3,$4) RETURNING id",[c,candidate.name,candidate.description,[documentId]]);
  assert.equal(await decide(legacy!.id,'approved'),200);
  await checkVisibility('none');
- const rejected=await apply('agency');
- await checkVisibility('pending');
- assert.equal((await request('PATCH','/me',tokenC,{quote:'While pending'})).statusCode,403);
- assert.equal(await decide(rejected,'rejected'),200);
- await checkVisibility('rejected');
- const superseded=await apply('guide');
- assert.equal(await decide(await apply('guide'),'approved'),200);
- assert.equal(await decide(superseded,'approved'),409);
+ const pending=await one("INSERT INTO verifications(user_id,kind,name,description) VALUES($1,'guide','Legacy','Pending') RETURNING id",[c]);
+ const guideId=await apply('guide',documentId);
+ assert.equal(await decide(pending!.id,'approved'),409);
+ assert.equal(await decide(guideId,'rejected'),409);
  await checkVisibility('approved','guide');
  const legacySave=await save({...settings,experienceYears:1});
  checkFields(legacySave,true);
@@ -1123,18 +1162,18 @@ test('profile cities and languages are public throughout service review',async()
  assert.equal((await request('PATCH','/packages/'+draftId,tokenC,{status:'published'})).statusCode,200);
  assert.equal((await request('POST',messagePath,tokenC,packageMessage(draftId))).statusCode,200);
  assert.equal((await request('DELETE','/packages/'+draftId,tokenC)).statusCode,200);
- assert.equal(await decide(await apply('agency'),'rejected'),200);
- await checkVisibility('approved','guide');
- const agencyRequest=await apply('agency');
- await checkVisibility('approved','guide');
- assert.equal(await decide(agencyRequest,'approved'),200);
+ const agencyPhoto=await credentialFixture(c);
+ await apply('agency',agencyPhoto.id);
+ assert.equal((await request('GET','/media/'+documentId,tokenB)).statusCode,404);
+ assert.equal((await request('GET','/media/'+agencyPhoto.id,tokenB)).statusCode,200);
+ assert.equal((await request('GET','/me',tokenC)).json().credentialPhotoId,agencyPhoto.id);
  await checkVisibility('approved','agency');
  const demoAccount=await one("SELECT id,name,bio,avatar FROM users WHERE id='demo-local'");
  assert.ok(demoAccount);
  const demoToken=(await new AppService().tokens(demoAccount)).accessToken;
  assert.equal((await request('GET','/me',demoToken)).json().accountType,'demo');
  assert.equal((await request('GET','/users/demo-local')).json().user.guideVerified,false);
- assert.equal((await request('POST','/verification',demoToken,{...candidate,kind:'agency',fileIds:[documentId]})).statusCode,403);
+ assert.equal((await request('POST','/verification',demoToken,{kind:'agency',photoId:documentId,sharePhoto:true})).statusCode,403);
 });
 
 test('saved stories are private and paginate across a removed bookmark',async()=>{

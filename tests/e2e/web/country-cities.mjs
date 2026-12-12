@@ -36,7 +36,7 @@ try{
    if(path===`/api/v1/users/${user.id}`)return route.fulfill({json:{user,layout:null,places:[],posts:[]}});
    if(path.startsWith('/api/v1/users/'))return route.fulfill({status:404,json:{message:'No demo fixture'}});
    if(path==='/api/v1/places'){
-    if(url.searchParams.has('parentId')){cityRequests++;if(fail){fail=false;return route.fulfill({status:503,json:{message:'城市暂时无法加载'}});}return route.fulfill({json:{items:mode==='empty'?[]:mode==='single'?cities.slice(0,1):cities}});}
+    if(url.searchParams.has('parentId')){cityRequests++;if(fail){fail=false;return route.fulfill({status:503,json:{message:'城市暂时无法加载'}});}return route.fulfill({json:{items:mode==='empty'?[]:mode==='single'?cities.slice(0,1):[...cities].reverse()}});}
     return route.fulfill({json:{items:url.searchParams.get('kind')==='country'?[country]:cities}});
    }
    if(path.startsWith('/api/v1/places/')){
@@ -80,15 +80,23 @@ try{
   check(cityRequests===0,`${width}: cities load only after entering the browser`);
   await modal.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().waitFor();await cards().locator('.country-city-card').first().waitFor();
   check(await navigationBelow(cards())&&await cards().getAttribute('aria-modal')==='false',`${width}: the city browser stays above the usable bottom tabs`);
-  check(await cards().locator('.country-city-card').count()===3,`${width}: cities are displayed as cards`);
+  assert.deepEqual(await cards().locator('.country-city-card h2').allTextContents(),['巴黎','尼斯','里昂','更多城市待解锁']);
+  check(await cards().locator('.country-city-unlock').count()===1,`${width}: the ranked cities are followed by exactly one unlock card`);
   check(await cards().getByRole('button',{name:'上一座城市',exact:true}).isDisabled(),`${width}: previous control is disabled at the beginning`);
   check(await frame.locator('body').evaluate(()=>window.__commands.filter(command=>command.event==='setActive').at(-1)?.data.active===false),`${width}: globe is paused behind the country browser`);
   await page.screenshot({path:resolve(out,`cards-${width}.png`),animations:'disabled'});
   await cards().getByRole('button',{name:'下一座城市',exact:true}).click();await position(2);
-  check(await cards().locator('.country-city-card.is-active h2').textContent()==='里昂',`${width}: next control centers the next city`);
+  check(await cards().locator('.country-city-card.is-active h2').textContent()==='尼斯',`${width}: next control centers the next city`);
   await cards().locator('.country-city-track').focus();await page.keyboard.press('ArrowRight');await position(3);
-  check(await cards().getByRole('button',{name:'下一座城市',exact:true}).isDisabled(),`${width}: keyboard navigation reaches the last card without wrapping`);
-  await page.keyboard.press('ArrowLeft');await position(2);
+  const endCard=cards().locator('.country-city-unlock.is-active');
+  await page.keyboard.press('ArrowRight');
+  await endCard.waitFor();
+  await page.waitForFunction(()=>{const el=document.querySelector('.country-city-track');return el.scrollWidth-el.clientWidth-el.scrollLeft<2;});
+  check(await cards().getByRole('button',{name:'更多城市待解锁',exact:true}).isDisabled(),`${width}: keyboard navigation stops at the unlock card`);
+  check(await cards().locator('[aria-live]').textContent()==='已收录 3 座城市'&&await endCard.locator('.country-city-tools,.country-city-actions').count()===0,`${width}: the end card is excluded from real city totals and actions`);
+  check(await navigationBelow(cards()),`${width}: the end card leaves the navigation accessible`);
+  await page.screenshot({path:resolve(out,`unlock-${width}.png`),animations:'disabled'});
+  await page.keyboard.press('ArrowLeft');await position(3);
   await activeCard().evaluate(card=>Promise.all(card.getAnimations().map(animation=>animation.finished)));
   const actions=activeCard().locator('.country-city-actions').getByRole('button');
   const tools=activeCard().getByRole('group',{name:'地图与收藏',exact:true});
@@ -105,7 +113,7 @@ try{
   await peopleRequest;
   const people=page.locator('.people-overlay');
   check(await people.getByRole('heading',{name:'里昂',exact:true}).isVisible(),`${width}: people open directly for the active city`);
-  await people.getByRole('button',{name:'返回',exact:true}).click();await position(2);
+  await people.getByRole('button',{name:'返回',exact:true}).click();await position(3);
   const storiesRequest=page.waitForRequest(request=>{
    const url=new URL(request.url());
    return url.pathname==='/api/v1/posts'&&url.searchParams.get('cityId')==='city-lyon';
@@ -118,7 +126,7 @@ try{
   await stories.getByRole('heading',{name:'社区',exact:true}).waitFor();
   check(await communityTab.getAttribute('aria-current')==='page',`${width}: city stories open the Community tab`);
   check(await stories.getByRole('button',{name:'筛选地点：里昂',exact:true}).isVisible(),`${width}: Community starts with the active city selected`);
-  await earthTab.click();await position(2);
+  await earthTab.click();await position(3);
   await tools.getByRole('button',{name:'取消收藏',pressed:true}).click();
   await tools.getByRole('button',{name:'收藏城市',pressed:false}).waitFor();
   check(!savedIds.has('city-lyon')&&savedIds.has('city-paris'),`${width}: removing one favorite leaves the current card and other favorites intact`);
@@ -188,11 +196,16 @@ try{
   for(const variant of ['single','empty','error']){
    mode=variant==='error'?'many':variant;fail=variant==='error';await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().waitFor();
    if(variant==='single'){
-    await cards().locator('.country-city-card').waitFor();check(await cards().getByRole('button',{name:'下一座城市',exact:true}).isDisabled()&&await cards().getByRole('button',{name:'上一座城市',exact:true}).isDisabled(),`${width}: a single city disables both navigation controls`);
+    await activeCard().waitFor();
+    check(await cards().getByRole('button',{name:'上一座城市',exact:true}).isDisabled(),`${width}: one city starts at the beginning`);
+    await cards().getByRole('button',{name:'更多城市待解锁',exact:true}).click();await endCard.waitFor();
+    check(await cards().locator('[aria-live]').textContent()==='已收录 1 座城市',`${width}: one city still has an end card`);
+    await cards().getByRole('button',{name:'上一座城市',exact:true}).click();
+    await activeCard().getByRole('heading',{name:'巴黎'}).waitFor();
     check(await activeCard().getByRole('button',{name:'取消收藏',pressed:true}).isVisible(),`${width}: the pre-saved city displays its own bookmark state`);
    }
    if(variant==='empty'){await cards().getByText('这里的城市尚未收录',{exact:true}).waitFor();check(await cards().locator('.country-city-card').count()===0,`${width}: an empty country shows a useful empty state`);}
-   if(variant==='error'){await cards().getByRole('alert').waitFor();await cards().getByRole('button',{name:'重试',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();check(await cards().locator('.country-city-card').count()===3,`${width}: failed city loading can be retried`);}
+   if(variant==='error'){await cards().getByRole('alert').waitFor();await cards().getByRole('button',{name:'重试',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();check(await cards().locator('.country-city-card').count()===4,`${width}: failed city loading can be retried`);}
    await closeCards();
   }
   await page.emulateMedia({reducedMotion:'reduce'});await openCountry();await page.getByRole('button',{name:'浏览城市',exact:true}).click();await cards().locator('.country-city-card').first().waitFor();await page.keyboard.press('Escape');await page.locator('.country-cities-page').waitFor({state:'hidden'});check(await page.locator('[data-slide-exiting]').count()===0,`${width}: reduced motion closes the browser without an exit overlay`);

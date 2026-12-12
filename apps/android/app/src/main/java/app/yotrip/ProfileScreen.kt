@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -137,7 +138,29 @@ private fun Modifier.dashedAccentEdge():Modifier=drawBehind{
         badges.forEach{(icon,label,tint)->
             Surface(color=tint.copy(alpha=.14f),shape=RoundedCornerShape(999.dp)){Row(Modifier.padding(horizontal=10.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){Icon(icon,null,Modifier.size(13.dp),tint=tint);Text(label,fontSize=11.sp,fontWeight=FontWeight.Medium,color=tint)}}
         }
+        CredentialPhoto(vm, user.s("credentialPhotoId"))
     }
+}
+
+@Composable fun CredentialPhoto(vm:WorldModel, id:String) {
+    if (id.isBlank()) return
+    var visible by remember(id) { mutableStateOf(false) }
+    TextButton(onClick={visible=true}) { Text(vm.t("查看资质证","View credential")) }
+    if (!visible) return
+    var photo by remember(id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var failed by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        try { photo = vm.api.credentialPhoto(id) }
+        catch (e:Exception) { failed = true }
+    }
+    AlertDialog(onDismissRequest={visible=false}, title={Text(vm.t("资质证照片","Credential photo"))},
+        text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text(vm.t("由用户自行上传，平台未核验。","Uploaded by the user. Not verified by YoTrip."))
+            if (failed) Text(vm.t("照片暂不可用","Photo unavailable"))
+            else photo?.let { androidx.compose.foundation.Image(it.asImageBitmap(), vm.t("资质证照片","Credential photo"),
+                modifier=Modifier.fillMaxWidth().heightIn(max=360.dp)) } ?: CircularProgressIndicator()
+        }},
+        confirmButton={TextButton(onClick={visible=false}) {Text(vm.t("关闭","Close"))}})
 }
 
 @Composable fun ProfileCompletenessBanner(vm:WorldModel,percent:Int,priceDone:Boolean,photosDone:Boolean,promptsDone:Boolean,onDismiss:()->Unit){

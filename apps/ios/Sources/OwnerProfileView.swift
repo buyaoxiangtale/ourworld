@@ -30,6 +30,7 @@ import UIKit
                 } else {
                     Label(s.t("旅行者", "Traveller"), systemImage: "person").font(ourFont(12)).foregroundStyle(OWVisual.inkMuted)
                 }
+                CredentialPhotoButton(id: user.str("credentialPhotoId"))
                 if (canOfferServices(user) && !user.has("priceRange")) || photos.count < 3 || prompts.count < 2 || user.str("bio").isEmpty {
                     Button { s.route = "settings" } label: { HStack(spacing: 8) { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(OWVisual.nope); Text(s.t("请将您的个人资料填写完整", "Complete your personal profile")).font(ourFont(14)).fontWeight(.medium); Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 12)) }.padding(.horizontal, 14).padding(.vertical, 12).background(OWVisual.surface, in: Capsule()) }.buttonStyle(.plain)
                 }
@@ -69,7 +70,7 @@ import UIKit
                     if canOfferServices(user) {
                         managementLink(s.t("我的服务套餐", "My experiences"), symbol: "square.grid.2x2", route: "packages")
                     }
-                    managementLink(s.t("身份与服务审核", "Identity & service review"), symbol: "checkmark.shield", route: "verification")
+                    managementLink(s.t("资质认证", "Professional credentials"), symbol: "checkmark.shield", route: "verification")
                 }
             }.padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 24)
         }.starlight().foregroundStyle(OWVisual.ink)

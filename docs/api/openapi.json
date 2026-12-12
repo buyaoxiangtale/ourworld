@@ -39,6 +39,9 @@
                     "service": {
                       "const": "yotrip-api"
                     },
+                    "credentialPhotos": {
+                      "type": "boolean"
+                    },
                     "storyVideoMaxBytes": {
                       "type": "integer",
                       "minimum": 1
@@ -3549,75 +3552,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "const": "guide"
-                      },
-                      "name": {
-                        "type": "string"
-                      },
-                      "description": {
-                        "type": "string"
-                      },
-                      "guideDocuments": {
-                        "type": "object",
-                        "properties": {
-                          "licenseId": {
-                            "type": "string",
-                            "description": "Opaque resource identifier"
-                          },
-                          "identityId": {
-                            "type": "string",
-                            "description": "Opaque resource identifier"
-                          }
-                        },
-                        "required": [
-                          "licenseId"
-                        ]
-                      },
-                      "consent": {
-                        "const": true
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "name",
-                      "description",
-                      "guideDocuments",
-                      "consent"
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "guide",
+                      "agency"
                     ]
                   },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "const": "agency"
-                      },
-                      "name": {
-                        "type": "string"
-                      },
-                      "description": {
-                        "type": "string"
-                      },
-                      "fileIds": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "description": "Opaque resource identifier"
-                        },
-                        "minItems": 1
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "name",
-                      "description",
-                      "fileIds"
-                    ]
+                  "photoId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "sharePhoto": {
+                    "const": true
                   }
+                },
+                "required": [
+                  "kind",
+                  "photoId",
+                  "sharePhoto"
                 ]
               }
             }
@@ -3694,7 +3648,7 @@
                     "enum": [
                       "public",
                       "chat",
-                      "verification",
+                      "credential",
                       "story-video"
                     ]
                   }
@@ -8023,6 +7977,10 @@
             ],
             "minimum": 1,
             "maximum": 120
+          },
+          "credentialPhotoId": {
+            "type": "string",
+            "description": "Opaque resource identifier"
           },
           "guideVerified": {
             "type": "boolean"

@@ -171,6 +171,21 @@ final class Keychain {
         }
     }
     func disconnect() { receiver?.cancel(); receiver = nil; socket?.cancel(with: .goingAway, reason: nil); socket = nil }
+    func credentialPhoto(_ id: String, retry: Bool = true) async throws -> Data {
+        guard UUID(uuidString: id) != nil, let url = URL(string: base + "/media/" + id) else {
+            throw APIError(message: "Invalid photo address")
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        let token = session.get("access")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 401 && retry {
+            try await refreshSession(token)
+            return try await credentialPhoto(id, retry: false)
+        }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(message: "Photo unavailable") }
+        return data
+    }
     func upload(_ data: Data, name: String, mime: String, purpose: String) async throws -> JSON {
         guard data.count <= 10 * 1024 * 1024 else { throw APIError(message: "Maximum file size is 10 MB") }
         let boundary = UUID().uuidString; var payload = Data()

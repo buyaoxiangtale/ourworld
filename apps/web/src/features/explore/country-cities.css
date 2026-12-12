@@ -39,6 +39,53 @@ body:has(.app-shell) .country-city-tools>.icon-button:focus-visible{outline-offs
 body:has(.app-shell) .country-city-card-content>p{font-size:14px;line-height:1.65;margin:12px 0 16px;color:var(--ow-inkMuted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .country-city-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 body:has(.app-shell) .country-city-actions>.button{min-height:44px;gap:7px;justify-content:center;padding:8px;font-size:14px;text-align:center}
+.country-city-unlock {
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 4vh, 32px);
+  padding: 16px;
+  background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--ow-accent) 9%, transparent), transparent 62%), var(--ow-surface);
+}
+.country-city-orbit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(56px, 11vh, 88px);
+  aspect-ratio: 1;
+  margin: 10px 0;
+  color: var(--ow-accent);
+  border: 1px solid var(--ow-accentEnd);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ow-accent) 8%, var(--ow-surface));
+}
+.country-city-orbit::before, .country-city-orbit::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+}
+.country-city-orbit::before {
+  inset: 18% -60%;
+  transform: rotate(-18deg);
+  border: 1px dashed var(--ow-accentEnd);
+  clip-path: polygon(0 0, 29% 0, 29% 50%, 71% 50%, 71% 0, 100% 0, 100% 100%, 0 100%);
+}
+.country-city-orbit::after {
+  width: 8px;
+  height: 8px;
+  left: 142%;
+  top: 31%;
+  background: currentColor;
+}
+body:has(.app-shell) .country-city-unlock h2 {
+  margin: 0;
+  text-align: center;
+  white-space: normal;
+  text-wrap: balance;
+  font-size: clamp(20px, 6vw, 26px);
+}
+@media (max-height: 510px) {
+  .country-city-orbit { display: none }
+}
 .country-city-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;flex:none;padding:0 24px 16px;text-align:center}
 .country-city-controls>.icon-button{width:44px;height:44px;border-radius:50%;background:var(--ow-raised);color:var(--ow-accent)}
 .country-city-controls>.icon-button:disabled{background:var(--ow-surface);color:var(--ow-inkFaint);opacity:1}

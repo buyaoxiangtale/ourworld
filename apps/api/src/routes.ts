@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply, HTTPMethods } from 'fastify';
 import { STORY_VIDEO_MAX_BYTES, TRANSLATION_LOCALES } from '@yotrip/contracts';
 import { z } from 'zod';
+import { latestVerification, shareCredential } from './credentials.js';
+import { getPlace, listPlaces } from './place-queries.js';
 import { AppService } from './service.js';
 import {activityCounts,activityPage,readActivity} from './activity.js';
 import { query, one } from './db.js';
@@ -34,7 +36,7 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
    return handler(r,reply);
   }});
  };
- add('GET','/health','none',()=>({ok:true,service:'yotrip-api',storyVideoMaxBytes:STORY_VIDEO_MAX_BYTES,translationLocales:TRANSLATION_LOCALES}));
+ add('GET','/health','none',()=>({ok:true,service:'yotrip-api',credentialPhotos:true,storyVideoMaxBytes:STORY_VIDEO_MAX_BYTES,translationLocales:TRANSLATION_LOCALES}));
  add('GET','/ready','none',async()=>{
   const cancel=new AbortController();
   let timeout:NodeJS.Timeout|undefined;
@@ -80,8 +82,8 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('DELETE','/me/friends/:friendshipId','user',r=>s.removeFriend(actor(r),params(r).friendshipId),[60,60]);
  add('PUT','/me/footprint-cities','verified',r=>s.saveFootprintCities(actor(r),body(r)),[60,60]);
  add('PATCH','/me','user',r=>s.editMe(actor(r),body(r)),[30,60]);
- add('GET','/places','optional',r=>s.places(qs(r)),[300,60]);
- add('GET','/places/:id','optional',r=>s.getPlace(params(r).id));
+ add('GET','/places','optional',r=>listPlaces(qs(r)),[300,60]);
+ add('GET','/places/:id','optional',r=>getPlace(params(r).id));
  add('GET','/favorites','user',r=>s.favorites(actor(r)));
  add('PUT','/favorites/:cityId','verified',r=>s.favorite(actor(r),params(r).cityId,true),[180,60]);
  add('DELETE','/favorites/:cityId','verified',r=>s.favorite(actor(r),params(r).cityId,false),[180,60]);
@@ -106,8 +108,8 @@ export function registerRoutes(server:FastifyInstance,s:AppService):void {
  add('POST','/packages','verified',r=>s.savePackage(actor(r),body(r)),[30,60]);
  add('PATCH','/packages/:id','verified',r=>s.savePackage(actor(r),body(r),params(r).id),[30,60]);
  add('DELETE','/packages/:id','verified',r=>s.archivePackage(actor(r),params(r).id));
- add('GET','/verification','user',r=>s.verification(actor(r)));
- add('POST','/verification','verified',r=>s.submitVerification(actor(r),body(r)),[10,3600]);
+ add('GET','/verification','user',r=>latestVerification(actor(r)));
+ add('POST','/verification','verified',r=>shareCredential(actor(r),body(r)),[10,3600]);
  add('POST','/uploads','verified',async r=>{const part=await r.file();assert(part,400,'FILE_REQUIRED','Choose a file');const bytes=await part.toBuffer();const purpose=(part.fields.purpose as any)?.value||'public';return uploadFile(actor(r),bytes,part.mimetype,purpose);},[60,3600]);
  const sendMedia=(file:Awaited<ReturnType<typeof readMedia>>,reply:FastifyReply)=>{
   reply.type(file.mime).header('X-Content-Type-Options','nosniff').header('Cache-Control',file.private?'private, no-store':file.preview?'public, max-age=86400':'public, max-age=3600');

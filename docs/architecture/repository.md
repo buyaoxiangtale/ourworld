@@ -8,9 +8,15 @@
 
 `tests/unit` 为仓库和前端逻辑检查，`tests/tools` 为 Python 工具测试，`tests/e2e/web` 为浏览器回归，`tests/integration` 为真实服务验收，`tests/load` 为 k6。API 集成测试和视频夹具位于 `apps/api/test`。
 
+### 接口与共享配置
+
+- `apps/api/src/routes.ts` 处理路由、访问权限和限流。`place-queries.ts` 负责地点检索与分页。`credentials.ts` 处理资质照片的确认展示、身份切换和历史记录读取。`infrastructure.ts` 校验上传内容并检查媒体读取权限。
+- `tsconfig.base.json` 定义四个 TypeScript 工作区共用的编译选项，包含未使用变量和参数检查。各工作区单独配置模块解析、运行环境及产物目录。
+
 ### 地点与演示数据
 
 - `apps/api/src/place-catalogue.json` 统一保存国家、城市、坐标、搜索别名和国家缩略图对应的城市。`place-catalogue.ts` 关联中英文介绍并生成地点 ID。
+- `packages/contracts/src/city-popularity.ts` 保存国家内的[城市推荐顺序](../product/city-popularity.md)。API 分页前排序，Web 兼容仍按名称返回城市的旧服务。
 - `seed-catalogue.ts` 写入地点并为最初的 50 座城市生成 200 个示例景点。示例账号和手记按这 50 座城市的顺序取值，增加城市时保留原顺序。
 - `demo-profiles.ts` 保存演示人物资料，`seed-demo-profiles.ts` 只为新建的演示账号创建服务、主页和手记。正式环境增加地点使用版本迁移。
 
@@ -59,5 +65,7 @@
 迁移 `033` 添加手记视频引用及照片与视频互斥约束。视频源文件单独存放，未发布或被移除的附件无法通过公开视频接口读取。翻译语种随 API 版本发布，按需译文存放在 Redis。
 
 迁移 `034` 为原有目录新增 20 座城市及马来西亚、越南、荷兰和墨西哥，按地点 ID 跳过已有记录。新建数据库也会先补齐所需的上级国家。注册资料、服务城市、足迹和社区共用这份目录。演示手记脚本仅处理已有配套手记素材的城市。
+
+迁移 `035` 增加独立上传用途 `credential` 及 `users.credential_photo_id`。已有账号的照片引用初始为空，历史私密证件不自动展示。认证事务写入生效记录、切换身份并替换当前照片引用。迁移和 API 发布后，`/health` 返回 `credentialPhotos: true`，网页才允许上传。
 
 过往设计稿和发布记录可通过 Git 历史查阅。当前操作方式以根 README 为准，验收命令集中在 [测试指南](../testing/README.md)。

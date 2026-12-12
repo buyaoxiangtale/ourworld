@@ -55,7 +55,7 @@ export function AccountEmailDialog({action,email,onClose}:{
     onSend={()=>changing?send('/auth/forgot',{email}):send(closing?'/me/closure/code':'/me/email/code')}/>
    {changing&&<label>{t('新密码','New password')}<input type="password" autoComplete="new-password" minLength={8} maxLength={128}
     disabled={busy} required value={password} onChange={event=>setPassword(event.target.value)}/></label>}
-   {closing&&<label className="guide-verification-consent"><input type="checkbox" checked={confirmed} disabled={busy}
+   {closing&&<label className="account-closure-confirmation"><input type="checkbox" checked={confirmed} disabled={busy}
     onChange={event=>setConfirmed(event.target.checked)}/><span>{t('我确认注销此账号','I confirm that I want to close this account')}</span></label>}
    <ErrorBox message={error}/>
    <Button type="submit" kind={closing?'danger':'primary'} busy={busy} disabled={code.length!==6||(closing&&!confirmed)}>

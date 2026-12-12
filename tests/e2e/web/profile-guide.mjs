@@ -29,8 +29,9 @@ try{
  await page.route('**/globe/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
  await page.route('**/api/v1/**',route=>{
   const path=new URL(route.request().url()).pathname,method=route.request().method();
-  if(path.includes('/fixture/'))return route.fulfill({contentType:'image/svg+xml',
+  if(path.includes('/fixture/')||path.includes('/media/document-'))return route.fulfill({contentType:'image/svg+xml',
    body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="teal"/></svg>'});
+  if(path.endsWith('/health'))return route.fulfill({json:{credentialPhotos:true}});
   if(path.endsWith('/me')){
    if(method==='PATCH')Object.assign(user,route.request().postDataJSON());
    return route.fulfill({json:user});
@@ -38,23 +39,16 @@ try{
   if(path.endsWith('/users/'+user.id))return route.fulfill({json:{user,layout,packages,posts:[post],places:[city],reviews:[]}});
   if(path.endsWith('/posts'))return route.fulfill({json:{items:[post],nextCursor:null}});
   if(path.endsWith('/uploads')){
-   assert.match(route.request().postData(),/name="purpose"\r\n\r\nverification/);
+   assert.match(route.request().postData(),/name="purpose"\r\n\r\ncredential/);
    uploads.push('document-'+uploads.length);
    return route.fulfill({json:{id:uploads.at(-1)}});
   }
   if(path.endsWith('/verification')){
    if(method==='POST'){
     const payload=route.request().postDataJSON();
-    if(payload.kind==='guide'){
-     assert.equal(payload.consent,true);
-     assert.deepEqual(payload.guideDocuments,{licenseId:'document-0',identityId:'document-1'});
-    }else{
-     assert.equal(payload.kind,'agency');
-     assert.deepEqual(payload.fileIds,['document-2']);
-     assert.equal(payload.name,'河岸旅行社');
-    }
-    application={kind:payload.kind,status:'pending'};
-    user.providerStatus='pending';
+    assert.deepEqual(payload,{kind:uploads.length===1?'guide':'agency',photoId:uploads.at(-1),sharePhoto:true});
+    application={kind:payload.kind,status:'approved'};
+    Object.assign(user,{accountType:payload.kind,guideVerified:payload.kind==='guide',providerStatus:'approved',credentialPhotoId:payload.photoId});
    }
    return route.fulfill({json:application});
   }
@@ -76,7 +70,7 @@ try{
  async function openVisitor(accountLabel){
   await page.locator('[data-tab="community"]').click();
   await page.locator('.community-feed .story-author').filter({hasText:'林予'}).click();
-  await expect(visitor.locator('.identity-badges')).toHaveText(accountLabel);
+  await expect(visitor.locator('.identity-badges').getByText(accountLabel,{exact:true})).toBeVisible();
  }
  const servicePackages=profile=>profile.getByRole('region',{name:'服务套餐',exact:true});
  async function expectPublicPackages(profile){
@@ -121,23 +115,35 @@ try{
  await expect(owner.getByText('一条新签名',{exact:true})).toBeVisible();
  await owner.getByRole('button',{name:'认证向导',exact:true}).click();
  const guide=page.getByRole('dialog',{name:'认证向导',exact:true});
- await guide.getByRole('textbox',{name:'执业地区与资质说明'}).fill('北京执业资料');
- const fakeFile=name=>({name,mimeType:'image/png',buffer:Buffer.from('test fixture')});
- await guide.getByLabel('导游证或当地执业凭证',{exact:true}).setInputFiles(fakeFile('licence.png'));
- await guide.getByLabel('身份证明（审核需要时补充）',{exact:true}).setInputFiles(fakeFile('identity.png'));
- const submit=guide.getByRole('button',{name:'提交人工审核',exact:true});
- await expect(submit).toBeDisabled();
- assert.deepEqual(uploads,[]);
- await guide.getByRole('checkbox').check();
- await submit.click();
- await expect(guide.getByText('资质材料正在人工审核',{exact:true})).toBeVisible();
- await guide.getByRole('button',{name:'关闭',exact:true}).click();
- await expect(owner.locator('.profile-guide-badge')).toHaveCount(0);
- await openVisitor('旅行者');
- await expect(servicePackages(visitor)).toHaveCount(0);
- await visitor.getByRole('button',{name:'返回',exact:true}).click();
- await expect(visitor).toBeHidden();
- user.accountType='guide';user.guideVerified=true;user.providerStatus='approved';user.avatar='/api/v1/fixture/avatar.svg';
+ const fakeFile=name=>({name,mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSfcAAAAASUVORK5CYII=','base64')});
+ async function addCredential(dialog){
+  await expect(dialog.getByLabel('选择资质证照片')).toHaveCount(1);
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await expect(dialog.locator('input[type=file]')).toHaveCount(1);
+  await expect(dialog.locator('input[multiple]')).toHaveCount(0);
+  await expect(dialog).toContainText('平台不核验');
+  const picker=dialog.getByLabel('选择资质证照片',{exact:true});
+  await picker.setInputFiles({name:'private.pdf',mimeType:'application/pdf',buffer:Buffer.from('pdf')});
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  const count=uploads.length;
+  await picker.setInputFiles(fakeFile('licence.png'));
+  await expect(dialog.getByRole('img',{name:'资质证照片'})).toBeVisible();
+  assert.equal(uploads.length,count);
+  await dialog.getByRole('button',{name:'上传并展示资质证'}).click();
+  await expect(dialog).toBeHidden();
+  assert.equal(uploads.length,count+1);
+ }
+ async function viewCredential(profile){
+  await profile.getByRole('button',{name:'查看资质证'}).click();
+  const dialog=page.getByRole('dialog',{name:/^(向导|旅行社)资质证$/});
+  await expect(dialog).toContainText('平台未核验');
+  await expect(dialog.getByRole('img',{name:'资质证照片'})).toHaveAttribute('src',/^blob:/);
+  await expect(dialog.locator('input[type=file]')).toHaveCount(0);
+  await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+ }
+ await addCredential(guide);
+ await expectEditedAccount('专业向导');
+ user.avatar='/api/v1/fixture/avatar.svg';
  await page.reload();
  await expect(owner.locator('.owner-avatar img')).toHaveAttribute('src',user.avatar);
  await expectPublicPackages(owner);
@@ -149,7 +155,9 @@ try{
  assert.deepEqual(savedPreview.photos,[user.avatar,'/api/v1/fixture/footprint.svg']);
  await expect(owner.locator('.life-puzzle-bio p')).toHaveText(user.bio);
  await expect(owner.getByRole('button',{name:'翻译成中文'})).toHaveCount(0);
+ await viewCredential(owner);
  await openVisitor('专业向导');
+ await viewCredential(visitor);
  await expectPublicPackages(visitor);
  await expect(visitor.getByRole('button',{name:'编辑服务套餐',exact:true})).toHaveCount(0);
  await expectProfileChipColors(visitor);
@@ -163,7 +171,6 @@ try{
  await expect(visitor.getByText('一条新签名',{exact:true})).toBeVisible();
  await expect(visitor.getByText('专业向导',{exact:true})).toBeVisible();
  await expect(visitor.getByText('identity.png',{exact:true})).toHaveCount(0);
- application.status='approved';
  await page.reload();
  await expect(owner.locator('[data-profile-chip="years"]')).toHaveCount(0);
  await owner.getByRole('button',{name:'编辑主页',exact:true}).click();
@@ -174,7 +181,7 @@ try{
  await row.getByRole('button',{name:'专业向导',exact:true}).click();
  await expect(guide).toBeVisible();
  await guide.getByRole('button',{name:'关闭',exact:true}).click();
- user.accountType='individual';user.guideVerified=false;user.providerStatus='none';application=null;
+ delete user.credentialPhotoId;user.accountType='individual';user.guideVerified=false;user.providerStatus='none';application=null;
  await page.reload();
  await owner.getByRole('button',{name:'编辑主页',exact:true}).click();
  await expect(owner.getByRole('button',{name:'编辑账号类型',exact:true})).toHaveCount(0);
@@ -192,20 +199,20 @@ try{
  await page.setViewportSize({width:360,height:780});
  await owner.getByRole('button',{name:'旅行社资质认证',exact:true}).click();
  const agency=page.getByRole('dialog',{name:'旅行社资质认证',exact:true});
- await agency.getByRole('textbox',{name:'旅行社注册名称'}).fill('河岸旅行社');
- await agency.getByRole('textbox',{name:'资质与经营范围说明'}).fill('步行旅行服务');
- await agency.getByLabel('上传旅行社资质',{exact:true}).setInputFiles(fakeFile('agency.png'));
- await agency.getByRole('button',{name:'提交人工审核',exact:true}).click();
- await expect(agency.getByText('资质材料正在人工审核',{exact:true})).toBeVisible();
- assert.equal(user.accountType,'individual');
- await agency.getByRole('button',{name:'关闭',exact:true}).click();
- await expect(owner.getByText('认证旅行社',{exact:true})).toHaveCount(0);
- user.accountType='agency';user.providerStatus='approved';application.status='approved';
+ await addCredential(agency);
+ await expectEditedAccount('认证旅行社');
+ const previousPhoto=user.credentialPhotoId;
+ await owner.getByRole('button',{name:'旅行社资质认证',exact:true}).click();
+ await expect(agency.getByRole('button',{name:/更换照片/})).toBeVisible();
+ await addCredential(agency);
+ assert.notEqual(user.credentialPhotoId,previousPhoto);
  await page.reload();
  await expect(owner.getByText('认证旅行社',{exact:true})).toBeVisible();
  await expect(owner.getByRole('button',{name:'我的服务套餐',exact:true})).toBeVisible();
  await expectPublicPackages(owner);
+ await viewCredential(owner);
  await openVisitor('认证旅行社');
+ await viewCredential(visitor);
  await expectPublicPackages(visitor);
  await visitor.getByRole('button',{name:'返回',exact:true}).click();
  await expect(visitor).toBeHidden();
@@ -224,5 +231,5 @@ try{
  await expect(owner.getByRole('button',{name:/认证向导|旅行社资质认证/})).toHaveCount(0);
  await openVisitor('演示账号');
  await expect(servicePackages(visitor)).toHaveCount(0);
- console.log('PASS four profile account labels, guide and agency applications, and approval');
+ console.log('PASS four profile account labels, instant guide and agency certification, owner and visitor photo viewing');
 }finally{await browser.close();}

@@ -16,7 +16,7 @@ uv run yotrip setup
 uv run --directory apps/android sh gradlew --no-daemon assembleDebug -PwebAppUrl=http://10.0.2.2:8188/
 ```
 
-Windows 使用 `uv run --directory apps/android .\gradlew.bat assembleDebug`。真机使用可直接访问的 YoTrip 网站地址。HTTP 仅供调试，正式包使用 HTTPS。网站要求安全连接的操作（例如上传资质）也需要配置 HTTPS。
+Windows 使用 `uv run --directory apps/android .\gradlew.bat assembleDebug`。真机使用可直接访问的 YoTrip 网站地址。HTTP 仅供调试，正式包使用 HTTPS。调试时可通过 HTTP 或 HTTPS 上传资质照片。使用 HTTP 时请用测试图片。
 
 APK 输出：`app/build/outputs/apk/debug/app-debug.apk`。调试包应该使用当前源码重新构建，并在目标设备验证。
 

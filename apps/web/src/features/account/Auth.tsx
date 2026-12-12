@@ -118,9 +118,8 @@ export function Auth({onClose,onSession,onRequestVerification}:{
    next();
   });
  };
- const secure=window.isSecureContext;
  const title=stage==='profile'&&user?.verified?t('完善个人主页','Set up your profile'):
-  stage==='verification'?t('申请资质认证','Apply for verification'):t('欢迎来到 YoTrip','Welcome to YoTrip');
+  stage==='verification'?t('资质认证','Professional credentials'):t('欢迎来到 YoTrip','Welcome to YoTrip');
  const close=()=>{if(!submitting.current)onClose();};
 
  return <div className="app-auth-layer">
@@ -150,12 +149,10 @@ export function Auth({onClose,onSession,onRequestVerification}:{
      <Button type="submit" busy={busy} disabled={!avatar&&!city&&!bio.trim()}>{t('保存并继续','Save and continue')}</Button>
     </div>
    </form>:stage==='verification'&&(identity==='guide'||identity==='agency')?<div className="form-stack">
-    <p className="muted">{secure?t('你可以现在提交资料。审核通过后，主页会显示认证身份。',
-     'You can submit your documents now. Your verified role will appear on your profile after approval.'):
-     t('请通过 HTTPS 访问后提交资料。你可以稍后在个人主页申请。','Use HTTPS to submit documents. You can apply later from your profile.')}</p>
+    <p className="muted">{t('上传一张资质证照片即可认证，其他登录用户可以查看。平台不核验证件。','Share one credential photo to activate your role. Other signed-in users can view it. YoTrip does not verify it.')}</p>
     <div className="onboarding-actions">
-     <Button kind="secondary" onClick={close}>{t('稍后申请','Apply later')}</Button>
-     <Button disabled={!secure} onClick={()=>onRequestVerification(identity)}>{t('现在申请','Apply now')}</Button>
+     <Button kind="secondary" onClick={close}>{t('稍后认证','Later')}</Button>
+     <Button onClick={()=>onRequestVerification(identity)}>{t('现在认证','Add credential')}</Button>
     </div>
    </div>:<form className="auth-form" onSubmit={submit}>
     <span className="auth-symbol"><Globe2 size={32}/></span>
@@ -167,10 +164,10 @@ export function Auth({onClose,onSession,onRequestVerification}:{
       onChange={event=>setIdentity(event.target.value as Identity|'')}>
       <option value="" disabled>{t('请选择身份','Select an identity')}</option>
       <option value="individual">{t('旅行者','Traveler')}</option>
-      <option value="guide">{t('申请成为专业向导','Apply as a professional guide')}</option>
-      <option value="agency">{t('申请成为旅行社','Apply as a travel agency')}</option>
+      <option value="guide">{t('专业向导','Professional guide')}</option>
+      <option value="agency">{t('旅行社','Travel agency')}</option>
      </select></label>
-     {identity&&identity!=='individual'&&<p className="onboarding-identity-note">{t('资质申请通过人工审核后，主页才会展示认证身份。','Your verified role appears on your profile after a manual review.')}</p>}
+     {identity&&identity!=='individual'&&<p className="onboarding-identity-note">{t('上传一张资质证照片即可认证。照片对登录用户可见，平台不核验。','Share one credential photo to activate your role. Signed-in users can view it. YoTrip does not verify it.')}</p>}
     </>}
     <label>{t('邮箱','Email')}<input type="email" autoComplete="email" maxLength={254} value={email}
      disabled={busy} onChange={event=>{setEmail(event.target.value);setCode('');}} required/></label>

@@ -60,6 +60,19 @@ try{
  const videoInput=editor.locator('input[type=file][accept^="video/mp4"]');
  await expect(addVideo).toBeVisible();
  await expect(addVideo).toBeInViewport();
+ await page.evaluate(()=>document.fonts.ready);
+ for(const width of [402,320]){
+  await page.setViewportSize({width,height:680});
+  const tiles=await editor.locator('.story-media-choice').evaluateAll(buttons=>buttons.map(button=>{
+   const {top,width,height}=button.getBoundingClientRect();
+   const hint=button.querySelector('small');
+   return {top,width,height,fits:button.scrollWidth<=button.clientWidth && hint.offsetHeight<2*parseFloat(getComputedStyle(hint).lineHeight)};
+  }));
+  assert.equal(tiles.length,2);
+  assert.equal(tiles[0].top,tiles[1].top);
+  assert(Math.abs(tiles[0].width-tiles[1].width)<1);
+  assert(tiles.every(tile=>tile.height>=44&&tile.fits),'Media choices fit side by side with one-line hints');
+ }
  const photoFile={name:'trip.png',mimeType:'image/png',buffer:Buffer.from('fixture')};
  await photos.setInputFiles(photoFile);
  await expect(addVideo).toHaveCount(0);
@@ -70,6 +83,7 @@ try{
  await videoInput.setInputFiles({name:'clip.mp4',mimeType:'video/mp4',buffer:clip});
  await expect(editor.getByText('已添加视频')).toBeVisible();
  await expect(photos).toBeDisabled();
+ await expect(editor.locator('.story-editor-video small')).toHaveText(/^MP4 · \d+:\d{2}$/);
  await expect(editor.locator('.story-editor-video video')).toHaveAttribute('src',/^blob:/);
  await editor.getByLabel('标题',{exact:true}).fill('火车窗外');
  await editor.getByLabel('正文',{exact:true}).fill('一段旅途视频。');

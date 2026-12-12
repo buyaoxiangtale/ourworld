@@ -253,7 +253,6 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
                 }
                 Text(country.localized("description", s.locale)).lineSpacing(6)
                 Text(s.t("探索城市", "Explore cities")).font(ourFont(24, display: true))
-                if s.countryCities.isEmpty { Text(s.t("更多城市正在准备中", "More cities are on the way")) }
                 ForEach(Array(s.countryCities.enumerated()), id: \.offset) { _, place in
                     Button { s.select(place) } label: {
                         VStack(alignment: .leading, spacing: 12) {
@@ -263,6 +262,11 @@ extension Color { init(hex: String) { let value = UInt64(hex.replacingOccurrence
                         }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(OWVisual.surface).clipShape(RoundedRectangle(cornerRadius: 22))
                     }.buttonStyle(.plain)
                 }
+                VStack(spacing: 12) {
+                    Image(systemName: "lock").foregroundStyle(OWVisual.accent).accessibilityHidden(true)
+                    Text(s.t("更多城市待解锁", "More cities coming soon")).font(ourFont(22, display: true))
+                }.padding(32).frame(maxWidth: .infinity).background(OWVisual.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
             }
         }
     }
@@ -646,77 +650,87 @@ private enum AccountEmailAction: String, Identifiable {
     }
 }
 
+@MainActor struct CredentialPhotoButton: View {
+    @EnvironmentObject var s: WorldStore
+    let id: String
+    @State private var showing = false
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        if !id.isEmpty {
+            Button(s.t("查看资质证", "View credential")) { showing = true }
+                .sheet(isPresented: $showing, onDismiss: { image = nil; failed = false }) {
+                    VStack(spacing: 16) {
+                        Text(s.t("由用户自行上传，平台未核验。", "Uploaded by the user. Not verified by YoTrip."))
+                        if let image { Image(uiImage: image).resizable().scaledToFit() }
+                        else if failed { Text(s.t("照片暂不可用", "Photo unavailable")) }
+                        else { ProgressView() }
+                        Button(s.t("关闭", "Close")) { showing = false }
+                    }.padding().task(id: id) {
+                        image = nil
+                        failed = false
+                        let data = try? await s.api.credentialPhoto(id)
+                        guard !Task.isCancelled else { return }
+                        image = data.flatMap { UIImage(data: $0) }
+                        failed = image == nil
+                    }
+                }
+        }
+    }
+}
+
 @MainActor struct VerificationView: View {
     @EnvironmentObject var s: WorldStore
     @State private var kind = "guide"
-    @State private var name = ""
-    @State private var description = ""
-    @State private var files: [String] = []
-    @State private var consent = false
-    @State private var status: JSON = [:]
-    @State private var importing = false
+    @State private var selection: PhotosPickerItem?
+    @State private var photo: UIImage?
+    @State private var invalid = false
 
     var body: some View {
-        let guide = kind == "guide"
-        let pending = status.str("kind") == kind && status.str("status") == "pending"
-        let approved = s.user?.str("accountType") == kind
-        let demo = s.user?.str("accountType") == "demo"
-        Page(s.t("资质认证", "Credential verification")) {
-            if demo { Text(s.t("演示账号由平台管理", "Demo accounts are managed by the platform")) }
-            else {
-                Picker(s.t("认证类型", "Credential type"), selection: $kind) {
+        Page(s.t("资质认证", "Professional credentials")) {
+            if s.user?.str("accountType") == "demo" {
+                Text(s.t("演示账号由平台管理", "Demo accounts are managed by the platform"))
+            } else {
+                Picker(s.t("身份", "Role"), selection: $kind) {
                     Text(s.t("专业向导", "Professional guide")).tag("guide")
                     Text(s.t("旅行社", "Travel agency")).tag("agency")
-                }.pickerStyle(.segmented)
-                if approved {
-                    Text(s.t("资质已通过", "Credentials approved"))
-                } else if pending {
-                    Text(s.t("资质材料正在人工审核", "Your documents are under manual review"))
-                } else {
-                    if status.str("kind") == kind && status.str("status") == "rejected" { Text(status.str("reason")) }
-                    Input(label: guide ? s.t("真实姓名", "Full name") : s.t("旅行社注册名称", "Registered agency name"), value: $name)
-                    Input(label: s.t("资质说明", "Qualifications"), value: $description)
-                    Button(guide ? s.t("上传执业凭证", "Upload guide licence") : s.t("上传旅行社资质", "Upload agency credentials")) {
-                        importing = true
-                    }
-                    Text("\(files.count) " + s.t("份材料", "documents"))
-                    if guide { Toggle(s.t("同意将证件用于人工核验身份及执业资质", "I consent to manual identity and credential checks"), isOn: $consent) }
-                    Action(s.t("提交人工审核", "Submit for manual review")) {
-                        let fullName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let qualifications = description.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !fullName.isEmpty, !qualifications.isEmpty, let credential = files.first, !guide || consent else { return }
-                        var payload: JSON = ["kind": kind, "name": fullName, "description": qualifications]
-                        if guide {
-                            payload["guideDocuments"] = ["licenseId": credential]
-                            payload["consent"] = consent
-                        } else {
-                            payload["fileIds"] = files
+                }.pickerStyle(.segmented).disabled(s.busy)
+                Text(s.t("上传后立即认证，其他登录用户可查看照片。平台不核验，请先遮挡隐私信息。",
+                         "Your role is active immediately. Signed-in users can see the photo. Hide personal details. YoTrip does not verify credentials."))
+                if s.user?.str("accountType") == kind {
+                    Text(s.t("认证已生效", "Role active"))
+                    CredentialPhotoButton(id: s.user?.str("credentialPhotoId") ?? "")
+                }
+                PhotosPicker(selection: $selection, matching: .images) {
+                    Text(s.t("选择一张资质证照片", "Select one credential photo"))
+                }.disabled(s.busy)
+                if invalid { Text(s.t("无法读取照片，请重新选择", "Choose another photo")) }
+                if let photo {
+                    Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 260)
+                    Action(s.t("上传并展示资质证", "Upload and share credential"), disabled: s.busy) {
+                        let role = kind
+                        s.run {
+                            guard let data = photo.jpegData(compressionQuality: 0.9) else { throw APIError(message: "Invalid photo") }
+                            let file = try await s.api.upload(data, name: "credential.jpg", mime: "image/jpeg", purpose: "credential")
+                            _ = try await s.api.call("/verification", method: "POST", body: ["kind": role, "photoId": file.str("id"), "sharePhoto": true])
+                            s.user = try await s.api.call("/me")
+                            selection = nil
                         }
-                        s.run { status = try await s.api.call("/verification", method: "POST", body: payload) }
                     }
                 }
             }
         }
-        .onChange(of: kind) { _ in files = []; consent = false }
-        .task {
-            if let current = try? await s.api.call("/me") { s.user = current }
-            name = s.user?.str("name") ?? ""
-            status = (try? await s.api.call("/verification")) ?? [:]
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.image, .pdf]) { result in
-            guard case .success(let url) = result else { return }
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { return }
-            let mime = url.pathExtension.lowercased() == "pdf" ? "application/pdf" : (UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "image/jpeg")
-            let selectedKind = kind
-            s.run {
-                let file = try await s.api.upload(data, name: url.lastPathComponent, mime: mime, purpose: "verification")
-                if kind == selectedKind {
-                    if selectedKind == "guide" { files = [file.str("id")] }
-                    else { files.append(file.str("id")) }
-                }
-            }
+        .onAppear { kind = s.user?.str("accountType") == "agency" ? "agency" : "guide" }
+        .onChange(of: kind) { _ in selection = nil }
+        .task(id: selection) {
+            photo = nil
+            invalid = false
+            guard let selection else { return }
+            let data = try? await selection.loadTransferable(type: Data.self)
+            guard !Task.isCancelled else { return }
+            photo = data.flatMap { UIImage(data: $0) }
+            invalid = photo == nil
         }
     }
 }

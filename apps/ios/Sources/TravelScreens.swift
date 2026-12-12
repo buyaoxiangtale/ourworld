@@ -248,6 +248,7 @@ func remainingProfileLayout(_ layout: JSON) -> JSON {
             } else {
                 profileBadge(s.t("旅行者", "Traveller"), system: "person", color: OWVisual.inkMuted)
             }
+            CredentialPhotoButton(id: user.str("credentialPhotoId"))
         }
     }
     private func profileBadge(_ text: String, system: String, color: Color) -> some View {

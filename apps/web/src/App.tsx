@@ -15,8 +15,7 @@ import { useLoad, useRealtime } from './hooks';
 import { useKeyboardViewport } from './useKeyboardViewport';
 import { readConversationListState, saveConversationListState } from './features/chat/conversation-list-state';
 import { claimGuestContacts, usePendingContacts } from './features/chat/pending-contacts';
-import { GuideVerificationDialog } from './features/profile/GuideVerificationDialog';
-import { AgencyVerificationDialog } from './features/profile/AgencyVerificationDialog';
+import { CredentialDialog } from './features/profile/CredentialDialog';
 
 const Chat=lazy(()=>import('./features/chat/Chat').then(module=>({default:module.Chat})));
 const Stories=lazy(()=>import('./features/stories/Stories').then(module=>({default:module.Stories})));
@@ -123,12 +122,11 @@ export function App(){
  };
  const account=getSession()?.clientId||'guest';
  const authOverlay=auth||!!verification;
- const VerificationDialog=verification==='guide'?GuideVerificationDialog:AgencyVerificationDialog;
  const overlays=<>
   <Suspense fallback={null}><SlidePresence>{profileId&&<PublicProfile userId={profileId} blocked={authOverlay} onClose={()=>setProfileId(null)}
    onOpenCity={destination=>{setNotification(null);activateTab('earth',{destination});}}/>}</SlidePresence></Suspense>
   {auth&&<Auth onClose={finishAuth} onSession={startSession} onRequestVerification={kind=>{setAuth(false);setVerification(kind);}}/>}
-  {verification&&user?.verified&&<VerificationDialog user={user} onClose={finishAuth} onSubmitted={finishAuth}/>}
+  {verification&&user?.verified&&<CredentialDialog kind={verification} onClose={finishAuth} onSubmitted={finishAuth}/>}
   {notification&&<div className="toast" role={notification.kind==='error'?'alert':'status'}>{notification.kind==='error'?<AlertCircle size={16} aria-hidden="true"/>:<Check size={16} aria-hidden="true"/>}{notification.message}</div>}
  </>;
  return <AppContext.Provider value={{appFrame,appViewport,user,locale,t,setLocale,translation,toast,openAuth:()=>setAuth(true),requireAuth,openProfile:(id)=>{setNotification(null);startNavigation(()=>setProfileId(id));},refreshUser,conversationAdded}}>{admin?<>

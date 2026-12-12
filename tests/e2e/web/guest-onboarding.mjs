@@ -63,11 +63,12 @@ async function setup(insecure=false){
    state.uploads.push(purpose);
    return route.fulfill({json:{id:`media-${state.uploads.length}`,url:`/api/v1/media/media-${state.uploads.length}`}});
   }
+  if(path==='/health')return route.fulfill({json:{credentialPhotos:true}});
   if(path==='/verification'){
    assert.ok(current?.verified,'credential applications require a verified session');
-   if(method==='POST'){state.applications.push(body());current.providerStatus='pending';}
+   if(method==='POST'){state.applications.push(body());current.providerStatus='approved';current.accountType=body().kind;}
    const last=state.applications.at(-1);
-   return route.fulfill({json:last?{kind:last.kind,status:'pending'}:null});
+   return route.fulfill({json:last?{kind:last.kind,status:'approved'}:null});
   }
   if(path==='/conversations/direct'){
    assert.ok(current?.verified,'the direct endpoint must not be called by a guest');
@@ -276,7 +277,9 @@ try{
   await context.close();
  }
 
- for(const [identity,insecure] of [['guide',false],['agency',false],['guide',true]]){
+ for(const [identity,insecure,defer=false] of [
+  ['guide',false],['agency',false],['guide',true],['agency',true],['guide',true,true],
+ ]){
   const {context,page,state}=await setup(insecure);
   await showDeck(page);
   await swipe(page);
@@ -285,38 +288,33 @@ try{
   await page.getByRole('button',{name:'登录或注册后发消息'}).click();
   const profile=await register(page,identity);
   await profile.getByRole('button',{name:'跳过'}).click();
-  const application=page.getByRole('dialog',{name:'申请资质认证'});
-  if(insecure){
-   await expect(application.getByRole('button',{name:'现在申请'})).toBeDisabled();
-   await expect(application).toContainText('HTTPS');
-   await application.getByRole('button',{name:'稍后申请'}).click();
+  const application=page.getByRole('dialog',{name:'资质认证',exact:true});
+  await expect(application).toContainText('平台不核验');
+  await expect(application.getByRole('button',{name:'现在认证'})).toBeEnabled();
+  await expect(application).not.toContainText('HTTPS');
+  if(defer){
+   await application.getByRole('button',{name:'稍后认证'}).click();
    await expect(application).toHaveCount(0);
    assert.equal(state.uploads.length,0);
    assert.equal(state.applications.length,0);
   }else{
-   await application.getByRole('button',{name:'现在申请'}).click();
-   const guide=identity==='guide';
-   const form=page.getByRole('dialog',{name:guide?'认证向导':'旅行社资质认证'});
-   await form.getByLabel(guide?'真实姓名':'旅行社注册名称').fill('资质申请人');
-   await form.getByLabel(guide?'执业地区与资质说明':'资质与经营范围说明').fill('巴黎持证执业。');
-   await form.getByLabel(guide?'导游证或当地执业凭证':'上传旅行社资质').setInputFiles({
-    name:'licence.pdf',mimeType:'application/pdf',buffer:Buffer.from('fixture-document'),
+   await application.getByRole('button',{name:'现在认证'}).click();
+   const form=page.getByRole('dialog',{name:identity==='guide'?'认证向导':'旅行社资质认证'});
+   if(new URL(base).protocol==='http:')await expect(form).toContainText('照片传输未加密');
+   await form.getByLabel('选择资质证照片').setInputFiles({
+    name:'licence.png',mimeType:'image/png',buffer:Buffer.from('fixture-photo'),
    });
-   if(guide){
-    await expect(form.getByRole('button',{name:'提交人工审核'})).toBeDisabled();
-    await form.getByRole('checkbox').check();
-   }
-   await form.getByRole('button',{name:'提交人工审核'}).click();
+   await form.getByRole('button',{name:'上传并展示资质证'}).click();
    await expect(form).toHaveCount(0);
-   assert.deepEqual(state.uploads,['verification']);
-   assert.equal(state.applications[0].kind,identity);
-   assert.equal(state.accounts.get(traveler.id).providerStatus,'pending');
+   assert.deepEqual(state.uploads,['credential']);
+   assert.deepEqual(state.applications,[{kind:identity,photoId:'media-1',sharePhoto:true}]);
+   assert.equal(state.accounts.get(traveler.id).providerStatus,'approved');
   }
   await expect(page.locator('.pending-chat h1')).toHaveText(contacts[0].name);
-  assert.equal(state.accounts.get(traveler.id).accountType,'individual');
+  assert.equal(state.accounts.get(traveler.id).accountType,defer?'individual':identity);
   assert.equal(state.directCalls.length,0);
   assert.equal(state.patches.length,0);
-  console.log(`ok: ${identity} ${insecure?'insecure deferral':'manual verification'} preserves the pending conversation`);
+  console.log(`ok: ${identity} ${defer?'deferral':'instant certification'} (insecure=${insecure}) preserves the pending conversation`);
   await context.close();
  }
  assert.deepEqual(errors,[]);

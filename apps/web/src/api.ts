@@ -68,7 +68,7 @@ export async function api<T=unknown>(path:string,options:RequestInit&{responseTy
 }
 export const send=<T=unknown>(path:string,body?:unknown,method='POST')=>api<T>(path,{method,body:body===undefined?undefined:JSON.stringify(body)});
 export async function upload(file:File,purpose='public',signal?:AbortSignal){
- const form=new FormData();form.append('file',file);form.append('purpose',purpose);
+ const form=new FormData();form.append('purpose',purpose);form.append('file',file);
  return api<{id:string;url:string}>('/uploads',{method:'POST',body:form,
   signal:signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,AbortSignal.timeout(60_000)]):signal});
 }

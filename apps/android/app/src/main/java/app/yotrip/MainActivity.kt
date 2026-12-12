@@ -185,7 +185,6 @@ class MainActivity:ComponentActivity(){
                 }
                 Text(vm.country!!.localized("description",vm.locale),style=MaterialTheme.typography.bodyLarge)
                 Text(vm.t("探索城市","Explore cities"),style=MaterialTheme.typography.titleLarge)
-                if(vm.countryCities.isEmpty())Text(vm.t("更多城市正在准备中","More cities are on the way"))
                 vm.countryCities.forEach { place ->
                     OutlinedCard(onClick={vm.select(place)},modifier=Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -193,6 +192,12 @@ class MainActivity:ComponentActivity(){
                             Text(place.localized("name",vm.locale),style=MaterialTheme.typography.titleLarge)
                             Text(place.localized("description",vm.locale),maxLines=2)
                         }
+                    }
+                }
+                OutlinedCard(modifier=Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.Lock,contentDescription=null,tint=Coral)
+                        Text(vm.t("更多城市待解锁","More cities coming soon"),style=MaterialTheme.typography.titleLarge)
                     }
                 }
                 Spacer(Modifier.height(20.dp))
@@ -630,50 +635,39 @@ fun blockTitle(vm:WorldModel,type:String)=when(type){"intro"->vm.t("关于我","
         Form(vm, vm.t("演示账号", "Demo account")) { Text(vm.t("演示账号由平台管理", "Demo accounts are managed by the platform")) }
         return
     }
-    var kind by remember { mutableStateOf("guide") }
-    var name by remember { mutableStateOf(vm.user?.s("name").orEmpty()) }
-    var description by remember { mutableStateOf("") }
-    var files by remember { mutableStateOf(listOf<String>()) }
-    var consent by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf(JSONObject()) }
-    val guide = kind == "guide"
+    var kind by remember { mutableStateOf(if (vm.user?.s("accountType") == "agency") "agency" else "guide") }
+    var photo by remember { mutableStateOf<android.net.Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let {
-            val selectedKind = kind
-            vm.upload(it, "verification") { file ->
-                if (selectedKind == kind) files = if (selectedKind == "guide") listOf(file.s("id")) else files + file.s("id")
-            }
-        }
+        if (uri != null) photo = uri
     }
-    LaunchedEffect(Unit) { vm.run { vm.user = vm.api.call("/me"); status = vm.api.call("/verification") } }
-    Form(vm, vm.t("资质认证", "Credential verification")) {
+    Form(vm, vm.t("资质认证", "Professional credentials")) {
         Row {
             listOf("guide" to vm.t("专业向导", "Professional guide"), "agency" to vm.t("旅行社", "Travel agency")).forEach { (value, label) ->
-                TextButton(onClick = {
-                    if (kind != value) { kind = value; files = emptyList(); consent = false }
-                }) { Text(label) }
+                TextButton(enabled = !vm.busy, onClick = {
+                    if (kind != value) { kind = value; photo = null }
+                }) { Text(if (kind == value) "✓ $label" else label) }
             }
         }
-        val pending = status.s("kind") == kind && status.s("status") == "pending"
-        val approved = vm.user?.s("accountType") == kind
-        if (approved) Text(vm.t("资质已通过", "Credentials approved"))
-        else if (pending) Text(vm.t("资质材料正在人工审核", "Your documents are under manual review"))
-        else {
-            if (status.s("kind") == kind && status.s("status") == "rejected") Text(status.s("reason"))
-            Field(name, if (guide) vm.t("真实姓名", "Full name") else vm.t("旅行社注册名称", "Registered agency name")) { name = it }
-            Field(description, vm.t("资质说明", "Qualifications")) { description = it }
-            OutlinedButton(onClick = { picker.launch(arrayOf("image/*", "application/pdf")) }) {
-                Text(if (guide) vm.t("上传执业凭证", "Upload guide licence") else vm.t("上传旅行社资质", "Upload agency credentials"))
-            }
-            Text("${files.size} " + vm.t("份材料", "documents"))
-            if (guide) Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = consent, onCheckedChange = { consent = it })
-                Text(vm.t("同意将证件用于人工核验身份及执业资质", "I consent to manual identity and credential checks"))
-            }
-            Action(vm.t("提交人工审核", "Submit for manual review"), name.isNotBlank() && description.isNotBlank() && files.isNotEmpty() && (!guide || consent)) {
-                val payload = if (guide) json("kind" to kind, "name" to name.trim(), "description" to description.trim(), "guideDocuments" to json("licenseId" to files.first()), "consent" to consent)
-                else json("kind" to kind, "name" to name.trim(), "description" to description.trim(), "fileIds" to JSONArray(files))
-                vm.run { status = vm.api.call("/verification", "POST", payload) }
+        Text(vm.t("上传后立即认证，其他登录用户可查看照片。平台不核验，请先遮挡隐私信息。",
+            "Your role is active immediately. Signed-in users can see this photo. Hide personal details. YoTrip does not verify credentials."))
+        if (vm.user?.s("accountType") == kind) {
+            Text(vm.t("认证已生效", "Role active"))
+            CredentialPhoto(vm, vm.user?.s("credentialPhotoId").orEmpty())
+        }
+        OutlinedButton(enabled = !vm.busy, onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }) {
+            Text(vm.t("选择一张资质证照片", "Select one credential photo"))
+        }
+        photo?.let { selected ->
+            coil.compose.AsyncImage(model=selected, contentDescription=vm.t("资质证照片","Credential photo"),
+                modifier=Modifier.fillMaxWidth().heightIn(max=250.dp))
+            Action(vm.t("上传并展示资质证", "Upload and share credential"), !vm.busy) {
+                val selectedKind = kind
+                vm.run {
+                    val file = vm.api.upload(selected, "credential")
+                    vm.api.call("/verification", "POST", json("kind" to selectedKind, "photoId" to file.s("id"), "sharePhoto" to true))
+                    vm.user = vm.api.call("/me")
+                    photo = null
+                }
             }
         }
     }

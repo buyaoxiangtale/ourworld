@@ -27,8 +27,7 @@ import {ProfileAvatarEditor} from './ProfileAvatarEditor';
 import {ProfileHobbiesPage} from './ProfileHobbies';
 import {ProfileHobbyCards} from './ProfileHobbyCards';
 import {LatestProfileStory,ProfileJourneyStats} from './ProfileJournal';
-import {GuideVerificationDialog} from './GuideVerificationDialog';
-import {AgencyVerificationDialog} from './AgencyVerificationDialog';
+import {CredentialDialog} from './CredentialDialog';
 import {BasicProfileEditor,genderText,PriceUnitSelect,type BasicProfileField} from './ProfileFields';
 import {cityLocalProfileBio,cityLocalProfileLanguage} from './city-local-profile';
 import {ProfileLanguagesPage,profileLanguagesText} from './ProfileLanguages';
@@ -181,7 +180,7 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
   resource.reload();
   requestAnimationFrame(()=>myStoriesTrigger.current?.focus({preventScroll:true}));
  };
- const {t,user,openAuth,requireAuth}=useApp();const [bioEditor,setBioEditor]=useState(false);const [settings,setSettings]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [education,setEducation]=useState(false);const [languagePicker,setLanguagePicker]=useState(false);const [profileField,setProfileField]=useState<BasicProfileField|null>(null);const [guide,setGuide]=useState(false);const [verification,setVerification]=useState(false);const [packages,setPackages]=useState(false);const [interests,setInterests]=useState(false);const [saved,setSaved]=useState(false);
+ const {t,user,openAuth,requireAuth}=useApp();const [bioEditor,setBioEditor]=useState(false);const [settings,setSettings]=useState(false);const [cityPicker,setCityPicker]=useState(false);const [education,setEducation]=useState(false);const [languagePicker,setLanguagePicker]=useState(false);const [profileField,setProfileField]=useState<BasicProfileField|null>(null);const [verification,setVerification]=useState<'guide'|'agency'>();const [packages,setPackages]=useState(false);const [interests,setInterests]=useState(false);const [saved,setSaved]=useState(false);
  const closeFootprintCities=()=>{
   setFootprintTrigger(null);
   requestAnimationFrame(()=>footprintTrigger?.focus({preventScroll:true}));
@@ -219,7 +218,7 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
  if(!user)return <section className="profile-page paper-page"><PageHeader title={t('我的','Profile')} eyebrow={t('属于你的世界','A LITTLE WORLD, ALL YOURS')} actions={<IconButton label={t('设置','Settings')} onClick={()=>setSettings(true)}><Settings size={21}/></IconButton>}/><div className="profile-welcome"><div className="profile-welcome-shape"><span>{t('你','you.')}</span></div><h2>{t('你的世界，','A little world,')}<br/><em>{t('由你来搭建。','made by you.')}</em></h2><p>{t('照片、故事、喜欢的事。把它们拼成独一无二的主页。','Your photographs. Your stories. The things you love. Arrange them into a place that feels like you.')}</p><Button onClick={openAuth}>{t('开始我的主页','Start my profile')}<ArrowRight size={17}/></Button><DemoProfileLinks/></div>{settingsDialog}</section>;
  return <section className="profile-page paper-page owner-profile-page">
   <div inert={!!(myStories||puzzle||footprintTrigger)}>
-   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setGuide(true)} openVerification={()=>setVerification(true)} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={openInterests} openPackages={openPackages} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onBrowseStories={(trigger,city)=>openMyStories(trigger,'journal',city)} onWriteStory={openComposer} onOpenPuzzle={openPuzzle}
+   <ErrorBox message={resource.error} retry={resource.reload}/>{resource.loading&&!resource.data?<Loading/>:resource.data&&<><OwnerProfile resource={resource.data} onSettings={()=>setSettings(true)} openField={setProfileField} openGuide={()=>setVerification('guide')} openVerification={()=>setVerification('agency')} openCities={()=>setCityPicker(true)} openEducation={()=>setEducation(true)} openLanguages={()=>setLanguagePicker(true)} openInterests={openInterests} openPackages={openPackages} openEditor={openEditor} onEditBio={()=>setBioEditor(true)} onProfileSaved={resource.reload} onOpenStory={openMyStories} onBrowseStories={(trigger,city)=>openMyStories(trigger,'journal',city)} onWriteStory={openComposer} onOpenPuzzle={openPuzzle}
     onOpenCity={onOpenCity} openFootprintCities={setFootprintTrigger}/><div className="profile-management"><span className="eyebrow">{t('你在世界的一角','YOUR CORNER OF THE WORLD')}</span>
    <button ref={journalButton} type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget)}><span><BookOpen size={19}/>{t('我发布的手记','My published stories')}</span><ArrowRight size={17}/></button>
    {resource.data.savedStoriesAvailable&&<button type="button" aria-haspopup="dialog" onClick={event=>openMyStories(event.currentTarget,'saved')}>
@@ -235,10 +234,11 @@ export function Profile({active,onOpenCity}:{active:boolean;onOpenCity:(destinat
    initialStory={typeof myStories==='object'?myStories:undefined} onClose={closeMyStories}/>}
   {bioEditor&&resource.data&&<BiographyEditor initialUser={resource.data.user} onClose={()=>setBioEditor(false)} onDone={resource.reload}/>} {profileField&&(canOfferServices||profileField==='name'||profileField==='signature'||profileField==='gender'||profileField==='age')&&<BasicProfileEditor key={profileField} field={profileField} user={resource.data?.user??user}
    onClose={()=>setProfileField(null)} onSaved={()=>{setProfileField(null);resource.reload();}}/>}
-  {guide&&<GuideVerificationDialog user={resource.data?.user??user}
-   onClose={()=>setGuide(false)} onSubmitted={resource.reload}/>}
+  {verification&&<CredentialDialog kind={verification}
+   photoId={resource.data?.user.accountType===verification?resource.data.user.credentialPhotoId:undefined}
+   onClose={()=>setVerification(undefined)} onSubmitted={()=>{setVerification(undefined);resource.reload();}}/>}
   {cardEditor&&<ProfileCardsEditor photoWallEditTarget={cardEditor.target} footprints={resource.data?.footprints} onClose={closeEditor} onPublished={resource.reload}/>}
-  {cityPicker&&<ServiceCitiesPage active={active} initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}{verification&&<AgencyVerificationDialog user={resource.data?.user??user} onClose={()=>setVerification(false)} onSubmitted={resource.reload}/>}
+  {cityPicker&&<ServiceCitiesPage active={active} initialUser={resource.data?.user} onClose={()=>setCityPicker(false)} onDone={()=>{setCityPicker(false);resource.reload();}}/>}{education&&<EducationDialog initialUser={resource.data?.user} onClose={()=>setEducation(false)} onDone={()=>{setEducation(false);resource.reload();}}/>}{languagePicker&&<ProfileLanguagesPage initialUser={resource.data?.user} onClose={()=>setLanguagePicker(false)} onDone={()=>{setLanguagePicker(false);resource.reload();}}/>}
   {canOfferServices&&packages&&<PackagesDialog onClose={closePackages} onChanged={resource.reload}/>}
   {footprintTrigger&&<CityPicker active={active} initialCityIds={resource.data?.footprints?.manualCityIds??[]}
    title={t('管理足迹城市','Manage footprint cities')}
@@ -440,6 +440,7 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,onOp
  editor?:ProfileEditingActions&{openAvatar:()=>void};
 }){
  const {t}=useApp();
+ const [viewCredential,setViewCredential]=useState(false);
  const {user,layout,posts,places,storyStats,photoPreviews,footprints}=resource;
  const instanceId=useId();
  const sectionId=owner?'owner':instanceId;
@@ -490,9 +491,14 @@ function ProfileRenderer({resource,onOpenStory,onBrowseStories,onOpenPuzzle,onOp
      aria-label={t('编辑个性签名','Edit profile signature')} aria-haspopup="dialog" onClick={()=>editor.openField('signature')}>
      {signature||t('个性签名','Profile signature')}
     </button>:signature&&<p className="profile-signature">{signature}</p>}
-    {!editor&&<div className="identity-badges">{badge}</div>}
+    {!editor&&<div className="identity-badges">{badge}
+     {approved&&user.credentialPhotoId&&<button type="button" className="credential-view" aria-haspopup="dialog"
+      onClick={()=>setViewCredential(true)}>{t('查看资质证','View credential')}<ChevronRight size={13} aria-hidden="true"/></button>}
+    </div>}
    </div>
   </header>
+  {viewCredential&&user.credentialPhotoId&&<CredentialDialog kind={agency?'agency':'guide'}
+   photoId={user.credentialPhotoId} onClose={()=>setViewCredential(false)}/>}
   {editor&&<div className="profile-edit-actions">
    {badge}
    {!demo&&!guide&&<button type="button" className="owner-field-trigger profile-edit-placeholder" aria-haspopup="dialog"

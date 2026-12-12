@@ -189,8 +189,27 @@ body:has(.app-shell) .profile-identity-copy .profile-signature{
 }
 .profile-guide-badge{display:inline-flex;align-items:center;gap:4px;color:var(--ow-accent);font-size:12px}
 .profile-traveller-badge{display:inline-flex;color:var(--ow-inkMuted);font-size:12px;line-height:1.5}
-body:has(.app-shell) .guide-verification-consent{display:flex;align-items:flex-start;gap:8px}
-body:has(.app-shell) .guide-verification-consent input{width:18px;height:18px;min-height:0;flex:none;margin:0;accent-color:var(--ow-accent)}
+.credential-view { display:inline-flex; align-items:center; gap:2px; min-height:32px; color:var(--ow-accent); font-size:12px; }
+.credential-image { display:block; width:100%; max-height:52dvh; object-fit:contain; border-radius:12px; background:var(--ow-space); }
+body:has(.app-shell) .account-closure-confirmation {
+ display: flex;
+ align-items: flex-start;
+ gap: 8px;
+}
+body:has(.app-shell) .account-closure-confirmation input {
+ flex: none;
+ width: 18px;
+ height: 18px;
+ min-height: 0;
+ margin: 0;
+ accent-color: var(--ow-accent);
+}
+.credential-picker {
+ display:flex; align-items:center; justify-content:center; gap:12px; padding:16px 10px;
+ color:var(--ow-accent); background:var(--ow-upload); border:1px dashed var(--ow-accentEnd);
+ border-radius:14px; font-size:15px; text-align:start;
+}
+.credential-picker small { display:block; margin-top:4px; font-size:11px; color:var(--ow-inkMuted); }
 .profile-avatar-editor.modal{max-width:300px;border-radius:20px}
 .profile-avatar-editor>.modal-header{padding:4px 6px 2px 14px}
 body:has(.app-shell) .profile-avatar-editor .modal-header h2{font-size:18px}

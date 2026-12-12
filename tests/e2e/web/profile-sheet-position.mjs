@@ -26,6 +26,7 @@ try{
   const patches=[];let failSave=false;
   await context.route('**/api/v1/**',route=>{
    const path=new URL(route.request().url()).pathname.replace('/api/v1','');
+   if(path==='/health')return route.fulfill({json:{credentialPhotos:true}});
    if(path.startsWith('/fixture/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="navy"/></svg>'});
    if(path==='/me'&&route.request().method()==='PATCH'){
     const patch=route.request().postDataJSON();patches.push(patch);
@@ -263,7 +264,7 @@ try{
    for(const [button,title] of [['编辑 语言','语言'],['编辑 所在城市','所在城市']]){
     await page.getByRole('button',{name:button,exact:true}).click();
     const picker=page.getByRole('dialog',{name:title,exact:true});
-    await checkKeyboard(picker);
+    await checkKeyboard(picker,true);
     await picker.getByRole('button',{name:'返回',exact:true}).click();
     await picker.waitFor({state:'hidden'});
    }
@@ -278,7 +279,11 @@ try{
     await page.getByRole('button',{name:button,exact:typeof button==='string'}).click();
     const editor=page.getByRole('dialog',{name:title,exact:true});
     if(title==='学校与学历')await centeredField(title,'textbox','学校');
-    else await checkKeyboard(editor);
+    else{
+     await expect(editor.getByRole('button',{name:'选择一张资质证照片'})).toBeVisible();
+     await expect(editor.locator(editable)).toHaveCount(0);
+     await checkCentered(editor);
+    }
     await editor.getByRole('button',{name:'关闭',exact:true}).click();
    }
    await page.getByRole('button',{name:'我的服务套餐',exact:true}).click();

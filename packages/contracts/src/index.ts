@@ -1,3 +1,4 @@
+export { cityPopularityOrder } from './city-popularity.js';
 export type Locale = 'zh' | 'en';
 export type Localized = { zh: string; en: string };
 export type Currency = 'USD'|'CNY'|'EUR'|'GBP'|'JPY';
@@ -12,7 +13,7 @@ export type Gender = typeof GENDERS[number];
 export const MAX_PROFILE_AGE = 120;
 export const MAX_PROFILE_HOBBIES = 5;
 export type AccountType = 'individual'|'guide'|'agency'|'demo';
-export interface User { id: string; email?: string; emailVerified?: boolean; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: AccountType; gender?: Gender; age?: number|null; priceRange?: PriceRange; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
+export interface User { id: string; email?: string; emailVerified?: boolean; name: string; avatar: string; bio: string; signature?: string; guideVerified?: boolean; credentialPhotoId?: string; bioTranslations?: Partial<Record<Locale,string>>; bioBackground?: BioBackground; verified: boolean; providerStatus: 'none'|'pending'|'approved'|'rejected'; role: 'user'|'admin'; accountType: AccountType; gender?: Gender; age?: number|null; priceRange?: PriceRange; languages?: string[]; school?: string; educationLevel?: EducationLevel; tags: string[]; cityIds: string[]; quote?: string; socialLinks?: {label:string;url:string}[] }
 export interface PlaceImageCredit { title: Localized; source: string; author: string; license: string; licenseUrl: string }
 export interface Place { id: string; kind: 'country'|'city'|'attraction'; parentId?: string; country: string; name: Localized; lat: number; lng: number; description: Localized; image: string; aliases?: string[]; imageCredit?: PlaceImageCredit }
 export type Person = User & {cardPhoto?:string};
@@ -28,7 +29,8 @@ export interface ProfileStoryStats { storyCount: number; cityCount: number }
 export interface ProfileFootprintCity { city:Place; countryName:Localized; storyCount:number; cover?:string }
 export interface ProfileFootprints { cities:ProfileFootprintCity[]; manualCityIds?:string[]; photoCityBinding?:true }
 export interface ServicePackage { id:string; userId:string; title:string; description:string; cityIds:string[]; price:string; currency:string; unit:string; image:string; status:'draft'|'published'|'archived' }
-export const STORY_VIDEO_MAX_BYTES=10*1024*1024;
+export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+export const STORY_VIDEO_MAX_BYTES = UPLOAD_MAX_BYTES;
 export interface Post { translations?:Partial<Record<Locale,{title:string;body:string}>>; id:string; userId:string; author?:User; cityId:string; title:string; body:string; images:string[]; video?:{id:string;url:string}; imagePreviews?:{cover?:string;details:(string|null)[]}; likes:number; liked?:boolean; saved?:boolean; saves?:number; createdAt:string; editedAt?:string|null }
 export interface PostComment { id:string; body:string; parentId?:string; author?:User; createdAt:string; editedAt?:string|null; likes?:number; liked?:boolean }
 export interface PostCommentsPage extends Page<PostComment> { total?:number; repliesEnabled?:true }

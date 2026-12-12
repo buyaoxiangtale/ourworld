@@ -1,6 +1,6 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {ArrowRight,Check,ChevronRight,ImagePlus,MapPin,PenLine,Plus,Video,X} from 'lucide-react';
+import {ArrowRight,Check,ChevronRight,ImagePlus,MapPin,PenLine,X} from 'lucide-react';
 import type {Place,Post} from '@yotrip/contracts';
 import {api,send,upload} from '../../api';
 import {useApp} from '../../context';
@@ -12,6 +12,42 @@ import {postPath} from './story-path';
 import {storyWritingFields,useStoryKeyboard} from './useStoryKeyboard';
 
 const photoLimit=9;
+
+function MediaArtwork({kind}:{kind:'photos'|'video'}){
+ return <svg className="story-media-art" aria-hidden="true" viewBox="0 0 44 44" fill="currentColor">
+  {kind==='photos'?<>
+   <rect x="3" y="7" width="32" height="29" rx="5" transform="rotate(-12 19 21)" opacity=".4"/>
+   <g transform="rotate(6 25 24)">
+    <rect x="9" y="10" width="32" height="29" rx="5" stroke="var(--ow-surface)" strokeWidth="1.4"/>
+    <circle cx="32" cy="18" r="3" fill="var(--ow-space)" opacity=".8"/>
+    <path d="M13 31l7-9a2 2 0 0 1 3 0l6 7 3-3a2 2 0 0 1 3 0l2 3v4a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2z" fill="var(--ow-space)" opacity=".8"/>
+   </g>
+  </>:<>
+   <g transform="rotate(-12 5 16)">
+    <path d="M5 16v-4a3 3 0 0 1 3-3h28a3 3 0 0 1 3 3v4z"/>
+    <path d="M10 9l5 7m5-7 5 7m5-7 5 7" stroke="var(--ow-space)" strokeWidth="3" opacity=".75"/>
+   </g>
+   <path d="M5 18h34v15a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z"/>
+   <path d="M19 23a1 1 0 0 1 1.5-.9l8 5a1 1 0 0 1 0 1.8l-8 5A1 1 0 0 1 19 33z" fill="var(--ow-space)" opacity=".85"/>
+  </>}
+ </svg>;
+}
+
+function AttachedVideo({src}:{src:string}){
+ const {t}=useApp();
+ const [seconds,setSeconds]=useState(0);
+ return <>
+  <div className="story-photo-thumb">
+   <video src={src} preload="metadata" muted playsInline onLoadedMetadata={event=>{
+    const duration=event.currentTarget.duration;
+    if(Number.isFinite(duration))setSeconds(Math.ceil(duration));
+   }}/>
+  </div>
+  <div><span>{t('已添加视频','Video attached')}</span>
+   <small>MP4{seconds>0&&` · ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`}</small>
+  </div>
+ </>;
+}
 
 export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=true}:{city?:Place;post?:Post;onClose:()=>void;onDone:(saved:Post)=>void;inProfile?:boolean;active?:boolean}){
  const {t,locale,appViewport}=useApp();
@@ -142,31 +178,38 @@ export function StoryComposer({city,post,onClose,onDone,inProfile=false,active=t
   if(field instanceof HTMLElement&&writing.current?.contains(field))field.blur();
   onFinishTyping.current?.();
  };
- const attachments=<section className="story-editor-photos" aria-label={video||videoLimit?t('手记附件','Story media'):t('手记照片','Story photos')}>
-   {images.length>0&&<div className="story-editor-photo-heading"><span>{t('手记照片','Story photos')}</span><span>{images.length} / {photoLimit}</span></div>}
-   {video?<div className="story-editor-video">
-    <div className="story-photo-thumb"><video src={videoPreview.current??video.url} preload="metadata" muted playsInline/></div>
-    <span>{t('已添加视频','Video attached')}</span>
-    <IconButton type="button" label={t('移除视频','Remove video')} disabled={busy} onClick={removeVideo}><X size={18}/></IconButton>
-   </div>:<div className={videoLimit&&!images.length?'story-attachment-choices':undefined}>
-   <div className="story-photo-strip" ref={photoStrip} aria-busy={uploading}>
+ const emptyMedia=!images.length&&!video;
+ const photoAction=uploadKind==='photos'?t('上传中…','Uploading…'):t('添加照片','Add photos');
+ const choosePhotos=()=>{finishTyping();fileInput.current?.click();};
+ const attachments=<section className={`story-editor-photos${emptyMedia?' is-empty':''}`} aria-busy={uploading}
+  aria-label={video||videoLimit?t('手记附件','Story media'):t('手记照片','Story photos')}>
+  {emptyMedia?<div className="story-attachment-choices">
+   <button type="button" className="story-media-choice story-add-photo" disabled={busy||uploading} onClick={choosePhotos}>
+    <MediaArtwork kind="photos"/>
+    <span>{photoAction}<small>{t(`最多 ${photoLimit} 张`,`Up to ${photoLimit} photos`)}</small></span>
+   </button>
+   {!!videoLimit&&<button type="button" className="story-media-choice story-add-video" disabled={busy||uploading}
+    onClick={()=>{finishTyping();videoInput.current?.click();}}>
+    <MediaArtwork kind="video"/>
+    <span>{uploadKind==='video'?t('上传中…','Uploading…'):t('添加视频','Add video')}
+     <small>MP4 · ≤ {videoLimitLabel}</small></span>
+   </button>}
+  </div>:video?<div className="story-editor-video">
+   <AttachedVideo src={videoPreview.current??video.url}/>
+   <IconButton type="button" label={t('移除视频','Remove video')} disabled={busy} onClick={removeVideo}><X size={18}/></IconButton>
+  </div>:<>
+   <div className="story-editor-photo-heading"><span>{t('手记照片','Story photos')}</span><span>{images.length} / {photoLimit}</span></div>
+   <div className="story-photo-strip" ref={photoStrip}>
     {images.map((src,index)=><div key={`${src}:${index}`} className="story-photo-thumb">
      <Cover src={src} alt={t(`照片 ${index+1}`,`Photo ${index+1}`)}/>
      <button className="story-remove-photo" type="button" disabled={busy||uploading} aria-label={t(`移除照片 ${index+1}`,`Remove photo ${index+1}`)} onClick={()=>setImages(current=>current.filter((_,i)=>i!==index))}><X size={15}/></button>
      {index===0?<span className="story-cover-label">{t('封面','Cover')}</span>:<button type="button" className="story-set-cover" disabled={busy||uploading} aria-label={t(`将照片 ${index+1} 设为封面`,`Use photo ${index+1} as cover`)} onClick={()=>setImages(current=>[current[index],...current.filter((_,i)=>i!==index)])}>{t('设为封面','Set cover')}</button>}
     </div>)}
-    {images.length<photoLimit&&<button type="button" className="story-add-photo" disabled={busy||uploading} onClick={()=>{finishTyping();fileInput.current?.click();}}>
-     <span className="story-add-icon" aria-hidden="true"><ImagePlus size={19}/></span>
-     <span className="story-add-photo-label">{uploadKind==='photos'?t('上传中…','Uploading…'):t('添加照片','Add photos')}{images.length===0&&<small>{t('最多 9 张，首张为封面','Up to 9. First photo is the cover.')}</small>}</span>
-     {images.length===0&&!uploading&&<Plus className="story-add-photo-plus" size={17} aria-hidden="true"/>}
+    {images.length<photoLimit&&<button type="button" className="story-add-photo" disabled={busy||uploading} onClick={choosePhotos}>
+     <ImagePlus size={19} aria-hidden="true"/>{photoAction}
     </button>}
    </div>
-   {!!videoLimit&&images.length===0&&<button type="button" className="story-add-video" disabled={busy||uploading}
-    onClick={()=>{finishTyping();videoInput.current?.click();}}>
-    <Video size={18} aria-hidden="true"/><span>{uploadKind==='video'?t('上传中…','Uploading…'):t('添加视频','Add video')}
-     <small>{t(`1 个 MP4 · ${videoLimitLabel} 内`,`1 MP4 · up to ${videoLimitLabel}`)}</small></span>
-   </button>}
-   </div>}
+  </>}
    <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={busy||uploading||!!video||images.length>=photoLimit} onChange={addPhotos}/>
    {!!videoLimit&&<input ref={videoInput} type="file" accept="video/mp4,.mp4" hidden disabled={busy||uploading||!!video||images.length>0} onChange={addVideo}/>}
  </section>;

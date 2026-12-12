@@ -10,7 +10,7 @@
 
 ## 真机与分发
 
-真机测试需要在 Signing & Capabilities 中选择可用于这个应用的签名团队。连接 iPhone 后可用 Xcode 运行 Debug。共享测试站当前使用 HTTP。测试向导或旅行社的资质提交时，将 Debug 的 `WEB_APP_URL` 指向使用受信任证书的 YoTrip HTTPS 站点。
+真机测试需要在 Signing & Capabilities 中选择可用于这个应用的签名团队。连接 iPhone 后可用 Xcode 运行 Debug。共享测试站当前使用 HTTP。Debug 可通过 HTTP 或 HTTPS 测试向导和旅行社的资质照片上传。使用 HTTP 时请用测试图片。
 
 正式归档前，在 Release 的 Build Settings 里填写 `WEB_APP_URL`，值为可访问的 YoTrip HTTPS 站点根地址。Release 构建会先校验这个地址，配置为空或格式不符合要求时会提示修改。选择真机归档目标，在 Product 菜单中选择 Archive，再通过 Organizer 导出符合分发方式的安装包。 [Apple 真机分发说明](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
 

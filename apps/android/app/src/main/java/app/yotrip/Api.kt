@@ -1,5 +1,7 @@
 package app.yotrip
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
 import android.content.Context
 import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
@@ -120,6 +122,14 @@ class Api(private val appContext:Context) {
         })
     }
     fun disconnect(){socket?.cancel();socket=null}
+    suspend fun credentialPhoto(id:String):android.graphics.Bitmap = withContext(Dispatchers.IO) {
+        val url = base.toHttpUrl().newBuilder().addPathSegment("media").addPathSegment(id).build()
+        val request = Request.Builder().url(url).header("Authorization","Bearer ${session.get("access")}").build()
+        client.newCall(request).execute().use { response ->
+            check(response.isSuccessful)
+            android.graphics.BitmapFactory.decodeStream(response.body?.byteStream()) ?: error("Image unavailable")
+        }
+    }
     suspend fun upload(uri:Uri,purpose:String):JSONObject = withContext(Dispatchers.IO) {
         val type=appContext.contentResolver.getType(uri)?:"application/octet-stream"
         val bytes=appContext.contentResolver.openInputStream(uri)?.use{it.readBytes()} ?: error("Unable to read file")

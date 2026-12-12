@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile, stat} from 'node:fs/promises';
 import test from 'node:test';
+import {cityPopularityOrder} from '../../packages/contracts/src/city-popularity.ts';
 import catalogue from '../../apps/api/src/place-catalogue.json' with {type:'json'};
 import photos from '../../apps/api/assets/photos/places.json' with {type:'json'};
 import covers from '../../apps/api/assets/photos/city-covers.json' with {type:'json'};
@@ -9,6 +10,16 @@ import boundaries from '../../apps/web/src/features/explore/city-boundary-index.
 
 const web = new URL('../../apps/web/', import.meta.url);
 const slugs = catalogue.cities.map(city => city.slug);
+
+test('tourism recommendations include every catalogue city exactly once in its country', () => {
+  for (const {slug} of catalogue.countries) {
+    const expected = catalogue.cities.filter(city => city.country === slug).map(city => 'city-' + city.slug);
+    assert.deepEqual(cityPopularityOrder('country-' + slug).sort(), expected.sort(), slug);
+  }
+  assert.deepEqual(cityPopularityOrder('country-china').slice(0, 3), ['city-beijing', 'city-shanghai', 'city-chengdu']);
+  assert.deepEqual(cityPopularityOrder('country-unknown'), []);
+  assert.deepEqual(cityPopularityOrder('city-paris'), []);
+});
 
 test('city and country search thumbnails agree with the catalogue and attributed photos', async () => {
   const representatives = Object.fromEntries(catalogue.countries.map(c => [c.slug, c.photoCity]));

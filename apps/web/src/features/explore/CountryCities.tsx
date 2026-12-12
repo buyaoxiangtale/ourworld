@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,Bookmark,MapPin,Search} from 'lucide-react';
-import type {Place} from '@yotrip/contracts';
+import {ArrowLeft,ArrowRight,Bookmark,LockKeyhole,MapPin,Search} from 'lucide-react';
+import {cityPopularityOrder,type Place} from '@yotrip/contracts';
 import {api} from '../../api';
 import {useApp} from '../../context';
 import {useLoad} from '../../hooks';
@@ -26,11 +26,21 @@ interface CountryCitiesProps {
  onSearch:()=>void;
 }
 
+async function loadCountryCities(countryId?:string) {
+ if(!countryId)return [];
+ const {items}=await api<{items:Place[]}>(`/places?kind=city&parentId=${encodeURIComponent(countryId)}`);
+ // The web client can roll out before the API starts returning ranked results.
+ const rank=new Map(cityPopularityOrder(countryId).map((id,i)=>[id,i]));
+ return items.sort((a,b)=>(rank.get(a.id)??rank.size)-(rank.get(b.id)??rank.size));
+}
+
 export function CountryCities({country,hidden,active,initialIndex=0,backLabel,favoriteIds,saving,onIndexChange,onClose,onFavorite,onPeople,onStories,onMap,onSearch}:CountryCitiesProps){
  const {locale,t}=useApp(),focus=useDialogFocus(onClose,active,false);
- const cities=useLoad(async()=>country.id?(await api<{items:Place[]}>(`/places?kind=city&parentId=${encodeURIComponent(country.id)}`)).items:[],[country.id]);
+ const cities=useLoad(()=>loadCountryCities(country.id),[country.id]);
  const items=cities.data||[],track=useRef<HTMLDivElement>(null),current=useRef(initialIndex);
  const [index,setIndex]=useState(initialIndex),[dragging,setDragging]=useState(false);
+ const atEnd=index===items.length,lastCity=index===items.length-1;
+ const unlockTitle=t('更多城市待解锁','More cities coming soon');
  const gesture=useRef<{id:number;x:number;y:number;left:number;dragging:boolean}|null>(null);
  const nearest=()=>{
   const element=track.current;if(!element)return 0;
@@ -40,12 +50,12 @@ export function CountryCities({country,hidden,active,initialIndex=0,backLabel,fa
  };
  const go=(next:number,smooth=true)=>{
   const element=track.current;if(!element)return;
-  const target=Math.max(0,Math.min(next,items.length-1)),card=element.children[target] as HTMLElement|undefined;if(!card)return;
+  const target=Math.max(0,Math.min(next,items.length)),card=element.children[target] as HTMLElement|undefined;if(!card)return;
   element.scrollTo({left:Math.max(0,card.offsetLeft+card.offsetWidth/2-element.clientWidth/2),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
  };
  useLayoutEffect(()=>{
   const element=track.current;if(!active||!element||!items.length)return;
-  const target=Math.max(0,Math.min(current.current,items.length-1));if(target!==current.current){current.current=target;setIndex(target);onIndexChange(target);}go(target,false);
+  const target=Math.max(0,Math.min(current.current,items.length));if(target!==current.current){current.current=target;setIndex(target);onIndexChange(target);}go(target,false);
   const observer=new ResizeObserver(()=>go(current.current,false));observer.observe(element);return()=>observer.disconnect();
  },[active,cities.data]);
  const finish=()=>{const active=gesture.current;if(!active)return;gesture.current=null;setDragging(false);if(active.dragging)go(nearest());};
@@ -82,8 +92,22 @@ export function CountryCities({country,hidden,active,initialIndex=0,backLabel,fa
       </div>
      </div>
     </article>;})}
+    <article className={`country-city-card country-city-unlock ${atEnd?'is-active':''}`} inert={!atEnd} role="group" aria-label={unlockTitle}>
+     <div className="country-city-orbit" aria-hidden="true">
+      <LockKeyhole size={34} strokeWidth={1.5}/>
+     </div>
+     <h2>{unlockTitle}</h2>
+     <Button kind="secondary" onClick={onSearch}><Search size={16}/>{t('探索其他地点','Explore other places')}</Button>
+    </article>
    </div>
-   <footer className="country-city-controls"><IconButton label={t('上一座城市','Previous city')} disabled={index===0} onClick={()=>go(index-1)}><ArrowLeft size={22}/></IconButton><div><span aria-live="polite" aria-atomic="true">{index+1} / {items.length}</span><p>{items.length>1?t('左右滑动，发现下一座城市','Swipe to discover the next city'):t('从这里开始探索','Start exploring here')}</p></div><IconButton label={t('下一座城市','Next city')} disabled={index===items.length-1} onClick={()=>go(index+1)}><ArrowRight size={22}/></IconButton></footer>
+   <footer className="country-city-controls">
+    <IconButton label={t('上一座城市','Previous city')} disabled={index===0} onClick={()=>go(index-1)}><ArrowLeft size={22}/></IconButton>
+    <div>
+     <span aria-live="polite" aria-atomic="true">{atEnd?t(`已收录 ${items.length} 座城市`,`${items.length} ${items.length===1?'city':'cities'} available`):`${index+1} / ${items.length}`}</span>
+     <p>{atEnd?t('向右滑动，回看城市','Swipe right to revisit cities'):lastCity?t('向左滑动，查看更多','Swipe left for more'):t('左右滑动，发现下一座城市','Swipe to discover the next city')}</p>
+    </div>
+    <IconButton label={lastCity||atEnd?unlockTitle:t('下一座城市','Next city')} disabled={atEnd} onClick={()=>go(index+1)}><ArrowRight size={22}/></IconButton>
+   </footer>
   </>:<Empty title={t('这里的城市尚未收录','No cities have been added here yet')} description={t('可以先看看其他目的地。','Explore another destination while we add more cities.')} action={<Button kind="secondary" onClick={onSearch}>{t('探索其他地点','Explore other places')}</Button>}/>}
  </section>;
 }

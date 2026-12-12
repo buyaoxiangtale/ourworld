@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { UPLOAD_MAX_BYTES } from '@yotrip/contracts';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
@@ -25,7 +26,7 @@ export async function buildApp():Promise<any> {
  const app=await NestFactory.create(ApiModule,adapter,{logger:['error','warn']});
  const server=adapter.getInstance() as unknown as FastifyInstance;
  await server.register(cors,{origin:process.env.NODE_ENV==='production'?(process.env.CORS_ORIGINS||config.publicBase).split(','):true,allowedHeaders:['Content-Type','Authorization'],methods:['GET','POST','PUT','PATCH','DELETE','OPTIONS']});
- await server.register(multipart,{limits:{fileSize:10*1024*1024,files:1,fields:4}});
+ await server.register(multipart,{limits:{fileSize:UPLOAD_MAX_BYTES,files:1,fields:4}});
  let requests=0,errors=0,totalSeconds=0;const start=new WeakMap<object,number>();
  server.addHook('onRequest',async request=>{start.set(request,performance.now());});
  server.addHook('onResponse',async(request,reply)=>{requests++;if(reply.statusCode>=500)errors++;totalSeconds+=(performance.now()-(start.get(request)||performance.now()))/1000;});

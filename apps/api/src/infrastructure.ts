@@ -1,5 +1,7 @@
+import sharp from 'sharp';
+import {noBlock} from './activity.js';
 import { Redis } from 'ioredis';
-import { STORY_VIDEO_MAX_BYTES } from '@yotrip/contracts';
+import { UPLOAD_MAX_BYTES } from '@yotrip/contracts';
 import { Queue } from 'bullmq';
 import { S3Client, HeadBucketCommand, CreateBucketCommand, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
@@ -32,7 +34,7 @@ export async function limit(key:string,max:number,seconds:number):Promise<void> 
 
 export function mediaUrl(id:string,purpose='public'):string {
  const base=publicMediaUrl(id);
- if(purpose==='public'||purpose==='verification'||purpose==='story-video') return base;
+ if(purpose==='public'||purpose==='verification'||purpose==='credential'||purpose==='story-video') return base;
  const expires=Math.floor(Date.now()/1000)+900;
  const sig=createHmac('sha256',requireSecret()).update(`${id}:${expires}`).digest('base64url');
  return `${base}?expires=${expires}&sig=${sig}`;
@@ -43,14 +45,24 @@ export function validMediaSignature(id:string,expires:unknown,sig:unknown):boole
  const actual=Buffer.from(sig);return actual.length===expected.length&&timingSafeEqual(actual,expected);
 }
 export async function uploadFile(actor:Row,bytes:Buffer,mime:string,purpose:string):Promise<{id:string;url:string}> {
- assert(['public','chat','verification','story-video'].includes(purpose),400,'INVALID_PURPOSE','Invalid upload purpose');
- assert(bytes.length>0&&bytes.length<=STORY_VIDEO_MAX_BYTES,400,'INVALID_FILE','File must be between 1 byte and 10 MB');
+ assert(['public','chat','credential','story-video'].includes(purpose),400,'INVALID_PURPOSE','Invalid upload purpose');
+ assert(bytes.length>0&&bytes.length<=UPLOAD_MAX_BYTES,400,'INVALID_FILE','File must be between 1 byte and 10 MB');
  if(purpose==='story-video'){
   assert(mime==='video/mp4'&&isMp4Video(bytes),400,'INVALID_VIDEO','Choose an MP4 video');
  }else{
-  const detected=bytes[0]===0xff&&bytes[1]===0xd8?'image/jpeg':bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':bytes.toString('ascii',0,5)==='%PDF-'?'application/pdf':null;
-  assert(detected&&detected===mime,400,'INVALID_FILE','Only verified JPEG, PNG, WebP and PDF files are accepted');
-  assert(mime!=='application/pdf'||purpose==='verification',400,'INVALID_FILE','PDF is only accepted for verification');
+  const isImage =
+   (mime==='image/jpeg' && bytes[0]===0xff && bytes[1]===0xd8) ||
+   (mime==='image/png' && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+   (mime==='image/webp' && bytes.toString('ascii',0,4)==='RIFF' && bytes.toString('ascii',8,12)==='WEBP');
+  assert(isImage,400,'INVALID_FILE','Choose a JPEG, PNG or WebP image');
+ }
+ if(purpose==='credential'){
+  // Decode only the image, discard location metadata and any extra frames.
+  const image=await sharp(bytes,{limitInputPixels:64_000_000}).rotate()
+   .resize(3200,3200,{fit:'inside',withoutEnlargement:true}).webp({quality:91}).toBuffer().catch(()=>null);
+  assert(image&&image.length<=UPLOAD_MAX_BYTES,400,'INVALID_FILE','Choose a valid credential photo');
+  bytes=image;
+  mime='image/webp';
  }
  const id=randomUUID(),key=`${purpose}/${actor.id}/${id}`;
  await s3.send(new PutObjectCommand({Bucket:config.s3Bucket,Key:key,Body:bytes,ContentType:mime}));
@@ -70,6 +82,14 @@ export async function readMedia(id:string,actor:Row|undefined,q:Record<string,un
   const object=await s3.send(new GetObjectCommand({Bucket:config.s3Bucket,Key:file.storage_key,
    ...(bytes&&{Range:`bytes=${bytes.start}-${bytes.end}`})}));
   return {body:object.Body,mime:file.mime,private:true,video:{status:bytes?206:200,length:object.ContentLength??file.size,range:object.ContentRange}};
+ }
+ if(file.purpose==='credential'){
+  assert(actor,401,'UNAUTHORIZED','Sign in to view credentials');
+  const shared=await one(`SELECT 1 FROM users u WHERE u.id=$1 AND u.active AND u.credential_photo_id=$2
+   AND u.provider_status='approved' AND u.account_type IN ('guide','agency') AND ${noBlock('$3','u.id')}`,
+   [file.user_id,file.id,actor.id]);
+  assert(shared,404,'NOT_FOUND','Credential photo unavailable');
+  return streamMedia(file,true);
  }
  const privileged=actor&&(actor.id===file.user_id||(actor.role==='admin'&&file.purpose==='verification'));
  assert(file.purpose==='public'||privileged||(file.purpose==='chat'&&validMediaSignature(id,q.expires,q.sig)),403,'FORBIDDEN','Private file access denied');
