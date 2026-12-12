@@ -54,22 +54,14 @@ def plain(value):
     return html.unescape(re.sub("<[^>]+>", "", value or "")).strip()
 
 
-catalog = []
-for path, marker in [
-    ("apps/api/src/seed.ts", "const CITIES:"),
-    ("apps/api/src/enriched-data.ts", "const CITY_META:"),
-]:
-    text = (ROOT / path).read_text("utf-8")
-    text = text[text.index(marker) :]
-    text = text[: text.index("\n];")]
-    for slug, zh, en, country in re.findall(r"\['([^']+)','([^']*)','([^']*)','([^']*)',", text):
-        catalog.append(dict(id="city-" + slug, kind="city", name=dict(zh=zh, en=en)))
+catalog = json.loads((ROOT / "apps/api/src/place-catalogue.json").read_text("utf-8"))
 titles = {
+    "george-town": "George Town, Penang",
+    "macao": "Macau",
     "new-york": "New York City",
     "nice": "Nice",
     "bath": "Bath, Somerset",
     "victoria": "Victoria, British Columbia",
-    "washington": "Washington, D.C.",
     "xian": "Xi'an",
     "singapore": "Singapore",
     "sao-paulo": "São Paulo",
@@ -77,12 +69,8 @@ titles = {
     "cape-town": "Cape Town",
     "queenstown": "Queenstown, New Zealand",
 }
-cities = [p for p in catalog if p["kind"] == "city"]
-items = []
-for p in cities:
-    slug = p["id"].removeprefix("city-")
-    title = titles.get(slug, p["name"]["en"])
-    items.append((slug, title))
+items = [(c["slug"], titles.get(c["slug"], c["en"])) for c in catalog["cities"]]
+representatives = {c["slug"]: c["photoCity"] for c in catalog["countries"]}
 
 
 def collect(entry):
@@ -176,31 +164,18 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         except Exception as exc:
             errors.append(dict(slug=futures[f][0], error=str(exc)))
             print("failed", futures[f][0], str(exc), flush=True)
-representatives = {
-    "france": "paris",
-    "japan": "tokyo",
-    "china": "shanghai",
-    "usa": "new-york",
-    "uk": "london",
-    "italy": "rome",
-    "spain": "barcelona",
-    "australia": "sydney",
-    "thailand": "bangkok",
-    "canada": "vancouver",
-    "germany": "berlin",
-    "south-korea": "seoul",
-    "singapore": "singapore",
-    "new-zealand": "auckland",
-    "brazil": "rio-de-janeiro",
-    "egypt": "cairo",
-    "south-africa": "cape-town",
-    "portugal": "lisbon",
-}
-manifest = dict(places={x["slug"]: x for x in results}, countries=representatives, errors=errors)
-(OUT.parent / "places.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), "utf-8")
 print(
     json.dumps(dict(saved=len(results), expected=len(items), errors=errors), ensure_ascii=False),
     flush=True,
 )
 if errors:
     raise SystemExit(1)
+
+# Keep a complete manifest if a download fails and retain stable ordering across refreshes.
+manifest_path = OUT.parent / "places.json"
+previous = json.loads(manifest_path.read_text("utf-8"))["places"] if manifest_path.exists() else {}
+by_slug = {record["slug"]: record for record in results}
+order = dict.fromkeys([*previous, *(slug for slug, _ in items)])
+places = {slug: by_slug[slug] for slug in order if slug in by_slug}
+manifest = dict(places=places, countries=representatives, errors=[])
+manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", "utf-8")

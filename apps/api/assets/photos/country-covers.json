@@ -89,6 +89,36 @@
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
+  "malaysia": {
+    "title": {
+      "zh": "吉隆坡独立广场",
+      "en": "Merdeka Square, Kuala Lumpur"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:KL_Library_view_Dataran_Merdeka_March_2022.jpg",
+    "author": "Vincent60030",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "mexico": {
+    "title": {
+      "zh": "霍奇米尔科运河上的彩船",
+      "en": "Trajinera on a Xochimilco canal"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Trajinera_en_canal_Nativitas.jpg",
+    "author": "ProtoplasmaKid",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "netherlands": {
+    "title": {
+      "zh": "阿姆斯特丹运河风光",
+      "en": "Canals of Amsterdam"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Amsterdam_Cityscape.jpg",
+    "author": "Swimmerguy269",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
   "new-zealand": {
     "title": {
       "zh": "米尔福德峡湾与米特峰",
@@ -178,5 +208,15 @@
     "author": "Murray Foubister",
     "license": "CC BY-SA 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
+  },
+  "vietnam": {
+    "title": {
+      "zh": "河内升龙皇城",
+      "en": "Imperial Citadel of Thang Long, Hanoi"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Citadelle-thang-long-hanoi.jpg",
+    "author": "Alex 69200 vx",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   }
 }

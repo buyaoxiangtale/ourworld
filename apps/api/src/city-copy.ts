@@ -264,5 +264,85 @@ export const CITY_COPY:Record<string,Localized>={
   "city-xian": {
     "zh": "西安可以先从永宁门上城墙，沿城墙看城内街巷与城外道路如何分开。下城后往钟鼓楼一带走，方向仍容易辨认，景色却回到了行人的尺度。\n\n回坊里的面食铺、清真寺和民居适合沿小巷慢慢看。兵马俑在临潼，想去的话应另外安排时间，老城本身就值得留一段完整的步行。",
     "en": "Begin at Yongning Gate to read Xi’an from its city wall. The streets inside and outside follow visibly different patterns. Down toward the Bell and Drum Towers, the same layout returns to street level.\n\nExplore the lanes of the Hui quarter for noodle shops, mosques and houses. The Terracotta Army is out in Lintong; give it a separate outing and leave time to walk the old city itself."
+  },
+  "city-guangzhou": {
+    "zh": "在广州老城，沿恩宁路骑楼下的走廊慢慢走，抬头能看见趟栊门和店铺上层的彩色玻璃。穿进旁边的小巷，荔枝湾的水面就在屋檐之间露出来。\n\n傍晚换到珠江边，从花城广场朝南望，广州塔立在对岸。坐一程渡轮，可以从江面看两岸的灯一盏盏亮起来。",
+    "en": "Follow the arcades along Enning Road in old Guangzhou. Look up for coloured windows above the shops and notice the sliding wooden gates at street level. A detour down a lane brings the waterways of Lychee Bay into view.\n\nAt dusk, head south through Huacheng Square toward Canton Tower across the Pearl River. A ferry ride puts you between the two banks as the lights come on."
+  },
+  "city-shenzhen": {
+    "zh": "从莲花山公园的山顶往南看，市民中心的屋顶和福田的高楼沿着中轴线铺开。下山穿过广场和步行连廊，又能从树下看清这些建筑的轮廓。\n\n想换一种步调，可以去深圳湾公园沿海边散步。潮水退去时，滩涂和浅水里常有水鸟，远处是跨海大桥。",
+    "en": "Look south from the top of Lianhuashan Park to see the broad roof of the Civic Center against the towers of Futian. Walk down through the plazas to find shaded paths between the buildings.\n\nFor a slower afternoon, follow the promenade in Shenzhen Bay Park. At low tide, look for shorebirds feeding on the exposed mudflats with the bay bridge in the distance."
+  },
+  "city-chongqing": {
+    "zh": "在重庆，地图上挨着的两条街可能隔着好几层台阶。从解放碑往朝天门走，顺着坡道下到江边，就能看见嘉陵江和长江在码头前汇合。\n\n过江到南岸，沿南滨路回望渝中半岛。白天可以顺着楼房找山坡的走势，夜里则能从桥灯认出两江的方向。",
+    "en": "Two streets next to each other on a map of Chongqing can be several flights of stairs apart. Walk downhill from Jiefangbei to the wharves at Chaotianmen, where the Jialing meets the Yangtze.\n\nCross to Nanbin Road for a view back toward the Yuzhong peninsula. By day the buildings trace the slopes. After dark the illuminated bridges mark the course of the rivers."
+  },
+  "city-wuhan": {
+    "zh": "武汉的清晨可以从一碗热干面开始。沿武昌的粮道街走到老街深处，再往蛇山上去，在黄鹤楼附近看长江大桥把两岸的城区连起来。\n\n换到汉口江滩，江面一下子开阔起来。沿江大道旁的老建筑和黎黄陂路的红砖墙，很适合留到下午慢慢看。",
+    "en": "Begin the morning in Wuchang with a bowl of hot dry noodles on Liangdao Street. Climb toward Yellow Crane Tower on Snake Hill for a view of the bridge carrying road and rail across the Yangtze.\n\nThe river seems wider from the Hankou waterfront. Spend the afternoon tracing the façades on Yanjiang Avenue and the brick walls along Lihuangpi Road."
+  },
+  "city-nanjing": {
+    "zh": "从南京的中华门进城，几层瓮城和藏兵洞让人看清明城墙的厚度。往东沿秦淮河转进老门东，砖巷里有小吃铺和带院落的老屋。\n\n另一天可以去玄武湖，沿湖堤穿过几座小岛。回头望向台城，树冠上露出一段城墙，远处还能看见紫金山。",
+    "en": "Enter Nanjing through Zhonghua Gate. Its succession of courtyards and vaulted chambers reveals the depth of the Ming defences. Nearby, the lanes of Laomendong lead past snack stalls and courtyard houses.\n\nSave another morning for the causeways linking the islands of Xuanwu Lake. Look back toward Taicheng to see the wall above the trees and Purple Mountain beyond."
+  },
+  "city-suzhou": {
+    "zh": "苏州的平江路沿河展开，跨过小石桥，沿支巷走一段，就能看到民居后门的石阶一直伸向水面。清早的河边常能听见摇橹声。\n\n进拙政园后，可以沿池边多绕半圈。从廊窗里看过的亭子，走到对岸再回头，原来的窗框也成了景里的一部分。",
+    "en": "Follow the canal along Pingjiang Road in Suzhou, then cross a stone bridge into a side lane. Steps run from the back doors of houses down to the water.\n\nInside the Humble Administrator’s Garden, walk around the pond. A pavilion framed by a corridor window looks quite different from across the water, where the window itself becomes part of the view."
+  },
+  "city-changsha": {
+    "zh": "顺着长沙的湘江东岸走，隔着江水能望见橘子洲和更远处的岳麓山。坐地铁过江，从湖南大学一带走向岳麓书院，树荫下的院落很安静。\n\n晚上回到老城，太平街的石板路把几条小巷连在一起。找一家小店试试糖油粑粑，再去江边吹吹风。",
+    "en": "From the east bank of the Xiang in Changsha, look across Orange Isle to Yuelu Mountain. Take the metro across the river and walk through the university neighbourhood toward the shaded courtyards of Yuelu Academy.\n\nReturn to the old town in the evening. Follow the paving stones of Taiping Street into its side lanes for sweet fried rice cakes before heading back to the river."
+  },
+  "city-qingdao": {
+    "zh": "青岛的老城沿着山坡起伏。从栈桥回望岸边的红瓦屋顶，再顺着小鱼山一带的街道上坡，刚才走过的海湾便在树梢之间展开。\n\n沿海岸往东，八大关的林荫路通向礁石和沙滩。潮位不同，同一片岩岸会露出深浅不一的小水洼。",
+    "en": "Qingdao’s old town rises above the sea. Look back at the red roofs from Zhanqiao Pier, then walk uphill toward Xiaoyushan for a view of the same bay through the treetops.\n\nFarther east, the tree-lined streets of Badaguan lead down to sand and rock. The falling tide leaves small pools in the uneven shore."
+  },
+  "city-tianjin": {
+    "zh": "在天津站前走到海河边，解放桥的钢架后面就是津湾广场。沿河经过几座造型不同的桥，再拐进解放北路看旧银行的石柱与门廊。\n\n五大道适合另留一个下午。沿着大理道和睦南道慢慢走，路边的围墙时高时低，能看到花园、尖屋顶和转角阳台。",
+    "en": "Step out of Tianjin Station toward the Hai River. The steel frame of Jiefang Bridge opens onto the waterfront at Jinwan Square. Turn into Jiefang North Road for the stone columns of former banks.\n\nSpend an afternoon in the Five Great Avenues district. Along Dali and Munan roads, low walls reveal gardens, pointed roofs and balconies wrapped around corners."
+  },
+  "city-shenyang": {
+    "zh": "走进沈阳故宫东路，大政殿前的十王亭向两侧排开。穿过中路和西路的院落，再回到宫墙外，几步就能走到中街一带的商铺。\n\n北陵公园的路要舒展得多。沿湖绕到古松夹道的陵寝前，看看石像和屋脊上的装饰，适合安排一段安静的散步。",
+    "en": "At Shenyang Imperial Palace, the Ten Princes’ Pavilions fan out in front of Dazheng Hall. Cross the courtyards and emerge just a short walk from the shopfronts of Zhongjie.\n\nFor a longer walk, visit Beiling Park. Follow the lake toward the pines surrounding Zhaoling Tomb and look closely at the carved stone figures and roof decorations."
+  },
+  "city-macao": {
+    "zh": "澳门半岛的议事亭前地铺着波浪形石子路。顺着坡道往大三巴牌坊走，路旁的饼家和教堂之间，还藏着通向旧街坊的窄巷。\n\n去氹仔可以从官也街拐向龙环葡韵。几栋浅绿色房子面向湿地，过了树荫和水面，路氹一带的酒店就出现在远处。",
+    "en": "The wave patterns in the paving of Senado Square are a good starting point for a walk up to the Ruins of St Paul’s. Look between the bakeries and churches for lanes leading into older residential streets.\n\nIn Taipa, leave Rua do Cunha for the pastel houses of the Taipa Houses complex. Beyond the wetland, the towers of Cotai come into view."
+  },
+  "city-kuala-lumpur": {
+    "zh": "在吉隆坡，两条河流在占美清真寺旁相遇。从河边步道走到独立广场，隔着草坪可以细看苏丹阿都沙末大厦的拱廊与钟楼。\n\n从茨厂街转进附近的老街，骑楼下有咖啡店和花摊。傍晚到双子塔旁的公园绕湖一周，看塔身随光线变换颜色。",
+    "en": "Two rivers meet beside Masjid Jamek in Kuala Lumpur. Walk over to Merdeka Square and look across the lawn at the clock tower and arches of the Sultan Abdul Samad Building.\n\nExplore the covered walkways around Petaling Street for coffee shops and flower stalls. Toward evening, circle the lake in KLCC Park as the light changes on the Petronas Towers."
+  },
+  "city-george-town": {
+    "zh": "槟城的乔治市可以从海墘一带走起。姓氏桥的木栈道伸进海面，回到岸上，打石街附近的店屋在骑楼下连成一长排。\n\n午后沿亚美尼亚街看壁画，再拐进附近的会馆和庙宇。傍晚找一间咖啡店，点一盘炒粿条，听听街坊用什么语言招呼熟人。",
+    "en": "Begin on the waterfront of George Town, Penang, where wooden walkways reach out over the water at the Clan Jetties. Back on shore, shaded five-foot ways run beneath rows of shophouses.\n\nLook for murals around Armenian Street and step into the courtyards of nearby clan houses. Finish with char kway teow at a neighbourhood coffee shop."
+  },
+  "city-ho-chi-minh-city": {
+    "zh": "胡志明市中心的阮惠步行街一头连着市政厅，另一头通向西贡河。沿途抬头看，老公寓的阳台后面有小店和咖啡馆。\n\n从滨城市场往美术馆走，街边摊位渐渐换成有树荫的院落。傍晚再回到河边，隔水望向守添，能看到新楼沿着河湾排开。",
+    "en": "In central Ho Chi Minh City, Nguyen Hue stretches from City Hall toward the Saigon River. Look up to spot small cafés tucked behind the balconies of an old apartment block.\n\nWalk from Ben Thanh Market to the Fine Arts Museum for a quieter courtyard. Back on the waterfront at dusk, the towers of Thu Thiem line the opposite bank."
+  },
+  "city-hanoi": {
+    "zh": "清早绕河内的还剑湖走一圈，湖边有人打太极，也有人隔着红色的栖旭桥拍玉山祠。向北进入老城区，街道的名字里还留着过去经营的行当。\n\n在同春市场周边找一碗河粉，或坐在小凳上喝杯滴滤咖啡。下午换到文庙，庭院一进接一进，石碑立在树荫里。",
+    "en": "Circle Hoan Kiem Lake early to see people exercising beside the water and the red bridge leading to Ngoc Son Temple. North of the lake, streets in the Old Quarter still carry the names of old trades.\n\nStop for pho or a slow drip coffee near Dong Xuan Market. Later, walk through the courtyards and shaded stone stelae at the Temple of Literature."
+  },
+  "city-frankfurt": {
+    "zh": "从法兰克福的罗马广场出发，穿过山墙起伏的老城走到铁桥。站在桥上向西看，美因河两岸的尖塔和银行区的玻璃高楼出现在同一条天际线上。\n\n南岸的博物馆沿河排列，可以挑一座细看。再往萨克森豪森的石板小巷里走，苹果酒馆的长桌旁常坐满了人。",
+    "en": "Start at the Römerberg in Frankfurt and walk past the gabled houses to the Iron Footbridge. Looking west along the Main, the church spires share the skyline with glass towers.\n\nPick a museum along the southern embankment, then wander into the cobbled lanes of Sachsenhausen. Traditional apple wine taverns bring neighbours together at long wooden tables."
+  },
+  "city-amsterdam": {
+    "zh": "阿姆斯特丹的运河沿着老城绕出几道弧线。从西教堂旁跨过王子运河，约旦区的窄街里有小画廊和藏在门洞后的院子。\n\n想看城市怎样向外生长，可以从中央车站北侧乘渡轮过艾湾。回头看车站的长屋顶，另一岸则是船厂留下的厂房和起重机。",
+    "en": "Amsterdam’s canals curve around the old centre. Cross the Prinsengracht near the Westerkerk to explore the narrow streets of the Jordaan, with small galleries and courtyards behind unassuming doors.\n\nTake a ferry across the IJ from behind Centraal Station. Look back at the long station roof, then explore the former shipyard buildings and cranes on the northern shore."
+  },
+  "city-manchester": {
+    "zh": "曼彻斯特的卡斯尔菲尔德有一段很适合散步的运河。沿着纤道走，头顶是交错的铁路桥，水边的红砖仓库还留着朝向船只的装卸门。\n\n走回市中心，可以在丁斯盖特街看看约翰·赖兰兹图书馆的石雕窗。再往北区走，旧厂房里能找到唱片店和小型演出场地。",
+    "en": "Follow the towpaths through Castlefield in Manchester. Railway viaducts cross overhead and the old red brick warehouses still have loading doors facing the canal.\n\nBack on Deansgate, look for the carved stone windows of the John Rylands Library. Carry on into the Northern Quarter for record shops and intimate music venues in former industrial buildings."
+  },
+  "city-boston": {
+    "zh": "从波士顿公园沿地面的红线走，自由之路把旧州议会大厦、法尼尔厅和北端的街巷串在一起。遇到感兴趣的门廊和小广场，可以随时停下来细看。\n\n傍晚去查尔斯河畔的步道散步，河上常有帆船经过。从长费罗桥回望，灯塔山的屋顶与后湾的高楼沿河铺开。",
+    "en": "Follow the red line of the Freedom Trail from Boston Common toward the Old State House, Faneuil Hall and the North End. Allow time for the small squares and doorways along the way.\n\nIn the evening, watch sailboats from the Charles River Esplanade. Look back from Longfellow Bridge to see Beacon Hill and the taller buildings of Back Bay."
+  },
+  "city-mexico-city": {
+    "zh": "墨西哥城的宪法广场旁，大神庙遗址与大都会主教座堂相隔很近。沿马德罗步行街往西走，经过铺满蓝白瓷砖的外墙，就到了艺术宫附近。\n\n另一天可以从查普尔特佩克公园的湖边走向人类学博物馆。想看看街区生活，就到康德萨沿林荫路绕一圈，在公园边找家小店坐下。",
+    "en": "Just off the Zócalo in Mexico City, the ruins of the Templo Mayor stand beside the Metropolitan Cathedral. Walk west along Madero past the blue and white House of Tiles toward the Palacio de Bellas Artes.\n\nOn another day, pair the lake in Chapultepec Park with the National Museum of Anthropology. Head to Condesa for a walk beneath the trees and a café beside the park."
   }
 };

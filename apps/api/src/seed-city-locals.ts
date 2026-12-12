@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import type { Localized, ProfileLayout } from '@yotrip/contracts';
 import { pool, transaction } from './db.js';
 import { cityLocalIds, localPersonas } from './city-local-personas.js';
-import { cityLocalSignature, localSetting } from './city-local-settings.js';
+import { cityLocalSignature, localProfileLanguage, localSetting } from './city-local-settings.js';
 
 // Fictional pen names. Within each country the five first names are paired with
 // a different family name in each city. These are never taken from user data.
@@ -44,8 +44,7 @@ export async function seedCityLocals(c:PoolClient) {
    const name=city.country==='China'?last+first:first+' '+last;
    const setting=localSetting(city.id,index);
    const avatar=setting?`/city-locals/v1/${city.id}/${index+1}.webp`:`/api/v1/seed/avatar/${id}.svg`;
-   const mainland = city.country === 'China' && city.id !== 'city-hong-kong';
-   const bio = mainland ? `我的城市是${city.name.zh}。${setting?.zh ?? persona.bio}`
+   const bio = localProfileLanguage(city) === 'zh' ? `我的城市是${city.name.zh}。${setting?.zh ?? persona.bio}`
                         : `I live in ${city.name.en}. ${setting?.en ?? persona.english}`;
    // A non-email identifier and a non-password marker prevent login and recovery.
    const inserted=await c.query(`INSERT INTO users(id,email,password_hash,name,avatar,bio,tags,city_ids,quote,signature,account_type)

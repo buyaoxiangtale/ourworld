@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import type {FastifyInstance} from 'fastify';
 import type {PoolClient} from 'pg';
 import type {PlaceImageCredit} from '@yotrip/contracts';
-import {DEMO_PROFILES} from './enriched-data.js';
+import {DEMO_PROFILES} from './demo-profiles.js';
 import {makeImagePreview, imagePreviewSize} from './image-previews.js';
 
 type Kind='avatar'|'city'|'country';

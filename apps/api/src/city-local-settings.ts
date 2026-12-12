@@ -87,6 +87,10 @@ export function localSetting(cityId:string,index:number){
  }
 }
 
+export function localProfileLanguage(city:{id:string;country:string}):'zh'|'en' {
+ return city.country==='China'&&!['city-hong-kong','city-macao'].includes(city.id)?'zh':'en';
+}
+
 export function cityLocalSignature(city:{id:string;country:string;name:Localized},index:number):string {
  const [walk,market,park]=settings[city.id]??[city.name,city.name,city.name];
  const signatures=[
@@ -97,5 +101,5 @@ export function cityLocalSignature(city:{id:string;country:string;name:Localized
   place(`把${park.zh}的树影留在速写本里。`,`Sketching trees and passing shadows at ${park.en}.`),
  ];
  const signature=signatures[index];
- return city.country==='China'&&city.id!=='city-hong-kong'?signature.zh:signature.en;
+ return signature[localProfileLanguage(city)];
 }

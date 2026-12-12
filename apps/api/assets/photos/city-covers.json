@@ -9,6 +9,16 @@
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
+  "amsterdam": {
+    "title": {
+      "zh": "阿姆斯特丹瘦桥",
+      "en": "Magere Brug, Amsterdam"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Amsterdam_Magere_Brug.jpg",
+    "author": "Roman Schmitz",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
   "auckland": {
     "title": {
       "zh": "从伊甸山看奥克兰",
@@ -79,6 +89,16 @@
     "license": "CC BY 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/3.0"
   },
+  "boston": {
+    "title": {
+      "zh": "从长费罗桥望向波士顿",
+      "en": "Boston skyline from Longfellow Bridge"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Boston_skyline_from_Longfellow_Bridge_September_2017_panorama_2.jpg",
+    "author": "King of Hearts",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
   "brisbane": {
     "title": {
       "zh": "布里斯班故事桥",
@@ -129,6 +149,16 @@
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
+  "changsha": {
+    "title": {
+      "zh": "长沙橘子洲",
+      "en": "Orange Isle, Changsha"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Orange_Isle_10.jpg",
+    "author": "EditQ",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
   "chengdu": {
     "title": {
       "zh": "成都大熊猫繁育研究基地",
@@ -159,6 +189,16 @@
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
+  "chongqing": {
+    "title": {
+      "zh": "重庆江畔日落",
+      "en": "Riverside sunset in Chongqing"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:A_Sunset_View_of_Chongqing_Central_Business_District.jpg",
+    "author": "Juukeihc",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
   "edinburgh": {
     "title": {
       "zh": "爱丁堡卡尔顿山",
@@ -179,6 +219,16 @@
     "license": "CC BY 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
   },
+  "frankfurt": {
+    "title": {
+      "zh": "法兰克福老歌剧院",
+      "en": "Alte Oper, Frankfurt"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Alte_Oper_Frankfurt_2019.jpg",
+    "author": "Thomas Wolf, www.foto-tw.de",
+    "license": "CC BY-SA 3.0 de",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en"
+  },
   "fukuoka": {
     "title": {
       "zh": "福冈大濠公园",
@@ -189,6 +239,16 @@
     "license": "CC BY-SA 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0"
   },
+  "george-town": {
+    "title": {
+      "zh": "槟城乔治市邱公司",
+      "en": "Khoo Kongsi, George Town, Penang"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Khoo_Kongsi_(cropped_to_4_to_3_format).jpg",
+    "author": "This Photo was taken by Supanut Arunoprayote.\n\nFeel free to use any of my images, but please mention me as the author and may send me a message.  (สามารถใช้ภาพได้อิสระ แต่กรุณาใส่เครดิตผู้ถ่ายและอาจส่งข้อความบอกกล่าวด้วย) \n\n\n\nPlease do not upload an updated image here without consultation with the Author. The author would like to make corrections only at his own source. This ensures that the changes are preserved.Please if you think that any changes should be required, please inform the author.Otherwise you can upload a new image with a new name. Please use one of the templates derivative or extract.",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+  },
   "granada": {
     "title": {
       "zh": "格拉纳达阿尔拜辛区",
@@ -196,6 +256,16 @@
     },
     "source": "https://commons.wikimedia.org/wiki/File:El_Albayz%C3%ADn_panorama_(2010).jpg",
     "author": "Bert K.",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "guangzhou": {
+    "title": {
+      "zh": "广州珠江新城",
+      "en": "Zhujiang New Town, Guangzhou"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:02540-Guangzhou.jpg",
+    "author": "xiquinhosilva",
     "license": "CC BY 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
   },
@@ -208,6 +278,26 @@
     "author": "Takashishin",
     "license": "CC BY 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0"
+  },
+  "hanoi": {
+    "title": {
+      "zh": "河内还剑湖栖旭桥",
+      "en": "The Huc Bridge at Hoan Kiem Lake, Hanoi"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Cau_The_Huc_(Pont_du_soleil_levant).jpg",
+    "author": "Qjafcc",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "ho-chi-minh-city": {
+    "title": {
+      "zh": "胡志明市美术馆",
+      "en": "Ho Chi Minh City Museum of Fine Arts"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:B%E1%BA%A3o_t%C3%A0ng_M%E1%BB%B9_thu%E1%BA%ADt_Tp_(ki%E1%BA%BFn_tr%C3%BAc_t%E1%BB%95ng_th%E1%BB%83)_(2).jpg",
+    "author": "Phương Huy",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
   "hong-kong": {
     "title": {
@@ -246,6 +336,16 @@
     },
     "source": "https://commons.wikimedia.org/wiki/File:Khao_Khanab_Nam.jpg",
     "author": "Christophe95",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "kuala-lumpur": {
+    "title": {
+      "zh": "吉隆坡夜景",
+      "en": "Kuala Lumpur skyline at night"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Kl-skyline-at-night-2022.jpg",
+    "author": "Shahee Ilyas",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
@@ -309,6 +409,16 @@
     "license": "CC BY-SA 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
   },
+  "macao": {
+    "title": {
+      "zh": "澳门天际线",
+      "en": "Macao skyline"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Macau_Skyline_(157820121).jpeg",
+    "author": "Mike",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0"
+  },
   "madrid": {
     "title": {
       "zh": "马德里马约尔广场",
@@ -318,6 +428,16 @@
     "author": "Jorge Franganillo",
     "license": "CC BY 2.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+  },
+  "manchester": {
+    "title": {
+      "zh": "曼彻斯特市政厅",
+      "en": "Manchester Town Hall"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Manchester_town_hall.jpg",
+    "author": "Julius (User:Juliux)",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
   },
   "marseille": {
     "title": {
@@ -336,6 +456,16 @@
     },
     "source": "https://commons.wikimedia.org/wiki/File:Flinders_Station_and_trams.jpg",
     "author": "Created by Philip Mallis in 2021; cropped by HappyWaldo",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  "mexico-city": {
+    "title": {
+      "zh": "墨西哥城艺术宫",
+      "en": "Palacio de Bellas Artes, Mexico City"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Bellas_Artes_01.jpg",
+    "author": "Xavier Quetzalcoatl Contreras Castillo",
     "license": "CC BY-SA 3.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
   },
@@ -366,6 +496,16 @@
     },
     "source": "https://commons.wikimedia.org/wiki/File:Munich_Neues_Rathaus_in_May_2024.jpg",
     "author": "Srihari Thalla",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "nanjing": {
+    "title": {
+      "zh": "南京夫子庙秦淮河畔",
+      "en": "Qinhuai River by the Confucius Temple, Nanjing"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Qinhuai_River_in_Fuzi_Miao_3.jpg",
+    "author": "钉钉",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
@@ -458,6 +598,16 @@
     "author": "Krzysztof Golik",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "qingdao": {
+    "title": {
+      "zh": "青岛海滨",
+      "en": "Qingdao waterfront"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Qingdao_Harbour_51341-Qingdao_(49055637186).jpg",
+    "author": "xiquinhosilva",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
   },
   "quebec": {
     "title": {
@@ -569,6 +719,26 @@
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
+  "shenyang": {
+    "title": {
+      "zh": "沈阳故宫大政殿",
+      "en": "Dazheng Hall, Shenyang Imperial Palace"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:%E6%B2%88%E9%98%B3%E6%95%85%E5%AE%AB%E5%A4%A7%E6%94%BF%E6%AE%BF.jpg",
+    "author": "KangTyngrwey",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "shenzhen": {
+    "title": {
+      "zh": "深圳湾天际线",
+      "en": "Shenzhen Bay skyline"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:20201112_The_skyline_at_Shenzhen_Bay.jpg",
+    "author": "Windmemories",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
   "singapore": {
     "title": {
       "zh": "新加坡牛车水",
@@ -579,6 +749,16 @@
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
+  "suzhou": {
+    "title": {
+      "zh": "苏州拙政园见山楼",
+      "en": "Jianshan Pavilion in the Humble Administrator’s Garden, Suzhou"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:%E6%8B%99%E6%94%BF%E5%9B%AD%E8%A7%81%E5%B1%B1%E6%A5%BC2024.11_(1).jpg",
+    "author": "ScareCriterion12",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
   "sydney": {
     "title": {
       "zh": "悉尼邦迪海滩",
@@ -586,6 +766,16 @@
     },
     "source": "https://commons.wikimedia.org/wiki/File:Bondi_from_above.jpg",
     "author": "Nick Ang",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "tianjin": {
+    "title": {
+      "zh": "海河上的天津之眼",
+      "en": "Tianjin Eye on the Hai River"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Tianjin_Eye_and_Tianjin.jpg",
+    "author": "KangTyngrwey",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
   },
@@ -648,6 +838,16 @@
     "author": "Dllu",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  "wuhan": {
+    "title": {
+      "zh": "武汉黄鹤楼",
+      "en": "Yellow Crane Tower, Wuhan"
+    },
+    "source": "https://commons.wikimedia.org/wiki/File:Yellow_Crane_Tower,_2013_photo.jpg",
+    "author": "Meraj Chhaya",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
   },
   "xian": {
     "title": {

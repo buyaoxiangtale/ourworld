@@ -32,7 +32,7 @@ Set `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` and `LLM_OUTPUT_MODE=json` for a 
 
 SMTP and model tasks use independent queues and workers: `yotrip-mail` has its own SMTP concurrency, while only `yotrip-layout` has a global concurrency limit of two. Model recovery targets the layout queue. The protocol/queue test blocks two local HTTP fixture requests and verifies real SMTP delivery still completes; it is explicitly not a real DeepSeek connectivity test.
 
-Seed creates the base catalogue of 50 cities and 200 illustrative attractions, then enriches it with additional countries, cities and demo profiles. It also creates verified development accounts `traveler@yotrip.test`, `local@yotrip.test`, `admin@yotrip.test` plus `load0000@yotrip.test` through `load0999@yotrip.test`. The demo password comes from the local `DEMO_PASSWORD` setting. Seed listings are fictional development examples. `LOAD_SEED=true` additionally inserts 100,000 historical messages in 250 deterministic load conversations. `AUTH_LOGIN_LIMIT` can be temporarily raised for a local load-test profile; its normal default is 60 logins/minute/IP.
+Seed loads 22 countries and 86 cities. The original 50 cities provide 200 illustrative attractions. Migration `034` adds the latest 20 cities and any missing parent countries to existing installations. It skips existing IDs and does not create demo accounts. It also creates verified development accounts `traveler@yotrip.test`, `local@yotrip.test`, `admin@yotrip.test` plus `load0000@yotrip.test` through `load0999@yotrip.test`. The demo password comes from the local `DEMO_PASSWORD` setting. Seed listings are fictional development examples. `LOAD_SEED=true` additionally inserts 100,000 historical messages in 250 deterministic load conversations. `AUTH_LOGIN_LIMIT` can be temporarily raised for a local load-test profile; its normal default is 60 logins/minute/IP.
 
 Uploads accept verified JPEG, PNG, WebP and verification-only PDF up to 10 MB. Chat media can use short-lived signed URLs. Verification documents require an authenticated applicant or administrator. Guide applications require consent and a licence document. Public profiles show the approved guide status without exposing documents. Profile galleries accept only the owner's public uploads.
 
@@ -52,6 +52,8 @@ The API suite includes pure tests and integration tests. Run integration tests a
 The API supports publishing and sharing service packages. It does not implement payment, orders, wallets or settlement.
 
 ## Place maintenance and multi-city discovery
+
+`src/place-catalogue.json` supplies IDs, coordinates, search aliases and country photo assignments. Keep the base city order stable because sample profiles and posts refer to that order. The API build copies this JSON alongside `dist/place-catalogue.js`. Keep both files when packaging the server. The development seed runs `seed-catalogue.ts` and `seed-demo-profiles.ts` separately. Use migrations alone for an existing installation.
 
 Administrators can create places with `POST /api/v1/admin/places` and partially update them with `PATCH /api/v1/admin/places/:id`. Names and descriptions use `{zh,en}`. Country parents are empty, cities belong to countries, attractions belong to cities; coordinates are range-checked. Country labels are derived from the hierarchy and propagated to descendants after country renaming. Existing place kinds are immutable to preserve references. Every change records an audit entry; there is no destructive place-delete endpoint.
 

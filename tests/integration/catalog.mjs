@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import catalogue from '../../apps/api/src/place-catalogue.json' with {type:'json'};
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -12,7 +13,12 @@ async function json(path, options = {}) {
 }
 try {
  const countries = (await json('/places?kind=country')).items;
- assert(countries.length >= 18);
+ const cities = (await json('/places?kind=city')).items;
+ const countryIds = new Set(countries.map(place => place.id));
+ const cityParents = new Map(cities.map(place => [place.id, place.parentId]));
+ for (const {slug} of catalogue.countries) assert(countryIds.has('country-' + slug), slug);
+ for (const {slug, country} of catalogue.cities) assert.equal(cityParents.get('city-' + slug), 'country-' + country, slug);
+ checks.push(`${catalogue.cities.length} bundled cities belong to the expected countries`);
  const photos = new Set();
  const catalogOrigin = new URL(base).origin;
  for (const country of countries) {
@@ -48,7 +54,8 @@ try {
  checks.push('Three traveller examples have published profiles and journals, without provider approval');
  const session = await json('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'traveler@yotrip.test', password: process.env.DEMO_PASSWORD || 'YoTrip2026!' }) });
  const draft = await json('/profile/draft', { headers: { Authorization: 'Bearer ' + session.accessToken } });
- if (!process.env.LLM_API_KEY?.trim()) {
+ // Only probe job creation on an isolated server explicitly started without a model.
+ if (process.env.TEST_EXPECT_UNCONFIGURED_MODEL === 'true') {
   const response = await fetch(base + '/profile/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.accessToken }, body: JSON.stringify({ prompt: '照片放最上面，城市和特长各半行', baseRevision: draft.revision }) });
   const body = await response.json();
   assert.equal(response.status, 503);

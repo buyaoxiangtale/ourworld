@@ -69,7 +69,7 @@ export async function prepareNextTranslation(table:Table):Promise<TranslationRes
     'NOT c.hidden AND c.deleted_at IS NULL AND EXISTS (SELECT 1 FROM users u WHERE u.id=c.user_id AND u.active)';
   const fields = table === 'users' ? `c.name,c.bio AS body,
     CASE WHEN c.id ~ '^city-local-[a-f0-9]{32}-[1-5]$' AND c.email=c.id THEN
-      (SELECT CASE WHEN p.country='China' AND p.id<>'city-hong-kong' THEN 'zh' ELSE 'en' END
+      (SELECT CASE WHEN p.country='China' AND p.id NOT IN ('city-hong-kong','city-macao') THEN 'zh' ELSE 'en' END
        FROM places p WHERE c.city_ids=ARRAY[p.id] AND p.kind='city') END AS demo_source` : 'c.city_id,c.title,c.body';
   const job = await one<Job>(`
     WITH due AS (SELECT c.id FROM ${table} c WHERE ${eligible} AND c.translate_after<=now()

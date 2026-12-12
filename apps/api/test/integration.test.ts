@@ -216,6 +216,28 @@ test('the city catalogue paginates completely and supports bilingual and alias s
  for(const query of ['limit=0','limit=251','offset=-1','offset=abc'])assert.equal((await request('GET',`/places?kind=city&${query}`)).statusCode,400);
 });
 
+test('expanded cities support aliases, profile selection and country-filtered stories',async()=>{
+ for(const [alias,id] of [['廣州','guangzhou'],['澳門','macao'],['槟城','george-town'],['Saigon','ho-chi-minh-city'],['CDMX','mexico-city']]){
+  const result=await request('GET',`/places?kind=city&q=${encodeURIComponent(alias)}`);
+  assert.equal(result.json().items[0]?.id,`city-${id}`,alias);
+ }
+ const cityId='city-george-town';
+ const previous=(await request('GET','/me',tokenC)).json().cityIds;
+ const saved=await request('PATCH','/me',tokenC,{cityIds:[cityId]});
+ assert.deepEqual(saved.json().cityIds,[cityId]);
+ try{
+  const created=await request('POST','/posts',tokenC,{cityId,title:'Penang walk',body:'Along the waterfront.'});
+  assert.equal(created.statusCode,200,created.body);
+  const id=created.json().id;
+  try{
+   for(const filter of ['countryId=country-malaysia','cityId=city-george-town']){
+    const result=await request('GET',`/posts?${filter}&userId=${c}`,tokenC);
+    assert.ok(result.json().items.some((post:any)=>post.id===id),filter);
+   }
+  }finally{await request('DELETE',`/posts/${id}`,tokenC);}
+ }finally{await request('PATCH','/me',tokenC,{cityIds:previous});}
+});
+
 test('dedicated service-city updates preserve education and reject non-city references',async()=>{
  assert.equal((await request('PATCH','/me',tokenC,{school:'同济大学',educationLevel:'master'})).statusCode,200);
  const cities=['city-paris','city-tokyo'];const saved=await request('PATCH','/me',tokenC,{cityIds:cities});assert.equal(saved.statusCode,200);assert.deepEqual(saved.json().cityIds,cities);assert.equal(saved.json().school,'同济大学');assert.equal(saved.json().educationLevel,'master');

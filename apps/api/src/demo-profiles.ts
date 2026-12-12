@@ -1,32 +1,4 @@
-import { COUNTRY_COPY } from './country-copy.js';
-import { CITY_COPY } from './city-copy.js';
 import type { ProfileLayout } from '@yotrip/contracts';
-
-const COUNTRY_META:[string,string,string,number,number,string[]][]=[
- ['france','法国','France',46,2,['France','République française']],['japan','日本','Japan',36,138,['Japan','日本国']],['china','中国','China',35,105,['China',"People's Republic of China",'PRC']],['usa','美国','United States',39,-98,['United States of America','USA','US','America']],['uk','英国','United Kingdom',54,-2,['United Kingdom','UK','Great Britain']],['italy','意大利','Italy',42,12,['Italy','Italia']],['spain','西班牙','Spain',40,-4,['Spain','España']],['australia','澳大利亚','Australia',-25,134,['Australia']],['thailand','泰国','Thailand',15,101,['Thailand']],['canada','加拿大','Canada',56,-106,['Canada']],
- ['germany','德国','Germany',51,10,['Germany','Deutschland']],['south-korea','韩国','South Korea',36,128,['Republic of Korea','Korea, South','South Korea','대한민국']],['singapore','新加坡','Singapore',1.35,103.82,['Singapore']],['new-zealand','新西兰','New Zealand',-41,174,['New Zealand','Aotearoa']],['brazil','巴西','Brazil',-14,-52,['Brazil','Brasil']],['egypt','埃及','Egypt',26,30,['Egypt']],['south-africa','南非','South Africa',-29,24,['South Africa']],['portugal','葡萄牙','Portugal',39.5,-8,['Portugal']]
-];
-export const ENRICHED_COUNTRIES=COUNTRY_META.map(([slug,zh,en,lat,lng,aliases])=>({id:`country-${slug}`,slug,kind:'country' as const,name:{zh,en},country:en,lat,lng,aliases,image:`/api/v1/seed/country/${slug}.svg`,description:{zh:`${COUNTRY_COPY[slug].zh}\n\n配图为应用内原创地标插画，非实景照片。`,en:`${COUNTRY_COPY[slug].en}\n\nThe image is an original landmark illustration, not a photograph.`}}));
-
-const CITY_META:[string,string,string,string,number,number][]=[
- ['hong-kong','香港','Hong Kong','china',22.3193,114.1694],
- ['berlin','柏林','Berlin','germany',52.52,13.405],
- ['munich','慕尼黑','Munich','germany',48.137,11.576],
- ['seoul','首尔','Seoul','south-korea',37.5665,126.978],
- ['busan','釜山','Busan','south-korea',35.1796,129.0756],
- ['singapore','新加坡','Singapore','singapore',1.2897,103.8514],
- ['auckland','奥克兰','Auckland','new-zealand',-36.8485,174.7633],
- ['queenstown','皇后镇','Queenstown','new-zealand',-45.0312,168.6626],
- ['rio-de-janeiro','里约热内卢','Rio de Janeiro','brazil',-22.9068,-43.1729],
- ['sao-paulo','圣保罗','São Paulo','brazil',-23.5505,-46.6333],
- ['cairo','开罗','Cairo','egypt',30.0444,31.2357],
- ['luxor','卢克索','Luxor','egypt',25.6872,32.6396],
- ['cape-town','开普敦','Cape Town','south-africa',-33.9249,18.4241],
- ['johannesburg','约翰内斯堡','Johannesburg','south-africa',-26.2041,28.0473],
- ['lisbon','里斯本','Lisbon','portugal',38.7223,-9.1393],
- ['porto','波尔图','Porto','portugal',41.1579,-8.6291]
-];
-export const EXTRA_CITIES=CITY_META.map(([slug,zh,en,countrySlug,lat,lng])=>({id:`city-${slug}`,kind:'city' as const,parentId:`country-${countrySlug}`,country:ENRICHED_COUNTRIES.find(c=>c.slug===countrySlug)!.country,name:{zh,en},lat,lng,description:CITY_COPY[`city-${slug}`],image:slug==='hong-kong'?'/api/v1/seed/city/hong-kong.jpg':`/api/v1/seed/country/${countrySlug}.svg`,aliases:slug==='hong-kong'?['Hongkong','HK','香港特别行政区','香港特別行政區','Xianggang']:slug==='sao-paulo'?['Sao Paulo']:slug==='rio-de-janeiro'?['Rio','里约']:[]}));
 
 export interface DemoProfile {
  id:string;email:string;name:string;kind:'guide'|'traveler'|'agency';countrySlug:string;cityIds:string[];tags:string[];quote:string;bio:string;experience:string;theme:ProfileLayout['theme'];

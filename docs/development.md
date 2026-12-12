@@ -74,6 +74,10 @@ uv run yotrip media portraits --manifest /path/to/source-records.json
 ```
 
 照片来源和许可随素材保存。人像处理需要明确提供源记录。
+
+地点的名称、别名、坐标和所属国家统一维护在 `apps/api/src/place-catalogue.json`。更新 `cities` 时保留已发布的 `batch`，后续扩容使用新批次和新迁移。添加国家时，`photoCity` 填该国已有城市的标识。同步补充中英文文案、封面、署名和城市边界。
+
+`uv run yotrip media photos` 复用本地已有的城市照片和署名，缺失时才下载。全部成功后才更新 `places.json`。
 城市封面及署名分别存放在 `apps/api/assets/photos/cities` 和 `city-covers.json`。更新后运行 `node scripts/assets/generate-place-thumbnails.mjs` 生成 Web 搜索列表缩略图。国家详情封面用同一目录下的 `countries` 和 `country-covers.json`。发布 API 时会一起打包。
 
 ## 本地前端预览
@@ -130,4 +134,4 @@ docker logs --tail 50 yotrip-frontend-hot-deploy
 
 这些角色使用虚构头像和笔名，姓名只显示笔名，发现卡片和私聊标题下方单独标注「演示账号」，简介正文直接展示人物介绍。中国大陆城市默认显示中文原文，其他城市默认显示英文原文。原文语言与界面语言不同时，读者可以切换到 worker 持久化的译文或切回原文。角色没有登录邮箱或密码。每座已配置城市的五张原创虚构肖像放在 `apps/web/public/city-locals/v1/<city-id>/1.webp` 至 `5.webp`，依次对应街区漫步、市集料理、摄影、阅读和写生。中英文简介取自 `apps/api/src/city-local-settings.ts` 中该城的街区、市集和户外地点。新增城市时一并补齐图像和地点；尚未配置的城市使用通用插画。重新运行种子命令会同步已有城市演示账号的头像和简介。经验证的旅人可在私聊中发文字，系统按角色兴趣、消息主题和来信语言生成中文或英文回复，直接显示建议。回复与用户消息在同一事务中保存，仅在首次写入时触发。
 
-已有照片与手记素材的城市可运行 `node apps/api/dist/seed-city-journals.js` 发布演示手记。它为每个账号写入带两张图片的本地手记，使用稳定的帖子 ID，重复运行会保留已有手记及其互动。
+新增 20 座城市后，迁移本身不会创建演示账号或手记。没有专属肖像的城市使用默认头像。原有 66 座城市配有手记素材，可运行 `node apps/api/dist/seed-city-journals.js` 发布演示手记。它为每个账号写入带两张图片的本地手记，使用稳定的帖子 ID，重复运行会保留已有手记及其互动。

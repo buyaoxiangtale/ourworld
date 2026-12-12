@@ -4,6 +4,35 @@ const pine=(x:number,y:number,s=1)=>`<g transform="translate(${x} ${y}) scale(${
 const palm=(x:number,y:number,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0Q-12-80 5-140" stroke="#9c7654" stroke-width="15" fill="none"/><path d="M5-140Q-55-190-85-132Q-40-153 5-140Q45-193 90-147Q45-155 5-140Q-5-210 38-207Q12-176 5-140" fill="#4d9974"/></g>`;
 const water=(color:string)=>`<path d="M0 485Q250 450 500 485T1000 480V650H0Z" fill="${color}"/><path d="M60 555H260M390 600H590M690 540H910" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".55"/>`;
 const ART:Record<string,{title:string;sky:string;ground:string;body:string}>={
+ malaysia:{title:'Malaysia — Petronas Towers above the park',sky:'#cfebed',ground:'#93bba0',body:`
+  <path d="M0 430Q170 340 300 410T700 410T1000 400V485H0Z" fill="#679a85"/>
+  ${[385,615].map(x=>`<g transform="translate(${x} 0)">
+    <path d="M0 62V130" stroke="#45728c" stroke-width="7"/>
+    <path d="M-69 485V270H-51V189H-33V148H-16V112H16V148H33V189H51V270H69V485Z" fill="#6593a6"/>
+    ${repeat(19,i=>`<path d="M-${i<3?35:i<7?55:73} ${153+i*17}H${i<3?35:i<7?55:73}" stroke="#d0e6e7" stroke-width="7"/>`)}
+  </g>`).join('')}
+  <path d="M450 315H550M451 356L500 315L549 356" stroke="#436882" stroke-width="11" fill="none"/>
+  ${palm(205,457,.81)}${palm(800,480,.99)}${water('#7bb9bf')}`},
+ vietnam:{title:'Vietnam — Huc Bridge at Hoan Kiem Lake',sky:'#f9e5bf',ground:'#84a589',body:`
+  <path d="M0 430Q80 300 310 420T680 390T1000 400V490H0" fill="#66977f"/>
+  <path d="M622 480V315H814V480" fill="#e8bb78"/><path d="M566 298Q680 321 718 241Q773 322 873 298L818 343H610Z" fill="#795048"/>
+  ${water('#6ea7a2')}
+  <path d="M100 520Q410 344 710 493" stroke="#b3402f" stroke-width="24" fill="none"/>
+  <path d="M100 472Q410 296 710 445" stroke="#e4593f" stroke-width="10" fill="none"/>
+  ${repeat(11,i=>`<path d="M${100+61*i} ${462-35.2*i+3.25*i*i}v61" stroke="#b3402f" stroke-width="9"/>`)}`},
+ netherlands:{title:'Netherlands — gabled houses along an Amsterdam canal',sky:'#d3e9ee',ground:'#c7b598',body:`
+  ${repeat(6,i=>`<g transform="translate(${78+i*143} ${140+i%3*32})">
+   <path d="M0 360V80L64 14L128 80V360Z" fill="${['#ab5943','#605c60','#cb895c'][i%3]}"/>
+   <path d="M0 80L64 14L128 80" stroke="#fff6df" stroke-width="9" fill="none"/>
+   ${repeat(6,j=>`<rect x="${19+j%2*54}" y="${92+Math.floor(j/2)*74}" width="35" height="46" fill="#405563" stroke="#fdf2de" stroke-width="5"/>`)}
+  </g>`)}${water('#6794ac')}`},
+ mexico:{title:'Mexico — stepped pyramid at Chichén Itzá',sky:'#b9e1e4',ground:'#b3bd88',body:`
+  <path d="M0 470Q120 290 300 450T720 431T1000 400V520H0" fill="#789669"/>
+  <path d="M396 235V142H603V235" fill="#d2aa74"/><path d="M375 148H624M385 178H613" stroke="#f0ce98" stroke-width="18"/>
+  <path d="M465 235V183H533V235" fill="#624e43"/>
+  ${repeat(9,i=>`<rect x="${337-33*i}" y="${220+i*33}" width="${326+66*i}" height="33" fill="#ddb581" stroke="#b88e5f" stroke-width="4"/>`)}
+  <path d="M450 215L382 521H618L550 215Z" fill="#f1d9a5"/>
+  ${repeat(15,i=>`<path d="M${459-4*i} ${227+i*19}H${541+4*i}" stroke="#b4895b" stroke-width="6"/>`)}`},
  france:{title:'France — Eiffel Tower and the Seine, original illustration',sky:'#f9dfc7',ground:'#e8b99b',body:`<path d="M0 425H1000V650H0" fill="#e9c6aa"/>${repeat(7,i=>`<rect x="${i*150-25}" y="${340-i%2*35}" width="120" height="140" rx="8" fill="${i%2?'#f5ecdc':'#cba68f'}"/>`)}<g fill="none" stroke="#806454" stroke-linejoin="round"><path d="M500 115 470 325 390 490H610L530 325Z" stroke-width="18"/><path d="M425 420H575M458 330H542M480 230H520M465 345 552 395M535 345 448 395M425 420 570 485M575 420 430 485" stroke-width="10"/><path d="M455 490Q500 395 545 490" stroke-width="17"/><path d="M500 80V115" stroke-width="8"/></g>${water('#82b9bf')}<path d="M120 478Q260 375 395 478M610 478Q745 375 880 478" stroke="#f5e6cf" stroke-width="25" fill="none"/>`},
  japan:{title:'Japan — Mount Fuji, torii and cherry blossoms, original illustration',sky:'#d6eaf3',ground:'#a8c7af',body:`<path d="M135 475 500 150 845 475Z" fill="#7c9aa6"/><path d="M385 253 500 150 610 253 555 240 512 265 470 238 426 267Z" fill="#fffaf0"/><path d="M0 460Q250 400 470 460T1000 430V650H0" fill="#a5bda0"/>${water('#9ac8ca')}<g fill="#cd6c54"><path d="M285 285Q500 325 715 285L700 325Q500 358 300 325Z"/><rect x="322" y="340" width="356" height="22"/><path d="M350 325 330 550H365L385 325M615 325 635 550H670L650 325"/></g><path d="M60 540Q100 250 230 180M120 350 40 265M145 295 260 240" fill="none" stroke="#796252" stroke-width="14"/>${repeat(12,i=>`<circle cx="${60+i%4*58}" cy="${205+Math.floor(i/4)*55}" r="36" fill="${i%2?'#f4b8c6':'#f9d7dd'}"/>`)}`},
  china:{title:'China — the Great Wall across green ridges, original illustration',sky:'#f8dca8',ground:'#84ac84',body:`<path d="M0 410 190 230 340 360 570 160 800 340 1000 235V650H0" fill="#8fb7a1"/><path d="M0 520 220 335 440 470 670 310 1000 500V650H0" fill="#5e937c"/><path d="M55 545 245 395 390 450 575 300 760 390 965 290" fill="none" stroke="#dbc59b" stroke-width="48" stroke-linejoin="round"/><path d="M55 523 245 373 390 428 575 278 760 368 965 268" fill="none" stroke="#f4e3bd" stroke-width="13" stroke-dasharray="18 12"/>${[[245,378],[575,283],[760,373],[945,275]].map(([x,y])=>`<g transform="translate(${x} ${y})"><rect x="-34" y="-52" width="68" height="80" fill="#c9b18c"/><path d="M-45-52 0-82 45-52Z" fill="#72594d"/><rect x="-10" y="-25" width="20" height="35" rx="9" fill="#7e7864"/></g>`).join('')}<path d="M0 605Q250 530 450 600T1000 550V650H0" fill="#497c67"/>`},

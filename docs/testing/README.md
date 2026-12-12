@@ -11,7 +11,9 @@ uv run yotrip check
 
 检查包含四个 TypeScript 工作区的类型、API 单元与集成用例、视觉令牌、前端发布工具，以及 Python 命令入口和清理边界。API 集成用例需要测试环境中的 PostgreSQL、Redis、文件存储和邮件服务。Python 格式和静态检查由锁定的 Ruff 执行。
 
-照片回归覆盖 18 张国家详情照片和 66 张城市封面，检查 JPEG 接口、双语署名和自定义图片。城市目录更新还需核对迁移 `020` 是否已执行，以及城市列表和详情是否返回同一张封面。启用完整测试环境后，`uv run yotrip test integration catalog` 可检查在线国家详情图片、署名和基础演示资料。
+运行 `node --test tests/unit/place-catalogue.test.mjs` 核对所有城市的边界、来源、缩略图及国家代表城市。照片回归覆盖 22 张国家详情照片和 86 张城市封面，检查 JPEG 接口、双语署名和自定义图片。城市目录更新还需核对迁移 `020` 和 `034` 是否已执行，以及城市列表和详情是否返回同一张封面。启用完整测试环境后，`uv run yotrip test integration catalog` 可检查在线国家详情图片、署名和基础演示资料。
+
+`catalog` 使用演示账号检查目录和主页。仅在隔离测试 API 启动时显式设置 `LLM_API_KEY=""` 后，给测试命令设置 `TEST_EXPECT_UNCONFIGURED_MODEL=true`，验证未配置模型时返回 503。默认不提交主页生成任务。
 
 ## 浏览器回归
 

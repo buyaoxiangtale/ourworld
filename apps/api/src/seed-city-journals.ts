@@ -18,8 +18,9 @@ export async function publishCityJournals(c: PoolClient, suppliedNotes?: Record<
     FROM users u JOIN places p ON u.city_ids = ARRAY[p.id] AND p.kind = 'city'
     WHERE u.active AND u.role = 'user' AND u.email = u.id
       AND u.id ~ '^city-local-[a-f0-9]{32}-[1-5]$'
+      AND p.id = ANY($1::text[])
     FOR SHARE OF u, p
-  `);
+  `, [Object.keys(notes).map(slug => `city-${slug}`)]);
   let inserted = 0;
   for (const author of authors) {
     const slug = author.city_id.replace(/^city-/, '');

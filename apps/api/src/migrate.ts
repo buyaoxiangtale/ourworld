@@ -6,6 +6,7 @@ import { pool } from './db.js';
 import { CITY_COPY } from './city-copy.js';
 import { COUNTRY_COPY, UPDATE_COUNTRY_COPY_SQL } from './country-copy.js';
 import { fillDemoSignatures } from './demo-signatures.js';
+import { CITIES_034, COUNTRIES } from './place-catalogue.js';
 
 type Migration = (client:PoolClient) => Promise<unknown>;
 const directory=new URL('../migrations/',import.meta.url);
@@ -20,6 +21,13 @@ const dataMigrations=new Map<string,Migration>([
 const sqlParameters:Record<string,()=>Promise<string[]>>={
  '005':async()=>[await previousCityCopy()],
  '020':async()=>[await previousCityCopy(),JSON.stringify(CITY_COPY)],
+ '034':async()=>{
+  const parents=new Set(CITIES_034.map(city=>city.parentId));
+  const countries=COUNTRIES.filter(country=>parents.has(country.id)).map(country=>({
+   ...country,description:COUNTRY_COPY[country.slug],image:`/api/v1/seed/country/${country.slug}.jpg`,
+  }));
+  return [JSON.stringify([...countries,...CITIES_034])];
+ },
 };
 const afterSql:Record<string,Migration>={
  '015':importJournalTranslations,

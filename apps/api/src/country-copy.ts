@@ -1,5 +1,53 @@
 // Chinese and English reading copy for the countries in the place catalogue.
 export const COUNTRY_COPY: Record<string, { zh: string; en: string }> = {
+ malaysia: {
+  zh: `吉隆坡的巴生河与鹅唛河在老城交汇。从占美清真寺附近沿河步行，可以走到独立广场。往茨厂街方向拐进骑楼，花店、茶室和小摊把街道分成一段段适合停留的地方。
+
+向北到槟城，乔治市的街道从海边的码头向内陆展开。姓氏桥上能看到伸入海面的木屋，亚美尼亚街附近则有会馆、庙宇和保留着旧招牌的店屋。清晨沿街吃早餐，能听到几种语言在相邻的桌子之间来回切换。
+
+两地的咖啡店都适合从一份简单的早餐开始逛。把熟悉的菜名记下来，换一座城市再尝一遍，酱汁、配料和做法常常各有不同。`,
+  en: `In Kuala Lumpur, the Klang and Gombak rivers meet near Masjid Jamek. Walk along the river to Merdeka Square or turn toward Petaling Street, where florists and coffee shops share the covered pavements.
+
+Farther north, George Town in Penang spreads inland from the waterfront. Walk out over the water at the Clan Jetties, then explore the clan houses, temples and old shop signs around Armenian Street.
+
+Start a morning in each city at a neighbourhood coffee shop. Order a familiar dish in both places and pay attention to the changes in sauces, garnishes and cooking styles.`,
+ },
+ vietnam: {
+  zh: `河内的清晨可以从还剑湖畔走起。有人在树下锻炼，有人把小凳摆到店门口准备迎客。湖的北面是老城区，沿着以旧时行业命名的街巷往同春市场走，路边能找到卖河粉和咖啡的小店。
+
+在南方的胡志明市，阮惠步行街把市政厅和西贡河连起来。离开宽阔的大街，老公寓的楼梯会通向藏在阳台后的咖啡馆。傍晚沿河散步，可以隔水望见守添的高楼。
+
+两座城市之间路途很长。若时间有限，可以先挑一地住下来，试试早市里的早餐和午后的冰咖啡，再把步行路线延伸到附近的博物馆或湖边。`,
+  en: `Early in Hanoi, people exercise under the trees around Hoan Kiem Lake as shopkeepers set out stools for breakfast. Head north through the streets of the Old Quarter toward Dong Xuan Market for noodles and coffee.
+
+In southern Vietnam, Nguyen Hue links City Hall to the Saigon River in Ho Chi Minh City. Look up from the boulevard to find cafés tucked away on the upper floors of old apartment buildings.
+
+The two cities are a long way apart. On a short trip, choose one base and get to know its morning markets, shaded courtyards and waterside paths.`,
+ },
+ netherlands: {
+  zh: `阿姆斯特丹的运河在老城外围绕出几道弧线。从西教堂走向约旦区，沿途的小桥适合停下来观察两岸的房子。狭窄的山墙、门楣上的石刻和屋顶伸出的吊钩，都与从前沿水路运货的生活有关。
+
+去博物馆广场的路上，可以穿过几条平行的运河。选一座博物馆细看，再到附近的冯德尔公园散步，路边的草坪上常能看到休息的骑车人和带着野餐篮的家庭。
+
+若想换个角度看这座城市，可以从中央车站北侧乘渡轮过艾湾。北岸旧船厂的厂房、起重机和沿水步道，讲述了荷兰港口城市的另一段历史。`,
+  en: `In Amsterdam, the canals curve around the old centre. Cross a bridge near the Westerkerk and look closely at the narrow gables, carved stones and hooks once used to hoist goods up from the water.
+
+Walk across the canal belt to Museumplein. Pick a collection to explore, then join the cyclists and picnicking families taking a break on the lawns of nearby Vondelpark.
+
+For a view of the city’s industrial past, take a ferry across the IJ from Centraal Station. The old shipyards on the north bank still have cranes and vast workshops along the waterfront.`,
+ },
+ mexico: {
+  zh: `在墨西哥城的宪法广场旁，大神庙遗址和大都会主教座堂相距只有一小段路。往西沿马德罗步行街走，蓝白瓷砖装饰的建筑和艺术宫的穹顶把几个世纪的建筑风格连在一起。
+
+从改革大道走向查普尔特佩克公园，车流声渐渐被树木隔开。国家人类学博物馆的展厅围绕庭院排列，馆里来自不同地区的石雕、陶器和纺织品，适合挑一两个主题慢慢看。
+
+城南的霍奇米尔科保留着纵横交错的水道。坐在彩色木船上看两岸的菜地与花圃，可以想象这片高原盆地曾经与湖水相伴的生活。`,
+  en: `At the heart of Mexico City, a short walk separates the Templo Mayor from the Metropolitan Cathedral. Follow Madero west past the House of Tiles to the domes of the Palacio de Bellas Artes.
+
+Along Paseo de la Reforma, the trees of Chapultepec Park soften the sound of traffic. Inside the National Museum of Anthropology, galleries around a courtyard bring together sculpture, ceramics and textiles from across Mexico.
+
+In Xochimilco, brightly painted boats pass gardens and flower plots along the canals. These waterways give a glimpse of the lakes that once shaped life in the valley.`,
+ },
  australia: {
   zh: `悉尼适合沿海港认识澳大利亚东岸的城市生活。从环形码头望向歌剧院和海港大桥，再顺着海湾走进岩石区，可以把水岸风景与城市早期街道连在一起。布里斯班则沿河展开，南岸的绿地和文化场馆让河景融入日常。
 

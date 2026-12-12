@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import Fastify from 'fastify';
 import sharp from 'sharp';
 import {CITY_COPY} from '../src/city-copy.js';
-import {ENRICHED_COUNTRIES} from '../src/enriched-data.js';
+import {COUNTRIES} from '../src/place-catalogue.js';
 import {portraitFile,photoFile,upgradeSeedPhoto,registerPhotography} from '../src/photography.js';
 import * as shapes from '../src/shapes.js';
 
@@ -86,7 +86,7 @@ test('all catalogue countries have a dedicated, credited detail photo',async()=>
  const app=Fastify();registerPhotography(app);
  try{
   const [zh,en]=await Promise.all([app.inject('/api/v1/photo-credits'),app.inject('/api/v1/photo-credits?lang=en')]);
-  for(const country of ENRICHED_COUNTRIES){
+  for(const country of COUNTRIES){
    const details=shapes.placeDetails(country);
    assert.equal(shapes.place(country).image,`/api/v1/seed/country/${country.slug}.jpg`);
    assert.equal(details.image,`/api/v1/seed/country-cover/${country.slug}.jpg`);
@@ -103,7 +103,7 @@ test('all catalogue countries have a dedicated, credited detail photo',async()=>
    assert.equal(format,'jpeg');
    assert.ok(width>=960&&width>height,country.id);
   }
-  const country=ENRICHED_COUNTRIES[0];
+  const country=COUNTRIES[0];
   const custom={...country,image:'https://example.com/our-photo.jpg'};
   assert.deepEqual(shapes.placeDetails(custom),shapes.place(custom));
   const city={id:'city-paris',kind:'city',image:'/api/v1/seed/city/paris.svg'};
